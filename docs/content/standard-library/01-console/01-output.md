@@ -48,7 +48,7 @@ console.warn("Using the default configuration");
 console.error("Could not open the input file");
 ```
 
-Both write to **standard error** with a trailing newline: perfect for "heads up" and "something broke" messages that should stay visible even when normal output is redirected to a file. Neither throws and neither terminates the process — they are bells, not stop signs. If the situation must stop the program, throw (see [errors](/language/14-error-handling/01-throwing-and-catching-errors)) after ringing.
+Both write to **standard error** with a trailing newline: perfect for "heads up" and "something broke" messages that should stay visible even when normal output is redirected to a file. Neither throws and neither terminates the process — they are bells, not stop signs. If the situation must stop the program, throw (see [errors](/language/11-error-handling/01-throwing-and-catching-errors)) after ringing.
 
 ## Step 3: `assert` — speak only when wrong
 

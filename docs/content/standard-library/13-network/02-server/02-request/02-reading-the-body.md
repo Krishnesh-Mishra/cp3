@@ -38,7 +38,7 @@ app.post("/echo", async (req, res) => {
 
 - `T` is **required**, same rule as fetch-side `json<T>()` and the [JSON chapter](/standard-library/09-json/): name the shape, get runtime validation against it.
 - `T` may be `string`, `f64`, or `bool` (a bare JSON scalar body) or a reified interface shape.
-- A malformed body or a shape mismatch **throws** inside your async handler. Uncaught, that throw becomes the server's 500 for this request only (the server keeps serving) — the [errors page](../07-errors-settings-and-config/01-errors-and-onerror.md) shows `onError` catching it properly. A well-mannered API validates and answers 400 itself instead of letting every bad body become a 500; the echo example in `examples/servers/echo-api` shows the shape (400 for an empty message, 500-path for malformed JSON left to `onError` — read its comments).
+- A malformed body or a shape mismatch **throws** inside your async handler. Uncaught, that throw becomes the server's 500 for this request only (the server keeps serving) — the [errors page](../07-errors-settings-and-config/01-errors-and-onerror.md) shows `onError` catching it properly. A well-mannered API validates and answers 400 itself instead of letting every bad body become a 500; the echo example in `examples/echo-api` shows the shape (400 for an empty message, 500-path for malformed JSON left to `onError` — read its comments).
 
 ## `req.body` — the request body stream
 

@@ -65,26 +65,23 @@ Rerun the tier with `python benchmarks/runner/run_benchmark.py --only hello-worl
 
 ## Results
 
-<CaseResults data={[{"lang":"python","kind":"faster","x":3.07,"medianMs":67.89,"bestMs":61.49,"p95Ms":74.3,"cv":13.3,"rss":11},{"lang":"js","kind":"faster","x":1.93,"medianMs":107.8,"bestMs":103.8,"p95Ms":111.8,"cv":5.2,"rss":35.2},{"lang":"java","kind":"faster","x":1.71,"medianMs":121.4,"bestMs":116.5,"p95Ms":126.2,"cv":5.6,"rss":39,"binKiB":0},{"lang":"rust","kind":"faster","x":1.43,"medianMs":145.6,"bestMs":14.69,"p95Ms":276.6,"cv":127.2,"rss":4.5,"binKiB":838},{"lang":"cpp","kind":"faster","x":1.32,"medianMs":157.6,"bestMs":108.2,"p95Ms":207,"cv":44.3,"rss":4.2,"binKiB":19},{"lang":"cp3","kind":"baseline","x":null,"medianMs":208.1,"bestMs":105.2,"p95Ms":311,"cv":69.9,"rss":5.5,"binKiB":508},{"lang":"go","kind":"slower","x":1.04,"medianMs":216.8,"bestMs":17.53,"p95Ms":416.1,"cv":130,"rss":5.9,"binKiB":1750}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.4,"medianMs":10.54,"bestMs":8.2,"p95Ms":13.54,"cv":199.8,"rss":4.7,"binKiB":838},{"lang":"cpp","kind":"faster","x":1.18,"medianMs":12.56,"bestMs":10.53,"p95Ms":15.52,"cv":103.9,"rss":4.7,"binKiB":19},{"lang":"cp3","kind":"baseline","x":null,"medianMs":14.79,"bestMs":12.14,"p95Ms":170.3,"cv":178.5,"rss":6.2,"binKiB":498},{"lang":"go","kind":"slower","x":1.34,"medianMs":19.86,"bestMs":12.3,"p95Ms":30.05,"cv":216.2,"rss":6,"binKiB":1750},{"lang":"python","kind":"slower","x":3.37,"medianMs":49.86,"bestMs":34.73,"p95Ms":63.69,"cv":24.4,"rss":11},{"lang":"java","kind":"slower","x":5.65,"medianMs":83.52,"bestMs":68.47,"p95Ms":100.5,"cv":13.9,"rss":39.1,"binKiB":0},{"lang":"js","kind":"slower","x":5.85,"medianMs":86.49,"bestMs":60.16,"p95Ms":101.8,"cv":19.7,"rss":40.7}]} />
 
-_Updated 2026-12-09T17:04:49 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-13T16:43:04 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * hello-world  expected = Hello, world! | spawn -> exit wall time; 2 runs | median/best/p95 ms; CV = variation %
+  ◆ hello-world  expected = Hello, world! | spawn -> exit wall time; 15 runs | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  python      67.89    61.49   74.30   13.3  3.07x faster     11.0        -
-  js          107.8    103.8   111.8    5.2  1.93x faster     35.2        -
-  java        121.4    116.5   126.2    5.6  1.71x faster     39.0        0
-  rust        145.6    14.69   276.6  127.2  1.43x faster      4.5      838
-  cpp         157.6    108.2   207.0   44.3  1.32x faster      4.2       19
-  cp3         208.1    105.2   311.0   69.9      baseline      5.5      508
-  go          216.8    17.53   416.1  130.0  1.04x slower      5.9     1750
-    +  output verified: 7/7 match oracle 'Hello, world!'
+  ─────────────────────────────────────────────────────────────────────────
+  rust        10.54     8.20   13.54  199.8  1.40x faster      4.7      838
+  cpp         12.56    10.53   15.52  103.9  1.18x faster      4.7       19
+  cp3         14.79    12.14   170.3  178.5      baseline      6.2      498
+  go          19.86    12.30   30.05  216.2  1.34x slower      6.0     1750
+  python      49.86    34.73   63.69   24.4  3.37x slower     11.0        -
+  java        83.52    68.47   100.5   13.9  5.65x slower     39.1        0
+  js          86.49    60.16   101.8   19.7  5.85x slower     40.7        -
+    ✓  output verified: 7/7 match oracle 'Hello, world!'
 
-gate: BIG WARN (fix this): hello-world: cp3 208 ms is 1.32x cpp (158 ms), tripwire 1.20x
-gate: BIG WARN (fix this): hello-world: cp3 208 ms is 1.43x rust (146 ms), tripwire 1.20x
-gate: BIG WARN (fix this): hello-world: cp3 208 ms is 1.93x js (108 ms), tripwire 1.00x
-gate: BIG WARN (fix this): hello-world: cp3 208 ms is 3.07x python (68 ms), tripwire 1.00x
-gate: BIG WARN (fix this): hello-world: cp3 208 ms is 1.71x java (121 ms), tripwire 1.00x
+gate: WARN hello-world: cp3 15 ms is 1.18x cpp (13 ms), watch 1.05x
+gate: BIG WARN (fix this): hello-world: cp3 15 ms is 1.40x rust (11 ms), tripwire 1.20x
 ```

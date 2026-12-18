@@ -86,7 +86,7 @@ try {
         const checkout = join(work, "checkout");
         const checkoutBin = join(checkout, "build", "bin");
         const checkoutCli = join(checkout, "src", "cli");
-        const nestedWorkspace = join(checkout, "examples", "servers", "healthz");
+        const nestedWorkspace = join(checkout, "examples", "healthz");
         mkdirSync(checkoutBin, { recursive: true });
         mkdirSync(checkoutCli, { recursive: true });
         mkdirSync(nestedWorkspace, { recursive: true });

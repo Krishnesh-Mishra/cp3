@@ -29,14 +29,14 @@ const total = ratio * (count as f64);
 
 ## The map of this chapter
 
-- [Number Types](./01-number-types.md) — the numeric kinds at a glance: integers for exact counts, `f64` for fractions, checked arithmetic, and no silent conversion.
-- [Native Fixed-Width Types](./02-native-fixed-width-types.md) — the same scalar kinds in files, projects, and packages; how literals get their kind; checked parsing with `parseTo<T>`.
-- [Numeric Rules](./03-numeric-rules.md) — bare-literal kinds, when arithmetic traps, explicit conversion, index/length kinds, and exact integers in JSON.
-- [Exact Integers and Decimal Text](./04-exact-integers-and-decimal-text.md) — keeping a wide exact integer (such as a `u64` id) intact across packages, and turning it to and from decimal text.
-- [Native Type Limitations](./05-native-type-limitations.md) — the complete supported spelling list, the refusals for borrowed Rust/C++ spellings, and the diagnostic codes.
-- [Parsing and Formatting Numbers](./06-parsing-and-formatting-numbers.md) — `parseTo<T>` from text, `isNaN`/`isFinite`, and the `f64` formatting methods (`toFixed`, `toPrecision`, `toExponential`, radix `toString`, `toLocaleString`).
+- [Number Types](/language/04-numbers/01-number-types) — the numeric kinds at a glance: integers for exact counts, `f64` for fractions, checked arithmetic, and no silent conversion.
+- [Native Fixed-Width Types](/language/04-numbers/02-native-fixed-width-types) — the same scalar kinds in files, projects, and packages; how literals get their kind; checked parsing with `parseTo<T>`.
+- [Numeric Rules](/language/04-numbers/03-numeric-rules) — bare-literal kinds, when arithmetic traps, explicit conversion, index/length kinds, and exact integers in JSON.
+- [Exact Integers and Decimal Text](/language/04-numbers/04-exact-integers-and-decimal-text) — keeping a wide exact integer (such as a `u64` id) intact across packages, and turning it to and from decimal text.
+- [Native Type Limitations](/language/04-numbers/05-native-type-limitations) — the complete supported spelling list, the refusals for borrowed Rust/C++ spellings, and the diagnostic codes.
+- [Parsing and Formatting Numbers](/language/04-numbers/06-parsing-and-formatting-numbers) — `parseTo<T>` from text, `isNaN`/`isFinite`, and the `f64` formatting methods (`toFixed`, `toPrecision`, `toExponential`, radix `toString`, `toLocaleString`).
 
-Arithmetic and comparison operators (`+ - * / % **`, `< <= > >=`, the division-by-inference trap) are taught in [Operators](/language/07-operators).
+Arithmetic and comparison operators (`+ - * / % **`, `< <= > >=`, the division-by-inference trap) are taught in [Operators](/language/06-operators).
 
 ## Recap
 
@@ -44,4 +44,4 @@ Arithmetic and comparison operators (`+ - * / % **`, `< <= > >=`, the division-b
 - A checked integer operation throws on overflow; wrapping is available only when asked for by name.
 - Conversions are always written out — there is no silent kind-changing anywhere in CP3.
 
-Next lesson: [Number Types](./01-number-types.md).
+Next lesson: [Number Types](/language/04-numbers/01-number-types).

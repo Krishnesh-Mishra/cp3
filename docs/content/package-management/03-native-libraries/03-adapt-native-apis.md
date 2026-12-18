@@ -198,7 +198,7 @@ enum ValueKind read_value(union Value *out);
 const value: i32 | f64 = sdk.read_value();
 ```
 
-CP3 supplies the output slot, checks the enum returned by C, then reads only the selected field. A tag outside the binding's known cases raises an error. JavaScript-style `typeof` reports both alternatives as `"number"`. If callers need to branch on the exact width, expose an explicit kind in the package API.
+CP3 supplies the output slot, checks the enum returned by C, then reads only the selected field. A tag outside the binding's known cases raises an error. `typeof` reports the exact alternative name — `"i32"` or `"f64"` here — so callers branch on the width with `typeof value === "i32"`.
 
 ## Use globals, macros, and templates
 

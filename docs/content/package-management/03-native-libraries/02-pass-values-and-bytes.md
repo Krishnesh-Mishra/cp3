@@ -63,7 +63,7 @@ const written: usize = sdk.read_bytes(bytes);
 
 C writes into the buffer itself. For a sliced buffer, the address and capacity cover the slice. CP3 checks that the capacity fits the declared native length type. This conversion keeps the view alive through the call. For a library that keeps the address beyond the call, use a paired registration or provide a native adapter. [Keep a buffer registered with C](./03-adapt-native-apis.md#keep-a-buffer-registered-with-c)
 
-For CP3 operations on the returned or input bytes, see [Buffer](/language/17-buffers-and-binary-data/).
+For CP3 operations on the returned or input bytes, see [Buffer](/language/14-buffers-and-binary-data/).
 
 ## Types across a package boundary
 

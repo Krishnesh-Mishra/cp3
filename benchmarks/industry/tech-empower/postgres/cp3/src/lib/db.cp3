@@ -1,4 +1,4 @@
-// lib/db -- the PostgreSQL data layer: the one shared connection pool and
+// lib/db -- the PostgreSQL data layer: this worker's connection pool and
 // every query against it. ALL `postgres` package pool/query symbols are
 // imported only here (config.cp3 uses conninfo() alone to build the
 // connection string). poolQuery* serialize per connection internally, so
@@ -33,7 +33,9 @@ import { getPgConninfo } from "./config.cp3";
 import { toInt } from "../helpers/httpHelpers.cp3";
 import { Fortune, World } from "../types.cp3";
 
-const pool = poolCreate(getPgConninfo(), 16, 0);
+// The worker graph initializes the package's module state separately on each
+// worker. One connection per worker can serve the handler's sequential queries.
+const pool = poolCreate(getPgConninfo(), 1, 0);
 
 export async function fetchWorld(id: i32): Promise<World> {
   const res = await poolQueryParams(

@@ -101,4 +101,4 @@ Worker messages copy values such as strings, numbers, arrays, and plain records.
 
 Close the worker after outstanding work is complete. `terminate()` stops its message loop and joins its thread. A native call that is already blocking may have to return before that join completes. If the library supplies a timeout or cancellation operation, use it at the native boundary.
 
-See [Worker modules](/language/15-modules-and-imports/01-importing-and-exporting-modules/#worker-modules-a-specialised-module-form) for the channel types and [Queues](/standard-library/12-collections/04-queues-stacks-heaps-and-rings/) for the main-thread queue.
+See [Worker modules](/language/12-modules-and-imports/01-importing-and-exporting-modules/#worker-modules-a-specialised-module-form) for the channel types and [Queues](/standard-library/12-collections/04-queues-stacks-heaps-and-rings/) for the main-thread queue.

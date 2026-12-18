@@ -82,10 +82,11 @@ const NativeBinding* ModuleGraph::findNativeBinding(const std::string& id) const
 }
 
 std::vector<CompilationUnit*> ModuleGraph::compilationOrder() const {
+    return entry_ ? compilationOrder(*entry_) : std::vector<CompilationUnit*>{};
+}
+
+std::vector<CompilationUnit*> ModuleGraph::compilationOrder(CompilationUnit& root) const {
     std::vector<CompilationUnit*> order;
-    if (entry_ == nullptr) {
-        return order;
-    }
 
     std::vector<bool> visited(storage_.size(), false);
 
@@ -96,8 +97,8 @@ std::vector<CompilationUnit*> ModuleGraph::compilationOrder() const {
         std::size_t nextEdge;
     };
     std::vector<Frame> stack;
-    stack.push_back({entry_, 0});
-    visited[entry_->id] = true;
+    stack.push_back({&root, 0});
+    visited[root.id] = true;
 
     while (!stack.empty()) {
         Frame& frame = stack.back();
@@ -135,6 +136,63 @@ std::vector<CompilationUnit*> ModuleGraph::compilationOrder() const {
     }
 
     return order;
+}
+
+std::vector<CompilationUnit*> ModuleGraph::programOrder() const {
+    auto order = compilationOrder();
+    std::vector<bool> emitted(unitsView_.size(), false);
+    for (auto* unit : order) emitted[unit->id] = true;
+    for (auto* root : unitsView_) {
+        if (!root->isWorkerEntry) continue;
+        for (auto* unit : compilationOrder(*root)) {
+            if (emitted[unit->id]) continue;
+            emitted[unit->id] = true;
+            order.push_back(unit);
+        }
+    }
+    return order;
+}
+
+CompilationUnit* ModuleGraph::importWorkerGraph(ModuleGraph&& graph) {
+    if (!graph.entry()) return nullptr;
+    const auto workerId = graph.entry()->id;
+    std::vector<CompilationUnit*> mapped(graph.units().size());
+    std::vector<bool> added(mapped.size(), false);
+    for (auto* source : graph.units()) {
+        const auto oldId = source->id;
+        const auto samePath = [&](const CompilationUnit* candidate) {
+            return candidate->file == source->file ||
+                   (candidate->file && source->file &&
+                    !source->file->canonicalPath.empty() &&
+                    candidate->file->canonicalPath == source->file->canonicalPath);
+        };
+        const auto existing = std::find_if(unitsView_.begin(), unitsView_.end(), samePath);
+        if (existing != unitsView_.end()) {
+            mapped[oldId] = *existing;
+            continue;
+        }
+        auto* target = addUnit(source->file);
+        const auto id = target->id;
+        *target = std::move(*source);
+        target->id = id;
+        target->isEntry = false;
+        mapped[oldId] = target;
+        added[oldId] = true;
+    }
+    for (std::size_t oldId = 0; oldId < mapped.size(); ++oldId) {
+        if (!added[oldId]) continue;
+        for (auto& prelude : mapped[oldId]->injectedPreludes) prelude = mapped[prelude]->id;
+    }
+    for (auto& edge : graph.deps_) {
+        if (!added[edge.importer]) continue;
+        edge.importer = mapped[edge.importer]->id;
+        if (edge.imported != UINT32_MAX) edge.imported = mapped[edge.imported]->id;
+        addDependency(std::move(edge));
+    }
+    for (auto& binding : graph.nativeBindings_) addNativeBinding(std::move(binding));
+    auto* worker = mapped[workerId];
+    worker->isWorkerEntry = true;
+    return worker;
 }
 
 }  // namespace cp3

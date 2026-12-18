@@ -724,6 +724,13 @@ void Generator::runUnit(const Program& program, std::string& decls,
         detail::ModelRegistry::get().reset();
     }
     detail::ModelRegistry::get().setNamespace(namesp_);
+    std::unordered_map<std::string, std::string> classImports;
+    for (const auto& [name, linked] : linkedNames_) {
+        if (linked.classDecl == nullptr) continue;
+        classImports[name] = linked.classCpp;
+        classImports.try_emplace(linked.classDecl->name, linked.classCpp);
+    }
+    detail::ModelRegistry::get().setClassImports(std::move(classImports));
     collectModels(program);
     analyzeEscapeAllocations(program);
     // DP rolling-rows plans (#30): after escape analysis (its
@@ -756,6 +763,7 @@ void Generator::runUnit(const Program& program, std::string& decls,
     // registered by then), before the structural object/interface structs (a
     // method signature can still register a new object shape while it emits).
     emitAllClasses();
+    if (workerProgramModule_) mainBody = workerStaticBlockInits_ + mainBody;
     objectDecls_ = objectStructsText();
     if (!objectDecls_.empty()) needsRef_ = true;
 

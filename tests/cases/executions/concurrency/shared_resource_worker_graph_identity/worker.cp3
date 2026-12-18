@@ -1,0 +1,14 @@
+import { getOwner } from "./service.cp3";
+
+async function reply(thread: Thread<string, string>, id: string): Promise<undefined> {
+  try {
+    thread.postMessage(await getOwner(id));
+  } catch (err) {
+    thread.postMessage(`${err}`);
+  }
+  return undefined;
+}
+
+export default (thread: Thread<string, string>) => {
+  thread.on("message", (id) => { reply(thread, id); });
+};

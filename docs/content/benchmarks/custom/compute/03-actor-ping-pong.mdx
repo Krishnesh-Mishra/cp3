@@ -148,24 +148,24 @@ goose build -o actor-ping-pong.exe main.goose
 
 ## Results
 
-<CaseResults data={[{"lang":"js","kind":"faster","x":1.53,"medianMs":222.6,"bestMs":212.3,"p95Ms":241.7,"cv":5,"rss":54.7},{"lang":"cp3","kind":"baseline","x":null,"medianMs":339.8,"bestMs":330.8,"p95Ms":613.9,"cv":29.5,"rss":6.8,"binKiB":572},{"lang":"rust","kind":"slower","x":1.18,"medianMs":402,"bestMs":318,"p95Ms":428.9,"cv":11.3,"rss":4.8,"binKiB":849},{"lang":"go","kind":"slower","x":1.41,"medianMs":479.7,"bestMs":457,"p95Ms":488.6,"cv":2.5,"rss":6,"binKiB":1751},{"lang":"goose","kind":"slower","x":1.65,"medianMs":561.3,"bestMs":509.3,"p95Ms":580.5,"cv":6,"rss":4.5,"binKiB":57},{"lang":"java","kind":"slower","x":2.13,"medianMs":725.1,"bestMs":708.2,"p95Ms":777.8,"cv":4,"rss":107,"binKiB":2},{"lang":"python","kind":"slower","x":21.25,"medianMs":7219.8,"bestMs":6804.8,"p95Ms":7636.2,"cv":4.4,"rss":22.6},{"lang":"cpp","kind":"slower","x":23.38,"medianMs":7943.2,"bestMs":7777.5,"p95Ms":8728.3,"cv":4.7,"rss":5.2,"binKiB":22}]} />
+<CaseResults data={[{"lang":"js","kind":"faster","x":1.53,"medianMs":220.4,"bestMs":208.7,"p95Ms":245.1,"cv":6.5,"rss":42.5},{"lang":"cp3","kind":"baseline","x":null,"medianMs":338.2,"bestMs":334,"p95Ms":556.9,"cv":25.5,"rss":6.8,"binKiB":572},{"lang":"rust","kind":"slower","x":1.46,"medianMs":494,"bestMs":422.7,"p95Ms":668.1,"cv":18.8,"rss":4.8,"binKiB":849},{"lang":"go","kind":"slower","x":1.47,"medianMs":497,"bestMs":480.1,"p95Ms":817,"cv":26,"rss":6.1,"binKiB":1751},{"lang":"goose","kind":"slower","x":1.51,"medianMs":509.9,"bestMs":497.8,"p95Ms":598.9,"cv":7.8,"rss":4.8,"binKiB":57},{"lang":"java","kind":"slower","x":2.23,"medianMs":755.4,"bestMs":724.7,"p95Ms":795.2,"cv":3.7,"rss":107,"binKiB":2},{"lang":"python","kind":"slower","x":19.96,"medianMs":6750,"bestMs":6692.8,"p95Ms":6858,"cv":1.1,"rss":22.6},{"lang":"cpp","kind":"slower","x":22.03,"medianMs":7450,"bestMs":6979.6,"p95Ms":7518.7,"cv":3.2,"rss":5.1,"binKiB":22}]} />
 
-_Updated 2026-12-12T23:01:27 by `python benchmarks/runner/run_benchmark.py --only actor-ping-pong --reps 5`._
+_Updated 2026-12-13T11:09:06 by `python benchmarks/runner/run_benchmark.py --only actor-ping-pong --reps 5`._
 
 ```text
   * actor-ping-pong  expected = 250373033
 750000 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  js          222.6    212.3   241.7   5.0   1.53x faster     54.7        -
-  cp3         339.8    330.8   613.9  29.5       baseline      6.8      572
-  rust        402.0    318.0   428.9  11.3   1.18x slower      4.8      849
-  go          479.7    457.0   488.6   2.5   1.41x slower      6.0     1751
-  goose       561.3    509.3   580.5   6.0   1.65x slower      4.5       57
-  java        725.1    708.2   777.8   4.0   2.13x slower    107.0        2
-  python     7219.8   6804.8  7636.2   4.4  21.25x slower     22.6        -
-  cpp        7943.2   7777.5  8728.3   4.7  23.38x slower      5.2       22
+  js          220.4    208.7   245.1   6.5   1.53x faster     42.5        -
+  cp3         338.2    334.0   556.9  25.5       baseline      6.8      572
+  rust        494.0    422.7   668.1  18.8   1.46x slower      4.8      849
+  go          497.0    480.1   817.0  26.0   1.47x slower      6.1     1751
+  goose       509.9    497.8   598.9   7.8   1.51x slower      4.8       57
+  java        755.4    724.7   795.2   3.7   2.23x slower    107.0        2
+  python     6750.0   6692.8  6858.0   1.1  19.96x slower     22.6        -
+  cpp        7450.0   6979.6  7518.7   3.2  22.03x slower      5.1       22
     +  output verified: 8/8 match oracle '250373033\n750000'
 
-gate: BIG WARN (fix this): actor-ping-pong: cp3 340 ms is 1.53x js (223 ms), tripwire 1.00x
+gate: BIG WARN (fix this): actor-ping-pong: cp3 338 ms is 1.53x js (220 ms), tripwire 1.00x
 ```

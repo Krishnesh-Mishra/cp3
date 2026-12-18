@@ -1,0 +1,6 @@
+import api from "./left-api.cp3";
+import { ClientOptions } from "./left-options.cp3";
+
+export function leftRead(): string {
+  return api.describe(new ClientOptions());
+}

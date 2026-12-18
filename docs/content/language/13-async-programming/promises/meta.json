@@ -1,0 +1,10 @@
+{
+  "title": "Promises",
+  "defaultOpen": false,
+  "pages": [
+    "01-what-is-a-promise",
+    "02-async-functions-and-await",
+    "03-promise-chaining-then-catch-and-finally",
+    "04-waiting-for-multiple-promises"
+  ]
+}

@@ -41,27 +41,24 @@ Run: `python benchmarks/runner/run_benchmark.py --only fannkuch-redux`
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":1.17,"medianMs":2321.6,"bestMs":2313.5,"p95Ms":2466.5,"cv":3.6,"rss":4.4,"binKiB":58},{"lang":"cpp","kind":"faster","x":1.11,"medianMs":2449.1,"bestMs":2404.9,"p95Ms":2563.2,"cv":3.3,"rss":5.1,"binKiB":21},{"lang":"rust","kind":"faster","x":1.07,"medianMs":2548.2,"bestMs":2544.9,"p95Ms":2879.6,"cv":7.2,"rss":6.8,"binKiB":840},{"lang":"java","kind":"faster","x":1.04,"medianMs":2613.9,"bestMs":2587.2,"p95Ms":2860.3,"cv":5.6,"rss":39.7,"binKiB":1},{"lang":"go","kind":"faster","x":1.04,"medianMs":2620.9,"bestMs":2608,"p95Ms":3214.7,"cv":12.3,"rss":7.9,"binKiB":1750},{"lang":"cp3","kind":"baseline","x":null,"medianMs":2720.5,"bestMs":2548,"p95Ms":2737.9,"cv":3.9,"rss":6.3,"binKiB":546},{"lang":"js","kind":"slower","x":1.71,"medianMs":4641.7,"bestMs":4478.2,"p95Ms":4878.4,"cv":4.3,"rss":38.4},{"lang":"python","kind":"slower","x":58.82,"medianMs":160031.7,"bestMs":139469.7,"p95Ms":192849.5,"cv":16.4,"rss":11.1}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":1.08,"medianMs":2283.3,"bestMs":2276.4,"p95Ms":2346.8,"cv":1.3,"rss":4.4,"binKiB":58},{"lang":"cpp","kind":"faster","x":1.06,"medianMs":2324.7,"bestMs":2319.9,"p95Ms":2391.6,"cv":1.3,"rss":4.7,"binKiB":21},{"lang":"cp3","kind":"baseline","x":null,"medianMs":2456.2,"bestMs":2452.6,"p95Ms":2661.2,"cv":3.6,"rss":6.9,"binKiB":530},{"lang":"rust","kind":"slower","x":1.02,"medianMs":2497.8,"bestMs":2494,"p95Ms":2640.1,"cv":2.5,"rss":6.4,"binKiB":840},{"lang":"go","kind":"slower","x":1.06,"medianMs":2591.5,"bestMs":2578.6,"p95Ms":2785.9,"cv":3.3,"rss":7.9,"binKiB":1751},{"lang":"java","kind":"slower","x":1.16,"medianMs":2854.8,"bestMs":2593.3,"p95Ms":2874.3,"cv":5.4,"rss":40.3,"binKiB":1},{"lang":"js","kind":"slower","x":1.56,"medianMs":3820.9,"bestMs":3804.2,"p95Ms":3830.5,"cv":0.3,"rss":40.1},{"lang":"python","kind":"slower","x":43.34,"medianMs":106453.5,"bestMs":106356.7,"p95Ms":110503.2,"cv":1.7,"rss":11.1}]} />
 
-_Updated 2026-12-09T15:25:36 by `python benchmarks/runner/run_benchmark.py --only fannkuch-redux --reps 3`._
+_Updated 2026-12-13T16:21:43 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * fannkuch-redux  expected = 51
+  ◆ fannkuch-redux  expected = 51
 1648 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms   best ms    p95 ms   CV%         vs cp3  RSS MiB  bin KiB
-  ----------------------------------------------------------------------------
-  goose      2321.6    2313.5    2466.5   3.6   1.17x faster      4.4       58
-  cpp        2449.1    2404.9    2563.2   3.3   1.11x faster      5.1       21
-  rust       2548.2    2544.9    2879.6   7.2   1.07x faster      6.8      840
-  java       2613.9    2587.2    2860.3   5.6   1.04x faster     39.7        1
-  go         2620.9    2608.0    3214.7  12.3   1.04x faster      7.9     1750
-  cp3        2720.5    2548.0    2737.9   3.9       baseline      6.3      546
-  js         4641.7    4478.2    4878.4   4.3   1.71x slower     38.4        -
-  python   160031.7  139469.7  192849.5  16.4  58.82x slower     11.1        -
-    +  output verified: 8/8 match oracle '51\n1648'
+  lang    median ms   best ms    p95 ms  CV%         vs cp3  RSS MiB  bin KiB
+  ───────────────────────────────────────────────────────────────────────────
+  goose      2283.3    2276.4    2346.8  1.3   1.08x faster      4.4       58
+  cpp        2324.7    2319.9    2391.6  1.3   1.06x faster      4.7       21
+  cp3        2456.2    2452.6    2661.2  3.6       baseline      6.9      530
+  rust       2497.8    2494.0    2640.1  2.5   1.02x slower      6.4      840
+  go         2591.5    2578.6    2785.9  3.3   1.06x slower      7.9     1751
+  java       2854.8    2593.3    2874.3  5.4   1.16x slower     40.3        1
+  js         3820.9    3804.2    3830.5  0.3   1.56x slower     40.1        -
+  python   106453.5  106356.7  110503.2  1.7  43.34x slower     11.1        -
+    ✓  output verified: 8/8 match oracle '51\n1648'
 
-gate: WARN fannkuch-redux: cp3 2721 ms is 1.11x cpp (2449 ms), watch 1.05x
-gate: WARN fannkuch-redux: cp3 2721 ms is 1.07x rust (2548 ms), watch 1.05x
-gate: BIG WARN (fix this): fannkuch-redux: cp3 2721 ms is 1.04x go (2621 ms), tripwire 1.00x
-gate: BIG WARN (fix this): fannkuch-redux: cp3 2721 ms is 1.04x java (2614 ms), tripwire 1.00x
+gate: WARN fannkuch-redux: cp3 2456 ms is 1.06x cpp (2325 ms), watch 1.05x
 ```

@@ -1,0 +1,3 @@
+export class ClientOptions {
+  count: i32 = 19;
+}

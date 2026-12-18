@@ -258,27 +258,28 @@ void SharedResourceEntry::shutdownOwnerLoop() noexcept {
 }
 
 void SharedResourceEntry::runDestroyOnOwner() noexcept {
-    std::function<void()> destroyer;
+    OwnerCleanup destroyer;
     std::shared_ptr<void> erased;
     {
         std::lock_guard<std::mutex> lock(mu_);
         destroyer = std::move(destroyer_);
         erased = std::move(erasedValue_);
     }
+    // Keep the owner loop and the resource alive through asynchronous teardown.
+    auto finish = [self = shared_from_this(), erased = std::move(erased)]() mutable {
+        erased.reset();
+        self->state_.store(State::Destroyed, std::memory_order_release);
+        self->shutdownOwnerLoop();
+    };
     if (destroyer) {
         try {
-            destroyer();
+            destroyer(finish);
+            return;
         } catch (...) {
+            // Cleanup failure cannot strand the owner thread.
         }
     }
-    // Runs on the owner thread: if the entry's box held the last reference
-    // to T, T's destructor runs here, on the owner (see publishTypedSuccess).
-    erased.reset();
-    {
-        std::lock_guard<std::mutex> lock(mu_);
-        state_.store(State::Destroyed, std::memory_order_release);
-    }
-    shutdownOwnerLoop();
+    finish();
 }
 
 // -----------------------------------------------------------------------------
@@ -390,7 +391,7 @@ void postSharedResourceSettlement(EventLoop* loop, SharedResourceEntry::SettleFn
 
 void publishSharedResourceSuccess(const std::shared_ptr<SharedResourceEntry>& entry,
                                   std::shared_ptr<void> erasedValue,
-                                  std::function<void()> destroyer) noexcept {
+                                  OwnerCleanup destroyer) noexcept {
     try {
         std::vector<SharedResourceEntry::Waiter> waiters;
         std::shared_ptr<void> snapshot;

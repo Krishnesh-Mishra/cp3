@@ -14,7 +14,7 @@ console.log(await res.text());
 app.close();
 }
 {
-const app = createServer({ threads: 4 });
+const app = createServer();
 app.get("/ping", (req, res) => {
   res.text("ok");
 });
@@ -52,7 +52,7 @@ console.log(await second.text());
 app.close();
 }
 {
-const app = createServer({ threads: 2 });
+const app = createServer();
 app.get("/health", (req, res) => {
   res.text("ok");
 });

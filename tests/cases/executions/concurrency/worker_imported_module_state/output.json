@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "worker:1 worker:12 worker:1 worker:123\n",
+  "exitCode": 0
+}

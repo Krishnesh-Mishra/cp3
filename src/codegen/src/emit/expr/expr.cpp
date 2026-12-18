@@ -10,6 +10,7 @@
 // live in emit_call.cpp; the async / promise / timer surface in emit_async.cpp.
 // =============================================================================
 #include "detail/generator/generator.h"
+#include "cp3/core/shared_memory_types.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -742,6 +743,8 @@ std::string Generator::emitRangeValue(const RangeExpr& r) {
 // `new EventEmitter()` (D74), and the JS-compat family constructors;
 // anything else reports.
 std::string Generator::emitNewExprValue(const NewExpr& n) {
+    if (std::string shared = emitSharedMemoryNew(n); !shared.empty()) return shared;
+    if (std::string message = emitMessagingNew(n); !message.empty()) return message;
     if (std::string model = emitModelNew(n); !model.empty()) {
         return model;
     }
@@ -836,7 +839,8 @@ std::string Generator::emitMemberRead(const MemberExpr& m) {
             // through the optional's value itself.
             const ClassModel* recvModel =
                 classModelOf(stripNullish(recvType));
-            bool isHandle = recvModel != nullptr;
+            const bool sharedMemory = isSharedMemoryType(stripNullish(recvType));
+            bool isHandle = recvModel != nullptr || sharedMemory;
             std::vector<ObjectField> recvFields;
             if (!isHandle) {
                 std::string structName;
@@ -876,7 +880,8 @@ std::string Generator::emitMemberRead(const MemberExpr& m) {
                    expr(*m.object) +
                    "; if (!cp3_o.has_value()) return std::nullopt; "
                    "return cp3_o.value()" +
-                   (isHandle ? "->" : ".") + mapIdent(m.property) + "; })()";
+                   (isHandle ? "->" : ".") + mapIdent(m.property) +
+                   (sharedMemory ? "()" : "") + "; })()";
         }
     }
     // A class / interface / object model member read first (spec 15); then the

@@ -1,0 +1,8 @@
+import { left } from "./left.cp3";
+import { right } from "./right.cp3";
+
+export default (thread: Thread<string, string>) => {
+  thread.on("message", (_value) => {
+    thread.postMessage(left() + " " + String(right()));
+  });
+};

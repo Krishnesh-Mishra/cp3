@@ -14,7 +14,7 @@ the field values plus the payload and output lengths into one integer:
 The payload is one representative API record with 11 fields: `id` (number),
 `name`, `email` (strings), `active` (boolean), `score` (number), `title`,
 `company`, `city`, `country` (strings), `tags` (`string[]`, 6 entries) and
-`samples` (`f64[]`, 10 entries). It is ASCII-only, so character counts and
+`samples` (`number[]`, 10 entries). It is ASCII-only, so character counts and
 byte counts agree in every language.
 
 Each of the 20,000 iterations does exactly this:
@@ -65,7 +65,7 @@ primitives and one-level primitive arrays (`src/std/json/codegen.cpp`,
 `recordFields()` / `recordFieldOf()`), and `JSON.stringify` lowers an
 object-shaped value only through an object literal (`emitJsonStringify()`
 rejects the rest with CP3002). The payload therefore uses scalars plus
-`string[]` and `f64[]`, which round-trip today. The wave report
+`string[]` and `number[]`, which round-trip today. The wave report
 (`build/scratch/rounds/WAVE-BENCH-JSON-ASYNC-REPORT.md`) ranks nested objects
 and arrays of records as a JSON gap; the entries can adopt them unchanged once
 the surface accepts them.
@@ -107,18 +107,18 @@ Rerun the row through the suite with `python benchmarks/runner/run_benchmark.py
 
 ## Results
 
-<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":78.38,"bestMs":75.5,"p95Ms":345.6,"cv":77.4,"rss":6.3,"binKiB":902},{"lang":"js","kind":"slower","x":1.35,"medianMs":105.9,"bestMs":101.9,"p95Ms":125.3,"cv":7,"rss":40.8},{"lang":"go","kind":"slower","x":1.86,"medianMs":145.7,"bestMs":140,"p95Ms":515.7,"cv":64.3,"rss":13.1,"binKiB":2154},{"lang":"java","kind":"slower","x":2.89,"medianMs":226.7,"bestMs":205.2,"p95Ms":270.4,"cv":8.2,"rss":155.7,"binKiB":4},{"lang":"python","kind":"slower","x":3.53,"medianMs":276.5,"bestMs":273.6,"p95Ms":311.8,"cv":4.5,"rss":12.7}]} />
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":69.56,"bestMs":55.62,"p95Ms":307,"cv":81.3,"rss":6.9,"binKiB":883},{"lang":"js","kind":"slower","x":1.82,"medianMs":126.8,"bestMs":110.3,"p95Ms":158.9,"cv":15.4,"rss":42.9},{"lang":"go","kind":"slower","x":2.29,"medianMs":159.1,"bestMs":147,"p95Ms":517.9,"cv":71.4,"rss":12.6,"binKiB":2154},{"lang":"java","kind":"slower","x":3.84,"medianMs":267.1,"bestMs":253.7,"p95Ms":294.3,"cv":7.2,"rss":152.8,"binKiB":4},{"lang":"python","kind":"slower","x":4.25,"medianMs":295.4,"bestMs":282.4,"p95Ms":343.4,"cv":8,"rss":12.6}]} />
 
-_Updated 2026-12-03T23:43:49 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:34:15 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  ◆ json-roundtrip  expected = 664346 | 20,000 parse+stringify round trips of one 310-byte record | median/best/p95 ms; CV = var…
+  ◆ json-roundtrip  expected = 664346 | 20,000 parse+stringify round trips of one 310-byte record | median/best/p95 ms…
   lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
   ────────────────────────────────────────────────────────────────────────
-  cp3         78.38    75.50   345.6  77.4      baseline      6.3      902
-  js          105.9    101.9   125.3   7.0  1.35x slower     40.8        -
-  go          145.7    140.0   515.7  64.3  1.86x slower     13.1     2154
-  java        226.7    205.2   270.4   8.2  2.89x slower    155.7        4
-  python      276.5    273.6   311.8   4.5  3.53x slower     12.7        -
+  cp3         69.56    55.62   307.0  81.3      baseline      6.9      883
+  js          126.8    110.3   158.9  15.4  1.82x slower     42.9        -
+  go          159.1    147.0   517.9  71.4  2.29x slower     12.6     2154
+  java        267.1    253.7   294.3   7.2  3.84x slower    152.8        4
+  python      295.4    282.4   343.4   8.0  4.25x slower     12.6        -
     ✓  output verified: 5/5 match oracle '664346'
 ```

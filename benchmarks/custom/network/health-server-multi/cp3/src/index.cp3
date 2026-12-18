@@ -1,47 +1,24 @@
-import { createServer } from "std/network";
+import { createServer } from "./cluster/index.cp3";
 import console from "std/console";
 import os from "std/os";
 import process from "std/process";
 
-// health-server-multi (cp3 entry) -- D79 scale mode: one event loop and one
-// uWS app per logical CPU, with module-level state copied per loop.
-//
-// Contract, identical in every language entry:
-//   GET /healthz  -> 200 text/plain "ok"
-//   GET /         -> 200 text/plain "health-server ok"
-//   anything else -> 404 text/plain "not found"
-//
-// There is no per-request state to isolate here; handlers run on the loop that
-// owns their connection, and a connection never changes loops. Binds
-// 127.0.0.1 only and takes the port as argv[1] (default 8080).
-//
-// The listen port is u16 and the server accepts up to 64 worker threads.
+// Preserve the runner's argv[1] port contract and its maximum of 64 workers.
 
 let port: u16 = 8080;
 if (process.argv.length > 1) {
   try {
     port = parseTo<u16>(process.argv[1]);
-  } catch (error) {
+  } catch {
     console.error("Expected a port from 0 through 65535");
     process.exit(2);
   }
 }
-const LOOPS: usize = os.cpus();
-const threads: u8 = parseTo<u8>(LOOPS > 64 ? 64 : LOOPS);
-const app = createServer({ threads: threads });
-
-app.get("/healthz", (req, res) => {
-  res.text("ok");
-});
-
-app.get("/", (req, res) => {
-  res.text("health-server ok");
-});
-
-app.use((req, res, next) => {
-  res.status(404).text("not found");
-});
-
-app.listen(port, () => {
-  console.log(`listening on http://127.0.0.1:${port} (${threads} loops)`);
-});
+const cores: usize = os.cpus();
+let threads: usize = 1;
+if (cores > 0) {
+  threads = cores > 64 ? 64 : cores;
+}
+process.env.set("PORT", `${port}`);
+console.log(`supervisor: starting ${threads} worker(s) on port ${port}`);
+await createServer(threads);

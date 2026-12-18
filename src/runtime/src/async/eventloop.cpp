@@ -205,7 +205,37 @@ struct EventLoop::IncomingQueue {
 };
 
 EventLoop::EventLoop() : incomingQueue_(std::make_unique<IncomingQueue>()) {}
-EventLoop::~EventLoop() = default;
+EventLoop::~EventLoop() {
+    for (const auto& binding : threadBindings_) {
+        std::lock_guard<std::mutex> lock(binding->mutex_);
+        binding->loop_ = nullptr;
+    }
+}
+
+std::shared_ptr<EventLoop::ThreadBinding> EventLoop::bindThreadProducer() {
+    std::erase_if(threadBindings_, [](const auto& binding) {
+        return binding.use_count() == 1;
+    });
+    auto binding = std::make_shared<ThreadBinding>();
+    threadBindings_.push_back(binding);
+    binding->loop_ = this;
+    retainExternal();
+    return binding;
+}
+
+bool EventLoop::ThreadBinding::post(Task task) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (loop_ == nullptr || !retained_) return false;
+    loop_->postFromThread(std::move(task));
+    return true;
+}
+
+void EventLoop::ThreadBinding::release() noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!retained_) return;
+    retained_ = false;
+    if (loop_ != nullptr) loop_->releaseExternal();
+}
 
 // --- scheduling -------------------------------------------------------------
 

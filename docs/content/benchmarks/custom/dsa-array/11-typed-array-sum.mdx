@@ -46,7 +46,7 @@ the workload.
 - python: `array('d')` / `bytearray` (the stdlib typed-array shapes).
 - cp3: built-in `Float64Array` / `Uint8Array` and their `ArrayBuffer`
   backreferences. cp3's typed-array element read with a runtime index is typed
-  `f64 | null | undefined`, and arithmetic on that union does not codegen
+  `number | null | undefined`, and arithmetic on that union does not codegen
   yet, so the cp3 entry reads the same buffers through `DataView` views
   (`getFloat64(..., true)` and `getUint8`). The storage, fill and indexing
   writes are the typed arrays themselves; only the scalar read path goes
@@ -91,23 +91,24 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only typed-array
 
 ## Results
 
-<CaseResults data={[{"lang":"cpp","kind":"faster","x":1.43,"medianMs":28.94,"bestMs":27.43,"p95Ms":97.58,"cv":59.8,"rss":12.9,"binKiB":24},{"lang":"rust","kind":"faster","x":1.1,"medianMs":37.63,"bestMs":32.89,"p95Ms":292,"cv":126.5,"rss":12.9,"binKiB":843},{"lang":"cp3","kind":"baseline","x":null,"medianMs":41.41,"bestMs":39.41,"p95Ms":247,"cv":97.2,"rss":14.8,"binKiB":562},{"lang":"go","kind":"slower","x":1.39,"medianMs":57.73,"bestMs":37.72,"p95Ms":484.5,"cv":123.2,"rss":15.6,"binKiB":1750},{"lang":"js","kind":"slower","x":2.45,"medianMs":101.6,"bestMs":94.31,"p95Ms":125.2,"cv":9.1,"rss":49},{"lang":"java","kind":"slower","x":3.94,"medianMs":163.1,"bestMs":106.6,"p95Ms":199.7,"cv":24.5,"rss":48.5,"binKiB":1},{"lang":"python","kind":"slower","x":36.03,"medianMs":1492,"bestMs":1446.6,"p95Ms":1698.3,"cv":5.9,"rss":20.2}]} />
+<CaseResults data={[{"lang":"cpp","kind":"faster","x":2.17,"medianMs":29.38,"bestMs":27.92,"p95Ms":100.2,"cv":68.4,"rss":13.3,"binKiB":22},{"lang":"rust","kind":"faster","x":1.81,"medianMs":35.17,"bestMs":33.94,"p95Ms":154.9,"cv":91.4,"rss":13.4,"binKiB":842},{"lang":"go","kind":"faster","x":1.15,"medianMs":55.21,"bestMs":38.1,"p95Ms":227.3,"cv":89.4,"rss":15.9,"binKiB":1750},{"lang":"cp3","kind":"baseline","x":null,"medianMs":63.72,"bestMs":41.72,"p95Ms":294.6,"cv":91.4,"rss":15.4,"binKiB":548},{"lang":"js","kind":"slower","x":1.7,"medianMs":108.3,"bestMs":97.37,"p95Ms":117.9,"cv":7.3,"rss":51.5},{"lang":"java","kind":"slower","x":1.74,"medianMs":110.8,"bestMs":105.8,"p95Ms":180.7,"cv":25.7,"rss":47.8,"binKiB":1},{"lang":"python","kind":"slower","x":22.9,"medianMs":1459,"bestMs":1448,"p95Ms":1481.5,"cv":1,"rss":20.2}]} />
 
-_Updated 2026-12-03T23:39:20 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:33:13 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
   ◆ typed-array-sum  expected = 135618465 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  ──────────────────────────────────────────────────────────────────────────
-  cpp         28.94    27.43   97.58   59.8   1.43x faster     12.9       24
-  rust        37.63    32.89   292.0  126.5   1.10x faster     12.9      843
-  cp3         41.41    39.41   247.0   97.2       baseline     14.8      562
-  go          57.73    37.72   484.5  123.2   1.39x slower     15.6     1750
-  js          101.6    94.31   125.2    9.1   2.45x slower     49.0        -
-  java        163.1    106.6   199.7   24.5   3.94x slower     48.5        1
-  python     1492.0   1446.6  1698.3    5.9  36.03x slower     20.2        -
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  cpp         29.38    27.92   100.2  68.4   2.17x faster     13.3       22
+  rust        35.17    33.94   154.9  91.4   1.81x faster     13.4      842
+  go          55.21    38.10   227.3  89.4   1.15x faster     15.9     1750
+  cp3         63.72    41.72   294.6  91.4       baseline     15.4      548
+  js          108.3    97.37   117.9   7.3   1.70x slower     51.5        -
+  java        110.8    105.8   180.7  25.7   1.74x slower     47.8        1
+  python     1459.0   1448.0  1481.5   1.0  22.90x slower     20.2        -
     ✓  output verified: 7/7 match oracle '135618465'
 
-gate: BIG WARN (fix this): typed-array-sum: cp3 41 ms is 1.43x cpp (29 ms), tripwire 1.20x
-gate: WARN typed-array-sum: cp3 41 ms is 1.10x rust (38 ms), watch 1.05x
+gate: BIG WARN (fix this): typed-array-sum: cp3 64 ms is 2.17x cpp (29 ms), tripwire 1.20x
+gate: BIG WARN (fix this): typed-array-sum: cp3 64 ms is 1.81x rust (35 ms), tripwire 1.20x
+gate: BIG WARN (fix this): typed-array-sum: cp3 64 ms is 1.15x go (55 ms), tripwire 1.00x
 ```

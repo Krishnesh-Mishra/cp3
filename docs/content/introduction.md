@@ -35,9 +35,8 @@ We call CP3 a **surface-level language**. At the surface, you work with familiar
 ```ts
 import { createServer } from "std/network";
 import console from "std/console";
-import os from "std/os";
 
-const app = createServer({ threads: os.cpus() });
+const app = createServer();
 
 app.get("/hello/:name", (req, res) => {
   const name = req.params.get("name");
@@ -49,7 +48,7 @@ app.listen(3000, () => {
 });
 ```
 
-That's a multi-core HTTP server with routing and JSON responses, built entirely with the standard library.
+This server handles asynchronous requests on one event loop. For a service with one HTTP loop per worker, see [HTTP Worker clusters](/standard-library/25-concurrency/06-http-worker-clusters.md).
 
 [Download CP3](https://github.com/Krishnesh-Mishra/cp3/releases/latest), save the example as `main.cp3`, and run it.
 
@@ -105,7 +104,7 @@ const sum: i32 = sdk.demo_add(left, right);
 
 Publish a `.cp3pak` with a CP3 API so other developers can use the SDK through a regular import. The package can carry the binding and SDK assets. Document any libraries or drivers users need to install separately.
 
-[Native library guide](./package-management/03-native-libraries/index.md) · [Package a native binding](./package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) · [PostgreSQL application](https://github.com/Krishnesh-Mishra/cp3/blob/master/examples/servers/postgres-registration)
+[Native library guide](./package-management/03-native-libraries/index.md) · [Package a native binding](./package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) · [PostgreSQL application](https://github.com/Krishnesh-Mishra/cp3/blob/master/examples/postgres-registration)
 
 ### Batteries included
 

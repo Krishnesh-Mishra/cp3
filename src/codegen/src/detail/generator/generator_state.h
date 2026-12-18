@@ -341,6 +341,8 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // module bindings become `thread_local`, and their runtime initializers are
     // replayed on every loop thread through `cp3_init_module_state()`.
     bool scaleMode_ = false;
+    bool workerProgramModule_ = false;
+    std::string workerStaticBlockInits_;
     std::vector<std::string> moduleInitLines_;
     bool needsFs_ = false;         // std/fs -> cp3/std/fs.hpp include
     bool needsIo_ = false;         // std/io -> cp3/std/io.hpp include
@@ -358,6 +360,8 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     bool needsParallel_ = false;      // parallel.* -> cp3/parallel/parallel.hpp
     bool needsWorker_ = false;        // new Worker(...) -> cp3/parallel/worker.hpp
     bool needsSharedResource_ = false;  // SharedResource<T> -> cp3/parallel/shared_resource.hpp
+    bool needsSharedMemory_ = false;  // cp3/parallel/shared_array.hpp
+    bool needsMessaging_ = false;  // cp3/parallel/message_value.hpp
     // The local names this unit imports as `SharedResource` from
     // "std/concurrency" (exact or aliased), collected in runUnit: the
     // constructor recognition keys on them (sema mirrors via importedName).

@@ -9,26 +9,27 @@ Run: `python benchmarks/runner/run_benchmark.py --only calc`
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":1.19,"medianMs":11.74,"bestMs":10.9,"p95Ms":103.5,"cv":138.7,"rss":3.1,"binKiB":61},{"lang":"cpp","kind":"faster","x":1.13,"medianMs":12.35,"bestMs":11.53,"p95Ms":103.3,"cv":133,"rss":4.7,"binKiB":63},{"lang":"rust","kind":"faster","x":1.09,"medianMs":12.77,"bestMs":8.9,"p95Ms":218,"cv":198.8,"rss":4.8,"binKiB":843},{"lang":"cp3","kind":"baseline","x":null,"medianMs":13.98,"bestMs":12.67,"p95Ms":224.9,"cv":155.5,"rss":6.3,"binKiB":522},{"lang":"go","kind":"slower","x":1.1,"medianMs":15.42,"bestMs":11.6,"p95Ms":332.5,"cv":213.6,"rss":4.3,"binKiB":1754},{"lang":"python","kind":"slower","x":5.63,"medianMs":78.74,"bestMs":76.7,"p95Ms":115.9,"cv":15.2,"rss":11.6},{"lang":"js","kind":"slower","x":6.11,"medianMs":85.41,"bestMs":73.76,"p95Ms":104.4,"cv":11.9,"rss":44.4},{"lang":"java","kind":"slower","x":7.28,"medianMs":101.7,"bestMs":93.63,"p95Ms":143.3,"cv":16,"rss":41.8,"binKiB":2}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.61,"medianMs":10.65,"bestMs":9.1,"p95Ms":169.2,"cv":170.5,"rss":5.2,"binKiB":842},{"lang":"go","kind":"faster","x":1.22,"medianMs":14.03,"bestMs":11.8,"p95Ms":233.5,"cv":171.6,"rss":5.7,"binKiB":1754},{"lang":"cpp","kind":"faster","x":1.2,"medianMs":14.32,"bestMs":12.82,"p95Ms":82.03,"cv":99.4,"rss":4.7,"binKiB":54},{"lang":"cp3","kind":"baseline","x":null,"medianMs":17.13,"bestMs":12.32,"p95Ms":256.1,"cv":124,"rss":7,"binKiB":526},{"lang":"goose","kind":"slower","x":1.6,"medianMs":27.36,"bestMs":9.59,"p95Ms":75.35,"cv":71.8,"rss":3.3,"binKiB":58},{"lang":"python","kind":"slower","x":4.44,"medianMs":76.12,"bestMs":73.8,"p95Ms":107.6,"cv":17.3,"rss":11.4},{"lang":"js","kind":"slower","x":4.47,"medianMs":76.59,"bestMs":71.88,"p95Ms":89.15,"cv":8.3,"rss":45.9},{"lang":"java","kind":"slower","x":5.48,"medianMs":93.82,"bestMs":93.17,"p95Ms":111.6,"cv":9,"rss":42.3,"binKiB":2}]} />
 
-_Updated 2026-12-03T23:51:11 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T10:29:21 by `python benchmarks/runner/run_benchmark.py --only calc --reps 5`._
 
 ```text
-  ◆ calc  expected = 3750
+  * calc  expected = 3750
 1250
 580458 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  ─────────────────────────────────────────────────────────────────────────
-  goose       11.74    10.90   103.5  138.7  1.19x faster      3.1       61
-  cpp         12.35    11.53   103.3  133.0  1.13x faster      4.7       63
-  rust        12.77     8.90   218.0  198.8  1.09x faster      4.8      843
-  cp3         13.98    12.67   224.9  155.5      baseline      6.3      522
-  go          15.42    11.60   332.5  213.6  1.10x slower      4.3     1754
-  python      78.74    76.70   115.9   15.2  5.63x slower     11.6        -
-  js          85.41    73.76   104.4   11.9  6.11x slower     44.4        -
-  java        101.7    93.63   143.3   16.0  7.28x slower     41.8        2
-    ✓  output verified: 8/8 match oracle '3750\n1250\n580458'
+  -------------------------------------------------------------------------
+  rust        10.65     9.10   169.2  170.5  1.61x faster      5.2      842
+  go          14.03    11.80   233.5  171.6  1.22x faster      5.7     1754
+  cpp         14.32    12.82   82.03   99.4  1.20x faster      4.7       54
+  cp3         17.13    12.32   256.1  124.0      baseline      7.0      526
+  goose       27.36     9.59   75.35   71.8  1.60x slower      3.3       58
+  python      76.12    73.80   107.6   17.3  4.44x slower     11.4        -
+  js          76.59    71.88   89.15    8.3  4.47x slower     45.9        -
+  java        93.82    93.17   111.6    9.0  5.48x slower     42.3        2
+    +  output verified: 8/8 match oracle '3750\n1250\n580458'
 
-gate: WARN calc: cp3 14 ms is 1.13x cpp (12 ms), watch 1.05x
-gate: WARN calc: cp3 14 ms is 1.09x rust (13 ms), watch 1.05x
+gate: WARN calc: cp3 17 ms is 1.20x cpp (14 ms), watch 1.05x
+gate: BIG WARN (fix this): calc: cp3 17 ms is 1.61x rust (11 ms), tripwire 1.20x
+gate: BIG WARN (fix this): calc: cp3 17 ms is 1.22x go (14 ms), tripwire 1.00x
 ```

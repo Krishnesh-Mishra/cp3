@@ -1,6 +1,6 @@
 import { compression, createServer } from "std/network";
 
-const app = createServer({ threads: 2 });
+const app = createServer();
 function makePayload(): string { return "compression makes repeated text smaller.\n".repeat(100); }
 app.get("/unmounted", (req, res): undefined => { res.text(makePayload()); });
 app.use("/forced", compression({ threshold: 0, enforceEncoding: "gzip" }));

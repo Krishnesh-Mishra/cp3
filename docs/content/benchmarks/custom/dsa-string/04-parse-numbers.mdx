@@ -50,27 +50,25 @@ slice; the algorithms are otherwise identical.
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":5.22,"medianMs":45.51,"bestMs":41.3,"p95Ms":334.8,"cv":119.7,"rss":18,"binKiB":843},{"lang":"goose","kind":"faster","x":4.15,"medianMs":57.2,"bestMs":56.13,"p95Ms":153.2,"cv":62.8,"rss":21.9,"binKiB":59},{"lang":"cpp","kind":"faster","x":2.28,"medianMs":104,"bestMs":85.1,"p95Ms":198.7,"cv":47.1,"rss":18.5,"binKiB":25},{"lang":"java","kind":"faster","x":1.69,"medianMs":140.3,"bestMs":139,"p95Ms":176.7,"cv":14,"rss":72.4,"binKiB":2},{"lang":"go","kind":"faster","x":1.63,"medianMs":145.7,"bestMs":63.95,"p95Ms":695.9,"cv":113.9,"rss":21.4,"binKiB":1754},{"lang":"cp3","kind":"baseline","x":null,"medianMs":237.5,"bestMs":101.5,"p95Ms":280.9,"cv":45.3,"rss":51.5,"binKiB":530},{"lang":"js","kind":"slower","x":1.28,"medianMs":303,"bestMs":301.2,"p95Ms":331.2,"cv":5.4,"rss":146.8},{"lang":"python","kind":"slower","x":4.81,"medianMs":1142.4,"bestMs":1135.8,"p95Ms":1266,"cv":6.2,"rss":48.8}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":2.18,"medianMs":34.79,"bestMs":33.38,"p95Ms":106.8,"cv":66.3,"rss":21.5,"binKiB":59},{"lang":"rust","kind":"faster","x":2.04,"medianMs":37.16,"bestMs":36.43,"p95Ms":188.3,"cv":100.6,"rss":18.6,"binKiB":843},{"lang":"go","kind":"faster","x":1.54,"medianMs":49.22,"bestMs":46.73,"p95Ms":419.8,"cv":124.9,"rss":21.5,"binKiB":1754},{"lang":"cp3","kind":"baseline","x":null,"medianMs":75.91,"bestMs":75.05,"p95Ms":373,"cv":81,"rss":52.3,"binKiB":533},{"lang":"cpp","kind":"slower","x":1.01,"medianMs":76.72,"bestMs":76.12,"p95Ms":155.2,"cv":38.1,"rss":18.6,"binKiB":25},{"lang":"java","kind":"slower","x":2.29,"medianMs":173.8,"bestMs":138.8,"p95Ms":187.2,"cv":11.9,"rss":72.5,"binKiB":2},{"lang":"js","kind":"slower","x":3.18,"medianMs":241,"bestMs":226.1,"p95Ms":254,"cv":5.3,"rss":147.7},{"lang":"python","kind":"slower","x":14.9,"medianMs":1131.3,"bestMs":1121.6,"p95Ms":1138.3,"cv":0.6,"rss":51.1}]} />
 
-_Updated 2026-12-09T15:36:02 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-13T09:18:35 by `python benchmarks/runner/run_benchmark.py --only parse-numbers --reps 5`._
 
 ```text
   * parse-numbers  expected = 200000
 61894 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  rust        45.51    41.30   334.8  119.7  5.22x faster     18.0      843
-  goose       57.20    56.13   153.2   62.8  4.15x faster     21.9       59
-  cpp         104.0    85.10   198.7   47.1  2.28x faster     18.5       25
-  java        140.3    139.0   176.7   14.0  1.69x faster     72.4        2
-  go          145.7    63.95   695.9  113.9  1.63x faster     21.4     1754
-  cp3         237.5    101.5   280.9   45.3      baseline     51.5      530
-  js          303.0    301.2   331.2    5.4  1.28x slower    146.8        -
-  python     1142.4   1135.8  1266.0    6.2  4.81x slower     48.8        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  goose       34.79    33.38   106.8   66.3   2.18x faster     21.5       59
+  rust        37.16    36.43   188.3  100.6   2.04x faster     18.6      843
+  go          49.22    46.73   419.8  124.9   1.54x faster     21.5     1754
+  cp3         75.91    75.05   373.0   81.0       baseline     52.3      533
+  cpp         76.72    76.12   155.2   38.1   1.01x slower     18.6       25
+  java        173.8    138.8   187.2   11.9   2.29x slower     72.5        2
+  js          241.0    226.1   254.0    5.3   3.18x slower    147.7        -
+  python     1131.3   1121.6  1138.3    0.6  14.90x slower     51.1        -
     +  output verified: 8/8 match oracle '200000\n61894'
 
-gate: BIG WARN (fix this): parse-numbers: cp3 238 ms is 2.28x cpp (104 ms), tripwire 1.20x
-gate: BIG WARN (fix this): parse-numbers: cp3 238 ms is 5.22x rust (46 ms), tripwire 1.20x
-gate: BIG WARN (fix this): parse-numbers: cp3 238 ms is 1.63x go (146 ms), tripwire 1.00x
-gate: BIG WARN (fix this): parse-numbers: cp3 238 ms is 1.69x java (140 ms), tripwire 1.00x
+gate: BIG WARN (fix this): parse-numbers: cp3 76 ms is 2.04x rust (37 ms), tripwire 1.20x
+gate: BIG WARN (fix this): parse-numbers: cp3 76 ms is 1.54x go (49 ms), tripwire 1.00x
 ```

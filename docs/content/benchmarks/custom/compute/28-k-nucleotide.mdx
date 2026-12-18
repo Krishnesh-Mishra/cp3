@@ -95,7 +95,7 @@ most-frequent scan, folds and output are identical.
   (all small) are plain Numbers in plain `Array`s.
 - python: plain `int` lists; every stream operation that can overflow
   is masked to 64 bits.
-- cp3: use `u64` for exact integers;
+- cp3: exact `u64`;
   `parseTo<i64>` converts each stream code before storing it in the
   `i64[]` sequence; `counts` is a fresh `i64[]` push-filled with zeros
   per phase.
@@ -104,28 +104,25 @@ most-frequent scan, folds and output are identical.
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":13.56,"medianMs":10.73,"bestMs":10.6,"p95Ms":261.2,"cv":153.6,"rss":5.8,"binKiB":840},{"lang":"cpp","kind":"faster","x":11.13,"medianMs":13.08,"bestMs":11.99,"p95Ms":165.3,"cv":139,"rss":6.2,"binKiB":20},{"lang":"go","kind":"faster","x":11.11,"medianMs":13.09,"bestMs":11.86,"p95Ms":454,"cv":159.7,"rss":3.4,"binKiB":1751},{"lang":"goose","kind":"faster","x":8.43,"medianMs":17.26,"bestMs":12.37,"p95Ms":164,"cv":133.5,"rss":5.9,"binKiB":57},{"lang":"java","kind":"faster","x":1.56,"medianMs":93.14,"bestMs":90.41,"p95Ms":110.6,"cv":11.2,"rss":39.8,"binKiB":1},{"lang":"js","kind":"faster","x":1.33,"medianMs":109.3,"bestMs":103.4,"p95Ms":118,"cv":6.7,"rss":44.2},{"lang":"cp3","kind":"baseline","x":null,"medianMs":145.5,"bestMs":15.3,"p95Ms":165,"cv":74.9,"rss":10,"binKiB":526},{"lang":"python","kind":"slower","x":1.88,"medianMs":273.1,"bestMs":264.4,"p95Ms":290.5,"cv":4.8,"rss":12.6}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.41,"medianMs":10.47,"bestMs":10.02,"p95Ms":150.2,"cv":162.8,"rss":2.1,"binKiB":840},{"lang":"go","kind":"faster","x":1.18,"medianMs":12.59,"bestMs":12.09,"p95Ms":307.7,"cv":183.9,"rss":7.7,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":14.8,"bestMs":13.24,"p95Ms":287.6,"cv":128.3,"rss":6.6,"binKiB":529},{"lang":"goose","kind":"slower","x":1.27,"medianMs":18.74,"bestMs":13.8,"p95Ms":96.19,"cv":106.3,"rss":5.8,"binKiB":57},{"lang":"cpp","kind":"slower","x":1.46,"medianMs":21.68,"bestMs":17.59,"p95Ms":77.89,"cv":82.9,"rss":5.8,"binKiB":20},{"lang":"java","kind":"slower","x":6.38,"medianMs":94.42,"bestMs":93.62,"p95Ms":106.2,"cv":5.6,"rss":40,"binKiB":1},{"lang":"js","kind":"slower","x":6.71,"medianMs":99.3,"bestMs":95.2,"p95Ms":108,"cv":4.9,"rss":46.3},{"lang":"python","kind":"slower","x":19.14,"medianMs":283.3,"bestMs":256.3,"p95Ms":321.1,"cv":9.8,"rss":12.6}]} />
 
-_Updated 2026-12-09T15:27:29 by `python benchmarks/runner/run_benchmark.py --only k-nucleotide --reps 3`._
+_Updated 2026-12-13T11:06:19 by `python benchmarks/runner/run_benchmark.py --only k-nucleotide --reps 5`._
 
 ```text
   * k-nucleotide  expected = 200000
 32755 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  rust        10.73    10.60   261.2  153.6  13.56x faster      5.8      840
-  cpp         13.08    11.99   165.3  139.0  11.13x faster      6.2       20
-  go          13.09    11.86   454.0  159.7  11.11x faster      3.4     1751
-  goose       17.26    12.37   164.0  133.5   8.43x faster      5.9       57
-  java        93.14    90.41   110.6   11.2   1.56x faster     39.8        1
-  js          109.3    103.4   118.0    6.7   1.33x faster     44.2        -
-  cp3         145.5    15.30   165.0   74.9       baseline     10.0      526
-  python      273.1    264.4   290.5    4.8   1.88x slower     12.6        -
+  rust        10.47    10.02   150.2  162.8   1.41x faster      2.1      840
+  go          12.59    12.09   307.7  183.9   1.18x faster      7.7     1751
+  cp3         14.80    13.24   287.6  128.3       baseline      6.6      529
+  goose       18.74    13.80   96.19  106.3   1.27x slower      5.8       57
+  cpp         21.68    17.59   77.89   82.9   1.46x slower      5.8       20
+  java        94.42    93.62   106.2    5.6   6.38x slower     40.0        1
+  js          99.30    95.20   108.0    4.9   6.71x slower     46.3        -
+  python      283.3    256.3   321.1    9.8  19.14x slower     12.6        -
     +  output verified: 8/8 match oracle '200000\n32755'
 
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 11.13x cpp (13 ms), tripwire 1.20x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 13.56x rust (11 ms), tripwire 1.20x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 11.11x go (13 ms), tripwire 1.00x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 1.33x js (109 ms), tripwire 1.00x
-gate: BIG WARN (fix this): k-nucleotide: cp3 145 ms is 1.56x java (93 ms), tripwire 1.00x
+gate: BIG WARN (fix this): k-nucleotide: cp3 15 ms is 1.41x rust (10 ms), tripwire 1.20x
+gate: BIG WARN (fix this): k-nucleotide: cp3 15 ms is 1.18x go (13 ms), tripwire 1.00x
 ```

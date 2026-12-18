@@ -45,6 +45,7 @@ struct ImportedBinding {
     // runs its own sema, but the class table is not part of the sema
     // result; this lets the consumer reconstruct it on demand).
     const ClassDeclaration* classDecl = nullptr;
+    const SemaResult* classOwnerSema = nullptr;
     // For an interface export: points at the defining declaration so the
     // consumer TU can re-register the interface's shape with the same
     // label both sides agree on (v0.2.4 typed-bus map links).

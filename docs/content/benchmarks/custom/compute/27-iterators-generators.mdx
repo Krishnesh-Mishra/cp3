@@ -74,28 +74,24 @@ each language differ:
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":7.91,"medianMs":22.42,"bestMs":21.41,"p95Ms":160,"cv":117.3,"rss":8.2,"binKiB":57},{"lang":"cpp","kind":"faster","x":5.29,"medianMs":33.53,"bestMs":23.84,"p95Ms":174.4,"cv":109.1,"rss":8.5,"binKiB":20},{"lang":"rust","kind":"faster","x":5.22,"medianMs":34,"bestMs":32.44,"p95Ms":312,"cv":127.6,"rss":8.1,"binKiB":839},{"lang":"go","kind":"faster","x":4.33,"medianMs":41,"bestMs":28.83,"p95Ms":779.7,"cv":151.9,"rss":11.1,"binKiB":1752},{"lang":"java","kind":"faster","x":1.72,"medianMs":103,"bestMs":76.36,"p95Ms":105.9,"cv":17.1,"rss":41.8,"binKiB":1},{"lang":"js","kind":"faster","x":1.13,"medianMs":157.1,"bestMs":155.8,"p95Ms":180.1,"cv":8.3,"rss":63.1},{"lang":"cp3","kind":"baseline","x":null,"medianMs":177.4,"bestMs":25.17,"p95Ms":188.2,"cv":70,"rss":14.4,"binKiB":528},{"lang":"python","kind":"slower","x":2.32,"medianMs":410.9,"bestMs":379.1,"p95Ms":428,"cv":6.1,"rss":32.5}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.42,"medianMs":13.39,"bestMs":13.25,"p95Ms":165,"cv":155.4,"rss":8.6,"binKiB":839},{"lang":"goose","kind":"faster","x":1.12,"medianMs":16.97,"bestMs":15.38,"p95Ms":68.87,"cv":83.4,"rss":8,"binKiB":57},{"lang":"cpp","kind":"faster","x":1.03,"medianMs":18.5,"bestMs":16.59,"p95Ms":59.63,"cv":68.9,"rss":8,"binKiB":20},{"lang":"cp3","kind":"baseline","x":null,"medianMs":19,"bestMs":18.2,"p95Ms":266,"cv":117.8,"rss":10.2,"binKiB":530},{"lang":"go","kind":"slower","x":1.33,"medianMs":25.34,"bestMs":20.92,"p95Ms":351.2,"cv":161.6,"rss":10.7,"binKiB":1752},{"lang":"java","kind":"slower","x":4.45,"medianMs":84.55,"bestMs":79.71,"p95Ms":104.3,"cv":11.3,"rss":43.2,"binKiB":1},{"lang":"js","kind":"slower","x":7.86,"medianMs":149.3,"bestMs":138.4,"p95Ms":183.1,"cv":11.9,"rss":65.6},{"lang":"python","kind":"slower","x":19.65,"medianMs":373.2,"bestMs":364.9,"p95Ms":402.2,"cv":3.8,"rss":34.9}]} />
 
-_Updated 2026-12-09T15:02:59 by `python benchmarks/runner/run_benchmark.py --only iterators-generators --reps 3`._
+_Updated 2026-12-12T23:49:12 by `python benchmarks/runner/run_benchmark.py --only iterators-generators --reps 5`._
 
 ```text
   * iterators-generators  expected = 742858
 28501 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       22.42    21.41   160.0  117.3  7.91x faster      8.2       57
-  cpp         33.53    23.84   174.4  109.1  5.29x faster      8.5       20
-  rust        34.00    32.44   312.0  127.6  5.22x faster      8.1      839
-  go          41.00    28.83   779.7  151.9  4.33x faster     11.1     1752
-  java        103.0    76.36   105.9   17.1  1.72x faster     41.8        1
-  js          157.1    155.8   180.1    8.3  1.13x faster     63.1        -
-  cp3         177.4    25.17   188.2   70.0      baseline     14.4      528
-  python      410.9    379.1   428.0    6.1  2.32x slower     32.5        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        13.39    13.25   165.0  155.4   1.42x faster      8.6      839
+  goose       16.97    15.38   68.87   83.4   1.12x faster      8.0       57
+  cpp         18.50    16.59   59.63   68.9   1.03x faster      8.0       20
+  cp3         19.00    18.20   266.0  117.8       baseline     10.2      530
+  go          25.34    20.92   351.2  161.6   1.33x slower     10.7     1752
+  java        84.55    79.71   104.3   11.3   4.45x slower     43.2        1
+  js          149.3    138.4   183.1   11.9   7.86x slower     65.6        -
+  python      373.2    364.9   402.2    3.8  19.65x slower     34.9        -
     +  output verified: 8/8 match oracle '742858\n28501'
 
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 5.29x cpp (34 ms), tripwire 1.20x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 5.22x rust (34 ms), tripwire 1.20x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 4.33x go (41 ms), tripwire 1.00x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 1.13x js (157 ms), tripwire 1.00x
-gate: BIG WARN (fix this): iterators-generators: cp3 177 ms is 1.72x java (103 ms), tripwire 1.00x
+gate: BIG WARN (fix this): iterators-generators: cp3 19 ms is 1.42x rust (13 ms), tripwire 1.20x
 ```

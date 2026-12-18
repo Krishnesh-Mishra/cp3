@@ -33,6 +33,12 @@ void Analyzer::checkStmts(StmtList& body) {
         if (s) placeholderTypeDecl(*s);
     }
     for (auto& s : body) {
+        if (s && s->kind == NodeKind::ImportDeclaration) {
+            registerSharedMemoryImportTypes(static_cast<const ImportDeclaration&>(*s));
+            registerMessagingImportTypes(static_cast<const ImportDeclaration&>(*s));
+        }
+    }
+    for (auto& s : body) {
         if (s) hoistType(*s);
     }
     for (auto& s : body) {

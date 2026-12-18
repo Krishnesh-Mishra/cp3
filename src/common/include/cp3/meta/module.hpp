@@ -58,6 +58,7 @@ struct CompilationUnit {
     bool checked = false;
 
     bool isEntry = false;
+    bool isWorkerEntry = false;
     bool isPrelude = false;
     PreludeKind preludeKind = PreludeKind::None;
 
@@ -116,6 +117,9 @@ public:
     // each unit appears after the units it depends on. Cycles are tolerated
     // (ES-module semantics, §23) - a unit is emitted at most once.
     std::vector<CompilationUnit*> compilationOrder() const;
+    std::vector<CompilationUnit*> compilationOrder(CompilationUnit& root) const;
+    std::vector<CompilationUnit*> programOrder() const;
+    CompilationUnit* importWorkerGraph(ModuleGraph&& graph);
 
 private:
     std::vector<std::unique_ptr<CompilationUnit>> storage_;

@@ -59,6 +59,8 @@ struct ProgramNeeds {
     bool parallel = false;       // parallel.* -> cp3/parallel/parallel.hpp
     bool worker = false;         // new Worker(...) -> cp3/parallel/worker.hpp
     bool sharedResource = false;  // SharedResource<T> -> cp3/parallel/shared_resource.hpp
+    bool messaging = false;
+    bool sharedMemory = false;  // cp3/parallel/shared_array.hpp
     std::vector<std::string> workerHeaders;  // generated worker unit headers
     // The native bindings' headers (`import native "id" as alias`).
     std::vector<std::string> nativeHeaders;
@@ -73,6 +75,8 @@ struct ProgramUnitText {
     std::string mainBody;  // top-level statements (the module initializer)
     std::string sourceKey;  // the unit's logical module name (manifest identity)
     bool isEntry = false;  // the entry's body runs in main, not an initializer
+    bool usedByMain = true;
+    std::uint32_t unitId = 0;
     bool topLevelAwait = false;  // the unit's body needs a coroutine
     // Worker-program mode (the entry unit is a worker unit): the
     // `cp3_default` signature and entry-arrow body text, plus the full
@@ -80,6 +84,7 @@ struct ProgramUnitText {
     // initializers, the entry's top-level statements as the prologue,
     // then the arrow body). Empty for ordinary programs.
     std::string workerSignature;
+    std::string workerClassForwards;
     std::string workerEntryBody;
     std::string workerDefaultDef;
 };

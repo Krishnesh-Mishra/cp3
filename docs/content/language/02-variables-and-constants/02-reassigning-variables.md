@@ -61,7 +61,7 @@ function sneaky(): undefined {
 }
 ```
 
-The last one is the surprising case: capturing a `const` name in a function (a **closure** — defined in the [Functions chapter](/language/10-functions-and-closures/05-closures)) does not unlock it. A captured `const` stays read-only forever, wherever it is touched. A captured `let`, by contrast, may be updated through the closure, and the change is visible both inside and outside — the closures lesson proves this with running code.
+The last one is the surprising case: capturing a `const` name in a function (a **closure** — defined in the [Functions chapter](/language/08-functions-and-closures/05-closures)) does not unlock it. A captured `const` stays read-only forever, wherever it is touched. A captured `let`, by contrast, may be updated through the closure, and the change is visible both inside and outside — the closures lesson proves this with running code.
 
 ## Assignment still obeys the type
 
@@ -120,7 +120,7 @@ right = temp;
 
 Two further contexts:
 
-- **Assignment to a field of a fresh object literal** is checked against the literal's shape: adding a brand-new field name to a value whose shape is already fixed is an excess-property error. The [object shapes lesson](/language/11-objects-and-custom-types/02-object-shapes-and-interfaces) covers exactly when extra fields are allowed.
+- **Assignment to a field of a fresh object literal** is checked against the literal's shape: adding a brand-new field name to a value whose shape is already fixed is an excess-property error. The [object shapes lesson](/language/05-values-and-objects/objects/02-object-shapes-and-interfaces) covers exactly when extra fields are allowed.
 - **Numeric updates** are range-checked at the width of the type: incrementing a `u8` that already holds 255 throws at run time instead of wrapping to 0. This is taught, with catchable traps, in [Numeric rules](/language/04-numbers/03-numeric-rules).
 
 ## Common mistakes

@@ -1,0 +1,10 @@
+import { MessagePort, Thread } from "std/concurrency";
+
+export default (thread: Thread<MessagePort<f64>, f64>) => {
+  thread.on("message", (port) => {
+    port.on("message", (value) => {
+      thread.postMessage(value);
+      port.close();
+    });
+  });
+};

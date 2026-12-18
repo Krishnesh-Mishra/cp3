@@ -381,6 +381,8 @@ ModelRegistry& ModelRegistry::get() {
 void ModelRegistry::reset() {
     namesp_.clear();
     classes_.clear();
+    classImports_.clear();
+    classNames_.clear();
     classOrder_.clear();
     objects_.clear();
     ifaceLabelByName_.clear();
@@ -412,6 +414,7 @@ void ModelRegistry::registerBuiltinErrorClasses() {
     const Type errorType = Type::named(TypeKind::Class, "Error");
     for (const Builtin& spec : kBuiltins) {
         ClassModel& cm = addClass(spec.name, false, nullptr);
+        if (cm.builtin) continue;
         cm.builtin = true;
         cm.membersCollected = true;
         cm.baseName = spec.base;
@@ -453,8 +456,11 @@ void ModelRegistry::registerBuiltinBufferClass() {
 void ModelRegistry::setNamespace(const std::string& ns) { namesp_ = ns; }
 
 ClassModel& ModelRegistry::addClass(const std::string& name, bool local,
-                                    const ClassDeclaration* decl) {
-    const auto it = classes_.find(name);
+                                    const ClassDeclaration* decl,
+                                    const std::string& ownerNamespace) {
+    const std::string& owner = ownerNamespace.empty() ? namesp_ : ownerNamespace;
+    const std::string key = decl ? owner + "::" + mapIdent(name) : name;
+    const auto it = classes_.find(key);
     if (it != classes_.end()) return it->second;
     ClassModel cm;
     cm.name = name;
@@ -463,9 +469,10 @@ ClassModel& ModelRegistry::addClass(const std::string& name, bool local,
     cm.structName = mapIdent(name);
     cm.typeId = typeIdCounter_++;
     cm.cpp = local ? cm.structName
-                   : "::" + namesp_ + "::" + cm.structName;
-    classOrder_.push_back(name);
-    return classes_.emplace(name, std::move(cm)).first->second;
+                   : "::" + owner + "::" + cm.structName;
+    classOrder_.push_back(key);
+    if (decl) classNames_[name].push_back(key);
+    return classes_.emplace(key, std::move(cm)).first->second;
 }
 
 // A unique C++ struct name for a local class template: a C++ local class
@@ -477,21 +484,33 @@ std::string ModelRegistry::nextLocalClassName(const std::string& name) {
 }
 
 ClassModel* ModelRegistry::classByName(const std::string& name) {
-    const auto it = classes_.find(name);
-    return it == classes_.end() ? nullptr : &it->second;
+    return const_cast<ClassModel*>(std::as_const(*this).classByName(name));
 }
 
 const ClassModel* ModelRegistry::classByName(const std::string& name) const {
-    const auto it = classes_.find(name);
-    return it == classes_.end() ? nullptr : &it->second;
+    const auto local = classes_.find(namesp_ + "::" + mapIdent(name));
+    if (local != classes_.end()) return &local->second;
+    const auto scope = classImports_.find(namesp_);
+    if (scope != classImports_.end()) {
+        const auto imported = scope->second.find(name);
+        if (imported != scope->second.end()) {
+            const auto target = classes_.find(imported->second);
+            if (target != classes_.end()) return &target->second;
+        }
+    }
+    const auto builtin = classes_.find(name);
+    if (builtin != classes_.end()) return &builtin->second;
+    const auto candidates = classNames_.find(name);
+    if (candidates == classNames_.end() || candidates->second.size() != 1)
+        return nullptr;
+    return &classes_.at(candidates->second.front());
 }
 
 std::vector<ClassModel*> ModelRegistry::allClasses() {
     std::vector<ClassModel*> out;
     out.reserve(classOrder_.size());
     for (const std::string& name : classOrder_) {
-        ClassModel* cm = classByName(name);
-        if (cm != nullptr) out.push_back(cm);
+        out.push_back(&classes_.at(name));
     }
     return out;
 }
@@ -506,6 +525,7 @@ ObjectModel& ModelRegistry::ensureObject(
     }
     ObjectModel om;
     om.label = key;
+    om.ownerNamespace = namesp_;
     om.structName = "cp3_obj" + std::to_string(objectCounter_++);
     om.fields = fields;
     objectOrder_.push_back(key);
@@ -596,6 +616,8 @@ bool ModelRegistry::objectUsable(const std::string& label) {
     // as usable: its members are handles / wrappers, so no member spelling
     // depends on the shape being complete.
     if (!usableInProgress_.insert(label).second) return true;
+    const std::string previousNamespace = namesp_;
+    setNamespace(it->second.ownerNamespace);
     bool ok = true;
     for (const ObjectFieldModel& f : it->second.fields) {
         if (!fieldLowerable(f)) {
@@ -604,6 +626,7 @@ bool ModelRegistry::objectUsable(const std::string& label) {
         }
     }
     usableInProgress_.erase(label);
+    setNamespace(previousNamespace);
     it->second.usable = ok;
     it->second.usabilityKnown = true;
     return ok;

@@ -2,7 +2,6 @@
   "title": "Data Types",
   "defaultOpen": false,
   "pages": [
-    "index",
     "01-booleans",
     "02-undefined-and-null",
     "03-type-inference-and-annotations",

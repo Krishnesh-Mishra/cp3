@@ -17,6 +17,15 @@ namespace cp3 {
 using namespace detail;
 
 void Generator::applyUsageIncludes(const std::string& familyUse) {
+    if (familyUse.find("::cp3::runtime::MessagePortValue<") != std::string::npos ||
+        familyUse.find("::cp3::runtime::MessageChannelValue<") != std::string::npos ||
+        familyUse.find("::cp3::runtime::BroadcastChannelValue<") != std::string::npos) {
+        needsMessaging_ = true;
+        needsEventLoop_ = true;
+    }
+    if (familyUse.find("::cp3::runtime::AtomicSharedBuffer") != std::string::npos ||
+        familyUse.find("::cp3::runtime::SharedArray<") != std::string::npos)
+        needsSharedMemory_ = true;
     // The family include (D69) is needed wherever a generated spelling appears.
     if (familyUse.find("::cp3::runtime::Array") != std::string::npos ||
         familyUse.find("::cp3::runtime::TypedArray") != std::string::npos ||
@@ -86,6 +95,11 @@ void Generator::applyUsageIncludes(const std::string& familyUse) {
             std::string::npos ||
         familyUse.find("::cp3::runtime::getOrCreate<") != std::string::npos) {
         needsSharedResource_ = true;
+    }
+    if (familyUse.find("std::tuple<") != std::string::npos ||
+        familyUse.find("std::make_tuple(") != std::string::npos ||
+        familyUse.find("std::get<") != std::string::npos) {
+        needsTuple_ = true;
     }
 }
 

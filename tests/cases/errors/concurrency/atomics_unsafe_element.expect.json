@@ -1,0 +1,1 @@
+{"mode":"check","stdout":"","exitCode":1,"error":{"code":"CP3418","line":3,"col":1,"contains":"SharedArray element type"}}

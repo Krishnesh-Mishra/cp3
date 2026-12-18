@@ -73,22 +73,20 @@ Rerun the tier with `python benchmarks/runner/run_benchmark.py --only path-join`
 
 ## Results
 
-<CaseResults data={[{"lang":"go","kind":"faster","x":1.9,"medianMs":74.81,"bestMs":70.85,"p95Ms":442,"cv":103.6,"rss":12.1,"binKiB":1768},{"lang":"cp3","kind":"baseline","x":null,"medianMs":142.4,"bestMs":141.3,"p95Ms":371.5,"cv":44,"rss":6.1,"binKiB":562},{"lang":"rust","kind":"slower","x":1.44,"medianMs":205.4,"bestMs":202.8,"p95Ms":372.9,"cv":24,"rss":4.3,"binKiB":841},{"lang":"java","kind":"slower","x":2.26,"medianMs":321.2,"bestMs":306.9,"p95Ms":386.9,"cv":7,"rss":149.2,"binKiB":1},{"lang":"js","kind":"slower","x":2.99,"medianMs":426.3,"bestMs":403,"p95Ms":485.9,"cv":5.6,"rss":42.3},{"lang":"cpp","kind":"slower","x":3.55,"medianMs":505,"bestMs":498.9,"p95Ms":609,"cv":6.4,"rss":4.5,"binKiB":33},{"lang":"python","kind":"slower","x":5.77,"medianMs":821.3,"bestMs":784.4,"p95Ms":949.5,"cv":6.1,"rss":11.2}]} />
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":57.68,"bestMs":52.46,"p95Ms":227.8,"cv":71.7,"rss":6.7,"binKiB":528},{"lang":"go","kind":"slower","x":1.33,"medianMs":76.71,"bestMs":69.34,"p95Ms":248.7,"cv":69,"rss":12.2,"binKiB":1768},{"lang":"rust","kind":"slower","x":2.83,"medianMs":163,"bestMs":148.1,"p95Ms":311,"cv":37,"rss":4.8,"binKiB":841},{"lang":"java","kind":"slower","x":5.84,"medianMs":336.7,"bestMs":324.5,"p95Ms":342.8,"cv":2.4,"rss":146.7,"binKiB":1},{"lang":"js","kind":"slower","x":7.82,"medianMs":451.3,"bestMs":410.1,"p95Ms":551.4,"cv":11.5,"rss":44},{"lang":"cpp","kind":"slower","x":8.63,"medianMs":497.5,"bestMs":495.3,"p95Ms":558.7,"cv":5.4,"rss":4.9,"binKiB":31},{"lang":"python","kind":"slower","x":13.52,"medianMs":779.6,"bestMs":778,"p95Ms":830.8,"cv":2.9,"rss":11.1}]} />
 
-_Updated 2026-12-03T23:45:44 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:37:52 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
   ◆ path-join  expected = 425577 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
   ─────────────────────────────────────────────────────────────────────────
-  go          74.81    70.85   442.0  103.6  1.90x faster     12.1     1768
-  cp3         142.4    141.3   371.5   44.0      baseline      6.1      562
-  rust        205.4    202.8   372.9   24.0  1.44x slower      4.3      841
-  java        321.2    306.9   386.9    7.0  2.26x slower    149.2        1
-  js          426.3    403.0   485.9    5.6  2.99x slower     42.3        -
-  cpp         505.0    498.9   609.0    6.4  3.55x slower      4.5       33
-  python      821.3    784.4   949.5    6.1  5.77x slower     11.2        -
+  cp3         57.68    52.46   227.8  71.7       baseline      6.7      528
+  go          76.71    69.34   248.7  69.0   1.33x slower     12.2     1768
+  rust        163.0    148.1   311.0  37.0   2.83x slower      4.8      841
+  java        336.7    324.5   342.8   2.4   5.84x slower    146.7        1
+  js          451.3    410.1   551.4  11.5   7.82x slower     44.0        -
+  cpp         497.5    495.3   558.7   5.4   8.63x slower      4.9       31
+  python      779.6    778.0   830.8   2.9  13.52x slower     11.1        -
     ✓  output verified: 7/7 match oracle '425577'
-
-gate: BIG WARN (fix this): path-join: cp3 142 ms is 1.90x go (75 ms), tripwire 1.00x
 ```

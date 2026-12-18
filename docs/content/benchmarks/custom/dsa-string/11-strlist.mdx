@@ -10,25 +10,25 @@ Run: `python benchmarks/runner/run_benchmark.py --only strlist`
 
 ## Results
 
-<CaseResults data={[{"lang":"cpp","kind":"faster","x":3.06,"medianMs":22.97,"bestMs":20.38,"p95Ms":81.22,"cv":61.8,"rss":9.2,"binKiB":50},{"lang":"rust","kind":"faster","x":2.7,"medianMs":25.99,"bestMs":23.56,"p95Ms":237.7,"cv":142.8,"rss":9.6,"binKiB":841},{"lang":"go","kind":"faster","x":2.34,"medianMs":30.06,"bestMs":22.92,"p95Ms":416,"cv":182.6,"rss":15.7,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":70.19,"bestMs":69.26,"p95Ms":266.3,"cv":72.4,"rss":14.4,"binKiB":544},{"lang":"java","kind":"slower","x":1.77,"medianMs":123.9,"bestMs":104,"p95Ms":131.2,"cv":6,"rss":53.4,"binKiB":1},{"lang":"js","kind":"slower","x":4.16,"medianMs":292.3,"bestMs":280.5,"p95Ms":312.6,"cv":4,"rss":84},{"lang":"python","kind":"slower","x":11.87,"medianMs":833,"bestMs":815.1,"p95Ms":903.5,"cv":3.3,"rss":19}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.37,"medianMs":22.77,"bestMs":22.61,"p95Ms":174.4,"cv":127.6,"rss":10.1,"binKiB":839},{"lang":"cpp","kind":"faster","x":1.26,"medianMs":24.8,"bestMs":19.45,"p95Ms":120.1,"cv":98.3,"rss":9.7,"binKiB":47},{"lang":"go","kind":"faster","x":1.05,"medianMs":29.72,"bestMs":26.56,"p95Ms":370.4,"cv":148.9,"rss":12,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":31.24,"bestMs":30.64,"p95Ms":353.5,"cv":118,"rss":14.6,"binKiB":544},{"lang":"java","kind":"slower","x":4.48,"medianMs":140,"bestMs":116.7,"p95Ms":141.5,"cv":8.5,"rss":52.4,"binKiB":1},{"lang":"js","kind":"slower","x":8.91,"medianMs":278.2,"bestMs":265.8,"p95Ms":302.7,"cv":5.8,"rss":86.1},{"lang":"python","kind":"slower","x":26.23,"medianMs":819.6,"bestMs":809.3,"p95Ms":837.5,"cv":1.5,"rss":18.2}]} />
 
-_Updated 2026-12-03T23:50:35 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T10:33:12 by `python benchmarks/runner/run_benchmark.py --only strlist --reps 5`._
 
 ```text
-  ◆ strlist  expected = 100000
+  * strlist  expected = 100000
 92177148 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  ──────────────────────────────────────────────────────────────────────────
-  cpp         22.97    20.38   81.22   61.8   3.06x faster      9.2       50
-  rust        25.99    23.56   237.7  142.8   2.70x faster      9.6      841
-  go          30.06    22.92   416.0  182.6   2.34x faster     15.7     1751
-  cp3         70.19    69.26   266.3   72.4       baseline     14.4      544
-  java        123.9    104.0   131.2    6.0   1.77x slower     53.4        1
-  js          292.3    280.5   312.6    4.0   4.16x slower     84.0        -
-  python      833.0    815.1   903.5    3.3  11.87x slower     19.0        -
-    ✓  output verified: 7/7 match oracle '100000\n92177148'
+  --------------------------------------------------------------------------
+  rust        22.77    22.61   174.4  127.6   1.37x faster     10.1      839
+  cpp         24.80    19.45   120.1   98.3   1.26x faster      9.7       47
+  go          29.72    26.56   370.4  148.9   1.05x faster     12.0     1751
+  cp3         31.24    30.64   353.5  118.0       baseline     14.6      544
+  java        140.0    116.7   141.5    8.5   4.48x slower     52.4        1
+  js          278.2    265.8   302.7    5.8   8.91x slower     86.1        -
+  python      819.6    809.3   837.5    1.5  26.23x slower     18.2        -
+    +  output verified: 7/7 match oracle '100000\n92177148'
 
-gate: BIG WARN (fix this): strlist: cp3 70 ms is 3.06x cpp (23 ms), tripwire 1.20x
-gate: BIG WARN (fix this): strlist: cp3 70 ms is 2.70x rust (26 ms), tripwire 1.20x
-gate: BIG WARN (fix this): strlist: cp3 70 ms is 2.34x go (30 ms), tripwire 1.00x
+gate: BIG WARN (fix this): strlist: cp3 31 ms is 1.26x cpp (25 ms), tripwire 1.20x
+gate: BIG WARN (fix this): strlist: cp3 31 ms is 1.37x rust (23 ms), tripwire 1.20x
+gate: BIG WARN (fix this): strlist: cp3 31 ms is 1.05x go (30 ms), tripwire 1.00x
 ```

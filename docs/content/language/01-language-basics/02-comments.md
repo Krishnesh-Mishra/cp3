@@ -61,4 +61,4 @@ comments after a block
 - Block comments do not nest, and an unterminated one is an error (`CP3104`).
 - A newline right after `return` ends the return statement — keep the value on the same line.
 
-Next lesson: [Statements, Expressions, and Blocks](./03-statements-expressions-and-blocks.md).
+Next lesson: [Statements, Expressions, and Blocks](/language/01-language-basics/03-statements-expressions-and-blocks).

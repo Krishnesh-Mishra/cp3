@@ -429,6 +429,8 @@ std::string Generator::emitBuiltinMember(const MemberExpr& m) {
         !shared.empty()) {
         return shared;
     }
+    if (std::string shared = emitSharedMemoryMember(m); !shared.empty()) return shared;
+    if (std::string message = emitMessagingMember(m); !message.empty()) return message;
     if (std::string sep = emitPathMember(m); !sep.empty()) return sep;
     if (m.property == "length" && m.object) {
         if (info(*m.object).shape == Shape::String) {

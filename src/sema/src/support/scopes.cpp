@@ -401,8 +401,10 @@ void Analyzer::preRegisterImportTypes() {
             // nodeId - don't re-walk the AST into a second registration.
             if (!classResolved_.count(key)) {
                 classResolved_.insert(key);
+                importedClassOwnerSema_ = binding.classOwnerSema;
                 resolveClass(*const_cast<ClassDeclaration*>(cls),
                              /*publishBinding=*/false);
+                importedClassOwnerSema_ = nullptr;
             }
         } else if (const auto* iface = binding.interfaceDecl) {
             if (declaredTypes_.insert(iface->nodeId).second) {
@@ -641,14 +643,12 @@ void Analyzer::declareBuiltins() {
         // `Date` as a global namespace/construct (stdlib §03): sema in
         // std/date, codegen emitDateNew/emitDateCall.
         "Date",
-        // The std/collections family as TS-style ambient constructors
-        // (`const m = new Map<string, number>();` with no import): nominal
-        // Class types carrying their type arguments, member typing name-keyed
-        // in std/collections/sema.cpp, codegen keyed on the same names. The
-        // explicit `import { Map } from "std/collections"` keeps working
-        // (shadowing, import compatibility).
-        "Map", "Set", "LRUCache", "MultiMap", "ConcurrentMap",
-        "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet",
+        // The std/collections family is deliberately NOT ambient: `Map`,
+        // `Set`, `Queue`, and friends are stdlib classes that must be
+        // imported (`import { Map } from "std/collections";`) before use,
+        // in value and annotation positions alike. Member typing stays
+        // name-keyed in std/collections/sema.cpp, codegen keyed on the
+        // same nominal names, so imported uses are unaffected.
         // The JS-compat typed-array family (D69): ambient constructors, no
         // import required. The constructors themselves are checked in
         // src/language/typed-arrays/sema.cpp; codegen maps them to cp3/typed_array.hpp.
@@ -677,12 +677,12 @@ void Analyzer::declareBuiltins() {
         typeNames_.emplace(name, Type::named(TypeKind::Class, name));
     }
     // The std generic classes are declared in the binding tables of their
-    // families (std/collections, std/network, std/text, ...), which sema cannot
+    // families (std/network, std/text, ...), which sema cannot
     // introspect; seed their nominal names here so annotation positions resolve
-    // them the same way the call sites already do.
+    // them the same way the call sites already do. The std/collections
+    // family is deliberately NOT seeded: its names (value and type alike)
+    // require `import { ... } from "std/collections";`.
     static const char* const kStdFamilyClasses[] = {
-        "Map", "Set", "LRUCache", "MultiMap", "ConcurrentMap",
-        "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet",
         "TcpSocket", "URL", "Buffer", "Blob", "File", "TextEncoder",
         "TextDecoder",
     };

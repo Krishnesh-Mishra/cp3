@@ -40,7 +40,7 @@ Notes:
 
 1. `let a: undefined = undefined;` and `let a: null = null;` are both legal — each nothing is its own kind and may be named as an annotation.
 2. `absent === undefined` is `true`, `cleared === null` is `true`. Strict equality (`===`) compares kind and value together.
-3. Loose equality (`==`) against a nullish literal only ever matches the *same* flavour in CP3: `null == undefined` is `false` (it prints `false`), and the compiler warns about the pattern (`CP3520`) because JavaScript programmers expect the opposite. Prefer `===` for literal checks. The [union lesson](/language/12-advanced-types/01-nullable-and-union-types) returns to this.
+3. Loose equality (`==`) against a nullish literal only ever matches the *same* flavour in CP3: `null == undefined` is `false` (it prints `false`), and the compiler warns about the pattern (`CP3520`) because JavaScript programmers expect the opposite. Prefer `===` for literal checks. The [union lesson](/language/09-advanced-types/01-nullable-and-union-types) returns to this.
 
 ## Optional parameters produce `undefined`
 
@@ -64,7 +64,7 @@ guest
 Bob
 ```
 
-Passing `null` to that parameter is a type mismatch error: the parameter's kind is `string | undefined`, which does not include `null`. Optional parameters in full — including defaults with `=` — are taught in [Functions](/language/10-functions-and-closures/02-function-parameters). (The two mechanisms differ: `?` means "may be omitted, arrives as `undefined`"; `= value` means "omitted *or passed `undefined`* uses this default".)
+Passing `null` to that parameter is a type mismatch error: the parameter's kind is `string | undefined`, which does not include `null`. Optional parameters in full — including defaults with `=` — are taught in [Functions](/language/08-functions-and-closures/02-function-parameters). (The two mechanisms differ: `?` means "may be omitted, arrives as `undefined`"; `= value` means "omitted *or passed `undefined`* uses this default".)
 
 ## "Produces nothing" is spelled `undefined`, never `void`
 
@@ -76,7 +76,7 @@ function announce(message: string): undefined {
 }
 ```
 
-(The full, runnable form with the import is in the [Functions chapter](/language/10-functions-and-closures/01-declaring-and-calling-functions).) A bare `return;` is accepted inside such a function. The TypeScript spelling `void` is rejected (`CP3420`) — see [Retired type names](/language/03-data-types/04-rejected-type-names). A promise that produces nothing is spelled `Promise<undefined>`.
+(The full, runnable form with the import is in the [Functions chapter](/language/08-functions-and-closures/01-declaring-and-calling-functions).) A bare `return;` is accepted inside such a function. The TypeScript spelling `void` is rejected (`CP3420`) — see [Retired type names](/language/03-data-types/04-rejected-type-names). A promise that produces nothing is spelled `Promise<undefined>`.
 
 ## Optional chaining, previewed
 
@@ -86,7 +86,7 @@ When a value *might* be absent, `?.` reads a field only if the value is present,
 const length = maybeText?.length ?? 0;
 ```
 
-Here `maybeText?.length` is `undefined` when `maybeText` is nullish, and the `?? 0` turns exactly that case into `0`. The full optional-chaining story (including `?.` on calls) is in [Nullable and union types](/language/12-advanced-types/01-nullable-and-union-types) .
+Here `maybeText?.length` is `undefined` when `maybeText` is nullish, and the `?? 0` turns exactly that case into `0`. The full optional-chaining story (including `?.` on calls) is in [Nullable and union types](/language/09-advanced-types/01-nullable-and-union-types) .
 
 ## Choosing between the two nothings
 

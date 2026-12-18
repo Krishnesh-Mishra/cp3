@@ -77,28 +77,26 @@ Run: `python benchmarks/runner/run_benchmark.py --only megamorphic-calls`
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":8.79,"medianMs":20.18,"bestMs":17.82,"p95Ms":113.6,"cv":108.1,"rss":10.2,"binKiB":58},{"lang":"go","kind":"faster","x":6.77,"medianMs":26.2,"bestMs":23.85,"p95Ms":444.9,"cv":146.9,"rss":13.4,"binKiB":1756},{"lang":"rust","kind":"faster","x":4.65,"medianMs":38.11,"bestMs":35.55,"p95Ms":292.6,"cv":121,"rss":18.2,"binKiB":841},{"lang":"cpp","kind":"faster","x":4.41,"medianMs":40.24,"bestMs":37.99,"p95Ms":166,"cv":90,"rss":19.6,"binKiB":23},{"lang":"java","kind":"faster","x":1.9,"medianMs":93.26,"bestMs":92.17,"p95Ms":93.86,"cv":0.9,"rss":48.4,"binKiB":1},{"lang":"js","kind":"faster","x":1.28,"medianMs":138.8,"bestMs":128.8,"p95Ms":150.2,"cv":7.7,"rss":69.8},{"lang":"cp3","kind":"baseline","x":null,"medianMs":177.3,"bestMs":95.31,"p95Ms":193.8,"cv":33.9,"rss":35.8,"binKiB":532},{"lang":"python","kind":"slower","x":1.69,"medianMs":299.1,"bestMs":244.4,"p95Ms":319.5,"cv":13.5,"rss":48.1}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":5.34,"medianMs":15.26,"bestMs":14.52,"p95Ms":89.2,"cv":109.9,"rss":2.6,"binKiB":58},{"lang":"rust","kind":"faster","x":2.49,"medianMs":32.68,"bestMs":31.41,"p95Ms":182.3,"cv":107.1,"rss":18.2,"binKiB":841},{"lang":"go","kind":"faster","x":2.3,"medianMs":35.45,"bestMs":27.41,"p95Ms":399.2,"cv":153.1,"rss":14,"binKiB":1756},{"lang":"cpp","kind":"faster","x":2.16,"medianMs":37.67,"bestMs":36.57,"p95Ms":127.5,"cv":70,"rss":20.1,"binKiB":23},{"lang":"cp3","kind":"baseline","x":null,"medianMs":81.47,"bestMs":78.26,"p95Ms":368.6,"cv":77.2,"rss":36.3,"binKiB":533},{"lang":"java","kind":"slower","x":1.19,"medianMs":96.74,"bestMs":89.82,"p95Ms":99.02,"cv":4.4,"rss":51.3,"binKiB":1},{"lang":"js","kind":"slower","x":1.41,"medianMs":114.6,"bestMs":100.3,"p95Ms":124.2,"cv":9.6,"rss":71.6},{"lang":"python","kind":"slower","x":2.45,"medianMs":199.8,"bestMs":191.8,"p95Ms":234.2,"cv":8,"rss":48.9}]} />
 
-_Updated 2026-12-09T14:37:42 by `python benchmarks/runner/run_benchmark.py --only megamorphic-calls --reps 3`._
+_Updated 2026-12-12T23:51:17 by `python benchmarks/runner/run_benchmark.py --only megamorphic-calls --reps 5`._
 
 ```text
   * megamorphic-calls  expected = 200000
 6693 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       20.18    17.82   113.6  108.1  8.79x faster     10.2       58
-  go          26.20    23.85   444.9  146.9  6.77x faster     13.4     1756
-  rust        38.11    35.55   292.6  121.0  4.65x faster     18.2      841
-  cpp         40.24    37.99   166.0   90.0  4.41x faster     19.6       23
-  java        93.26    92.17   93.86    0.9  1.90x faster     48.4        1
-  js          138.8    128.8   150.2    7.7  1.28x faster     69.8        -
-  cp3         177.3    95.31   193.8   33.9      baseline     35.8      532
-  python      299.1    244.4   319.5   13.5  1.69x slower     48.1        -
+  goose       15.26    14.52   89.20  109.9  5.34x faster      2.6       58
+  rust        32.68    31.41   182.3  107.1  2.49x faster     18.2      841
+  go          35.45    27.41   399.2  153.1  2.30x faster     14.0     1756
+  cpp         37.67    36.57   127.5   70.0  2.16x faster     20.1       23
+  cp3         81.47    78.26   368.6   77.2      baseline     36.3      533
+  java        96.74    89.82   99.02    4.4  1.19x slower     51.3        1
+  js          114.6    100.3   124.2    9.6  1.41x slower     71.6        -
+  python      199.8    191.8   234.2    8.0  2.45x slower     48.9        -
     +  output verified: 8/8 match oracle '200000\n6693'
 
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 4.41x cpp (40 ms), tripwire 1.20x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 4.65x rust (38 ms), tripwire 1.20x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 6.77x go (26 ms), tripwire 1.00x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 1.28x js (139 ms), tripwire 1.00x
-gate: BIG WARN (fix this): megamorphic-calls: cp3 177 ms is 1.90x java (93 ms), tripwire 1.00x
+gate: BIG WARN (fix this): megamorphic-calls: cp3 81 ms is 2.16x cpp (38 ms), tripwire 1.20x
+gate: BIG WARN (fix this): megamorphic-calls: cp3 81 ms is 2.49x rust (33 ms), tripwire 1.20x
+gate: BIG WARN (fix this): megamorphic-calls: cp3 81 ms is 2.30x go (35 ms), tripwire 1.00x
 ```

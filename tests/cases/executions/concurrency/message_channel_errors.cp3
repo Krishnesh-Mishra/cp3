@@ -1,0 +1,16 @@
+import console from "std/console";
+import { MessageChannel } from "std/concurrency";
+
+const channel = new MessageChannel<f64>();
+channel.port2.on("error", (error) => {
+  console.log(error);
+});
+channel.port2.on("message", (value) => {
+  if (value == 1) throw new Error("message failure");
+  console.log(value);
+  channel.port2.close();
+  console.log(channel.port1.postMessage(3));
+  channel.port1.close();
+});
+channel.port1.postMessage(1);
+channel.port1.postMessage(2);

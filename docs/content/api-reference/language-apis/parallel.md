@@ -1,31 +1,12 @@
 ---
 title: parallel
 ---
-`parallel` distributes CPU-bound work across a pool of native threads. It is not asynchronous: closures passed to `parallel.*` execute on pool threads without an event loop. Ranges are half-open: `0..n` includes 0 and excludes `n`.
+`parallel` has moved. It is no longer documented as a language builtin; together with workers and `SharedResource` it belongs to CP3's threading facilities under `std/concurrency`, and the canonical signature page is now [Concurrency](../standard-library/concurrency.md) (its `parallel.*` section carries the `parallel.for` / `parallel.reduce` / `parallel.run` signatures and the full safety contract). This page is kept as a pointer so existing links keep working.
 
-No import is required. The checked signatures and safety rules are treated in [Timers, events, and parallel](/language/18-global-built-ins/01-event-emitter); this page is a lookup table.
-
-| Name | Signature | Parameters | Returns | What it does |
-| --- | --- | --- | --- | --- |
-| `parallel.for` | `parallel.for(range: Range, body: (i: f64) => undefined): undefined` | A `start..end` range and a function taking the counter (`isize`) | `undefined` | Runs the body once for every counter value in the range, possibly concurrently on different threads. Suitable for independent steps (for example, filling slot `i` without touching shared state). |
-| `parallel.reduce` | `parallel.reduce(range: Range, initial: U, body: (acc: U, i: f64) => U): U` | A `start..end` range, a starting value, and a combining function | `U` | Folds a whole range into one answer (a sum, a product, …). The body receives the running total and the counter. The first argument must be a `start..end` range. |
-| `parallel.run` | `parallel.run(...closures: (() => T)[]): T[]` | Any number of small no-argument functions | `T[]` | Runs each function on the pool and collects their results into a list, in argument order. Every function must return the same kind of value. |
-
-```ts
-const sum = parallel.reduce(0..n, 0, (acc: f64, i: f64) => acc + i * i);
-```
-
-## Safety contract
-
-Closures given to `parallel.*` are synchronous by contract — the checker enforces it:
-
-- They cannot be `async` (`CP3912`) — pool threads have no event loop to drive an `await`, so one would wait forever.
-- They cannot *write* to variables captured from outside (`CP3902`), nor change shared data unsynchronised (`CP3901`) — indexed writes through the loop's own index are the blessed exception. Results must be returned rather than written to shared state.
-- `parallel.run` functions take no parameters and may not be generic. All of them must return the same kind (`CP3904` on a mismatch).
-- Unknown members are rejected (`CP3305`), wrong argument counts are `CP3403`, and a missing or wrong-kind range is `CP3401`.
+Access facts, for readers landing here: the spellings work with no import, and an exact-name import (`import { parallel } from "std/concurrency"`) changes nothing — the compiler recognises the spellings by exact name, so aliased imports (`parallel as p`) are not recognised. The constructs themselves are unchanged: a synchronous native pool for CPU-bound work, closures that cannot be `async` and cannot write captured state.
 
 ## Related pages
 
-- [Timers, events, and parallel](/language/18-global-built-ins/01-event-emitter) — worked examples
-- [Async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) — how waiting (async) differs from parallel threads
+- [Concurrency reference](../standard-library/concurrency.md) — canonical `parallel.*` signatures and safety contract, plus `Worker`/`Thread` and `SharedResource<T>`
+- [Concurrency teaching chapter](/standard-library/25-concurrency/) — when to use the pool, when not to, and how it compares with workers and shared handles
 - [Error codes](../error-codes/00-overview.md) — concurrency codes `CP3901`–`CP3913`

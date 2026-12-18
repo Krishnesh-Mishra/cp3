@@ -552,6 +552,17 @@ private:
                                                    const std::string& prop,
                                                    const SourceSpan& span);
     bool tryInferSharedResourceCall(CallExpr& call, MemberExpr& m, Type& out);
+    void registerSharedMemoryImportTypes(const ImportDeclaration& decl);
+    void registerMessagingImportTypes(const ImportDeclaration& decl);
+    bool declareMessagingImport(const ImportDeclaration& decl, const ImportSpecifier& spec);
+    Type inferMessagingNew(NewExpr& expr, const Type& ctor);
+    Type resolveMessagingType(const Type& nominal, std::vector<Type> args, const SourceSpan& span);
+    std::optional<Type> messagingMember(const Type& receiver, const std::string& prop, const SourceSpan& span);
+    bool tryInferMessagingCall(CallExpr& call, MemberExpr& m, Type& out);
+    bool declareSharedMemoryImport(const ImportDeclaration& decl,
+                                  const ImportSpecifier& specifier);
+    Type inferSharedMemoryNew(NewExpr& expr, const Type& ctor);
+    bool tryInferAtomicsCall(CallExpr& call, MemberExpr& member, Type& out);
     bool tryInferSharedResourceHandleCall(CallExpr& call, MemberExpr& m,
                                           Type& out);
     bool tryInferStringBuiltin(CallExpr& call, const Identifier& id, Type& out);
@@ -567,7 +578,7 @@ private:
     // D79 options check for `createServer(options?)`: reports CP3401 for an
     // invalid shape/value and returns true when the call opts into scale mode
     // (a `threads` value that is not the literal 1).
-    bool checkCreateServerOptions(CallExpr& call);
+    void checkCreateServerOptions(CallExpr& call);
     void checkCompressionOptions(CallExpr& call);
     // `tls({...})` / `createServer({tls: {...}})` options validation: walks
     // the literal, checks the key set and the string shapes, reports the
@@ -770,6 +781,7 @@ private:
     void collectNativeAliases(const Program& program);
     void registerStdImportTypes(const Program& program);
     void preRegisterImportTypes();
+    const SemaResult* importedClassOwnerSema_ = nullptr;
     void registerImportedObjectShape(const std::string& label);
     // The binding's enums join the enum table (`dm.Color.Red`).
     void registerNativeEnums(const NativeModule& module);

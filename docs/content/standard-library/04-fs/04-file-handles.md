@@ -106,7 +106,7 @@ Expected output:
 first five bytes: 5
 ```
 
-(The `head` buffer holds the bytes `h e l l o`; its text rendering looks different from a string — see [buffer chapter](/language/17-buffers-and-binary-data/) for byte-to-text doors.)
+(The `head` buffer holds the bytes `h e l l o`; its text rendering looks different from a string — see [buffer chapter](/language/14-buffers-and-binary-data/) for byte-to-text doors.)
 
 ## How it works underneath
 

@@ -1,9 +1,0 @@
-{
-  "title": "Global Built-ins",
-  "defaultOpen": false,
-  "pages": [
-    "index",
-    "01-event-emitter",
-    "02-date-without-an-import"
-  ]
-}

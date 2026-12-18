@@ -1,3 +1,5 @@
+import { Map } from "std/collections";
+
 export class Box<T> {
     value: T;
     constructor(v: T) { this.value = v; }

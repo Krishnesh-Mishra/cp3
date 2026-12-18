@@ -1,0 +1,15 @@
+import { createServer } from "std/network";
+
+export default (thread: Thread<u16, u16>) => {
+  thread.on("message", (port) => {
+    const app = createServer();
+    if (port == 0) {
+      app.get("/", (_req, response) => { response.text("first"); });
+    } else {
+      app.get("/", (_req, response) => { response.text("second"); });
+    }
+    app.listen(port, "127.0.0.1", 0, () => {
+      thread.postMessage(parseTo<u16>(app.addressPort()));
+    });
+  });
+};

@@ -98,9 +98,9 @@ struct StdImportSpec {
 };
 
 // Curated stdlib surface the editor offers with `import` inserted on
-// accept. The std/collections family and the Buffer/Blob/File family are
-// ambient builtins and need no import, so they are not listed here (see
-// appendBuiltinValues).
+// accept. The Buffer/Blob/File family are ambient builtins and need no
+// import, so they are not listed here (see appendBuiltinValues). The
+// std/collections family is import-required and IS listed here.
 const StdImportSpec kStdImportSpecs[] = {
     {"console", "std/console", false, 6,
      "the console global (std/console)",
@@ -141,6 +141,47 @@ const StdImportSpec kStdImportSpecs[] = {
     {"TextDecoder", "std/text", true, 7,
      "the TextDecoder class (std/text)",
      "`new TextDecoder()`, `.decode(bytes)` from std/text."},
+    {"Map", "std/collections", true, 7,
+     "the Map class (std/collections)",
+     "`Map` from std/collections: keyed collection, `new Map<K, V>()` with `.set`, `.get`, `.has`, `.delete`, `.size`. Import required."},
+    {"Set", "std/collections", true, 7,
+     "the Set class (std/collections)",
+     "`Set` from std/collections: uniqueness collection, `new Set<T>()` with `.add`, `.has`, `.delete`, `.size`. Import required."},
+    {"LRUCache", "std/collections", true, 7,
+     "the LRUCache class (std/collections)",
+     "`LRUCache` from std/collections: capacity-bounded cache. Import required."},
+    {"MultiMap", "std/collections", true, 7,
+     "the MultiMap class (std/collections)",
+     "`MultiMap` from std/collections: key-to-many-values map. Import required."},
+    {"ConcurrentMap", "std/collections", true, 7,
+     "the ConcurrentMap class (std/collections)",
+     "`ConcurrentMap` from std/collections: thread-safe keyed map. Import required."},
+    {"Queue", "std/collections", true, 7,
+     "the Queue class (std/collections)",
+     "`Queue` from std/collections: FIFO collection, `new Queue<T>()` with `.enqueue`, `.dequeue`, `.peek`, `.size`. Import required."},
+    {"Stack", "std/collections", true, 7,
+     "the Stack class (std/collections)",
+     "`Stack` from std/collections: LIFO collection, `new Stack<T>()` with `.push`, `.pop`, `.peek`, `.size`. Import required."},
+    {"PriorityQueue", "std/collections", true, 7,
+     "the PriorityQueue class (std/collections)",
+     "`PriorityQueue` from std/collections: priority heap, `new PriorityQueue<T>()` with `.push`, `.pop`, `.peek`. Import required."},
+    {"RingBuffer", "std/collections", true, 7,
+     "the RingBuffer class (std/collections)",
+     "`RingBuffer` from std/collections: fixed-capacity ring, `new RingBuffer<T>()` with `.push`, `.pop`, `.size`, `.capacity`. Import required."},
+    {"SharedResource", "std/concurrency", true, 7,
+     "owner-thread resource handles",
+     "Acquire a resource with create or getOrCreate and relinquish ownership with release."},
+    {"MessageChannel", "std/concurrency", true, 7,
+     "pair of typed message ports", "Create a pair of connected message ports."},
+    {"BroadcastChannel", "std/concurrency", true, 7,
+     "named messaging channel", "Exchange messages with subscribers in this process."},
+    {"SharedArray", "std/concurrency", true, 7,
+     "atomic integer view", "Create a fixed-length view over a concurrency SharedArrayBuffer."},
+    {"Atomics", "std/concurrency", true, 9,
+     "atomic shared memory operations", "Read and update shared integer elements atomically."},
+    {"BitSet", "std/collections", true, 7,
+     "the BitSet class (std/collections)",
+     "`BitSet` from std/collections: bit set with `.set`, `.get`, `.count`, `.and`, `.or`, `.xor`. Import required."},
 };
 
 // True when the file imports the named specifier (any import form). The
@@ -158,8 +199,9 @@ bool stdModuleImported(const AnalyzedDocument& document, const char* specifier) 
 // Stdlib types offered in type positions (e.g. after a `: ` annotation). Same
 // shape as the value-position list but distinct from `std/*` runtime exports:
 // editors should suggest the types module, not the runtime one. The
-// std/collections family and the Buffer/Blob/File family are ambient
-// builtins and are not listed here.
+// Buffer/Blob/File family are ambient builtins and are not listed here.
+// The std/collections family has no types module: its entries below
+// auto-import from the runtime module `std/collections`.
 const struct StdTypeImportSpec {
     const char* label;
     const char* specifier;
@@ -190,6 +232,26 @@ const struct StdTypeImportSpec {
      "`TlsServer` from std/network/types, used in annotations only."},
     {"UdpSocket", "std/network/types", "the UdpSocket class (std/network/types)",
      "`UdpSocket` from std/network/types, used in annotations only."},
+    {"Map", "std/collections", "the Map class (std/collections)",
+     "`Map` from std/collections: keyed collection with `.set`, `.get`, `.has`, `.delete`, `.size`. Import required."},
+    {"Set", "std/collections", "the Set class (std/collections)",
+     "`Set` from std/collections: uniqueness collection with `.add`, `.has`, `.delete`, `.size`. Import required."},
+    {"LRUCache", "std/collections", "the LRUCache class (std/collections)",
+     "`LRUCache` from std/collections: capacity-bounded cache with `.set`, `.get`, `.has`, `.size`. Import required."},
+    {"MultiMap", "std/collections", "the MultiMap class (std/collections)",
+     "`MultiMap` from std/collections: key-to-many-values map. Import required."},
+    {"ConcurrentMap", "std/collections", "the ConcurrentMap class (std/collections)",
+     "`ConcurrentMap` from std/collections: thread-safe keyed map. Import required."},
+    {"Queue", "std/collections", "the Queue class (std/collections)",
+     "`Queue` from std/collections: FIFO collection with `.enqueue`, `.dequeue`, `.peek`, `.size`. Import required."},
+    {"Stack", "std/collections", "the Stack class (std/collections)",
+     "`Stack` from std/collections: LIFO collection with `.push`, `.pop`, `.peek`, `.size`. Import required."},
+    {"PriorityQueue", "std/collections", "the PriorityQueue class (std/collections)",
+     "`PriorityQueue` from std/collections: priority heap with `.push`, `.pop`, `.peek`. Import required."},
+    {"RingBuffer", "std/collections", "the RingBuffer class (std/collections)",
+     "`RingBuffer` from std/collections: fixed-capacity ring with `.push`, `.pop`, `.size`, `.capacity`. Import required."},
+    {"BitSet", "std/collections", "the BitSet class (std/collections)",
+     "`BitSet` from std/collections: bit set with `.set`, `.get`, `.count`, `.and`, `.or`, `.xor`. Import required."},
 };
 
 void appendStdlibTypeImports(const AnalyzedDocument& document,
@@ -251,28 +313,9 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
     static constexpr Builtin values[] = {
         {"Object", 7, "built-in global",
          "Provides object-related language operations such as `Object.keys(value)`."},
-        // The std/collections family, TS-style ambient (`new Map<string, number>()`
-        // with no import).
-        {"Map", 7, "built-in class, no import required",
-         "Creates a keyed collection with `.set`, `.get`, `.has`, `.delete`, `.size`."},
-        {"Set", 7, "built-in class, no import required",
-         "Creates a uniqueness collection with `.add`, `.has`, `.delete`, `.size`."},
-        {"LRUCache", 7, "built-in class, no import required",
-         "Creates a capacity-bounded cache with `.set`, `.get`, `.has`, `.size`."},
-        {"MultiMap", 7, "built-in class, no import required",
-         "A key-to-many-values map with `.add`, `.get`, `.has`, `.size`."},
-        {"ConcurrentMap", 7, "built-in class, no import required",
-         "A thread-safe keyed map with `.set`, `.get`, `.has`, `.delete`, `.size`."},
-        {"Queue", 7, "built-in class, no import required",
-         "Creates a FIFO collection with `.enqueue`, `.dequeue`, `.peek`, `.size`."},
-        {"Stack", 7, "built-in class, no import required",
-         "Creates a LIFO collection with `.push`, `.pop`, `.peek`, `.size`."},
-        {"PriorityQueue", 7, "built-in class, no import required",
-         "Creates a priority heap with `.push`, `.pop`, `.peek`."},
-        {"RingBuffer", 7, "built-in class, no import required",
-         "Creates a fixed-capacity ring with `.push`, `.pop`, `.size`, `.capacity`."},
-        {"BitSet", 7, "built-in class, no import required",
-         "Creates a bit set with `.set`, `.get`, `.count`, `.and`, `.or`, `.xor`."},
+        // The std/collections family is import-required (no ambient
+        // entries here); type-position completions with auto-import live
+        // in kStdTypeImportSpecs below.
         // The Buffer/Blob/File family: language builtins, no import required
         // (there is no `std/data` module).
         {"Buffer", 7, "built-in class, no import required",
@@ -337,15 +380,15 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
     }
 }
 
-// The ambient class families in type positions: `Buffer`/`Blob`/`File` and
-// the std/collections family are language builtins (no import, hence no
-// auto-import edit and no entry in kStdTypeImportSpecs), but they are not
-// published scope declarations, so type positions must offer them here.
+// The ambient class families in type positions: `Buffer`/`Blob`/`File`
+// are language builtins (no import, hence no auto-import edit and no
+// entry in kStdTypeImportSpecs), but they are not published scope
+// declarations, so type positions must offer them here. The
+// std/collections family is import-required instead and is offered
+// through kStdTypeImportSpecs with an auto-import edit.
 void appendBuiltinTypeNames(std::vector<lsp::CompletionCandidate>& out) {
     static const char* const kAmbientClasses[] = {
         "Buffer", "Blob", "File",
-        "Map", "Set", "LRUCache", "MultiMap", "ConcurrentMap",
-        "Queue", "Stack", "PriorityQueue", "RingBuffer", "BitSet",
     };
     for (const char* name : kAmbientClasses) {
         appendNamed(out, name, 7, "built-in class, no import required");

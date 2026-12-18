@@ -662,6 +662,28 @@ void testTypeMismatchRejected() {
     CP3_CHECK(waitFor([&rec] { return rec->destroys() == 1; }));
 }
 
+void testAsyncCleanup() {
+    auto rec = std::make_shared<Recorder>();
+    auto out = acquireMain("pkg.cleanup", "Native", "k", [rec] {
+        rec->recordFactory("cleanup");
+        return makeNative(rec, "cleanup");
+    }, [rec](const NativePtr&) {
+        auto completion = Promise<void>::pending();
+        cp3::runtime::currentLoop().addTimer(5, [rec, completion]() mutable {
+            rec->recordDestroy();
+            completion.fulfill();
+        });
+        return completion;
+    });
+    CP3_CHECK(out.fulfilled);
+    if (!out.handle) return;
+    out.handle->release();
+    out.handle->release();
+    CP3_CHECK(waitFor([&rec] { return rec->nativeDtors() == 1; }));
+    CP3_CHECK_EQ(rec->destroys(), 1);
+    CP3_CHECK(rec->nativeDtorTid() == rec->factoryTid());
+}
+
 void testDefaultDestroyerRunsValueDtorOnOwner() {
     auto rec = std::make_shared<Recorder>();
     const std::thread::id mainId = std::this_thread::get_id();
@@ -683,6 +705,7 @@ void testDefaultDestroyerRunsValueDtorOnOwner() {
 }  // namespace
 
 int main() {
+    testAsyncCleanup();
     testDigestAndSha256();
     std::fprintf(stderr, "[shared_resource_test] digest ok\n");
     testConcurrentFactoryOnceAndDestroyOnOwner();

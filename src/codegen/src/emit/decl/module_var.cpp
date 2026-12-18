@@ -31,6 +31,13 @@ namespace cp3 {
 
 using namespace detail;
 
+std::string Generator::moduleGlobalStorage() const {
+    // Worker graphs are emitted as one translation unit. Internal linkage
+    // avoids the inline TLS initializer that MinGW/LTO can drop.
+    if (workerProgramModule_) return "static thread_local ";
+    return scaleMode_ ? "inline thread_local " : "inline ";
+}
+
 namespace {
 
 bool isStaticInitExpr(const Expr& e) {
@@ -148,7 +155,7 @@ void ModuleVarEmitter::pattern(const VariableDeclarator& d, std::string& decls,
     if (g.moduleNeedsGlobals_) {
         emitter.globals = &decls;
         emitter.globalsAreModuleScope = true;
-        emitter.globalsThreadLocal = g.scaleMode_;
+        emitter.globalsStorage = g.moduleGlobalStorage();
     }
     // The binding text is assembled separately so a scaled server can replay
     // the same initialization on every loop thread (D79).
@@ -218,8 +225,7 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
         }
     }
     const std::string cv = (isConst && !isTupleBinding) ? "const " : "";
-    // D79: a scaled server gives every loop thread its own module bindings.
-    const std::string tl = g.scaleMode_ ? "thread_local " : "";
+    const std::string storage = g.moduleGlobalStorage();
     const std::string name =
         mapIdent(static_cast<const Identifier&>(*d.id).name);
     const std::string& rawName = static_cast<const Identifier&>(*d.id).name;
@@ -340,7 +346,7 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
     if (isConst) {
         if (isStaticInitExpr(*d.init)) {
             g.emitLineDirective(d, decls);
-            line(decls, 1, "inline " + tl + cv + ci.cpp + " " + name +
+            line(decls, 1, storage + cv + ci.cpp + " " + name +
                               " = " + initText + ";");
         } else {
             // The initializer reads runtime state: evaluate it inside
@@ -348,7 +354,7 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
             // of the runtime bootstrap. The binding keeps namespace scope
             // so functions can read it; language-level const-ness is
             // enforced by sema.
-            line(decls, 1, "inline " + tl + ci.cpp + " " + name + "{};");
+            line(decls, 1, storage + ci.cpp + " " + name + "{};");
             g.emitLineDirective(d, mainBody);
             line(mainBody, 1, g.moduleRef(rawName) + " = " + initText + ";");
             if (g.scaleMode_) {
@@ -358,7 +364,7 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
         g.declare(rawName, declared, /*cell=*/false, /*global=*/true);
         return;
     }
-    line(decls, 1, "inline " + tl + ci.cpp + " " + name + "{};");
+    line(decls, 1, storage + ci.cpp + " " + name + "{};");
     g.emitLineDirective(d, mainBody);
     line(mainBody, 1, g.moduleRef(rawName) + " = " + initText + ";");
     if (g.scaleMode_) {
@@ -386,11 +392,11 @@ void ModuleVarEmitter::entryLocal(const VariableDeclarator& d, VarKind kind,
 void ModuleVarEmitter::noInit(const detail::CppInfo& ci,
                               const std::string& name,
                               const std::string& cv, std::string& decls) {
-    const std::string tl = g.scaleMode_ ? "thread_local " : "";
+    const std::string storage = g.moduleGlobalStorage();
     if (ci.representable && ci.shape != Shape::Void) {
-        line(decls, 1, "inline " + tl + cv + ci.cpp + " " + name + "{};");
+        line(decls, 1, storage + cv + ci.cpp + " " + name + "{};");
     } else {
-        line(decls, 1, "inline " + tl + cv + "auto " + name +
+        line(decls, 1, storage + cv + "auto " + name +
                           " = cp3::runtime::undefined;");
     }
 }

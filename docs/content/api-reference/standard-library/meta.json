@@ -16,6 +16,7 @@
     "crypto",
     "buffer",
     "collections",
+    "concurrency",
     "network",
     "typed-arrays",
     "regular-expressions",

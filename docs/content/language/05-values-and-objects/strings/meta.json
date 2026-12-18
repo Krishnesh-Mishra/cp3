@@ -1,0 +1,13 @@
+{
+  "title": "Strings",
+  "defaultOpen": false,
+  "pages": [
+    "01-writing-strings-and-template-literals",
+    "02-string-length-and-indexing",
+    "03-searching-strings",
+    "04-slicing-and-repeating-strings",
+    "05-string-case-and-whitespace",
+    "06-splitting-and-replacing-strings",
+    "07-concatenating-and-converting-strings"
+  ]
+}

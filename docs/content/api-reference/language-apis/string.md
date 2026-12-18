@@ -3,7 +3,7 @@ title: String
 ---
 A `string` value is a sequence of characters stored as UTF-8 bytes. Methods operate on string values and return new strings; the receiver is not modified. A *method* is invoked with dot syntax, as in `name.toUpperCase()`. Positions are counted in two units in CP3 — bytes and whole characters — as noted per method below.
 
-Storage as UTF-8 bytes affects `length` and `charCodeAt`, which count bytes rather than characters. No import is required. The step-by-step treatment is in the [strings guide](/language/05-strings/); this page is a lookup table.
+Storage as UTF-8 bytes affects `length` and `charCodeAt`, which count bytes rather than characters. No import is required. The step-by-step treatment is in the [strings guide](/language/05-values-and-objects/strings/); this page is a lookup table.
 
 ## Looking at one character
 
@@ -90,7 +90,7 @@ The original text is never changed; these methods always return a new string.
 | `text + text` | The two pieces stick together into one longer string. |
 | `text + anything else` | A compile error (`CP3411`) — CP3 will not guess how to print the other value inside the text. |
 
-To include a number or another value in text, use a template literal (`` `total: ${n}` ``) or convert first with `String(n)`. See [concatenation and conversion](/language/05-strings/07-concatenating-and-converting-strings).
+To include a number or another value in text, use a template literal (`` `total: ${n}` ``) or convert first with `String(n)`. See [concatenation and conversion](/language/05-values-and-objects/strings/07-concatenating-and-converting-strings).
 
 ## Related pages
 

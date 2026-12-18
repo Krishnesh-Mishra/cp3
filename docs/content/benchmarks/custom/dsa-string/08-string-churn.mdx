@@ -115,20 +115,20 @@ and add `--churn-scale stress` for the long variant.
 
 ## Results
 
-<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":818.7,"bestMs":818.7,"p95Ms":818.7,"rss":7,"binKiB":532},{"lang":"rust","kind":"slower","x":1.08,"medianMs":883.9,"bestMs":883.9,"p95Ms":883.9,"rss":6.7,"binKiB":841},{"lang":"cpp","kind":"slower","x":4.77,"medianMs":3903,"bestMs":3903,"p95Ms":3903,"rss":5.1,"binKiB":23},{"lang":"python","kind":"slower","x":4.93,"medianMs":4036.1,"bestMs":4036.1,"p95Ms":4036.1,"rss":11.1},{"lang":"js","kind":"slower","x":7.22,"medianMs":5910.8,"bestMs":5910.8,"p95Ms":5910.8,"rss":46.4},{"lang":"java","kind":"slower","x":8.58,"medianMs":7023.1,"bestMs":7023.1,"p95Ms":7023.1,"rss":391.7,"binKiB":2},{"lang":"go","kind":"slower","x":10.79,"medianMs":8834.1,"bestMs":8834.1,"p95Ms":8834.1,"rss":51.7,"binKiB":1765}]} />
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":191.7,"bestMs":184.4,"p95Ms":345.4,"cv":30,"rss":6.8,"binKiB":574},{"lang":"rust","kind":"slower","x":2.05,"medianMs":392.3,"bestMs":374.9,"p95Ms":557.4,"cv":18.3,"rss":5,"binKiB":841},{"lang":"python","kind":"slower","x":10.49,"medianMs":2010.2,"bestMs":1962.9,"p95Ms":2018,"cv":1.2,"rss":11.1},{"lang":"cpp","kind":"slower","x":10.79,"medianMs":2068.1,"bestMs":2042.9,"p95Ms":2128.4,"cv":1.6,"rss":5.1,"binKiB":23},{"lang":"js","kind":"slower","x":14.03,"medianMs":2689.9,"bestMs":2669.7,"p95Ms":2701.5,"cv":0.5,"rss":49},{"lang":"java","kind":"slower","x":14.66,"medianMs":2809.6,"bestMs":2801.1,"p95Ms":2834.3,"cv":0.6,"rss":440.8,"binKiB":2},{"lang":"go","kind":"slower","x":20.33,"medianMs":3895.7,"bestMs":3246.6,"p95Ms":4203.5,"cv":10.1,"rss":90.2,"binKiB":1765}]} />
 
-_Updated 2026-12-09T17:05:53 by `python benchmarks/runner/run_benchmark.py --only compute-single,hello-world,string-churn,array-parallel-sort,health-server,json-post-route --reps 1 --hello-reps 2 --seconds 2 --latency 20 --warmup 10`._
+_Updated 2026-12-13T16:45:05 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * string-churn  expected = 852167 | scale: default (50000 iterations) | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%         vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------
-  cp3         818.7    818.7   818.7    -       baseline      7.0      532
-  rust        883.9    883.9   883.9    -   1.08x slower      6.7      841
-  cpp        3903.0   3903.0  3903.0    -   4.77x slower      5.1       23
-  python     4036.1   4036.1  4036.1    -   4.93x slower     11.1        -
-  js         5910.8   5910.8  5910.8    -   7.22x slower     46.4        -
-  java       7023.1   7023.1  7023.1    -   8.58x slower    391.7        2
-  go         8834.1   8834.1  8834.1    -  10.79x slower     51.7     1765
-    +  output verified: 7/7 match oracle '852167'
+  ◆ string-churn  expected = 852167 | scale: default (50000 iterations) | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  cp3         191.7    184.4   345.4  30.0       baseline      6.8      574
+  rust        392.3    374.9   557.4  18.3   2.05x slower      5.0      841
+  python     2010.2   1962.9  2018.0   1.2  10.49x slower     11.1        -
+  cpp        2068.1   2042.9  2128.4   1.6  10.79x slower      5.1       23
+  js         2689.9   2669.7  2701.5   0.5  14.03x slower     49.0        -
+  java       2809.6   2801.1  2834.3   0.6  14.66x slower    440.8        2
+  go         3895.7   3246.6  4203.5  10.1  20.33x slower     90.2     1765
+    ✓  output verified: 7/7 match oracle '852167'
 ```

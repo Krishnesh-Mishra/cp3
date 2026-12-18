@@ -123,28 +123,28 @@ attempted because there is no stdlib networking to build on.
 
 ## Results
 
-<CaseResults data={[{"lang":"python","kind":"faster","x":1.81,"p50Ms":1.43,"p95Ms":1.68,"bootMs":241.8,"okRun":"1/1","reqPerSec":3389,"errors":0,"rss":25.1},{"lang":"go","kind":"faster","x":1.81,"p50Ms":0.79,"p95Ms":7.59,"bootMs":1034.2,"okRun":"1/1","reqPerSec":3387,"errors":0,"rss":58.2,"binKiB":6162},{"lang":"rust","kind":"faster","x":1.7,"p50Ms":0.85,"p95Ms":1.15,"bootMs":215.4,"okRun":"1/1","reqPerSec":3185,"errors":0,"rss":6.7,"binKiB":854},{"lang":"java","kind":"faster","x":1.32,"p50Ms":1.51,"p95Ms":8.12,"bootMs":307.7,"okRun":"1/1","reqPerSec":2467,"errors":0,"rss":348.3,"binKiB":4},{"lang":"cpp","kind":"faster","x":1.22,"p50Ms":0.58,"p95Ms":0.65,"bootMs":99.2,"okRun":"1/1","reqPerSec":2283,"errors":0,"rss":7.2,"binKiB":55},{"lang":"js","kind":"faster","x":1.07,"p50Ms":1.69,"p95Ms":2.03,"bootMs":136.5,"okRun":"1/1","reqPerSec":1996,"errors":0,"rss":69.1},{"lang":"cp3","kind":"baseline","x":null,"p50Ms":1.1,"p95Ms":1.31,"bootMs":904.7,"okRun":"1/1","reqPerSec":1871,"errors":0,"rss":19.7,"binKiB":8083},{"lang":"goose","kind":"none","x":null,"note":"build failed: collect2.exe: error: ld returned 1 exit status","okRun":"0/0","errors":0}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":2.31,"p50Ms":0.88,"p95Ms":1.18,"bootMs":136.6,"okRun":"1/1","reqPerSec":3382,"errors":0,"rss":6.7,"binKiB":854},{"lang":"cpp","kind":"faster","x":2.21,"p50Ms":0.78,"p95Ms":0.84,"bootMs":84,"okRun":"1/1","reqPerSec":3243,"errors":0,"rss":7.2,"binKiB":55},{"lang":"go","kind":"faster","x":2.19,"p50Ms":1.26,"p95Ms":1.82,"bootMs":842.8,"okRun":"1/1","reqPerSec":3206,"errors":0,"rss":58.8,"binKiB":6162},{"lang":"python","kind":"faster","x":2.13,"p50Ms":1.01,"p95Ms":1.36,"bootMs":262.4,"okRun":"1/1","reqPerSec":3117,"errors":0,"rss":25.1},{"lang":"java","kind":"faster","x":1.56,"p50Ms":2.07,"p95Ms":11.69,"bootMs":321.5,"okRun":"1/1","reqPerSec":2289,"errors":0,"rss":346.8,"binKiB":4},{"lang":"js","kind":"faster","x":1.26,"p50Ms":1.56,"p95Ms":1.82,"bootMs":147.1,"okRun":"1/1","reqPerSec":1852,"errors":0,"rss":60.6},{"lang":"cp3","kind":"baseline","x":null,"p50Ms":1,"p95Ms":12,"bootMs":1361.1,"okRun":"1/1","reqPerSec":1466,"errors":0,"rss":12.4,"binKiB":8082},{"lang":"goose","kind":"none","x":null,"note":"build failed: collect2.exe: error: ld returned 1 exit status","okRun":"0/0","errors":0}]} />
 
-_Updated 2026-12-12T21:28:41 by `python benchmarks/runner/run_benchmark.py --only large-response --reps 1`._
+_Updated 2026-12-13T11:32:56 by `python benchmarks/runner/run_benchmark.py --only large-response --reps 3`._
 
 ```text
   * large-response  median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %
   lang    ok/run  boot ms  p50 ms  p95 ms   req/s  RPS CV%  errors        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------------------------------
-  python     1/1    241.8    1.43    1.68   3,389        -       0  1.81x faster     25.1        -
-  go         1/1   1034.2    0.79    7.59   3,387        -       0  1.81x faster     58.2     6162
-  rust       1/1    215.4    0.85    1.15   3,185        -       0  1.70x faster      6.7      854
-  java       1/1    307.7    1.51    8.12   2,467        -       0  1.32x faster    348.3        4
-  cpp        1/1     99.2    0.58    0.65   2,283        -       0  1.22x faster      7.2       55
-  js         1/1    136.5    1.69    2.03   1,996        -       0  1.07x faster     69.1        -
-  cp3        1/1    904.7    1.10    1.31   1,871        -       0      baseline     19.7     8083
+  rust       1/1    136.6    0.88    1.18   3,382        -       0  2.31x faster      6.7      854
+  cpp        1/1     84.0    0.78    0.84   3,243        -       0  2.21x faster      7.2       55
+  go         1/1    842.8    1.26    1.82   3,206        -       0  2.19x faster     58.8     6162
+  python     1/1    262.4    1.01    1.36   3,117        -       0  2.13x faster     25.1        -
+  java       1/1    321.5    2.07   11.69   2,289        -       0  1.56x faster    346.8        4
+  js         1/1    147.1    1.56    1.82   1,852        -       0  1.26x faster     60.6        -
+  cp3        1/1   1361.1    1.00   12.00   1,466        -       0      baseline     12.4     8082
   goose      0/0        -       -       -  no run        -       0             -        -        -
     x goose  build failed: collect2.exe: error: ld returned 1 exit status
 
-gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.22x slower than cpp (2283 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.70x slower than rust (3185 req/s), tripwire 1.20x
-gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.81x slower than go (3387 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.07x slower than js (1996 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.81x slower than python (3389 req/s), tripwire 1.00x
-gate: BIG WARN (fix this): large-response: cp3 1871 req/s is 1.32x slower than java (2467 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1466 req/s is 2.21x slower than cpp (3243 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 1466 req/s is 2.31x slower than rust (3382 req/s), tripwire 1.20x
+gate: BIG WARN (fix this): large-response: cp3 1466 req/s is 2.19x slower than go (3206 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1466 req/s is 1.26x slower than js (1852 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1466 req/s is 2.13x slower than python (3117 req/s), tripwire 1.00x
+gate: BIG WARN (fix this): large-response: cp3 1466 req/s is 1.56x slower than java (2289 req/s), tripwire 1.00x
 ```

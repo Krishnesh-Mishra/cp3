@@ -1,0 +1,9 @@
+{
+  "title": "Async Patterns",
+  "defaultOpen": false,
+  "pages": [
+    "01-sequential-and-concurrent-async-work",
+    "02-building-a-timeout",
+    "03-cancelling-async-work-with-abort-signals"
+  ]
+}

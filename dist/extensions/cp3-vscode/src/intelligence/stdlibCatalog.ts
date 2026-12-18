@@ -300,7 +300,21 @@ const collectionsMembers: readonly StdlibMember[] = [
     fn("ConcurrentMap", "new ConcurrentMap<K, V>(): ConcurrentMap<K, V>", "Thread-safe map; no cross-thread ordering guarantee."),
 ];
 
+const concurrencyMembers: readonly StdlibMember[] = [
+    fn("Worker", "new Worker(entry)", "Starts an isolated worker."),
+    fn("Thread", "Thread<In, Out>", "The worker endpoint for typed messages."),
+    fn("parallel", "parallel.run(...) / parallel.for(...) / parallel.reduce(...)", "Runs CPU work across worker threads."),
+    fn("SharedResource", "SharedResource.getOrCreate(key, factory, methods?, cleanup?)", "Acquires a handle to a resource on its owner thread."),
+    fn("MessageChannel", "new MessageChannel<In, Out>()", "Creates a pair of connected message ports."),
+    fn("MessagePort", "MessagePort<In, Out>", "A typed endpoint that can be transferred to a worker."),
+    fn("BroadcastChannel", "new BroadcastChannel<T>(name)", "Exchanges messages with other subscribers in this process."),
+    fn("SharedArrayBuffer", "new SharedArrayBuffer(byteLength)", "Allocates backing memory for atomic views."),
+    fn("SharedArray", "new SharedArray<T>(buffer, byteOffset?, length?)", "Creates a fixed-length integer view for Atomics."),
+    fn("Atomics", "Atomics.load(view, index)", "Performs sequentially consistent operations on shared integer views."),
+];
+
 export const STDLIB_MODULES: readonly StdlibModule[] = [
+    { specifier: "std/concurrency", importStyle: "named", defaultName: "Worker", summary: "Workers, parallel execution, messaging, shared resources and atomic arrays.", members: concurrencyMembers },
     { specifier: "std/math", importStyle: "default", defaultName: "Math", aliases: ["math"], summary: "Numeric constants and common floating-point functions.", members: mathMembers },
     { specifier: "std/console", importStyle: "default", defaultName: "console", summary: "Terminal output, input helpers and stdin events.", members: consoleMembers },
     { specifier: "std/process", importStyle: "default", defaultName: "process", summary: "Arguments, environment map, child processes, stdio and lifecycle signals.", members: processMembers },

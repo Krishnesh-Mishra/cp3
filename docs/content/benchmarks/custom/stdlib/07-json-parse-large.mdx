@@ -63,7 +63,7 @@ One line, one integer: `613781`.
 
 `json-roundtrip` uses a 310-byte record and pays serializer cost on every
 iteration. This row isolates the parser and scales the payload to 200 KiB, so
-array decoding, f64 parsing and allocation growth dominate. It is the
+array decoding, number parsing and allocation growth dominate. It is the
 large-payload counterpart to the small round-trip row.
 
 ## Language notes
@@ -78,14 +78,16 @@ large-payload counterpart to the small round-trip row.
 
   ```ts
   interface Payload {
-    id: u64;
+    id: number;
     name: string;
-    active: bool;
-    score: f64;
-    numbers: i32[];
+    active: boolean;
+    score: number;
+    numbers: number[];
     tags: string[];
   }
-  ``` Build the text with arrays of
+  ```
+
+  Build the text with arrays of
   strings joined by commas rather than repeated `+=` concatenation in the
   hot construction path.
 
@@ -128,18 +130,18 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only json-parse-
 
 ## Results
 
-<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":57.53,"bestMs":48.85,"p95Ms":306.8,"cv":97.4,"rss":14,"binKiB":880},{"lang":"js","kind":"slower","x":1.47,"medianMs":84.59,"bestMs":83,"p95Ms":91.3,"cv":2.9,"rss":52.1},{"lang":"go","kind":"slower","x":2.12,"medianMs":121.8,"bestMs":118.9,"p95Ms":552.7,"cv":81.5,"rss":17,"binKiB":2154},{"lang":"python","kind":"slower","x":2.27,"medianMs":130.4,"bestMs":125.1,"p95Ms":167.9,"cv":10.8,"rss":16.8},{"lang":"java","kind":"slower","x":3.13,"medianMs":180.3,"bestMs":168.1,"p95Ms":223,"cv":9.6,"rss":132,"binKiB":3}]} />
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":30.07,"bestMs":28.92,"p95Ms":320.1,"cv":110.8,"rss":14.2,"binKiB":866},{"lang":"js","kind":"slower","x":3.54,"medianMs":106.6,"bestMs":91.61,"p95Ms":138.5,"cv":17.4,"rss":54.3},{"lang":"go","kind":"slower","x":4.58,"medianMs":137.9,"bestMs":129.4,"p95Ms":614.4,"cv":90.3,"rss":15.4,"binKiB":2154},{"lang":"python","kind":"slower","x":4.8,"medianMs":144.5,"bestMs":142.7,"p95Ms":183.1,"cv":11.6,"rss":16.6},{"lang":"java","kind":"slower","x":6.81,"medianMs":204.7,"bestMs":190.3,"p95Ms":221.2,"cv":6,"rss":129.7,"binKiB":3}]} />
 
-_Updated 2026-12-03T23:48:09 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:33:54 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  ◆ json-parse-large  expected = 613781 | 204,472-byte JSON record, 20 parse rounds | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
-  ────────────────────────────────────────────────────────────────────────
-  cp3         57.53    48.85   306.8  97.4      baseline     14.0      880
-  js          84.59    83.00   91.30   2.9  1.47x slower     52.1        -
-  go          121.8    118.9   552.7  81.5  2.12x slower     17.0     2154
-  python      130.4    125.1   167.9  10.8  2.27x slower     16.8        -
-  java        180.3    168.1   223.0   9.6  3.13x slower    132.0        3
+  ◆ json-parse-large  expected = 613781 | 204,472-byte JSON record, 20 parse rounds | median/best/p95 ms; CV = variati…
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  cp3         30.07    28.92   320.1  110.8      baseline     14.2      866
+  js          106.6    91.61   138.5   17.4  3.54x slower     54.3        -
+  go          137.9    129.4   614.4   90.3  4.58x slower     15.4     2154
+  python      144.5    142.7   183.1   11.6  4.80x slower     16.6        -
+  java        204.7    190.3   221.2    6.0  6.81x slower    129.7        3
     ✓  output verified: 5/5 match oracle '613781'
 ```

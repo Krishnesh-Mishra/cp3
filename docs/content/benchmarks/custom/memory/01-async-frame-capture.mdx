@@ -109,11 +109,11 @@ The entry is the natural mirror of the JS entry: a `Payload` class, an
 promises pushed into an array in a loop, `await Promise.all(promises)`,
 fold over the joined values in index order.
 
-Two native-mode spellings are forced (both verified by building this
+Two spellings are forced (both verified by building this
 entry): `String.fromCharCode` takes `u16` and `charCodeAt` takes
 `usize`, so the `i64` codes/indices go through `parseTo<u16>(...)` /
 `parseTo<usize>(...)` / `parseTo<i64>(...)` - no implicit numeric
-conversions (CP3411).
+conversions (CP3411 otherwise).
 
 Unlike the older async-fanout entry (which needed a generated
 10,000-element array literal and could not bind the join result),

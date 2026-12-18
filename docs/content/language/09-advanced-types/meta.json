@@ -1,0 +1,12 @@
+{
+  "title": "Advanced Types",
+  "defaultOpen": false,
+  "pages": [
+    "01-nullable-and-union-types",
+    "02-type-narrowing",
+    "03-heterogeneous-unions-and-arrays",
+    "04-function-types-and-aliases",
+    "05-literal-types",
+    "06-utility-types-and-type-queries"
+  ]
+}

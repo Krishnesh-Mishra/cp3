@@ -176,27 +176,26 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only sse-stream-
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":4.67,"medianMs":193.2,"bestMs":193.2,"p95Ms":193.2,"rss":20.5,"binKiB":60},{"lang":"rust","kind":"faster","x":4.31,"medianMs":209.2,"bestMs":209.2,"p95Ms":209.2,"rss":20.8,"binKiB":844},{"lang":"java","kind":"faster","x":3.6,"medianMs":250.8,"bestMs":250.8,"p95Ms":250.8,"rss":109.3,"binKiB":2},{"lang":"cpp","kind":"faster","x":3.49,"medianMs":258.5,"bestMs":258.5,"p95Ms":258.5,"rss":20.8,"binKiB":29},{"lang":"go","kind":"faster","x":1.56,"medianMs":578.3,"bestMs":578.3,"p95Ms":578.3,"rss":49.3,"binKiB":2160},{"lang":"cp3","kind":"baseline","x":null,"medianMs":901.7,"bestMs":901.7,"p95Ms":901.7,"rss":78.3,"binKiB":876},{"lang":"python","kind":"slower","x":1.15,"medianMs":1040.7,"bestMs":1040.7,"p95Ms":1040.7,"rss":61.7},{"lang":"js","kind":"slower","x":1.26,"medianMs":1139.4,"bestMs":1139.4,"p95Ms":1139.4,"rss":292.1}]} />
+<CaseResults data={[{"lang":"cpp","kind":"faster","x":1.69,"medianMs":97.54,"bestMs":96.57,"p95Ms":183,"cv":32.5,"rss":21,"binKiB":29},{"lang":"goose","kind":"faster","x":1.44,"medianMs":114.6,"bestMs":113,"p95Ms":188.6,"cv":25.1,"rss":20.5,"binKiB":60},{"lang":"rust","kind":"faster","x":1.17,"medianMs":140.5,"bestMs":138,"p95Ms":334.4,"cv":48.5,"rss":20.9,"binKiB":844},{"lang":"cp3","kind":"baseline","x":null,"medianMs":164.7,"bestMs":163.2,"p95Ms":281.7,"cv":27.9,"rss":57.3,"binKiB":938},{"lang":"go","kind":"slower","x":2.32,"medianMs":382,"bestMs":355.5,"p95Ms":1550.4,"cv":76.4,"rss":60.8,"binKiB":2160},{"lang":"python","kind":"slower","x":6.1,"medianMs":1004.4,"bestMs":997.7,"p95Ms":1060.2,"cv":2.5,"rss":63.5},{"lang":"js","kind":"slower","x":6.64,"medianMs":1093.8,"bestMs":1066.6,"p95Ms":1199.7,"cv":4.8,"rss":292.8},{"lang":"java","kind":"failed","x":null,"note":"run failed: [runner] command timed out after 900s and was killed"}]} />
 
-_Updated 2026-12-10T09:17:23 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T10:22:24 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser --reps 5`._
 
 ```text
   * sse-stream-parser  expected = 300000
 150657 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       193.2    193.2   193.2    -  4.67x faster     20.5       60
-  rust        209.2    209.2   209.2    -  4.31x faster     20.8      844
-  java        250.8    250.8   250.8    -  3.60x faster    109.3        2
-  cpp         258.5    258.5   258.5    -  3.49x faster     20.8       29
-  go          578.3    578.3   578.3    -  1.56x faster     49.3     2160
-  cp3         901.7    901.7   901.7    -      baseline     78.3      876
-  python     1040.7   1040.7  1040.7    -  1.15x slower     61.7        -
-  js         1139.4   1139.4  1139.4    -  1.26x slower    292.1        -
-    +  output verified: 8/8 match oracle '300000\n150657'
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cpp         97.54    96.57   183.0  32.5  1.69x faster     21.0       29
+  goose       114.6    113.0   188.6  25.1  1.44x faster     20.5       60
+  rust        140.5    138.0   334.4  48.5  1.17x faster     20.9      844
+  cp3         164.7    163.2   281.7  27.9      baseline     57.3      938
+  go          382.0    355.5  1550.4  76.4  2.32x slower     60.8     2160
+  python     1004.4    997.7  1060.2   2.5  6.10x slower     63.5        -
+  js         1093.8   1066.6  1199.7   4.8  6.64x slower    292.8        -
+  java            -        -       -     -             -        -        2
+    x java  run failed: [runner] command timed out after 900s and was killed
+    +  output verified: 7/7 match oracle '300000\n150657'
 
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 3.49x cpp (259 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 4.31x rust (209 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 1.56x go (578 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sse-stream-parser: cp3 902 ms is 3.60x java (251 ms), tripwire 1.00x
+gate: BIG WARN (fix this): sse-stream-parser: cp3 165 ms is 1.69x cpp (98 ms), tripwire 1.20x
+gate: WARN sse-stream-parser: cp3 165 ms is 1.17x rust (141 ms), watch 1.05x
 ```

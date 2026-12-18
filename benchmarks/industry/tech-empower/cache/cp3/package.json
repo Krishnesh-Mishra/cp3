@@ -1,7 +1,7 @@
 {
-  "name": "tech-empower-postgres",
+  "name": "tech-empower-cache",
   "version": "1.0.0",
-  "description": "cp3 TechEmpower FrameworkBenchmarks entry (PostgreSQL)",
+  "description": "cp3 TechEmpower FrameworkBenchmarks cache entry (Redis + PostgreSQL, cluster/Worker model: supervisor src/index.cp3 + workers src/app.cp3)",
   "type": "application",
   "main": "src/index.cp3",
   "scripts": {

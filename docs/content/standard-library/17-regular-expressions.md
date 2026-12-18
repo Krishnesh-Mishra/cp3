@@ -147,11 +147,11 @@ Edge rules worth memorizing:
 
 - No match anywhere → the result is the original subject as the single element.
 - An empty match advances the scan by one byte (so splitting cannot loop forever on patterns that can match empty text).
-- `split` does **not** read or modify the regex's `g`/`y` cursor. Splitting is cursor-neutral: safe to do with a regex you are also walking with `exec`. (The full string-method surface lives in [strings](/language/05-strings).)
+- `split` does **not** read or modify the regex's `g`/`y` cursor. Splitting is cursor-neutral: safe to do with a regex you are also walking with `exec`. (The full string-method surface lives in [strings](/language/05-values-and-objects/strings).)
 
 ## Step 7: Unicode honesty — positions are bytes
 
-CP3 strings are UTF-8 **byte** strings (see [text encoding](./20-text.md) and [strings](/language/05-strings)). Regex offsets and the engine therefore work in **UTF-8 byte positions**, not JavaScript's UTF-16 code units. Plain consequence: for ASCII text everything feels familiar, but `.` matching and match offsets around non-ASCII characters can differ from JavaScript — and a match offset is a *byte* index, never directly a character index. Convert deliberately before using an offset to slice by characters. The `u`/`v` flags select UTF handling in the engine (`v` behaves as `u`); they do not make offsets UTF-16-based, and there is no grapheme segmentation anywhere in this surface. Match indices are `isize` and match counts are `usize`.
+CP3 strings are UTF-8 **byte** strings (see [text encoding](./20-text.md) and [strings](/language/05-values-and-objects/strings)). Regex offsets and the engine therefore work in **UTF-8 byte positions**, not JavaScript's UTF-16 code units. Plain consequence: for ASCII text everything feels familiar, but `.` matching and match offsets around non-ASCII characters can differ from JavaScript — and a match offset is a *byte* index, never directly a character index. Convert deliberately before using an offset to slice by characters. The `u`/`v` flags select UTF handling in the engine (`v` behaves as `u`); they do not make offsets UTF-16-based, and there is no grapheme segmentation anywhere in this surface. Match indices are `isize` and match counts are `usize`.
 
 ## Step 8: one worked example, end to end
 

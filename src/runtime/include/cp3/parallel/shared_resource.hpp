@@ -64,10 +64,10 @@
 //   loop (they use currentLoop() at creation/await time there). A factory
 //   that throws (or whose promise rejects) fails the entry: see below.
 //
-//   Destroyer is a callable void(T&) (or void(const T&)) invoked ONCE on
+//   Destroyer takes T& or const T& and may return a Promise. It runs ONCE on
 //   the owner thread when the entry is destroyed, just before the stored T
-//   is released there. It must not throw (a throw is swallowed - nobody is
-//   left to reject) and must not block the owner loop indefinitely.
+//   is released there. The owner loop waits for settlement, including rejection.
+//   A cleanup failure still disposes the resource. Cleanup must eventually settle.
 //
 //   The returned Promise<SharedResourceHandle<T>> settles on the CALLER's
 //   loop (captured at call time), never on the owner thread: the runtime
@@ -247,6 +247,8 @@ SharedResourceDigest sharedResourceDigestFromParts(std::string_view packageId,
 // -----------------------------------------------------------------------------
 struct SharedResourceClaim;
 
+using OwnerCleanup = std::function<void(std::function<void()>)>;
+
 class SharedResourceEntry : public std::enable_shared_from_this<SharedResourceEntry> {
 public:
     enum class State { Creating, Ready, Failed, Destroying, Destroyed };
@@ -298,7 +300,7 @@ private:
                                                    Waiter);
     friend void publishSharedResourceSuccess(const std::shared_ptr<SharedResourceEntry>&,
                                              std::shared_ptr<void>,
-                                             std::function<void()>) noexcept;
+                                             OwnerCleanup) noexcept;
     friend void publishSharedResourceFailure(const std::shared_ptr<SharedResourceEntry>&,
                                              Thrown) noexcept;
     friend void spawnSharedResourceOwner(const std::shared_ptr<SharedResourceEntry>&);
@@ -322,7 +324,7 @@ private:
     // header) and the owner-thread destroy closure; both are set under mu_
     // at publish and moved out under mu_ by the destroy task.
     std::shared_ptr<void> erasedValue_;
-    std::function<void()> destroyer_;
+    OwnerCleanup destroyer_;
     bool destroyScheduled_ = false;  // under mu_
 
     std::atomic<EventLoop*> ownerLoop_{nullptr};
@@ -362,7 +364,7 @@ void postSharedResourceSettlement(EventLoop* loop, SharedResourceEntry::SettleFn
 // waiters. A second publish is a no-op.
 void publishSharedResourceSuccess(const std::shared_ptr<SharedResourceEntry>& entry,
                                   std::shared_ptr<void> erasedValue,
-                                  std::function<void()> destroyer) noexcept;
+                                  OwnerCleanup destroyer) noexcept;
 
 // Publish a factory failure (owner thread): Creating -> Failed, evict, fan
 // out rejections, roll waiter references back, shut the owner loop down.
@@ -600,15 +602,17 @@ void publishTypedSuccess(const std::shared_ptr<SharedResourceEntry>& entry, T va
     auto typed = std::make_shared<T>(std::move(value));
     auto erasedBox = std::make_shared<std::shared_ptr<T>>(typed);
     std::shared_ptr<void> erased = erasedBox;
-    std::function<void()> destroyFn =
-        [typed, destroyer = std::forward<Destroyer>(destroyer)]() mutable {
-            try {
+    OwnerCleanup destroyFn =
+        [typed, destroyer = std::forward<Destroyer>(destroyer)](std::function<void()> done) mutable {
+            using Result = std::decay_t<decltype(destroyer(*typed))>;
+            if constexpr (is_promise_v<Result>) {
+                auto cleanup = destroyer(*typed);
+                cleanup.then([done](const auto&...) { done(); },
+                             [done](const Thrown&) { done(); });
+            } else {
                 destroyer(*typed);
-            } catch (...) {
-                // A throwing destroyer must not kill the owner loop; nobody
-                // remains to reject. Documented in the header contract.
+                done();
             }
-            typed.reset();
         };
     publishSharedResourceSuccess(entry, std::move(erased), std::move(destroyFn));
 }

@@ -267,6 +267,13 @@ void LinkBuilder::applyExport(const ExportDeclaration& ed,
 
 void LinkBuilder::applyDeclared(const Stmt& decl, CompilationUnit& unit,
                                 UnitSurface& surface) {
+    if (decl.kind == NodeKind::ClassDeclaration) {
+        const auto& c = static_cast<const ClassDeclaration&>(decl);
+        if (!c.name.empty()) {
+            surface.named[c.name] = *statementBinding(unit, decl, c.name);
+        }
+        return;
+    }
     if (decl.kind == NodeKind::FunctionDeclaration) {
         const auto& fd = static_cast<const FunctionDeclaration&>(decl);
         if (!fd.name.empty()) surface.named[fd.name] = functionBinding(unit, fd);
@@ -395,6 +402,14 @@ std::optional<LinkedName> LinkBuilder::statementBinding(CompilationUnit& unit,
                                                         const Stmt& s,
                                                         const std::string& name) {
     switch (s.kind) {
+        case NodeKind::ClassDeclaration: {
+            const auto& c = static_cast<const ClassDeclaration&>(s);
+            if (c.name != name) return std::nullopt;
+            LinkedName out = missName("the imported name is a type, not a value");
+            out.classCpp = qualified(unit.id, c.name);
+            out.classDecl = &c;
+            return out;
+        }
         case NodeKind::FunctionDeclaration: {
             const auto& fd = static_cast<const FunctionDeclaration&>(s);
             if (fd.name == name) return functionBinding(unit, fd);

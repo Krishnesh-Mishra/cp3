@@ -50,27 +50,26 @@ Run: `python benchmarks/runner/run_benchmark.py --only map-filter-reduce`
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":3.84,"medianMs":60.27,"bestMs":57.95,"p95Ms":232.5,"cv":85.6,"rss":23,"binKiB":57},{"lang":"cpp","kind":"faster","x":3.07,"medianMs":75.35,"bestMs":65.46,"p95Ms":226.9,"cv":73.8,"rss":24.7,"binKiB":21},{"lang":"rust","kind":"faster","x":3.02,"medianMs":76.67,"bestMs":71.79,"p95Ms":371,"cv":99,"rss":24,"binKiB":839},{"lang":"go","kind":"faster","x":2.76,"medianMs":83.93,"bestMs":77.3,"p95Ms":748.4,"cv":127.2,"rss":67,"binKiB":1751},{"lang":"java","kind":"faster","x":1.31,"medianMs":176.3,"bestMs":172.5,"p95Ms":179.9,"cv":2.1,"rss":122.5,"binKiB":2},{"lang":"cp3","kind":"baseline","x":null,"medianMs":231.3,"bestMs":77.91,"p95Ms":240.2,"cv":49.8,"rss":30,"binKiB":527},{"lang":"js","kind":"slower","x":1.47,"medianMs":339,"bestMs":338.8,"p95Ms":349.2,"cv":1.7,"rss":153.1},{"lang":"python","kind":"slower","x":5.62,"medianMs":1299.4,"bestMs":1238.1,"p95Ms":1362.9,"cv":4.8,"rss":123.6}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":1.37,"medianMs":55.12,"bestMs":54,"p95Ms":136.4,"cv":51.5,"rss":23.1,"binKiB":57},{"lang":"cpp","kind":"faster","x":1.15,"medianMs":65.57,"bestMs":64.86,"p95Ms":151.3,"cv":46.5,"rss":25,"binKiB":21},{"lang":"rust","kind":"faster","x":1.13,"medianMs":66.44,"bestMs":66.23,"p95Ms":218.8,"cv":70.4,"rss":24.5,"binKiB":839},{"lang":"go","kind":"faster","x":1.01,"medianMs":74.82,"bestMs":70.5,"p95Ms":415.5,"cv":104.9,"rss":59.3,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":75.33,"bestMs":73.72,"p95Ms":361.5,"cv":80.8,"rss":25.4,"binKiB":531},{"lang":"java","kind":"slower","x":2.14,"medianMs":161.4,"bestMs":160.2,"p95Ms":168.6,"cv":2.2,"rss":122.5,"binKiB":2},{"lang":"js","kind":"slower","x":4.21,"medianMs":317.1,"bestMs":313.8,"p95Ms":389.5,"cv":9.6,"rss":155.7},{"lang":"python","kind":"slower","x":16.49,"medianMs":1242.2,"bestMs":1219.3,"p95Ms":1249.7,"cv":0.9,"rss":123.3}]} />
 
-_Updated 2026-12-09T15:01:21 by `python benchmarks/runner/run_benchmark.py --only map-filter-reduce --reps 3`._
+_Updated 2026-12-13T09:18:04 by `python benchmarks/runner/run_benchmark.py --only map-filter-reduce --reps 5`._
 
 ```text
   * map-filter-reduce  expected = 1000000
 39277 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       60.27    57.95   232.5   85.6  3.84x faster     23.0       57
-  cpp         75.35    65.46   226.9   73.8  3.07x faster     24.7       21
-  rust        76.67    71.79   371.0   99.0  3.02x faster     24.0      839
-  go          83.93    77.30   748.4  127.2  2.76x faster     67.0     1751
-  java        176.3    172.5   179.9    2.1  1.31x faster    122.5        2
-  cp3         231.3    77.91   240.2   49.8      baseline     30.0      527
-  js          339.0    338.8   349.2    1.7  1.47x slower    153.1        -
-  python     1299.4   1238.1  1362.9    4.8  5.62x slower    123.6        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  goose       55.12    54.00   136.4   51.5   1.37x faster     23.1       57
+  cpp         65.57    64.86   151.3   46.5   1.15x faster     25.0       21
+  rust        66.44    66.23   218.8   70.4   1.13x faster     24.5      839
+  go          74.82    70.50   415.5  104.9   1.01x faster     59.3     1751
+  cp3         75.33    73.72   361.5   80.8       baseline     25.4      531
+  java        161.4    160.2   168.6    2.2   2.14x slower    122.5        2
+  js          317.1    313.8   389.5    9.6   4.21x slower    155.7        -
+  python     1242.2   1219.3  1249.7    0.9  16.49x slower    123.3        -
     +  output verified: 8/8 match oracle '1000000\n39277'
 
-gate: BIG WARN (fix this): map-filter-reduce: cp3 231 ms is 3.07x cpp (75 ms), tripwire 1.20x
-gate: BIG WARN (fix this): map-filter-reduce: cp3 231 ms is 3.02x rust (77 ms), tripwire 1.20x
-gate: BIG WARN (fix this): map-filter-reduce: cp3 231 ms is 2.76x go (84 ms), tripwire 1.00x
-gate: BIG WARN (fix this): map-filter-reduce: cp3 231 ms is 1.31x java (176 ms), tripwire 1.00x
+gate: WARN map-filter-reduce: cp3 75 ms is 1.15x cpp (66 ms), watch 1.05x
+gate: WARN map-filter-reduce: cp3 75 ms is 1.13x rust (66 ms), watch 1.05x
+gate: BIG WARN (fix this): map-filter-reduce: cp3 75 ms is 1.01x go (75 ms), tripwire 1.00x
 ```

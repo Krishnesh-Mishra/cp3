@@ -41,7 +41,7 @@ Runtime timers live in a binary min-heap ordered by `(deadline, insertion id)`, 
 An `await` suspends the *current coroutine*; it does not move code to another thread and it does not make a blocking C call non-blocking. The async CP3 exposes:
 
 - **`std/io`** — a libuv `uv_poll_t` reactor over a shared per-thread libuv loop: `waitReadable(fd)`, `waitWritable(fd)`, and `pollUntilDone(pollable)` suspend the calling coroutine while other work (timers, promise continuations, other fd waiters) keeps running. One 100 ms descriptor-validity check covers all pending waits; a descriptor closed while waiting rejects the promise.
-- **`std/network` servers** — `createServer()` builds a uWebSockets `uWS::App` (or `SSLApp` for TLS) on the same loop; HTTP parsing and WebSocket framing happen inside uWS, in-process, in the same event loop. `createServer({ threads: n })` starts `n` OS threads, each with **its own loop and its own uWS app** (Windows: loop-0 listener plus a pre-open socket handoff; POSIX: `SO_REUSEPORT` listeners) — still one loop per thread, not one process and not a second scheduler.
+- **`std/network` servers** — `createServer()` builds a uWebSockets `uWS::App` (or `SSLApp` for TLS) on the current loop. HTTP parsing and WebSocket framing happen inside uWS on the connection's loop. A multi-core HTTP application starts explicit Workers, each with one app and one loop. See [HTTP Worker clusters](/standard-library/25-concurrency/06-http-worker-clusters.md) for ownership and startup.
 - **HTTP fetch** — plain `http://` over its own libuv TCP pump; `https://` rides the same OpenSSL `TlsSocket` engine as everything else. Plain-HTTP connections are pooled per origin (a bounded idle cache; a stale pooled connection is retried transparently for idempotent methods); streaming uploads and requests carrying an explicit `Connection: close` bypass the pool so they are never resent on a reused connection. A response body is fully buffered before resolution.
 
 A native call that blocks prevents its loop from progressing. Pure blocking libraries without a pollable descriptor are on the (not yet shipped) pool path, not the reactor path. CPU parallelism is provided by `parallel.*` and workers, not by `async`.
@@ -108,6 +108,6 @@ Open work includes broader async callback de-erasure and timer strategies for ca
 ## Related pages
 
 - [Ownership and garbage collection](./03-ownership-and-garbage-collection.md) — lifetime across the loop boundary
-- [Async and concurrency, in the language](/language/18-global-built-ins) — checked `parallel.*` signatures and diagnostics
+- [Async and concurrency, in the language](/language/15-global-built-ins) — checked `parallel.*` signatures and diagnostics
 - [I/O readiness (std/io)](/package-management/03-native-libraries/04-async-native-io/) and [Network](../../standard-library/13-network/index.md) — the user-facing APIs
 - [Runtime libraries](../05-runtime-libraries.md) — libuv, uWebSockets and the rest of the native substrate

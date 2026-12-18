@@ -455,12 +455,11 @@ void PatternEmitter::emitPatternFallback(const Node& p, std::string& out, int in
                         "internal error: this binding pattern has no lowering");
     std::vector<std::string> names;
     collectNames(p, names);
-    const std::string tl = globalsThreadLocal ? "thread_local " : "";
     for (const std::string& name : names) {
         if (globals != nullptr) {
             // A module-scope global: the declaration lives in `globals`, and
             // the binding site only assigns it.
-            line(*globals, 0, "inline " + tl + "cp3::runtime::Undefined " +
+            line(*globals, 0, globalsStorage + "cp3::runtime::Undefined " +
                                   mapIdent(name) + "{};");
             const std::string target =
                 globalsAreModuleScope ? g.moduleRef(name) : mapIdent(name);
@@ -484,12 +483,11 @@ void PatternEmitter::emitUndefinedBindings(const Node& pattern, std::string& out
                                            int indent) {
     std::vector<std::string> names;
     collectNames(pattern, names);
-    const std::string tl = globalsThreadLocal ? "thread_local " : "";
     for (const std::string& name : names) {
         if (globals != nullptr) {
             // A module-scope global: the declaration lives in `globals`, and
             // the binding site only assigns it.
-            line(*globals, 0, "inline " + tl + "cp3::runtime::Undefined " +
+            line(*globals, 0, globalsStorage + "cp3::runtime::Undefined " +
                                   mapIdent(name) + "{};");
             const std::string target =
                 globalsAreModuleScope ? g.moduleRef(name) : mapIdent(name);
@@ -560,8 +558,7 @@ void PatternEmitter::bindPatternName(const Identifier& id, const Site& site,
         // A module-scope global: the declaration lives in `globals`, and the
         // binding site only assigns it (the name outlives the frame that
         // created it).
-        const std::string tl = globalsThreadLocal ? "thread_local " : "";
-        line(*globals, 0, "inline " + tl + spelling + " " + mapIdent(id.name) + "{};");
+        line(*globals, 0, globalsStorage + spelling + " " + mapIdent(id.name) + "{};");
         const std::string target =
             globalsAreModuleScope ? g.moduleRef(id.name) : mapIdent(id.name);
         line(out, indent, target + " = " + site.access + ";");

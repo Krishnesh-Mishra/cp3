@@ -56,6 +56,7 @@
 // likewise NO-GO in v1 (emitSharedResourceHandleMember).
 // =============================================================================
 #include "detail/generator/generator.h"
+#include "cp3/core/shared_memory_types.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -329,10 +330,20 @@ std::string Generator::emitSharedResourceCall(const CallExpr& c,
     } else {
         factoryText = expr(factoryArg);
     }
+    const std::size_t cleanupIndex = factoryIndex + 2;
+    if (c.arguments.size() > cleanupIndex && c.arguments[cleanupIndex]) {
+        const Expr& cleanup = *c.arguments[cleanupIndex];
+        factoryText += ", ";
+        factoryText += cleanup.kind == NodeKind::ArrowFunction
+            ? emitArrow(static_cast<const ArrowFunction&>(cleanup), {valueCpp})
+            : expr(cleanup);
+    }
 
     const std::string packageId =
         sharedPackageIdFor(unitSourceFile_, moduleName_);
-    const std::string typeId = typeIdOf(value);
+    // The native spelling includes the declaring module and concrete
+    // specialization. Two same-named classes in a package remain distinct.
+    const std::string typeId = typeIdOf(value) + "|" + valueCpp;
     std::string runtimeCall;
     if (isCreate) {
         // A fresh key per invocation: the entry identity is unique, so
@@ -696,9 +707,9 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
         std::string handler;
         if (innerValue.isVoid() || innerValue.isUndefined()) {
             handler =
-                "cp3_sr_inner.then([cp3_sr_p, cp3_sr_loop]() mutable { " +
+                "cp3_sr_inner.then([cp3_sr_p, cp3_sr_loop, cp3_sr_pin]() mutable { " +
                 settleOk +
-                " }, [cp3_sr_p, cp3_sr_loop](::cp3::runtime::Thrown cp3_sr_error) mutable { " +
+                " }, [cp3_sr_p, cp3_sr_loop, cp3_sr_pin](::cp3::runtime::Thrown cp3_sr_error) mutable { " +
                 settleErr + " });";
         } else {
             const std::string innerCpp = classify(innerValue).cpp;
@@ -710,12 +721,14 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
                 return "0.0";
             }
             handler =
-                "cp3_sr_inner.then([cp3_sr_p, cp3_sr_loop](" + innerCpp +
+                "cp3_sr_inner.then([cp3_sr_p, cp3_sr_loop, cp3_sr_pin](" + innerCpp +
                 " cp3_sr_result) mutable { " + settleOk +
-                " }, [cp3_sr_p, cp3_sr_loop](::cp3::runtime::Thrown cp3_sr_error) mutable { " +
+                " }, [cp3_sr_p, cp3_sr_loop, cp3_sr_pin](::cp3::runtime::Thrown cp3_sr_error) mutable { " +
                 settleErr + " });";
         }
-        taskBody = "auto cp3_sr_inner = " + callText + "; " + handler;
+        // Hold the operation through settlement on both promise paths.
+        taskBody = "auto cp3_sr_pin = std::make_shared<decltype(cp3_sr_guard)>("
+                   "std::move(cp3_sr_guard)); auto cp3_sr_inner = " + callText + "; " + handler;
     } else if (voidResult) {
         taskBody = callText + "; " + settleOk;
     } else {
@@ -779,6 +792,180 @@ std::string Generator::emitSharedResourceHandleMember(const MemberExpr& m) {
         return "0.0";
     }
     return std::string();
+}
+
+std::string Generator::emitSharedMemoryNew(const NewExpr& n) {
+    const Type result = effectiveType(n);
+    if (!isSharedMemoryType(result)) return {};
+    needsSharedMemory_ = true;
+    if (n.arguments.empty()) return "0";
+    const std::optional<Type> saved = expected_;
+    expected_.reset();
+    const auto index = [&](const Expr& value) {
+        return "::cp3::runtime::sharedMemoryIndex(" + expr(value) + ")";
+    };
+    std::string out;
+    if (result.name == kSharedBufferType) {
+        out = "::cp3::runtime::makeRef<::cp3::runtime::AtomicSharedBuffer>(" +
+              index(*n.arguments[0]) + ")";
+    } else {
+        const CppInfo element = classify(result.parts[0]);
+        out = "::cp3::runtime::makeRef<::cp3::runtime::SharedArray<" +
+              element.cpp + ">>(" + expr(*n.arguments[0]);
+        for (std::size_t i = 1; i < n.arguments.size(); ++i)
+            out += ", " + index(*n.arguments[i]);
+        out += ")";
+    }
+    expected_ = saved;
+    return out;
+}
+
+std::string Generator::emitSharedMemoryMember(const MemberExpr& m) {
+    if (m.object && effectiveType(*m.object).name == kAtomicsNamespace) {
+        reportCodegenError(m, diagcode::kTypeMismatch,
+                           "Atomics methods must be called directly");
+        return "0";
+    }
+    if (!m.object || !isSharedMemoryType(effectiveType(*m.object))) return {};
+    needsSharedMemory_ = true;
+    return "(" + expr(*m.object) + ")->" + m.property + "()";
+}
+
+std::string Generator::emitAtomicsCall(const CallExpr& c, const MemberExpr& m) {
+    if (!m.object || effectiveType(*m.object).name != kAtomicsNamespace)
+        return {};
+    needsSharedMemory_ = true;
+    if (c.arguments.size() < 2) return "0";
+    const Type array = effectiveType(*c.arguments[0]);
+    if (!isSharedMemoryType(array) || array.parts.size() != 1) return "0";
+    const std::optional<Type> saved = expected_;
+    expected_.reset();
+    std::string name = m.property;
+    if (name == "and") name = "bitAnd";
+    if (name == "or") name = "bitOr";
+    if (name == "xor") name = "bitXor";
+    std::string out = "::cp3::runtime::Atomics::" + name +
+        "(*(" + expr(*c.arguments[0]) + "), ::cp3::runtime::sharedMemoryIndex(" +
+        expr(*c.arguments[1]) + ")";
+    expected_ = array.parts[0];
+    for (std::size_t i = 2; i < c.arguments.size(); ++i)
+        out += ", " + expr(*c.arguments[i]);
+    expected_ = saved;
+    return out + ")";
+}
+
+namespace {
+constexpr const char* kMessageChannelType = "$messaging:Channel";
+constexpr const char* kMessagePortType = "$messaging:Port";
+constexpr const char* kBroadcastChannelType = "$messaging:Broadcast";
+
+bool isMessagingValue(const Type& type) {
+    return type.kind == TypeKind::Class &&
+           (type.name == kMessageChannelType || type.name == kMessagePortType ||
+            type.name == kBroadcastChannelType);
+}
+
+bool hasMessagePort(const Type& type) {
+    if (type.name == kMessagePortType) return true;
+    for (const Type& part : type.parts) if (hasMessagePort(part)) return true;
+    if (type.kind == TypeKind::Object) {
+        std::string shape;
+        std::vector<ObjectField> fields;
+        if (objectShapeOf(type, shape, fields)) {
+            for (const ObjectField& field : fields)
+                if (hasMessagePort(field.type)) return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
+namespace detail {
+bool classifyMessaging(const Type& type, CppInfo& info) {
+    if (!isMessagingValue(type)) return false;
+    const bool broadcast = type.name == kBroadcastChannelType;
+    if (type.parts.size() != (broadcast ? 1u : 2u)) return false;
+    const char* name = broadcast ? "BroadcastChannelValue" :
+        type.name == kMessagePortType ? "MessagePortValue" : "MessageChannelValue";
+    std::vector<std::string> args;
+    for (const Type& part : type.parts) {
+        const auto arg = classify(part);
+        if (!arg.representable || arg.shape == Shape::Void) return false;
+        args.push_back(arg.cpp);
+    }
+    info.type = type;
+    info.shape = Shape::ClassRef;
+    info.representable = true;
+    info.cpp = "::cp3::runtime::" + std::string(name) + "<" + joinStrings(args, ", ") + ">";
+    return true;
+}
+}  // namespace detail
+
+std::string Generator::emitMessagingNew(const NewExpr& n) {
+    const Type type = effectiveType(n);
+    if (!isMessagingValue(type)) return {};
+    needsMessaging_ = true;
+    needsEventLoop_ = true;
+    for (const Type& payload : type.parts) {
+        const std::string cpp = workerPayloadText(payload, namesp_);
+        if ((cpp.empty() && !payload.isUndefined()) || cpp == "void" ||
+            (type.name == kBroadcastChannelType && hasMessagePort(payload))) {
+            reportCodegenError(n, diagcode::kTypeMismatch,
+                               "messaging payload must be a copyable value; BroadcastChannel cannot transfer ports");
+            return "0.0";
+        }
+    }
+    const CppInfo result = classify(type);
+    if (!result.representable) return "0.0";
+    return result.cpp + "(" + (n.arguments.empty() ? std::string{} : expr(*n.arguments.front())) + ")";
+}
+
+std::string Generator::emitMessagingMember(const MemberExpr& m) {
+    if (!m.object || !isMessagingValue(effectiveType(*m.object))) return {};
+    needsMessaging_ = true;
+    const Type type = effectiveType(*m.object);
+    if (type.name == kMessageChannelType && (m.property == "port1" || m.property == "port2")) {
+        return "(" + expr(*m.object) + ")." + m.property;
+    }
+    reportCodegenError(m, diagcode::kTypeMismatch, "messaging methods must be called directly");
+    return "0.0";
+}
+
+std::string Generator::emitMessagingCall(const CallExpr& c, const MemberExpr& m) {
+    if (!m.object) return {};
+    const Type type = effectiveType(*m.object);
+    if (!isMessagingValue(type) || type.parts.empty()) return {};
+    needsMessaging_ = true;
+    needsEventLoop_ = true;
+    const std::string receiver = "(" + expr(*m.object) + ")";
+    if (m.property == "on" && c.arguments.size() == 2 &&
+        c.arguments.front()->kind == NodeKind::StringLiteral) {
+        const std::string& event = static_cast<const StringLiteral&>(*c.arguments.front()).value;
+        const Type payload = event == "error" ? Type::string() : type.parts.front();
+        const Expr& listener = *c.arguments[1];
+        if (listener.kind != NodeKind::ArrowFunction) {
+            reportCodegenError(listener, diagcode::kTypeMismatch, "messaging listeners must be inline arrows");
+            return "0.0";
+        }
+        const auto& arrow = static_cast<const ArrowFunction&>(listener);
+        if (arrow.isAsync) {
+            reportCodegenError(listener, diagcode::kTypeMismatch, "messaging listeners must be synchronous");
+            return "0.0";
+        }
+        const auto info = classify(payload);
+        if (!info.representable) return "0.0";
+        return receiver + (event == "error" ? ".onError(" : ".onMessage(") +
+               workerListenerLambda(arrow, info.cpp, payload, true) + ")";
+    }
+    if (m.property == "postMessage" && c.arguments.size() == 1) {
+        const auto saved = expected_;
+        expected_ = type.parts.back();
+        const std::string value = expr(*c.arguments.front());
+        expected_ = saved;
+        return receiver + ".postMessage(" + value + ")";
+    }
+    if (m.property == "close" || m.property == "transfer") return receiver + "." + m.property + "()";
+    return "0.0";
 }
 
 }  // namespace cp3

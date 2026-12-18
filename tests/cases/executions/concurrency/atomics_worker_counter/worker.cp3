@@ -1,0 +1,11 @@
+import { Thread, SharedArrayBuffer, SharedArray, Atomics } from "std/concurrency";
+
+export default (thread: Thread<SharedArrayBuffer, i32>) => {
+  thread.on("message", (buffer: SharedArrayBuffer) => {
+    const view = new SharedArray<i32>(buffer);
+    for (let i: i32 = 0; i < 100; i++) {
+      Atomics.add(view, 0, 1);
+    }
+    thread.postMessage(parseTo<i32>(1));
+  });
+};

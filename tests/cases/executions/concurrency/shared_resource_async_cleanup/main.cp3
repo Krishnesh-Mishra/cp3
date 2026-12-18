@@ -1,0 +1,27 @@
+import { SharedResource } from "std/concurrency";
+import console from "std/console";
+
+class Service {
+  closed: bool = false;
+
+  async read(): Promise<string> {
+    await sleep(30);
+    return this.closed ? "closed too early" : "ok";
+  }
+
+  async shutdown(): Promise<undefined> {
+    this.closed = true;
+    await sleep(5);
+    console.log("cleaned");
+    return undefined;
+  }
+}
+
+const client = await SharedResource.getOrCreate("service", () => new Service(),
+  undefined, (service) => service.shutdown());
+const result = client.read();
+client.release();
+client.release();
+const answer = await result;
+await sleep(100);
+console.log(answer);

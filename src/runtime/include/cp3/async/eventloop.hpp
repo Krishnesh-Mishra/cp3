@@ -378,6 +378,22 @@ public:
     // awaiting it.
     void postFromThread(Task task);
 
+    // For endpoints that can outlive their recipient loop. A live binding
+    // retains the loop until released; posting after loop teardown returns false.
+    class ThreadBinding {
+    public:
+        bool post(Task task);
+        void release() noexcept;
+
+    private:
+        friend class EventLoop;
+        std::mutex mutex_;
+        EventLoop* loop_ = nullptr;
+        bool retained_ = true;
+    };
+    // Create on the loop's owning thread.
+    std::shared_ptr<ThreadBinding> bindThreadProducer();
+
     // Run `task` once, when at least `delayMs` milliseconds have elapsed.
     // Returns a handle for `cancelTimer`. `delayMs <= 0` runs on the next turn;
     // a negative delay keeps its past deadline, so it orders ahead of
@@ -598,6 +614,7 @@ private:
     // argument).
     struct IncomingQueue;
     std::unique_ptr<IncomingQueue> incomingQueue_;
+    std::vector<std::shared_ptr<ThreadBinding>> threadBindings_;
     std::atomic<std::size_t> incomingCount_{0};
     std::atomic<bool> wakePending_{false};
 

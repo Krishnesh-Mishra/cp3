@@ -39,28 +39,27 @@ Run: `python benchmarks/runner/run_benchmark.py --only trie`
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":5.73,"medianMs":70.35,"bestMs":69.7,"p95Ms":235.3,"cv":76.3,"rss":10.6,"binKiB":58},{"lang":"go","kind":"faster","x":5.58,"medianMs":72.2,"bestMs":69.51,"p95Ms":851,"cv":136.1,"rss":16,"binKiB":1752},{"lang":"cpp","kind":"faster","x":4.41,"medianMs":91.29,"bestMs":85.98,"p95Ms":270.2,"cv":70.3,"rss":16.8,"binKiB":21},{"lang":"rust","kind":"faster","x":3.35,"medianMs":120.3,"bestMs":119.1,"p95Ms":575.8,"cv":96.9,"rss":21,"binKiB":843},{"lang":"java","kind":"faster","x":3.25,"medianMs":124,"bestMs":122.3,"p95Ms":128.5,"cv":2.6,"rss":46.4,"binKiB":2},{"lang":"js","kind":"faster","x":1.14,"medianMs":353.4,"bestMs":349.4,"p95Ms":388.2,"cv":5.9,"rss":86.9},{"lang":"cp3","kind":"baseline","x":null,"medianMs":403,"bestMs":181.1,"p95Ms":423.1,"cv":40,"rss":55.8,"binKiB":535},{"lang":"python","kind":"slower","x":2.45,"medianMs":987.6,"bestMs":979.8,"p95Ms":1012.4,"cv":1.7,"rss":40}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":2.38,"medianMs":68.88,"bestMs":68.06,"p95Ms":164.5,"cv":48.5,"rss":10.7,"binKiB":58},{"lang":"go","kind":"faster","x":2.16,"medianMs":75.93,"bestMs":75,"p95Ms":436.6,"cv":109,"rss":16.2,"binKiB":1752},{"lang":"cpp","kind":"faster","x":2.13,"medianMs":77.01,"bestMs":75.73,"p95Ms":159.6,"cv":39,"rss":16.9,"binKiB":21},{"lang":"rust","kind":"faster","x":1.31,"medianMs":124.9,"bestMs":116.2,"p95Ms":271.1,"cv":43.2,"rss":21.1,"binKiB":843},{"lang":"java","kind":"faster","x":1.3,"medianMs":126.4,"bestMs":123.1,"p95Ms":134.4,"cv":3.4,"rss":46.7,"binKiB":2},{"lang":"cp3","kind":"baseline","x":null,"medianMs":163.8,"bestMs":153.7,"p95Ms":373.1,"cv":43.1,"rss":48.1,"binKiB":539},{"lang":"js","kind":"slower","x":1.98,"medianMs":324.9,"bestMs":323.2,"p95Ms":343.3,"cv":2.6,"rss":89},{"lang":"python","kind":"slower","x":5.78,"medianMs":946.6,"bestMs":940.2,"p95Ms":987.1,"cv":2,"rss":39.9}]} />
 
-_Updated 2026-12-09T14:15:39 by `python benchmarks/runner/run_benchmark.py --only trie --reps 3`._
+_Updated 2026-12-13T11:03:34 by `python benchmarks/runner/run_benchmark.py --only trie --reps 5`._
 
 ```text
   * trie  expected = 264534
 25805 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  goose       70.35    69.70   235.3   76.3  5.73x faster     10.6       58
-  go          72.20    69.51   851.0  136.1  5.58x faster     16.0     1752
-  cpp         91.29    85.98   270.2   70.3  4.41x faster     16.8       21
-  rust        120.3    119.1   575.8   96.9  3.35x faster     21.0      843
-  java        124.0    122.3   128.5    2.6  3.25x faster     46.4        2
-  js          353.4    349.4   388.2    5.9  1.14x faster     86.9        -
-  cp3         403.0    181.1   423.1   40.0      baseline     55.8      535
-  python      987.6    979.8  1012.4    1.7  2.45x slower     40.0        -
+  goose       68.88    68.06   164.5   48.5  2.38x faster     10.7       58
+  go          75.93    75.00   436.6  109.0  2.16x faster     16.2     1752
+  cpp         77.01    75.73   159.6   39.0  2.13x faster     16.9       21
+  rust        124.9    116.2   271.1   43.2  1.31x faster     21.1      843
+  java        126.4    123.1   134.4    3.4  1.30x faster     46.7        2
+  cp3         163.8    153.7   373.1   43.1      baseline     48.1      539
+  js          324.9    323.2   343.3    2.6  1.98x slower     89.0        -
+  python      946.6    940.2   987.1    2.0  5.78x slower     39.9        -
     +  output verified: 8/8 match oracle '264534\n25805'
 
-gate: BIG WARN (fix this): trie: cp3 403 ms is 4.41x cpp (91 ms), tripwire 1.20x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 3.35x rust (120 ms), tripwire 1.20x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 5.58x go (72 ms), tripwire 1.00x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 1.14x js (353 ms), tripwire 1.00x
-gate: BIG WARN (fix this): trie: cp3 403 ms is 3.25x java (124 ms), tripwire 1.00x
+gate: BIG WARN (fix this): trie: cp3 164 ms is 2.13x cpp (77 ms), tripwire 1.20x
+gate: BIG WARN (fix this): trie: cp3 164 ms is 1.31x rust (125 ms), tripwire 1.20x
+gate: BIG WARN (fix this): trie: cp3 164 ms is 2.16x go (76 ms), tripwire 1.00x
+gate: BIG WARN (fix this): trie: cp3 164 ms is 1.30x java (126 ms), tripwire 1.00x
 ```

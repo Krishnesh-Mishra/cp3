@@ -522,6 +522,8 @@ void Analyzer::analyzeImport(ImportDeclaration& d) {
     const bool fromStd = d.source.rfind("std/", 0) == 0;
     for (auto& sp : d.specifiers) {
         if (!sp) continue;
+        if (declareSharedMemoryImport(d, *sp)) continue;
+        if (declareMessagingImport(d, *sp)) continue;
         const std::string& local = sp->local.empty() ? sp->imported : sp->local;
         const bool typed = declareOne(local, sp->span, sp->nodeId);
         if (!typed) {

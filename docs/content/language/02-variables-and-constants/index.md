@@ -41,19 +41,19 @@ Ask one question: *will this label ever need to point at a different value?*
 | --- | --- | --- |
 | The value is set once and stays | `const` | The compiler then *guarantees* that no reassignment occurs — including an accidental one months later. |
 | The value is replaced as the program runs (counters, accumulators, "current selection") | `let` | Reassignment is the job of `let`. |
-| A list or object whose *contents* change, but the label stays | usually `const` | Example: `const scores: f64[] = [7, 8]; scores.push(9);` — the label never moves; the list grows. The [Mutability and Immutability](./04-mutability-and-immutability.md) lesson explains this in full. |
+| A list or object whose *contents* change, but the label stays | usually `const` | Example: `const scores: f64[] = [7, 8]; scores.push(9);` — the label never moves; the list grows. The [Mutability and Immutability](/language/02-variables-and-constants/04-mutability-and-immutability) lesson explains this in full. |
 | A value that may start absent and be filled in later | `let` with an explicit type, such as `let chosen: string \| undefined = undefined;` | The type must admit both states; the [Data Types](/language/03-data-types) chapter teaches how. |
 
 Start with `const`. If reassignment is refused, the compiler is reporting that the program shape requires `let` for that name — change that one declaration to `let`.
 
 ## The map of this chapter
 
-- [Declaring Variables with let and const](./01-declaring-variables-with-let-and-const.md) — the two everyday keywords, type annotations, several names at once, and starting a name with no value.
-- [Reassigning Variables](./02-reassigning-variables.md) — changing values with `=`, `+=`, and `++`; what the compiler rejects (reassigning a `const`, changing the kind of value).
-- [The var Keyword and Hoisting](./03-the-var-keyword-and-hoisting.md) — the legacy keyword, its one distinctive behaviour (a name that exists *before* its line, holding `undefined`), and why new code avoids it.
-- [Mutability and Immutability](./04-mutability-and-immutability.md) — moving a label is not the same as changing what is inside the box: `const` arrays and objects, aliasing, and `freeze`.
-- [Scope, Hoisting, and Initialization](./05-scope-hoisting-and-initialization.md) — where a name can be seen, why reading it before its line is an error, and what value a name starts with.
-- [Destructuring](./06-destructuring.md) — unpacking positions or fields from one value into several names at once.
+- [Declaring Variables with let and const](/language/02-variables-and-constants/01-declaring-variables-with-let-and-const) — the two everyday keywords, type annotations, several names at once, and starting a name with no value.
+- [Reassigning Variables](/language/02-variables-and-constants/02-reassigning-variables) — changing values with `=`, `+=`, and `++`; what the compiler rejects (reassigning a `const`, changing the kind of value).
+- [The var Keyword and Hoisting](/language/02-variables-and-constants/03-the-var-keyword-and-hoisting) — the legacy keyword, its one distinctive behaviour (a name that exists *before* its line, holding `undefined`), and why new code avoids it.
+- [Mutability and Immutability](/language/02-variables-and-constants/04-mutability-and-immutability) — moving a label is not the same as changing what is inside the box: `const` arrays and objects, aliasing, and `freeze`.
+- [Scope, Hoisting, and Initialization](/language/02-variables-and-constants/05-scope-hoisting-and-initialization) — where a name can be seen, why reading it before its line is an error, and what value a name starts with.
+- [Destructuring](/language/02-variables-and-constants/06-destructuring) — unpacking positions or fields from one value into several names at once.
 
 ## Common pitfalls
 
@@ -67,4 +67,4 @@ Start with `const`. If reassignment is refused, the compiler is reporting that t
 - Reassignment (`name = newValue`) moves the label; it never changes a binding's kind.
 - Scope says where a name means something; destructuring unpacks one value into many names.
 
-Next lesson: [Declaring Variables with let and const](./01-declaring-variables-with-let-and-const.md).
+Next lesson: [Declaring Variables with let and const](/language/02-variables-and-constants/01-declaring-variables-with-let-and-const).

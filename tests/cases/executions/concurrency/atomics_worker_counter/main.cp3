@@ -1,0 +1,18 @@
+import console from "std/console";
+import { Worker, SharedArrayBuffer, SharedArray, Atomics } from "std/concurrency";
+
+async function increment(buffer: SharedArrayBuffer): Promise<i32> {
+  const worker = new Worker("./worker.cp3");
+  const done = await worker.request(buffer);
+  worker.terminate();
+  return done;
+}
+
+const buffer = new SharedArrayBuffer(4);
+const view = new SharedArray<i32>(buffer);
+const tasks: Promise<i32>[] = [];
+for (let i: i32 = 0; i < 20; i++) {
+  tasks.push(increment(buffer));
+}
+await Promise.all(tasks);
+console.log(`${Atomics.load(view, 0)}`);

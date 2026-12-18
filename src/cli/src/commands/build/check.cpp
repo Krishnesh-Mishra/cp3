@@ -389,14 +389,15 @@ int cmdCheck(const CliOptions& opt) {
 options.importedInterfaces = importedInterfacesFor(*graph, *entry);
     options.nativeBindings = effective.compile.nativeBindings;
 
-    // File-form worker units: load/sema/lower each one in its own graph, the
-    // same way build/run does. Their diagnostics are compile errors.
+    // Resolve file Workers before lowering the application. Shared imports
+    // must have the same native type in check and build/run.
     const std::vector<WorkerPathSite> sites = collectWorkerPathSites(*graph);
     std::vector<Diagnostic> workerDiagnostics;
     if (!sites.empty()) {
         ResolvedWorkers workers =
             resolveWorkerUnits(sites, entryPath.parent_path(), moduleName, sm,
-                               false, effective.compile);
+                               false, effective.compile,
+                               isPackageProjectEntry ? nullptr : graph.get());
         workerDiagnostics = std::move(workers.diagnostics);
         options.workers = std::move(workers.sites);
         renderDiagnostics(workerDiagnostics, ro, stderr);
@@ -405,6 +406,16 @@ options.importedInterfaces = importedInterfacesFor(*graph, *entry);
                 d.severity == Severity::Fatal) {
                 return kExitCompileError;
             }
+        }
+        if (!isPackageProjectEntry) {
+            options.sharedWorkerGraph = true;
+            effective.compile.nativeBindings = graph->nativeBindings();
+            options.nativeBindings = effective.compile.nativeBindings;
+            unitSemas.clear();
+            CollectingDiagnosticSink graphSink;
+            analyzeProgramGraph(*graph, sema, unitSemas, graphSink, effective.compile);
+            renderDiagnostics(graphSink.diagnostics(), ro, stderr);
+            if (graphSink.hasErrors()) return kExitCompileError;
         }
     }
 

@@ -1,0 +1,3 @@
+import { SharedArrayBuffer, SharedArray } from "std/concurrency";
+const backing = new SharedArrayBuffer(8);
+const view = new SharedArray<f64>(backing);

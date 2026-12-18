@@ -110,19 +110,19 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only regex-scan`
 
 ## Results
 
-<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":33.93,"bestMs":33.47,"p95Ms":301.2,"cv":122.3,"rss":9,"binKiB":1233},{"lang":"cpp","kind":"slower","x":1.72,"medianMs":58.45,"bestMs":57.01,"p95Ms":92.42,"cv":20.2,"rss":5,"binKiB":124},{"lang":"js","kind":"slower","x":2.15,"medianMs":73.06,"bestMs":70.56,"p95Ms":79.69,"cv":4.1,"rss":44.3},{"lang":"go","kind":"slower","x":2.64,"medianMs":89.5,"bestMs":87.33,"p95Ms":503.7,"cv":98,"rss":12,"binKiB":2074},{"lang":"python","kind":"slower","x":2.73,"medianMs":92.53,"bestMs":89.38,"p95Ms":132.7,"cv":16.4,"rss":15.5},{"lang":"java","kind":"slower","x":3.76,"medianMs":127.4,"bestMs":102.5,"p95Ms":158.7,"cv":14.4,"rss":55,"binKiB":1}]} />
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":32.36,"bestMs":30.7,"p95Ms":429.7,"cv":118.1,"rss":9.6,"binKiB":1225},{"lang":"js","kind":"slower","x":2.76,"medianMs":89.42,"bestMs":76.84,"p95Ms":146.2,"cv":27.6,"rss":46.7},{"lang":"go","kind":"slower","x":2.88,"medianMs":93.13,"bestMs":90.24,"p95Ms":463.8,"cv":99.4,"rss":12.1,"binKiB":2074},{"lang":"python","kind":"slower","x":3.13,"medianMs":101.3,"bestMs":99.83,"p95Ms":167.4,"cv":25,"rss":15.3},{"lang":"cpp","kind":"slower","x":3.86,"medianMs":124.8,"bestMs":122.2,"p95Ms":184.2,"cv":19.4,"rss":5.1,"binKiB":130},{"lang":"java","kind":"slower","x":4.4,"medianMs":142.5,"bestMs":139.9,"p95Ms":157.6,"cv":5.1,"rss":56,"binKiB":1}]} />
 
-_Updated 2026-12-03T23:47:50 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:35:48 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  ◆ regex-scan  expected = 735703090 | 240,000-byte text, global [0-9]+ scan, 8 rounds | median/best/p95 ms; CV = variation %
+  ◆ regex-scan  expected = 735703090 | 240,000-byte text, global [0-9]+ scan, 8 rounds | median/best/p95 ms; CV = vari…
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   ─────────────────────────────────────────────────────────────────────────
-  cp3         33.93    33.47   301.2  122.3      baseline      9.0     1233
-  cpp         58.45    57.01   92.42   20.2  1.72x slower      5.0      124
-  js          73.06    70.56   79.69    4.1  2.15x slower     44.3        -
-  go          89.50    87.33   503.7   98.0  2.64x slower     12.0     2074
-  python      92.53    89.38   132.7   16.4  2.73x slower     15.5        -
-  java        127.4    102.5   158.7   14.4  3.76x slower     55.0        1
+  cp3         32.36    30.70   429.7  118.1      baseline      9.6     1225
+  js          89.42    76.84   146.2   27.6  2.76x slower     46.7        -
+  go          93.13    90.24   463.8   99.4  2.88x slower     12.1     2074
+  python      101.3    99.83   167.4   25.0  3.13x slower     15.3        -
+  cpp         124.8    122.2   184.2   19.4  3.86x slower      5.1      130
+  java        142.5    139.9   157.6    5.1  4.40x slower     56.0        1
     ✓  output verified: 6/6 match oracle '735703090'
 ```

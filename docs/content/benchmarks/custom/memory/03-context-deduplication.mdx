@@ -183,27 +183,26 @@ The suite runs this case through `runner.py` (`compute_case_main` in
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":2.15,"medianMs":236.4,"bestMs":236.4,"p95Ms":236.4,"rss":7.4,"binKiB":58},{"lang":"cpp","kind":"faster","x":1.62,"medianMs":313.4,"bestMs":313.4,"p95Ms":313.4,"rss":259.2,"binKiB":24},{"lang":"go","kind":"faster","x":1.22,"medianMs":417.5,"bestMs":417.5,"p95Ms":417.5,"rss":9.2,"binKiB":1752},{"lang":"js","kind":"faster","x":1.17,"medianMs":433.3,"bestMs":433.3,"p95Ms":433.3,"rss":50.5},{"lang":"java","kind":"faster","x":1.15,"medianMs":442.1,"bestMs":442.1,"p95Ms":442.1,"rss":41,"binKiB":2},{"lang":"rust","kind":"faster","x":1.01,"medianMs":505.3,"bestMs":505.3,"p95Ms":505.3,"rss":257.9,"binKiB":840},{"lang":"cp3","kind":"baseline","x":null,"medianMs":508.2,"bestMs":508.2,"p95Ms":508.2,"rss":289.9,"binKiB":548},{"lang":"python","kind":"slower","x":1.09,"medianMs":556,"bestMs":556,"p95Ms":556,"rss":14.1}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":4.75,"medianMs":37.89,"bestMs":36.23,"p95Ms":136,"cv":77.4,"rss":7.1,"binKiB":58},{"lang":"go","kind":"faster","x":4.31,"medianMs":41.8,"bestMs":38.79,"p95Ms":393.1,"cv":141.4,"rss":10.3,"binKiB":1752},{"lang":"js","kind":"faster","x":1.68,"medianMs":107.3,"bestMs":100.7,"p95Ms":128.7,"cv":9.7,"rss":47.5},{"lang":"java","kind":"faster","x":1.52,"medianMs":118.2,"bestMs":110.6,"p95Ms":130.9,"cv":7,"rss":44.2,"binKiB":2},{"lang":"rust","kind":"faster","x":1.03,"medianMs":175.2,"bestMs":174.3,"p95Ms":334.1,"cv":34.5,"rss":259.4,"binKiB":840},{"lang":"cpp","kind":"faster","x":1.03,"medianMs":175.4,"bestMs":158.1,"p95Ms":190.8,"cv":7.7,"rss":259.2,"binKiB":24},{"lang":"cp3","kind":"baseline","x":null,"medianMs":180.1,"bestMs":165.7,"p95Ms":428.9,"cv":46.2,"rss":295,"binKiB":546},{"lang":"python","kind":"slower","x":1.98,"medianMs":355.8,"bestMs":355.7,"p95Ms":396.1,"cv":4.9,"rss":14.2}]} />
 
-_Updated 2026-12-10T09:21:28 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T11:06:41 by `python benchmarks/runner/run_benchmark.py --only context-deduplication --reps 5`._
 
 ```text
   * context-deduplication  expected = 40
 696265 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       236.4    236.4   236.4    -  2.15x faster      7.4       58
-  cpp         313.4    313.4   313.4    -  1.62x faster    259.2       24
-  go          417.5    417.5   417.5    -  1.22x faster      9.2     1752
-  js          433.3    433.3   433.3    -  1.17x faster     50.5        -
-  java        442.1    442.1   442.1    -  1.15x faster     41.0        2
-  rust        505.3    505.3   505.3    -  1.01x faster    257.9      840
-  cp3         508.2    508.2   508.2    -      baseline    289.9      548
-  python      556.0    556.0   556.0    -  1.09x slower     14.1        -
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  -------------------------------------------------------------------------
+  goose       37.89    36.23   136.0   77.4  4.75x faster      7.1       58
+  go          41.80    38.79   393.1  141.4  4.31x faster     10.3     1752
+  js          107.3    100.7   128.7    9.7  1.68x faster     47.5        -
+  java        118.2    110.6   130.9    7.0  1.52x faster     44.2        2
+  rust        175.2    174.3   334.1   34.5  1.03x faster    259.4      840
+  cpp         175.4    158.1   190.8    7.7  1.03x faster    259.2       24
+  cp3         180.1    165.7   428.9   46.2      baseline    295.0      546
+  python      355.8    355.7   396.1    4.9  1.98x slower     14.2        -
     +  output verified: 8/8 match oracle '40\n696265'
 
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.62x cpp (313 ms), tripwire 1.20x
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.22x go (417 ms), tripwire 1.00x
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.17x js (433 ms), tripwire 1.00x
-gate: BIG WARN (fix this): context-deduplication: cp3 508 ms is 1.15x java (442 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 180 ms is 4.31x go (42 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 180 ms is 1.68x js (107 ms), tripwire 1.00x
+gate: BIG WARN (fix this): context-deduplication: cp3 180 ms is 1.52x java (118 ms), tripwire 1.00x
 ```

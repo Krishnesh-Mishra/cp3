@@ -142,25 +142,25 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only embedding-c
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":1.59,"medianMs":18.34,"bestMs":15,"p95Ms":171.3,"cv":143.8,"rss":12.1,"binKiB":841},{"lang":"cpp","kind":"faster","x":1.44,"medianMs":20.26,"bestMs":18.87,"p95Ms":88.95,"cv":92.5,"rss":12.1,"binKiB":21},{"lang":"go","kind":"faster","x":1.16,"medianMs":25.02,"bestMs":23.47,"p95Ms":353.9,"cv":161.8,"rss":14.9,"binKiB":1751},{"lang":"goose","kind":"faster","x":1.11,"medianMs":26.12,"bestMs":19.93,"p95Ms":86.25,"cv":75.2,"rss":12.3,"binKiB":58},{"lang":"cp3","kind":"baseline","x":null,"medianMs":29.09,"bestMs":26.31,"p95Ms":346.6,"cv":115.8,"rss":23.1,"binKiB":542},{"lang":"js","kind":"slower","x":3.02,"medianMs":87.94,"bestMs":86.81,"p95Ms":109.4,"cv":10.5,"rss":68.8},{"lang":"java","kind":"slower","x":3.26,"medianMs":94.86,"bestMs":93.53,"p95Ms":117.8,"cv":10.3,"rss":47.4,"binKiB":2},{"lang":"python","kind":"slower","x":35.93,"medianMs":1045.2,"bestMs":1038.4,"p95Ms":1067.1,"cv":1,"rss":50.8}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.73,"medianMs":20.02,"bestMs":15.75,"p95Ms":116.7,"cv":104.2,"rss":12.6,"binKiB":841},{"lang":"goose","kind":"faster","x":1.51,"medianMs":22.92,"bestMs":18.65,"p95Ms":64.26,"cv":64,"rss":11.8,"binKiB":58},{"lang":"cpp","kind":"faster","x":1.28,"medianMs":27.05,"bestMs":21.31,"p95Ms":83.7,"cv":70.9,"rss":12.6,"binKiB":21},{"lang":"go","kind":"faster","x":1.24,"medianMs":28.1,"bestMs":24.5,"p95Ms":239.2,"cv":136.1,"rss":15,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":34.72,"bestMs":31.61,"p95Ms":219,"cv":94.4,"rss":22.7,"binKiB":526},{"lang":"js","kind":"slower","x":2.65,"medianMs":92.07,"bestMs":90.59,"p95Ms":116.2,"cv":12.1,"rss":50.8},{"lang":"java","kind":"slower","x":3.54,"medianMs":122.8,"bestMs":105.6,"p95Ms":183.6,"cv":24,"rss":47.4,"binKiB":2},{"lang":"python","kind":"slower","x":30.6,"medianMs":1062.3,"bestMs":1047.8,"p95Ms":1067.4,"cv":0.8,"rss":50.8}]} />
 
-_Updated 2026-12-12T20:11:21 by `python benchmarks/runner/run_benchmark.py --only embedding-cosine-search --reps 5`._
+_Updated 2026-12-13T16:31:54 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * embedding-cosine-search  expected = 479892159 | cross-language checksum | median/best/p95 ms; CV = variation %
+  ◆ embedding-cosine-search  expected = 479892159 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  rust        18.34    15.00   171.3  143.8   1.59x faster     12.1      841
-  cpp         20.26    18.87   88.95   92.5   1.44x faster     12.1       21
-  go          25.02    23.47   353.9  161.8   1.16x faster     14.9     1751
-  goose       26.12    19.93   86.25   75.2   1.11x faster     12.3       58
-  cp3         29.09    26.31   346.6  115.8       baseline     23.1      542
-  js          87.94    86.81   109.4   10.5   3.02x slower     68.8        -
-  java        94.86    93.53   117.8   10.3   3.26x slower     47.4        2
-  python     1045.2   1038.4  1067.1    1.0  35.93x slower     50.8        -
-    +  output verified: 8/8 match oracle '479892159'
+  ──────────────────────────────────────────────────────────────────────────
+  rust        20.02    15.75   116.7  104.2   1.73x faster     12.6      841
+  goose       22.92    18.65   64.26   64.0   1.51x faster     11.8       58
+  cpp         27.05    21.31   83.70   70.9   1.28x faster     12.6       21
+  go          28.10    24.50   239.2  136.1   1.24x faster     15.0     1751
+  cp3         34.72    31.61   219.0   94.4       baseline     22.7      526
+  js          92.07    90.59   116.2   12.1   2.65x slower     50.8        -
+  java        122.8    105.6   183.6   24.0   3.54x slower     47.4        2
+  python     1062.3   1047.8  1067.4    0.8  30.60x slower     50.8        -
+    ✓  output verified: 8/8 match oracle '479892159'
 
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.44x cpp (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.59x rust (18 ms), tripwire 1.20x
-gate: BIG WARN (fix this): embedding-cosine-search: cp3 29 ms is 1.16x go (25 ms), tripwire 1.00x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 35 ms is 1.28x cpp (27 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 35 ms is 1.73x rust (20 ms), tripwire 1.20x
+gate: BIG WARN (fix this): embedding-cosine-search: cp3 35 ms is 1.24x go (28 ms), tripwire 1.00x
 ```

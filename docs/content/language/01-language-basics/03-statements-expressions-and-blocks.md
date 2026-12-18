@@ -37,11 +37,11 @@ Expected output:
 5
 ```
 
-The exception that proves the rule: a statement split across lines *before it is complete* is one statement, because automatic insertion only fires where a statement could end. And in a `for` header — `for (let i = 0; i < 3; i++)` — the two semicolons are **separators** between the setup, test, and update parts, not statement endings; they are always required there (see [The for Loop](/language/09-loops/01-the-for-loop)).
+The exception that proves the rule: a statement split across lines *before it is complete* is one statement, because automatic insertion only fires where a statement could end. And in a `for` header — `for (let i = 0; i < 3; i++)` — the two semicolons are **separators** between the setup, test, and update parts, not statement endings; they are always required there (see [The for Loop](/language/07-control-flow/loops/01-the-for-loop)).
 
 Two consequences worth memorising:
 
-- **`return` and its value belong on one line.** A newline after `return` ends the statement (rule 3), so the value on the next line is never returned — see [Comments](./02-comments.md).
+- **`return` and its value belong on one line.** A newline after `return` ends the statement (rule 3), so the value on the next line is never returned — see [Comments](/language/01-language-basics/02-comments).
 - **Automatic insertion needs the newline.** `let a = 1 let b = 2;` on one line with no semicolon is an error (`expected ';'`), because none of the three safe spots applies mid-line.
 
 ## Blocks create scope

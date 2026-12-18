@@ -157,25 +157,25 @@ goose build -o bounded-async-queue.exe main.goose
 
 ## Results
 
-<CaseResults data={[{"lang":"go","kind":"faster","x":2.02,"medianMs":191.9,"bestMs":186.3,"p95Ms":542.6,"cv":60.8,"rss":6.4,"binKiB":1774},{"lang":"js","kind":"faster","x":1.23,"medianMs":315.5,"bestMs":295.3,"p95Ms":321.5,"cv":3.3,"rss":56.6},{"lang":"cp3","kind":"baseline","x":null,"medianMs":388.3,"bestMs":382.7,"p95Ms":690.5,"cv":29.4,"rss":6.8,"binKiB":598},{"lang":"goose","kind":"slower","x":1.38,"medianMs":537.4,"bestMs":527.7,"p95Ms":625.5,"cv":7.4,"rss":4.6,"binKiB":58},{"lang":"java","kind":"slower","x":1.65,"medianMs":642.5,"bestMs":583.6,"p95Ms":711.8,"cv":7.6,"rss":40.1,"binKiB":3},{"lang":"rust","kind":"slower","x":1.71,"medianMs":665.5,"bestMs":605.9,"p95Ms":915.7,"cv":16.8,"rss":6.9,"binKiB":860},{"lang":"cpp","kind":"slower","x":1.86,"medianMs":721.4,"bestMs":699.2,"p95Ms":746.1,"cv":2.8,"rss":5.2,"binKiB":25},{"lang":"python","kind":"slower","x":2.36,"medianMs":917.2,"bestMs":859.2,"p95Ms":931.3,"cv":3.3,"rss":22.7}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":2.14,"medianMs":178.3,"bestMs":169.9,"p95Ms":391.1,"cv":44.1,"rss":6.4,"binKiB":1774},{"lang":"js","kind":"faster","x":1.29,"medianMs":295.3,"bestMs":278.9,"p95Ms":320.6,"cv":5.6,"rss":45.4},{"lang":"cp3","kind":"baseline","x":null,"medianMs":382.3,"bestMs":374.4,"p95Ms":675,"cv":28.9,"rss":6.8,"binKiB":596},{"lang":"goose","kind":"slower","x":1.23,"medianMs":469.6,"bestMs":438.9,"p95Ms":552.1,"cv":8.8,"rss":4.5,"binKiB":58},{"lang":"java","kind":"slower","x":1.39,"medianMs":531.3,"bestMs":497.6,"p95Ms":583.7,"cv":6.4,"rss":40.4,"binKiB":3},{"lang":"rust","kind":"slower","x":1.77,"medianMs":678,"bestMs":614,"p95Ms":830,"cv":11.5,"rss":6.5,"binKiB":860},{"lang":"cpp","kind":"slower","x":1.84,"medianMs":704.5,"bestMs":691.2,"p95Ms":812.5,"cv":6.7,"rss":5.2,"binKiB":25},{"lang":"python","kind":"slower","x":2.21,"medianMs":843.4,"bestMs":841.4,"p95Ms":1034.2,"cv":9.7,"rss":22.7}]} />
 
-_Updated 2026-12-12T23:12:17 by `python benchmarks/runner/run_benchmark.py --only bounded-async-queue --reps 5`._
+_Updated 2026-12-13T11:07:25 by `python benchmarks/runner/run_benchmark.py --only bounded-async-queue --reps 5`._
 
 ```text
   * bounded-async-queue  expected = 1000000
 499999500000 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
   ------------------------------------------------------------------------
-  go          191.9    186.3   542.6  60.8  2.02x faster      6.4     1774
-  js          315.5    295.3   321.5   3.3  1.23x faster     56.6        -
-  cp3         388.3    382.7   690.5  29.4      baseline      6.8      598
-  goose       537.4    527.7   625.5   7.4  1.38x slower      4.6       58
-  java        642.5    583.6   711.8   7.6  1.65x slower     40.1        3
-  rust        665.5    605.9   915.7  16.8  1.71x slower      6.9      860
-  cpp         721.4    699.2   746.1   2.8  1.86x slower      5.2       25
-  python      917.2    859.2   931.3   3.3  2.36x slower     22.7        -
+  go          178.3    169.9   391.1  44.1  2.14x faster      6.4     1774
+  js          295.3    278.9   320.6   5.6  1.29x faster     45.4        -
+  cp3         382.3    374.4   675.0  28.9      baseline      6.8      596
+  goose       469.6    438.9   552.1   8.8  1.23x slower      4.5       58
+  java        531.3    497.6   583.7   6.4  1.39x slower     40.4        3
+  rust        678.0    614.0   830.0  11.5  1.77x slower      6.5      860
+  cpp         704.5    691.2   812.5   6.7  1.84x slower      5.2       25
+  python      843.4    841.4  1034.2   9.7  2.21x slower     22.7        -
     +  output verified: 8/8 match oracle '1000000\n499999500000'
 
-gate: BIG WARN (fix this): bounded-async-queue: cp3 388 ms is 2.02x go (192 ms), tripwire 1.00x
-gate: BIG WARN (fix this): bounded-async-queue: cp3 388 ms is 1.23x js (315 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bounded-async-queue: cp3 382 ms is 2.14x go (178 ms), tripwire 1.00x
+gate: BIG WARN (fix this): bounded-async-queue: cp3 382 ms is 1.29x js (295 ms), tripwire 1.00x
 ```

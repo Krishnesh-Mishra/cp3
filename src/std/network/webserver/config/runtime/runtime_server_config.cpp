@@ -194,9 +194,14 @@ int tlsMinProtocolVersion(const std::string& value) {
 
 ServerConfig validateServerConfig(const ServerConfig& config) {
     ServerConfig out = config;
-    if (!isInteger(out.threads) || out.threads < 1.0 || out.threads > 4096.0) {
+    if (!isInteger(out.threads) || out.threads < 1.0) {
         fail(ServerConfigErrorCode::kInvalidConfig,
-             "createServer() 'threads' must be an integer in 1..4096");
+             "createServer() 'threads' must be an integer >= 1");
+    }
+    if (out.threads > 1.0) {
+        fail(ServerConfigErrorCode::kInvalidConfig,
+             "createServer() no longer accepts threads > 1. Use a Worker cluster "
+             "from std/concurrency (cp3 create server-multithreaded <app>).");
     }
     checkCount(out.maxConnections, "maxConnections", 2147483647.0);
     checkCount(out.idleTimeout, "idleTimeout", 86400.0);
@@ -315,9 +320,7 @@ network::HttpServer createServerFromConfig(const ServerConfig& config) {
     // Fail closed BEFORE any HttpServer exists: a TLS request must never
     // produce a plaintext server (mirrors tls/README, CP3_TLS_OPENSSL stub).
     if (validated.hasTls()) requireTlsBackend();
-    network::HttpServer server = validated.threads == 1.0
-        ? network::HttpServer()
-        : network::HttpServer(validated.threads);
+    network::HttpServer server;
     if (validated.hasCors()) {
         server.use(makeCorsMiddleware(validated.cors));
     }

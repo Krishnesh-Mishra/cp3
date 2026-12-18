@@ -314,7 +314,6 @@ The Python fallback is used automatically when neither is available.
   sequential queries. They sort fortunes in application code
   (bytewise string compare), which produces the same order as the
   cp3 entry's `COLLATE "C"`.
-- **postgres-cp3 v0.3.0:** `cp3 install
-  https://github.com/Krishnesh-Mishra/postgres-cp3` installs version
-  0.3.0 (the install state already present under `cp3/.cp3/` is left
-  as-is).
+- **postgres-cp3 v0.4.0:** `cp3 install
+  https://github.com/Krishnesh-Mishra/postgres-cp3` installs the latest release.
+  Use v0.4.0 with CP3 v0.4.1 and refresh an existing installation before building.

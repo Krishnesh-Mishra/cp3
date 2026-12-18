@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "Error: message failure\n2\nfalse\n",
+  "exitCode": 0
+}

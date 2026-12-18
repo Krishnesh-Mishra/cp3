@@ -49,7 +49,7 @@ let later: i32;
 2. `= undefined` with no annotation would infer the narrow kind `undefined` alone — the binding could then never be assigned a string. The union annotation records the intended story: "text, when it arrives".
 3. `let later: i32;` — no initializer at all. The annotation is the only evidence for the kind. (What value such a binding holds before assignment is covered in [Scope and initialization](/language/02-variables-and-constants/05-scope-hoisting-and-initialization); where "not yet" is a state the program must read, annotate the union — `i32 | undefined` — instead.)
 
-Function boundaries are the other place annotations earn their keep. A parameter or result annotation is a contract other code compiles against; the [Functions chapter](/language/10-functions-and-closures/01-declaring-and-calling-functions) teaches signatures in full.
+Function boundaries are the other place annotations earn their keep. A parameter or result annotation is a contract other code compiles against; the [Functions chapter](/language/08-functions-and-closures/01-declaring-and-calling-functions) teaches signatures in full.
 
 ## Unannotated integer literals
 
@@ -72,7 +72,7 @@ Array elements and object fields use their declared element or property types. A
 
 ## Literals retained for type queries
 
-A `const` binding with a literal initializer *keeps* its literal kind for type queries (`typeof name` in type position), even though ordinary reads widen to the family kind. That is what makes `const keys: keyof typeof x = "a";` work after `const x = { a: "hello" } as const;`. Type queries (`typeof`, `keyof`, indexed access `T[K]`) are taught with generics in [Utility types and type queries](/language/12-advanced-types/06-utility-types-and-type-queries); here, the literal evidence is retained where it is useful and widened elsewhere.
+A `const` binding with a literal initializer *keeps* its literal kind for type queries (`typeof name` in type position), even though ordinary reads widen to the family kind. That is what makes `const keys: keyof typeof x = "a";` work after `const x = { a: "hello" } as const;`. Type queries (`typeof`, `keyof`, indexed access `T[K]`) are taught with generics in [Utility types and type queries](/language/09-advanced-types/06-utility-types-and-type-queries); here, the literal evidence is retained where it is useful and widened elsewhere.
 
 ## Common mistakes
 
@@ -87,4 +87,4 @@ A `const` binding with a literal initializer *keeps* its literal kind for type q
 - Annotate when there is no initializer, no elements to infer from, or a deliberate union.
 - Bare integer literals widen `i32 → i64 → u64 → i128 → u128` until they fit exactly.
 
-Next lesson: [Nullable and union types](/language/12-advanced-types/01-nullable-and-union-types).
+Next lesson: [Nullable and union types](/language/09-advanced-types/01-nullable-and-union-types).

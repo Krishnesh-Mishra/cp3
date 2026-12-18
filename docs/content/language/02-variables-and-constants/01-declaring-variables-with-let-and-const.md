@@ -68,7 +68,7 @@ Published
 Rules, stated plainly:
 
 1. A `let` binding may be reassigned any number of times — **but** every new value must be the same kind the compiler recorded at declaration. `title` was inferred as `string`, so only strings may ever be assigned to it. `title = 42;` is a type mismatch error, caught before the program runs.
-2. If a name holds two kinds of values over its life (for example, "a number, or nothing yet"), state so in the annotation: `let chosen: f64 | undefined = undefined;`. The `|` means "or". Unions get their own lesson in [Nullable and Union Types](/language/12-advanced-types/01-nullable-and-union-types).
+2. If a name holds two kinds of values over its life (for example, "a number, or nothing yet"), state so in the annotation: `let chosen: f64 | undefined = undefined;`. The `|` means "or". Unions get their own lesson in [Nullable and Union Types](/language/09-advanced-types/01-nullable-and-union-types).
 3. Use `let` when a later line of the program must replace the value: counters, running totals, "current item" variables.
 
 ## Annotation syntax, in one place
@@ -88,7 +88,7 @@ Annotate when:
 - the initializer is absent (there is nothing to infer from);
 - the value is an empty list — `const names: string[] = [];` — because an empty list reveals no element kind;
 - the name holds a union such as `string | undefined`;
-- the name is part of a function's public shape (parameters and results), where readers need the contract at a glance. Function signatures are taught in the [Functions chapter](/language/10-functions-and-closures).
+- the name is part of a function's public shape (parameters and results), where readers need the contract at a glance. Function signatures are taught in the [Functions chapter](/language/08-functions-and-closures).
 
 An unannotated integer literal infers a native integer type. For example, `const port = 8080;` infers `i32`. See [Type Inference and Annotations](/language/03-data-types/03-type-inference-and-annotations) for the exact widening rule.
 

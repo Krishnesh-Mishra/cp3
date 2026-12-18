@@ -134,7 +134,7 @@ src/index.cp3` inside `cp3/`) fails in semantic analysis. Exact output
 per-run temporary HTML diagnostic file, whose path varies per run):
 
 ```text
-src/index.cp3:27:1: error: CP3401: type mismatch: cannot assign 'Promise<f64>' to 'Promise<i64>'
+src/index.cp3:27:1: error: CP3401: type mismatch: cannot assign 'Promise<number>' to 'Promise<i64>'
 src/index.cp3:29:1: error: CP3401: type mismatch: cannot assign 'Promise<unknown>' to 'Promise<i64>'
 src/index.cp3:35:1: error: CP3414: value of type 'unknown' is not assignable to 'i64' without a type check
 ```
@@ -151,7 +151,7 @@ spelling `p = p.then(v => ...)` reassigns `p`, but sema gives the
 `.then()` result the type `Promise<unknown>`, which cannot be assigned
 back to `Promise<i64>`. Two neighbouring diagnostics bracket it: line 27
 (`let p: Promise<i64> = Promise.resolve(0);`) first fails because
-`Promise.resolve(0)` infers `Promise<f64>`, and line 35
+`Promise.resolve(0)` infers `Promise<number>`, and line 35
 (`const result: i64 = await p;`) fails with CP3414 because the awaited
 value stays `unknown`. The suite's `first_diagnostic` surfaces the first
 line (the line-27 CP3401); all three are quoted above. What is missing

@@ -7,6 +7,7 @@
 // assignability.cpp (STYLE.md §8).
 // =============================================================================
 #include "detail/analyzer.h"
+#include "cp3/core/shared_memory_types.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -572,6 +573,16 @@ const char* closedUtilityName(ClosedUtility kind) {
 // carries object shapes and generic arguments (`Thread<In, Out>`) a structural
 // re-parse cannot reconstruct.
 Type Analyzer::resolveType(TypeNode& node) {
+    // An imported class's annotations use its defining unit's imports.
+    if (importedClassOwnerSema_ != nullptr) {
+        if (const Type* resolved = importedClassOwnerSema_->typeOf(node.nodeId)) {
+            if (!resolved->isUnknown() && !resolved->isError()) {
+                if (resolved->kind == TypeKind::Object)
+                    registerImportedObjectShape(resolved->name);
+                return withType(node, *resolved);
+            }
+        }
+    }
     return withType(node, resolveTypeInner(node));
 }
 
@@ -681,6 +692,25 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
     }
     const bool hasArg = !args.empty();
     const Type firstArg = hasArg ? args.front() : Type::unknown();
+    if (const auto known = typeNames_.find(nt.name); known != typeNames_.end()) {
+        Type message = resolveMessagingType(known->second, args, nt.span);
+        if (!message.isUnknown()) return message;
+    }
+    if (const auto known = typeNames_.find(nt.name);
+        known != typeNames_.end() && isSharedMemoryType(known->second)) {
+        Type type = known->second;
+        if (type.name == kSharedBufferType && args.empty()) return type;
+        if (type.name == kSharedArrayType && args.size() == 1 &&
+            isSharedIntegerType(firstArg)) {
+            type.parts = std::move(args);
+            return type;
+        }
+        report(diagcode::kInvalidTypeArgument, nt.span,
+               type.name == kSharedArrayType
+                   ? "SharedArray requires one fixed-width integer type argument"
+                   : "SharedArrayBuffer has no type arguments");
+        return Type::error();
+    }
     // -------------------------------------------------------------------------
     // Generic constraints/defaults (`<T extends X = Y>`, ROADMAP L "Generic
     // constraints and defaults"): instantiation checking against

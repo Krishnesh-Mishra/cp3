@@ -407,6 +407,11 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
             const StaticBlock& sb = *m.staticBlock;
             const std::string name =
                 "cp3_static_block_" + std::to_string(sb.nodeId);
+            if (workerProgramModule_) {
+                workerStaticBlockInits_ += "    ::" + namesp_ + "::" +
+                    cm.structName + "::" + name + "();\n";
+                continue;
+            }
             line(out, indent, "namespace {");
             line(out, indent + 1, "[[maybe_unused]] static bool " + name +
                                       " = (::" + namesp_ + "::" + cm.structName +
@@ -595,7 +600,9 @@ Type Generator::memberStorageType(const ClassMemberModel& m) const {
 
 std::string Generator::memberFieldText(const ClassMemberModel& m) {
     const std::string name = mapIdent(m.name);
-    const std::string stat = m.isStatic ? "static inline " : "";
+    const std::string stat = m.isStatic
+        ? (workerProgramModule_ ? "static inline thread_local " : "static inline ")
+        : "";
     const Type fieldType = memberStorageType(m);
     const Expr* initializer = nullptr;
     if (m.field) {

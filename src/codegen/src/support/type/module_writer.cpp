@@ -105,6 +105,8 @@ std::string Generator::buildHeader(const std::string& decls,
         // A signature can name `SharedResourceHandle<T>` (std/concurrency).
         out += "#include \"cp3/parallel/shared_resource.hpp\"\n";
     }
+    if (needsSharedMemory_) out += "#include \"cp3/parallel/shared_array.hpp\"\n";
+    if (needsMessaging_) out += "#include \"cp3/parallel/message_value.hpp\"\n";
     if (needsArith_) {
         // The int64 fast path's forward declaration carries CP3_NOINLINE, and
         // it lives in this header: the macro has to be defined here, not only
@@ -213,6 +215,8 @@ std::string Generator::sourceIncludes() const {
     if (needsSharedResource_) {
         out += "#include \"cp3/parallel/shared_resource.hpp\"\n";  // SharedResource<T> (std/concurrency)
     }
+    if (needsSharedMemory_) out += "#include \"cp3/parallel/shared_array.hpp\"\n";
+    if (needsMessaging_) out += "#include \"cp3/parallel/message_value.hpp\"\n";
     if (needsWorker_) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";  // new Worker(...) (spec 13)
         // The generated worker-unit headers are included separately

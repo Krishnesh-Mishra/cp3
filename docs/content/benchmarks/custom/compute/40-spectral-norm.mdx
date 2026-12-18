@@ -60,7 +60,7 @@ Run: `python benchmarks/runner/run_benchmark.py --only spectral-norm`
 - js: `Float64Array`; `Math.sqrt`, `Math.abs`, `Math.trunc`. Indexes and
   totals are plain numbers: the denominator intermediates are integers
   far below `2^53`, and every quantized value is below `2^53`, so the
-  plain-f64 fold is exact.
+  plain-number fold is exact.
 - goose: flat `f64[>..]` arrays pre-filled by `push`, with the constants
   `400`, `10` and `65521` written as literals, and the scale literals
   written out as above. `sqrt` comes from `import math;` (`std` has
@@ -71,25 +71,25 @@ Run: `python benchmarks/runner/run_benchmark.py --only spectral-norm`
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":1.08,"medianMs":18.22,"bestMs":15.22,"p95Ms":190.5,"cv":139,"rss":5.1,"binKiB":839},{"lang":"cpp","kind":"faster","x":1.06,"medianMs":18.59,"bestMs":15.04,"p95Ms":89.67,"cv":99.2,"rss":5.2,"binKiB":20},{"lang":"cp3","kind":"baseline","x":null,"medianMs":19.61,"bestMs":17.12,"p95Ms":296.4,"cv":121.2,"rss":6,"binKiB":556},{"lang":"goose","kind":"slower","x":1.21,"medianMs":23.64,"bestMs":17.38,"p95Ms":85.35,"cv":82.4,"rss":3.9,"binKiB":58},{"lang":"go","kind":"slower","x":1.61,"medianMs":31.59,"bestMs":28.74,"p95Ms":386.3,"cv":152.9,"rss":6.2,"binKiB":1751},{"lang":"js","kind":"slower","x":3.85,"medianMs":75.54,"bestMs":70.89,"p95Ms":117.5,"cv":23.4,"rss":60.2},{"lang":"java","kind":"slower","x":5.22,"medianMs":102.4,"bestMs":89.41,"p95Ms":109.2,"cv":8.1,"rss":39.9,"binKiB":1},{"lang":"python","kind":"slower","x":32.24,"medianMs":632.1,"bestMs":625.7,"p95Ms":677.6,"cv":3.4,"rss":11.7}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":1.11,"medianMs":17.32,"bestMs":14.98,"p95Ms":357,"cv":180.1,"rss":6.2,"binKiB":1751},{"lang":"rust","kind":"faster","x":1.05,"medianMs":18.26,"bestMs":15.25,"p95Ms":131.5,"cv":126.1,"rss":4.8,"binKiB":839},{"lang":"cp3","kind":"baseline","x":null,"medianMs":19.21,"bestMs":17.4,"p95Ms":231.5,"cv":120.2,"rss":7,"binKiB":541},{"lang":"goose","kind":"slower","x":1.03,"medianMs":19.82,"bestMs":16.8,"p95Ms":69.29,"cv":79.9,"rss":4.4,"binKiB":58},{"lang":"cpp","kind":"slower","x":1.44,"medianMs":27.72,"bestMs":23.79,"p95Ms":73.17,"cv":57.9,"rss":4.7,"binKiB":20},{"lang":"js","kind":"slower","x":4.04,"medianMs":77.6,"bestMs":75.9,"p95Ms":88.98,"cv":6.9,"rss":42.9},{"lang":"java","kind":"slower","x":6.51,"medianMs":125,"bestMs":120.2,"p95Ms":126.7,"cv":2.2,"rss":39.2,"binKiB":1},{"lang":"python","kind":"slower","x":33.3,"medianMs":639.5,"bestMs":623.9,"p95Ms":645.3,"cv":1.5,"rss":11.8}]} />
 
-_Updated 2026-12-12T20:10:00 by `python benchmarks/runner/run_benchmark.py --only spectral-norm --reps 5`._
+_Updated 2026-12-13T16:31:35 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * spectral-norm  expected = 400
+  ◆ spectral-norm  expected = 400
 31062 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  rust        18.22    15.22   190.5  139.0   1.08x faster      5.1      839
-  cpp         18.59    15.04   89.67   99.2   1.06x faster      5.2       20
-  cp3         19.61    17.12   296.4  121.2       baseline      6.0      556
-  goose       23.64    17.38   85.35   82.4   1.21x slower      3.9       58
-  go          31.59    28.74   386.3  152.9   1.61x slower      6.2     1751
-  js          75.54    70.89   117.5   23.4   3.85x slower     60.2        -
-  java        102.4    89.41   109.2    8.1   5.22x slower     39.9        1
-  python      632.1    625.7   677.6    3.4  32.24x slower     11.7        -
-    +  output verified: 8/8 match oracle '400\n31062'
+  ──────────────────────────────────────────────────────────────────────────
+  go          17.32    14.98   357.0  180.1   1.11x faster      6.2     1751
+  rust        18.26    15.25   131.5  126.1   1.05x faster      4.8      839
+  cp3         19.21    17.40   231.5  120.2       baseline      7.0      541
+  goose       19.82    16.80   69.29   79.9   1.03x slower      4.4       58
+  cpp         27.72    23.79   73.17   57.9   1.44x slower      4.7       20
+  js          77.60    75.90   88.98    6.9   4.04x slower     42.9        -
+  java        125.0    120.2   126.7    2.2   6.51x slower     39.2        1
+  python      639.5    623.9   645.3    1.5  33.30x slower     11.8        -
+    ✓  output verified: 8/8 match oracle '400\n31062'
 
-gate: WARN spectral-norm: cp3 20 ms is 1.06x cpp (19 ms), watch 1.05x
-gate: WARN spectral-norm: cp3 20 ms is 1.08x rust (18 ms), watch 1.05x
+gate: WARN spectral-norm: cp3 19 ms is 1.05x rust (18 ms), watch 1.05x
+gate: BIG WARN (fix this): spectral-norm: cp3 19 ms is 1.11x go (17 ms), tripwire 1.00x
 ```

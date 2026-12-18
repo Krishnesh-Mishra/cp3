@@ -164,6 +164,7 @@ void addDeclarationExports(const Stmt& decl, const SemaResult& sema,
             b.isValue = true;
             b.isType = true;
             b.classDecl = &c;
+            b.classOwnerSema = &sema;
             if (const SymbolInfo* si = symbolNamed(sema, c.name)) b.type = si->type;
             out.named[c.name] = std::move(b);
             return;
@@ -264,6 +265,7 @@ std::optional<ImportedBinding> localBinding(const CompilationUnit& unit,
             if (const Stmt* decl = topLevelDeclaration(unit, name);
                 decl != nullptr && decl->kind == NodeKind::ClassDeclaration) {
                 b.classDecl = static_cast<const ClassDeclaration*>(decl);
+                b.classOwnerSema = &sema;
             }
         }
         if (si->type.kind == TypeKind::Enum) b.isType = true;
@@ -725,7 +727,7 @@ private:
 // The units in dependency order, entry included. Preludes arrive through their
 // importers and are never analyzed standalone.
 std::vector<CompilationUnit*> analysisOrder(const ModuleGraph& graph) {
-    std::vector<CompilationUnit*> order = graph.compilationOrder();
+    std::vector<CompilationUnit*> order = graph.programOrder();
     std::unordered_set<std::uint32_t> seen;
     std::vector<CompilationUnit*> out;
     out.reserve(order.size());

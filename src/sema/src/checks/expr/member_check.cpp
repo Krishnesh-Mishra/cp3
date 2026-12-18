@@ -8,6 +8,7 @@
 // expr_check.cpp (STYLE.md §8).
 // =============================================================================
 #include "detail/analyzer.h"
+#include "cp3/core/shared_memory_types.hpp"
 
 #include <cstddef>
 #include <string>
@@ -39,6 +40,11 @@ Type Analyzer::inferMember(MemberExpr& m) {
         }
     }
     Type ot = m.object ? inferExpr(*m.object) : Type::unknown();
+    if (ot.name == kAtomicsNamespace) return withType(m, ambient());
+    if (assignTarget_ && isSharedMemoryType(ot)) {
+        report(diagcode::kTypeMismatch, m.span, "Shared memory dimensions are read-only");
+        return withType(m, Type::error());
+    }
     // A static member is the class's own member; reaching it through an
     // instance receiver is not allowed (`m.staticM` is rejected, `M.staticM`
     // is the class reference access).
@@ -137,6 +143,14 @@ Type Analyzer::inferMember(MemberExpr& m) {
 Type Analyzer::memberOf(const Type& ot, const std::string& prop,
                         const SourceSpan& span, bool optional) {
     if (ot.isError()) return Type::error();
+    if (auto message = messagingMember(ot, prop, span)) return *message;
+    if (isSharedMemoryType(ot)) {
+        const char* size = ot.name == kSharedBufferType ? "byteLength" : "length";
+        if (prop == size) return stdIntegerType(StdIntegerKind::Length);
+        reportMemberMiss(ot.name == kSharedBufferType ? "SharedArrayBuffer" : "SharedArray",
+                         prop, span, {size});
+        return Type::error();
+    }
     if (isAmbientType(ot)) return ambient();
     if (ot.isUnknown()) {
         report(diagcode::kUnknownType, span,
@@ -737,6 +751,11 @@ Type Analyzer::inferIndex(IndexExpr& ix) {
 }
 
 Type Analyzer::indexOf(const Type& ot, IndexExpr& ix) {
+    if (isSharedMemoryType(ot)) {
+        report(diagcode::kIndexSignatureBanned, ix.span,
+               "Shared memory has no direct index access; use Atomics");
+        return Type::error();
+    }
     Type it = ix.index ? inferExpr(*ix.index) : Type::unknown();
     (void)it;
     if (ot.isError()) return Type::error();

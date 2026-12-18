@@ -7,6 +7,7 @@
 // unit. Class handles are `Ref<T>`; interfaces use their generated wrapper.
 // =============================================================================
 #include "detail/generator/generator.h"
+#include "cp3/core/shared_memory_types.hpp"
 
 #include <optional>
 #include <string>
@@ -28,6 +29,19 @@ namespace detail {
 CppInfo classifyClassValue(const Type& t) {
     CppInfo info;
     info.type = t;
+    if (isSharedMemoryType(t)) {
+        std::string target = "::cp3::runtime::AtomicSharedBuffer";
+        if (t.name == kSharedArrayType) {
+            if (t.parts.size() != 1 || !isSharedIntegerType(t.parts[0])) return info;
+            CppInfo element = classify(t.parts[0]);
+            if (!element.representable) return info;
+            target = "::cp3::runtime::SharedArray<" + element.cpp + ">";
+        }
+        info.representable = true;
+        info.shape = Shape::ClassRef;
+        info.cpp = "::cp3::runtime::Ref<" + target + ">";
+        return info;
+    }
     // The nominal std/buffer `Buffer` (src/std/buffer/codegen.cpp).
     if (classifyByteBuffer(t, info)) return info;
     // The JS-compat family (typed views, buffers, DataView).
@@ -43,6 +57,7 @@ CppInfo classifyClassValue(const Type& t) {
     // thread registry handle, before the user-class lookup below (the name
     // is keyed exactly, like Worker).
     if (classifySharedResource(t, info)) return info;
+    if (classifyMessaging(t, info)) return info;
 
     if (classifyRegex(t, info)) return info;  // core regex (src/emit/regex.cpp)
     // The builtin EventEmitter (D74): a reference type, so its C++

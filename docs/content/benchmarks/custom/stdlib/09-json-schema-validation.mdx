@@ -77,7 +77,7 @@ Per doc, in index order:
 | 1 | type | Replace one integer field with the JSON string `"bad"`, rotating by doc index over `[id, score, profile.age]` (`i % 3`). |
 | 2 | enum | `name = "omega"`. |
 | 3 | range | If `i % 2 == 0`, `score = 100001`; else `profile.age = 121`. |
-| 4 | item-type | `tags[0] = 7` (a JSON f64); `tags = [7, "x"]`. |
+| 4 | item-type | `tags[0] = 7` (a JSON number); `tags = [7, "x"]`. |
 
 ## Validator check order (classify first failure only)
 
@@ -241,24 +241,21 @@ Rerun the row with the suite when this case is wired into it.
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":1.54,"medianMs":297.4,"bestMs":297.4,"p95Ms":297.4,"rss":4.9,"binKiB":103},{"lang":"rust","kind":"faster","x":1.49,"medianMs":308,"bestMs":308,"p95Ms":308,"rss":4.8,"binKiB":861},{"lang":"js","kind":"faster","x":1.29,"medianMs":354.8,"bestMs":354.8,"p95Ms":354.8,"rss":62.7},{"lang":"cp3","kind":"baseline","x":null,"medianMs":459,"bestMs":459,"p95Ms":459,"rss":7.3,"binKiB":892},{"lang":"go","kind":"slower","x":1.09,"medianMs":501.9,"bestMs":501.9,"p95Ms":501.9,"rss":18.8,"binKiB":2168},{"lang":"cpp","kind":"slower","x":1.77,"medianMs":810.2,"bestMs":810.2,"p95Ms":810.2,"rss":4.8,"binKiB":107},{"lang":"java","kind":"slower","x":2.81,"medianMs":1288.1,"bestMs":1288.1,"p95Ms":1288.1,"rss":147.7,"binKiB":7},{"lang":"python","kind":"slower","x":4.18,"medianMs":1916.6,"bestMs":1916.6,"p95Ms":1916.6,"rss":13.1}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":2.46,"medianMs":32.07,"bestMs":25.64,"p95Ms":142.3,"cv":95.5,"rss":4.5,"binKiB":103},{"lang":"cp3","kind":"baseline","x":null,"medianMs":78.99,"bestMs":77.43,"p95Ms":472.1,"cv":90.3,"rss":6.9,"binKiB":935},{"lang":"cpp","kind":"slower","x":1.56,"medianMs":122.9,"bestMs":119.6,"p95Ms":194,"cv":23.1,"rss":4.8,"binKiB":107},{"lang":"rust","kind":"slower","x":1.86,"medianMs":147,"bestMs":137.8,"p95Ms":329.4,"cv":43.1,"rss":4.8,"binKiB":861},{"lang":"go","kind":"slower","x":2.47,"medianMs":194.8,"bestMs":190.1,"p95Ms":573.3,"cv":62.3,"rss":14.6,"binKiB":2168},{"lang":"js","kind":"slower","x":3.78,"medianMs":298.8,"bestMs":281.6,"p95Ms":325.1,"cv":6.3,"rss":51.1},{"lang":"java","kind":"slower","x":4.95,"medianMs":391.2,"bestMs":389.8,"p95Ms":402.8,"cv":1.3,"rss":163.7,"binKiB":7},{"lang":"python","kind":"slower","x":7.38,"medianMs":582.8,"bestMs":576.8,"p95Ms":618.3,"cv":2.8,"rss":13.2}]} />
 
-_Updated 2026-12-10T11:16:23 by `python benchmarks/runner/run_benchmark.py --only json-schema-validation --reps 1`._
+_Updated 2026-12-13T16:35:19 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * json-schema-validation  expected = 35232,937,923,994,966,948 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       297.4    297.4   297.4    -  1.54x faster      4.9      103
-  rust        308.0    308.0   308.0    -  1.49x faster      4.8      861
-  js          354.8    354.8   354.8    -  1.29x faster     62.7        -
-  cp3         459.0    459.0   459.0    -      baseline      7.3      892
-  go          501.9    501.9   501.9    -  1.09x slower     18.8     2168
-  cpp         810.2    810.2   810.2    -  1.77x slower      4.8      107
-  java       1288.1   1288.1  1288.1    -  2.81x slower    147.7        7
-  python     1916.6   1916.6  1916.6    -  4.18x slower     13.1        -
-    +  output verified: 8/8 match oracle '35232,937,923,994,966,948'
-
-gate: BIG WARN (fix this): json-schema-validation: cp3 459 ms is 1.49x rust (308 ms), tripwire 1.20x
-gate: BIG WARN (fix this): json-schema-validation: cp3 459 ms is 1.29x js (355 ms), tripwire 1.00x
+  ◆ json-schema-validation  expected = 35232,937,923,994,966,948 | cross-language checksum | median/best/p95 ms; CV = …
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ────────────────────────────────────────────────────────────────────────
+  goose       32.07    25.64   142.3  95.5  2.46x faster      4.5      103
+  cp3         78.99    77.43   472.1  90.3      baseline      6.9      935
+  cpp         122.9    119.6   194.0  23.1  1.56x slower      4.8      107
+  rust        147.0    137.8   329.4  43.1  1.86x slower      4.8      861
+  go          194.8    190.1   573.3  62.3  2.47x slower     14.6     2168
+  js          298.8    281.6   325.1   6.3  3.78x slower     51.1        -
+  java        391.2    389.8   402.8   1.3  4.95x slower    163.7        7
+  python      582.8    576.8   618.3   2.8  7.38x slower     13.2        -
+    ✓  output verified: 8/8 match oracle '35232,937,923,994,966,948'
 ```

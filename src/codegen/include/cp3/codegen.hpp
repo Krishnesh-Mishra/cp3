@@ -69,6 +69,7 @@ struct ImportedClass {
 // workers and sets `workerModule` while generating a worker unit itself.
 struct CodegenOptions {
     bool workerModule = false;
+    bool sharedWorkerGraph = false;
     std::vector<WorkerSite> workers;
     // Top-level enums declared in the unit's local imports. Imports are
     // compile-time, and an enum can travel as a worker payload; each unit

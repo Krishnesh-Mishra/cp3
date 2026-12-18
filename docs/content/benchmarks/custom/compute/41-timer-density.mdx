@@ -144,20 +144,20 @@ java -cp _classes Main
 
 ## Results
 
-<CaseResults data={[{"lang":"js","kind":"faster","x":1.02,"medianMs":769,"bestMs":769,"p95Ms":769,"rss":99.2},{"lang":"cp3","kind":"baseline","x":null,"medianMs":786.1,"bestMs":786.1,"p95Ms":786.1,"rss":27.6,"binKiB":560},{"lang":"go","kind":"slower","x":1.13,"medianMs":887.9,"bestMs":887.9,"p95Ms":887.9,"rss":46.2,"binKiB":1770},{"lang":"java","kind":"slower","x":1.19,"medianMs":935.4,"bestMs":935.4,"p95Ms":935.4,"rss":93.6,"binKiB":3},{"lang":"python","kind":"slower","x":2.27,"medianMs":1780.9,"bestMs":1780.9,"p95Ms":1780.9,"rss":79.3}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":1.01,"medianMs":575.7,"bestMs":567.2,"p95Ms":846.8,"cv":19.2,"rss":59,"binKiB":1770},{"lang":"cp3","kind":"baseline","x":null,"medianMs":579.3,"bestMs":569.1,"p95Ms":879.1,"cv":21.1,"rss":28.3,"binKiB":570},{"lang":"js","kind":"slower","x":1.11,"medianMs":642.4,"bestMs":633.2,"p95Ms":672.5,"cv":2.6,"rss":99.9},{"lang":"java","kind":"slower","x":1.21,"medianMs":701.2,"bestMs":680.3,"p95Ms":706.9,"cv":1.5,"rss":91.6,"binKiB":3},{"lang":"python","kind":"slower","x":1.86,"medianMs":1074.8,"bestMs":1041.2,"p95Ms":1171,"cv":4.8,"rss":80.2}]} />
 
-_Updated 2026-12-10T09:45:51 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T11:09:37 by `python benchmarks/runner/run_benchmark.py --only timer-density --reps 5`._
 
 ```text
   * timer-density  expected = fired=133333 sum=13333266667 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  js          769.0    769.0   769.0    -  1.02x faster     99.2        -
-  cp3         786.1    786.1   786.1    -      baseline     27.6      560
-  go          887.9    887.9   887.9    -  1.13x slower     46.2     1770
-  java        935.4    935.4   935.4    -  1.19x slower     93.6        3
-  python     1780.9   1780.9  1780.9    -  2.27x slower     79.3        -
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  go          575.7    567.2   846.8  19.2  1.01x faster     59.0     1770
+  cp3         579.3    569.1   879.1  21.1      baseline     28.3      570
+  js          642.4    633.2   672.5   2.6  1.11x slower     99.9        -
+  java        701.2    680.3   706.9   1.5  1.21x slower     91.6        3
+  python     1074.8   1041.2  1171.0   4.8  1.86x slower     80.2        -
     +  output verified: 5/5 match oracle 'fired=133333 sum=13333266667'
 
-gate: BIG WARN (fix this): timer-density: cp3 786 ms is 1.02x js (769 ms), tripwire 1.00x
+gate: BIG WARN (fix this): timer-density: cp3 579 ms is 1.01x go (576 ms), tripwire 1.00x
 ```

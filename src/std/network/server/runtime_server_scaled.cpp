@@ -49,20 +49,6 @@ using detail::ServerImpl;
 
 void (*g_moduleInitHook)() = nullptr;
 
-/// Runtime validation for a computed `threads` value (literal values are
-/// already checked by sema).
-int resolveThreadCount(double threads) {
-    if (!std::isfinite(threads) || threads < 1.0 ||
-        threads != std::floor(threads)) {
-        throw Thrown::make(
-            "std/network: createServer threads must be an integer >= 1");
-    }
-    if (threads > 4096.0) {
-        throw Thrown::make("std/network: createServer threads is too large");
-    }
-    return static_cast<int>(threads);
-}
-
 void recordStartupFailure(const std::shared_ptr<ServerImpl>& impl,
                           std::string message) {
     {
@@ -220,22 +206,6 @@ void setModuleInitHook(void (*hook)()) { g_moduleInitHook = hook; }
 // =============================================================================
 // HttpServer - scaled construction / listen / close
 // =============================================================================
-HttpServer::HttpServer(double threads) : impl_(std::make_shared<detail::ServerImpl>()) {
-    const int count = resolveThreadCount(threads);
-    if (count == 1) {
-        // `threads: 1` is exactly the single-loop server. The uWS App flavor
-        // is chosen at listen() time, once TLS material is known.
-        ensureLoop();
-        return;
-    }
-    impl_->scaled = true;
-    impl_->loopCount = count;
-    impl_->mainThread = std::this_thread::get_id();
-    impl_->apps.assign(static_cast<std::size_t>(count), nullptr);
-    impl_->sslApps.assign(static_cast<std::size_t>(count), nullptr);
-    impl_->loops.assign(static_cast<std::size_t>(count), nullptr);
-}
-
 namespace detail {
 
 namespace {

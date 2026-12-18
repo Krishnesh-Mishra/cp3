@@ -74,6 +74,8 @@
 // hijacked (the hook requires the ambient std-import binding).
 // =============================================================================
 #include "detail/analyzer.h"
+#include "cp3/core/shared_memory_types.hpp"
+#include "cp3/host/native_types.hpp"
 
 #include <optional>
 #include <string>
@@ -318,26 +320,26 @@ bool Analyzer::tryInferSharedResourceCall(CallExpr& call, MemberExpr& m,
     Expr* factoryArg = nullptr;
     Expr* methodsArg = nullptr;
     if (isCreate) {
-        if (call.arguments.size() < 1 || call.arguments.size() > 2 ||
+        if (call.arguments.size() < 1 || call.arguments.size() > 3 ||
             !call.arguments.front()) {
             arityError("arity mismatch: SharedResource.create(factory, "
-                       "methods?) takes one or two arguments");
+                       "methods?, cleanup?) takes one to three arguments");
             out = withType(call, promiseOf(ambient()));
             return true;
         }
         factoryArg = call.arguments.front().get();
-        if (call.arguments.size() == 2) methodsArg = call.arguments[1].get();
+        if (call.arguments.size() >= 2) methodsArg = call.arguments[1].get();
     } else {
-        if (call.arguments.size() < 2 || call.arguments.size() > 3 ||
+        if (call.arguments.size() < 2 || call.arguments.size() > 4 ||
             !call.arguments[0] || !call.arguments[1]) {
             arityError("arity mismatch: SharedResource.getOrCreate(key, "
-                       "factory, methods?) takes two or three arguments");
+                       "factory, methods?, cleanup?) takes two to four arguments");
             out = withType(call, promiseOf(ambient()));
             return true;
         }
         keyArg = call.arguments[0].get();
         factoryArg = call.arguments[1].get();
-        if (call.arguments.size() == 3) methodsArg = call.arguments[2].get();
+        if (call.arguments.size() >= 3) methodsArg = call.arguments[2].get();
     }
 
     if (!call.typeArgs.empty()) {
@@ -429,6 +431,17 @@ bool Analyzer::tryInferSharedResourceCall(CallExpr& call, MemberExpr& m,
     }
 
     const Type handlePlain = sharedHandleOf(*value, std::nullopt);
+    const std::size_t cleanupIndex = keyArg ? 3 : 2;
+    if (call.arguments.size() > cleanupIndex && call.arguments[cleanupIndex]) {
+        Expr& cleanup = *call.arguments[cleanupIndex];
+        const Type signature = inferWithContext(cleanup, Type::function({*value}, ambient()));
+        if (signature.kind != TypeKind::Function || signature.parts.size() != 2) {
+            report(diagcode::kTypeMismatch, cleanup.span,
+                   api + " cleanup must be a function taking the underlying resource");
+        } else {
+            checkAssign(*value, signature.parts.front(), cleanup.span, false);
+        }
+    }
 
     // --- the methods adapters ---------------------------------------------------
     std::optional<Type> adaptersType;
@@ -625,6 +638,277 @@ bool Analyzer::tryInferSharedResourceHandleCall(CallExpr& call, MemberExpr& m,
     }
     inferArgs(call);
     out = withType(call, ambient());
+    return true;
+}
+
+void Analyzer::registerSharedMemoryImportTypes(const ImportDeclaration& decl) {
+    if (decl.source != "std/concurrency") return;
+    for (const auto& spec : decl.specifiers) {
+        if (!spec) continue;
+        const std::string local = spec->local.empty() ? spec->imported : spec->local;
+        if (spec->imported == "SharedArrayBuffer")
+            typeNames_[local] = Type::named(TypeKind::Class, kSharedBufferType);
+        if (spec->imported == "SharedArray")
+            typeNames_[local] = Type::named(TypeKind::Class, kSharedArrayType);
+    }
+}
+
+bool Analyzer::declareSharedMemoryImport(const ImportDeclaration& decl,
+                                         const ImportSpecifier& spec) {
+    if (decl.source != "std/concurrency") return false;
+    const char* canonical = nullptr;
+    if (spec.imported == "SharedArrayBuffer") canonical = kSharedBufferCtor;
+    if (spec.imported == "SharedArray") canonical = kSharedArrayCtor;
+    if (spec.imported == "Atomics") canonical = kAtomicsNamespace;
+    if (!canonical) return false;
+    const std::string local = spec.local.empty() ? spec.imported : spec.local;
+    declareBinding(local, Type::named(TypeKind::Class, canonical), spec.span,
+                   BindingSpec{.isConst = true, .declNodeId = spec.nodeId});
+    return true;
+}
+
+namespace {
+bool sharedIndexType(const Type& input) {
+    const Type t = input.isLiteral() ? input.literalBaseType() : input;
+    return t.isNumber() || (isNativeInteger(t) &&
+                              t.name != "i128" && t.name != "u128");
+}
+}  // namespace
+
+Type Analyzer::inferSharedMemoryNew(NewExpr& n, const Type& ctor) {
+    if (ctor.name != kSharedBufferCtor && ctor.name != kSharedArrayCtor)
+        return Type::unknown();
+    if (n.callee->kind == NodeKind::Identifier)
+        usedNames_.insert(static_cast<const Identifier&>(*n.callee).name);
+    setType(*n.callee, ctor);
+    const bool buffer = ctor.name == kSharedBufferCtor;
+    Type result = Type::named(TypeKind::Class,
+                             buffer ? kSharedBufferType : kSharedArrayType);
+    if (buffer ? !n.typeArgs.empty() : n.typeArgs.size() != 1) {
+        report(diagcode::kInvalidTypeArgument, n.span,
+               buffer ? "SharedArrayBuffer does not take type arguments"
+                      : "SharedArray requires exactly one fixed-width integer type argument");
+        return Type::error();
+    }
+    if (!buffer) {
+        Type element = resolveType(*n.typeArgs[0]);
+        if (!isSharedIntegerType(element)) {
+            report(diagcode::kInvalidTypeArgument, n.span,
+                   "SharedArray element type must be i8/u8/i16/u16/i32/u32/i64/u64");
+            return Type::error();
+        }
+        result.parts.push_back(element);
+    }
+    if (n.arguments.empty() || n.arguments.size() > (buffer ? 1u : 3u)) {
+        report(diagcode::kArityMismatch, n.span,
+               buffer ? "SharedArrayBuffer expects byteLength"
+                      : "SharedArray expects buffer, optional byteOffset and optional length");
+        return Type::error();
+    }
+    for (std::size_t i = 0; i < n.arguments.size(); ++i) {
+        if (!n.arguments[i]) continue;
+        Type arg = inferExpr(*n.arguments[i]);
+        const bool valid = !buffer && i == 0
+                               ? arg.kind == TypeKind::Class && arg.name == kSharedBufferType
+                               : sharedIndexType(arg);
+        if (!valid && !arg.isError()) {
+            report(diagcode::kTypeMismatch, n.arguments[i]->span,
+                   !buffer && i == 0
+                      ? "SharedArray requires the safe SharedArrayBuffer from std/concurrency"
+                      : "SharedArray sizes and offsets must be numeric integers");
+        }
+    }
+    return result;
+}
+
+bool Analyzer::tryInferAtomicsCall(CallExpr& call, MemberExpr& m, Type& out) {
+    if (!m.object || m.object->kind != NodeKind::Identifier) return false;
+    Binding binding;
+    if (!lookup(static_cast<const Identifier&>(*m.object).name, binding) ||
+        binding.type.name != kAtomicsNamespace) return false;
+    setType(*m.object, binding.type);
+    const std::string& name = m.property;
+    const std::size_t arity = name == "load" ? 2u :
+        name == "compareExchange" ? 4u :
+        name == "store" || name == "add" || name == "sub" ||
+        name == "and" || name == "or" || name == "xor" || name == "exchange" ? 3u : 0u;
+    if (arity == 0) {
+        reportMemberMiss("Atomics", name, m.span,
+                         {"load", "store", "add", "sub", "and", "or", "xor",
+                          "exchange", "compareExchange"});
+        out = withType(call, Type::error());
+        return true;
+    }
+    if (!call.typeArgs.empty() || call.arguments.size() != arity) {
+        report(diagcode::kArityMismatch, call.span,
+               "Atomics." + name + " expects " + std::to_string(arity) +
+                   " arguments with no explicit type arguments");
+        out = withType(call, Type::error());
+        return true;
+    }
+    const Type array = inferExpr(*call.arguments[0]);
+    if (array.kind != TypeKind::Class || array.name != kSharedArrayType ||
+        array.parts.size() != 1) {
+        report(diagcode::kTypeMismatch, call.arguments[0]->span,
+               "Atomics requires a SharedArray<T> from std/concurrency");
+        out = withType(call, Type::error());
+        return true;
+    }
+    const Type index = inferExpr(*call.arguments[1]);
+    if (!sharedIndexType(index))
+        report(diagcode::kTypeMismatch, call.arguments[1]->span,
+               "Atomics index must be a numeric integer");
+    const Type& element = array.parts[0];
+    for (std::size_t i = 2; i < arity; ++i) {
+        Type value = inferExpr(*call.arguments[i]);
+        if (value != element &&
+            !(value.isLiteral() && nativeCanRepresentLiteral(element, value)) &&
+            !value.isError()) {
+            report(diagcode::kTypeMismatch, call.arguments[i]->span,
+                   "Atomics value must have the SharedArray element type " + pretty(element));
+        }
+    }
+    out = withType(call, element);
+    return true;
+}
+
+namespace {
+constexpr const char* kMessageChannel = "$messaging:Channel";
+constexpr const char* kMessagePort = "$messaging:Port";
+constexpr const char* kBroadcastChannel = "$messaging:Broadcast";
+
+const char* messagingType(const std::string& exported) {
+    if (exported == "MessageChannel") return kMessageChannel;
+    if (exported == "MessagePort") return kMessagePort;
+    if (exported == "BroadcastChannel") return kBroadcastChannel;
+    return nullptr;
+}
+
+bool isMessagingType(const Type& value) {
+    return value.kind == TypeKind::Class &&
+           (value.name == kMessageChannel || value.name == kMessagePort ||
+            value.name == kBroadcastChannel);
+}
+
+Type messagePortType(const Type& incoming, const Type& outgoing) {
+    Type result = Type::named(TypeKind::Class, kMessagePort);
+    result.parts = {incoming, outgoing};
+    return result;
+}
+}  // namespace
+
+void Analyzer::registerMessagingImportTypes(const ImportDeclaration& decl) {
+    if (decl.source != "std/concurrency") return;
+    for (const auto& spec : decl.specifiers) {
+        if (!spec) continue;
+        if (const char* name = messagingType(spec->imported)) {
+            const std::string local = spec->local.empty() ? spec->imported : spec->local;
+            typeNames_[local] = Type::named(TypeKind::Class, name);
+        }
+    }
+}
+
+bool Analyzer::declareMessagingImport(const ImportDeclaration& decl,
+                                      const ImportSpecifier& spec) {
+    if (decl.source != "std/concurrency") return false;
+    const char* name = messagingType(spec.imported);
+    if (!name) return false;
+    const std::string local = spec.local.empty() ? spec.imported : spec.local;
+    declareBinding(local, Type::named(TypeKind::Class, name), spec.span,
+                   BindingSpec{.isConst = true, .declNodeId = spec.nodeId});
+    return true;
+}
+
+Type Analyzer::resolveMessagingType(const Type& nominal, std::vector<Type> args,
+                                    const SourceSpan& span) {
+    if (!isMessagingType(nominal)) return Type::unknown();
+    const bool broadcast = nominal.name == kBroadcastChannel;
+    if (args.empty() || args.size() > (broadcast ? 1u : 2u)) {
+        report(diagcode::kTypeMismatch, span,
+               broadcast ? "BroadcastChannel requires one payload type"
+                         : "MessageChannel and MessagePort require one or two payload types");
+        return Type::error();
+    }
+    if (!broadcast && args.size() == 1) args.push_back(args.front());
+    Type result = nominal;
+    result.parts = std::move(args);
+    return result;
+}
+
+Type Analyzer::inferMessagingNew(NewExpr& n, const Type& ctor) {
+    if (!isMessagingType(ctor) || !ctor.parts.empty()) return Type::unknown();
+    setType(*n.callee, ctor);
+    if (ctor.name == kMessagePort) {
+        report(diagcode::kTypeMismatch, n.span,
+               "MessagePort endpoints are created by MessageChannel");
+        return Type::error();
+    }
+    std::vector<Type> types;
+    for (const auto& arg : n.typeArgs) if (arg) types.push_back(resolveType(*arg));
+    const bool broadcast = ctor.name == kBroadcastChannel;
+    if (n.arguments.size() != (broadcast ? 1u : 0u)) {
+        report(diagcode::kArityMismatch, n.span,
+               broadcast ? "BroadcastChannel expects a channel name" : "MessageChannel takes no arguments");
+        return Type::error();
+    }
+    if (broadcast) {
+        Type arg = inferExpr(*n.arguments.front());
+        if (arg.isLiteral()) arg = arg.literalBaseType();
+        if (arg != Type::string() && !arg.isError()) {
+            report(diagcode::kTypeMismatch, n.arguments.front()->span,
+                   "BroadcastChannel name must be a string");
+        }
+    }
+    return resolveMessagingType(ctor, std::move(types), n.span);
+}
+
+std::optional<Type> Analyzer::messagingMember(const Type& receiver,
+                                               const std::string& prop,
+                                               const SourceSpan& span) {
+    if (!isMessagingType(receiver) || receiver.parts.empty()) return std::nullopt;
+    if (receiver.name == kMessageChannel) {
+        if (prop == "port1") return messagePortType(receiver.parts[0], receiver.parts[1]);
+        if (prop == "port2") return messagePortType(receiver.parts[1], receiver.parts[0]);
+        reportMemberMiss("MessageChannel", prop, span, {"port1", "port2"});
+        return Type::error();
+    }
+    const bool port = receiver.name == kMessagePort;
+    if (prop == "postMessage") {
+        return Type::function({receiver.parts.back()}, port ? Type::boolean() : Type::undefined());
+    }
+    if (prop == "close") return Type::function({}, Type::undefined());
+    if (prop == "transfer" && port) return Type::function({}, receiver);
+    if (prop == "on") return Type::function({Type::string(), Type::unknown()}, Type::undefined());
+    reportMemberMiss(port ? "MessagePort" : "BroadcastChannel", prop, span,
+                     port ? std::vector<std::string>{"postMessage", "close", "on", "transfer"}
+                          : std::vector<std::string>{"postMessage", "close", "on"});
+    return Type::error();
+}
+
+bool Analyzer::tryInferMessagingCall(CallExpr& call, MemberExpr& m, Type& out) {
+    if (!m.object) return false;
+    const Type receiver = typeOfExpr(*m.object);
+    if (!isMessagingType(receiver) || receiver.parts.empty() || m.property != "on") return false;
+    if (call.arguments.size() != 2 || call.arguments[0]->kind != NodeKind::StringLiteral) {
+        report(diagcode::kTypeMismatch, call.span,
+               "on expects a literal event name ('message' or 'error') and a listener");
+        inferArgs(call);
+        out = withType(call, Type::error());
+        return true;
+    }
+    const auto& event = static_cast<const StringLiteral&>(*call.arguments[0]).value;
+    if (event != "message" && event != "error") {
+        report(diagcode::kTypeMismatch, call.span, "unknown messaging event '" + event + "'");
+        inferArgs(call);
+        out = withType(call, Type::error());
+        return true;
+    }
+    const Type payload = event == "message" ? receiver.parts.front() : Type::string();
+    FuncSig sig;
+    sigFromFunctionType(Type::function({Type::string(), Type::function({payload}, Type::voidType())},
+                                      Type::undefined()), sig);
+    checkArgs(sig, call);
+    out = withType(call, Type::undefined());
     return true;
 }
 

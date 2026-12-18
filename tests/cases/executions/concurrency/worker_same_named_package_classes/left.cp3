@@ -1,0 +1,6 @@
+import { Service } from "./left-export.cp3";
+
+export function left(): string {
+  const service = new Service();
+  return service.label;
+}

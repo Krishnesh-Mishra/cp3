@@ -1,0 +1,7 @@
+import { append } from "./state.cp3";
+
+export default (thread: Thread<f64, string>) => {
+  thread.on("message", (value) => {
+    thread.postMessage(append(value));
+  });
+};

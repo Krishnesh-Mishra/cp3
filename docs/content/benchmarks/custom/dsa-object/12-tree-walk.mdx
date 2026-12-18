@@ -12,25 +12,25 @@ Run: `python benchmarks/runner/run_benchmark.py --only tree-walk`
 
 ## Results
 
-<CaseResults data={[{"lang":"go","kind":"faster","x":2.24,"medianMs":10.39,"bestMs":9.02,"p95Ms":376.2,"cv":245,"rss":6.1,"binKiB":1752},{"lang":"rust","kind":"faster","x":1.67,"medianMs":13.93,"bestMs":11.83,"p95Ms":231.9,"cv":191.9,"rss":4.8,"binKiB":841},{"lang":"cpp","kind":"faster","x":1.29,"medianMs":18.01,"bestMs":12.29,"p95Ms":118.4,"cv":114.1,"rss":4.7,"binKiB":71},{"lang":"cp3","kind":"baseline","x":null,"medianMs":23.31,"bestMs":21.9,"p95Ms":223.2,"cv":129,"rss":7.6,"binKiB":516},{"lang":"python","kind":"slower","x":3.06,"medianMs":71.4,"bestMs":67.17,"p95Ms":105.9,"cv":15.6,"rss":12.6},{"lang":"js","kind":"slower","x":3.28,"medianMs":76.54,"bestMs":70.45,"p95Ms":129.4,"cv":22,"rss":43.8},{"lang":"java","kind":"slower","x":4,"medianMs":93.26,"bestMs":76.82,"p95Ms":98.01,"cv":7.8,"rss":39.1,"binKiB":1}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":2.12,"medianMs":12.94,"bestMs":11.75,"p95Ms":219758.9,"cv":223.2,"rss":8.2,"binKiB":1752},{"lang":"rust","kind":"faster","x":2,"medianMs":13.71,"bestMs":10.75,"p95Ms":109.2,"cv":134.6,"rss":3.8,"binKiB":839},{"lang":"cpp","kind":"faster","x":1.93,"medianMs":14.23,"bestMs":13.82,"p95Ms":81.97,"cv":108.9,"rss":5,"binKiB":97},{"lang":"cp3","kind":"baseline","x":null,"medianMs":27.43,"bestMs":19.96,"p95Ms":227.9,"cv":110.1,"rss":8.5,"binKiB":508},{"lang":"python","kind":"slower","x":2.62,"medianMs":71.76,"bestMs":66.94,"p95Ms":96.78,"cv":15.6,"rss":12.5},{"lang":"js","kind":"slower","x":3.06,"medianMs":84.05,"bestMs":77.21,"p95Ms":1170.9,"cv":155.7,"rss":46.3},{"lang":"java","kind":"slower","x":3.87,"medianMs":106.2,"bestMs":96.5,"p95Ms":152.9,"cv":19.2,"rss":38.6,"binKiB":1}]} />
 
-_Updated 2026-12-03T23:49:52 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:31:01 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
   ◆ tree-walk  expected = 16383
 66134180 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  ─────────────────────────────────────────────────────────────────────────
-  go          10.39     9.02   376.2  245.0  2.24x faster      6.1     1752
-  rust        13.93    11.83   231.9  191.9  1.67x faster      4.8      841
-  cpp         18.01    12.29   118.4  114.1  1.29x faster      4.7       71
-  cp3         23.31    21.90   223.2  129.0      baseline      7.6      516
-  python      71.40    67.17   105.9   15.6  3.06x slower     12.6        -
-  js          76.54    70.45   129.4   22.0  3.28x slower     43.8        -
-  java        93.26    76.82   98.01    7.8  4.00x slower     39.1        1
+  lang    median ms  best ms    p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ───────────────────────────────────────────────────────────────────────────
+  go          12.94    11.75  219758.9  223.2  2.12x faster      8.2     1752
+  rust        13.71    10.75     109.2  134.6  2.00x faster      3.8      839
+  cpp         14.23    13.82     81.97  108.9  1.93x faster      5.0       97
+  cp3         27.43    19.96     227.9  110.1      baseline      8.5      508
+  python      71.76    66.94     96.78   15.6  2.62x slower     12.5        -
+  js          84.05    77.21    1170.9  155.7  3.06x slower     46.3        -
+  java        106.2    96.50     152.9   19.2  3.87x slower     38.6        1
     ✓  output verified: 7/7 match oracle '16383\n66134180'
 
-gate: BIG WARN (fix this): tree-walk: cp3 23 ms is 1.29x cpp (18 ms), tripwire 1.20x
-gate: BIG WARN (fix this): tree-walk: cp3 23 ms is 1.67x rust (14 ms), tripwire 1.20x
-gate: BIG WARN (fix this): tree-walk: cp3 23 ms is 2.24x go (10 ms), tripwire 1.00x
+gate: BIG WARN (fix this): tree-walk: cp3 27 ms is 1.93x cpp (14 ms), tripwire 1.20x
+gate: BIG WARN (fix this): tree-walk: cp3 27 ms is 2.00x rust (14 ms), tripwire 1.20x
+gate: BIG WARN (fix this): tree-walk: cp3 27 ms is 2.12x go (13 ms), tripwire 1.00x
 ```

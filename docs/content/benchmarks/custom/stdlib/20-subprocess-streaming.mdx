@@ -179,26 +179,27 @@ runs other unrelated processes, which were left untouched):
 
 ## Results
 
-<CaseResults data={[{"lang":"js","kind":"faster","x":2.35,"medianMs":1680.1,"bestMs":1680.1,"p95Ms":1680.1,"rss":45.7},{"lang":"cpp","kind":"faster","x":2.11,"medianMs":1864.2,"bestMs":1864.2,"p95Ms":1864.2,"rss":5.6,"binKiB":28},{"lang":"rust","kind":"faster","x":1.54,"medianMs":2552.8,"bestMs":2552.8,"p95Ms":2552.8,"rss":6.2,"binKiB":861},{"lang":"java","kind":"faster","x":1.4,"medianMs":2807.4,"bestMs":2807.4,"p95Ms":2807.4,"rss":47.8,"binKiB":4},{"lang":"python","kind":"faster","x":1.35,"medianMs":2922.8,"bestMs":2922.8,"p95Ms":2922.8,"rss":14.3},{"lang":"cp3","kind":"baseline","x":null,"medianMs":3940.1,"bestMs":3940.1,"p95Ms":3940.1,"rss":14.5,"binKiB":1603},{"lang":"go","kind":"slower","x":4.74,"medianMs":18664.6,"bestMs":18664.6,"p95Ms":18664.6,"rss":14.1,"binKiB":2140}]} />
+<CaseResults data={[{"lang":"js","kind":"faster","x":1.69,"medianMs":1672.6,"bestMs":1660.8,"p95Ms":1989.6,"cv":9.7,"rss":44.7},{"lang":"cpp","kind":"faster","x":1.14,"medianMs":2479.2,"bestMs":2418.3,"p95Ms":2677.2,"cv":4.1,"rss":5.7,"binKiB":28},{"lang":"python","kind":"faster","x":1.14,"medianMs":2483.4,"bestMs":1321.8,"p95Ms":2755.8,"cv":33.5,"rss":14.2},{"lang":"rust","kind":"faster","x":1.13,"medianMs":2484,"bestMs":2138.7,"p95Ms":2645.4,"cv":9.6,"rss":8.2,"binKiB":861},{"lang":"java","kind":"faster","x":1.06,"medianMs":2666.3,"bestMs":2374.9,"p95Ms":2861.2,"cv":6.7,"rss":48.8,"binKiB":4},{"lang":"cp3","kind":"baseline","x":null,"medianMs":2819.3,"bestMs":2648.3,"p95Ms":3282.8,"cv":10.3,"rss":44.5,"binKiB":1592},{"lang":"go","kind":"slower","x":1.09,"medianMs":3067.5,"bestMs":2799.9,"p95Ms":3426.2,"cv":7.7,"rss":15.1,"binKiB":2140}]} />
 
-_Updated 2026-12-10T09:41:32 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T16:40:38 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * subprocess-streaming  expected = stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1 | cross-..
-  lang    median ms  best ms   p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  ------------------------------------------------------------------------
-  js         1680.1   1680.1   1680.1    -  2.35x faster     45.7        -
-  cpp        1864.2   1864.2   1864.2    -  2.11x faster      5.6       28
-  rust       2552.8   2552.8   2552.8    -  1.54x faster      6.2      861
-  java       2807.4   2807.4   2807.4    -  1.40x faster     47.8        4
-  python     2922.8   2922.8   2922.8    -  1.35x faster     14.3        -
-  cp3        3940.1   3940.1   3940.1    -      baseline     14.5     1603
-  go        18664.6  18664.6  18664.6    -  4.74x slower     14.1     2140
-    +  output verified: 7/7 match oracle 'stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1'
+  ◆ subprocess-streaming  expected = stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48 killed_nonzero=1…
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ────────────────────────────────────────────────────────────────────────
+  js         1672.6   1660.8  1989.6   9.7  1.69x faster     44.7        -
+  cpp        2479.2   2418.3  2677.2   4.1  1.14x faster      5.7       28
+  python     2483.4   1321.8  2755.8  33.5  1.14x faster     14.2        -
+  rust       2484.0   2138.7  2645.4   9.6  1.13x faster      8.2      861
+  java       2666.3   2374.9  2861.2   6.7  1.06x faster     48.8        4
+  cp3        2819.3   2648.3  3282.8  10.3      baseline     44.5     1592
+  go         3067.5   2799.9  3426.2   7.7  1.09x slower     15.1     2140
+    ✓  output verified: 7/7 match oracle 'stdout_bytes=331 stderr_bytes=331 byte_fold=41634 exit3_count=48
+       killed_nonzero=1'
 
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 2.11x cpp (1864 ms), tripwire 1.20x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.54x rust (2553 ms), tripwire 1.20x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 2.35x js (1680 ms), tripwire 1.00x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.35x python (2923 ms), tripwire 1.00x
-gate: BIG WARN (fix this): subprocess-streaming: cp3 3940 ms is 1.40x java (2807 ms), tripwire 1.00x
+gate: WARN subprocess-streaming: cp3 2819 ms is 1.14x cpp (2479 ms), watch 1.05x
+gate: WARN subprocess-streaming: cp3 2819 ms is 1.13x rust (2484 ms), watch 1.05x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 2819 ms is 1.69x js (1673 ms), tripwire 1.00x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 2819 ms is 1.14x python (2483 ms), tripwire 1.00x
+gate: BIG WARN (fix this): subprocess-streaming: cp3 2819 ms is 1.06x java (2666 ms), tripwire 1.00x
 ```

@@ -21,7 +21,7 @@ Plain rule to carry through this chapter: **checksums answer "did this change?",
 import hash from "std/hash";
 ```
 
-Default import, closed surface of five functions. Every one accepts **text or bytes**: a CP3 `string` (hashed as its UTF-8 bytes) or a `Buffer` (hashed as raw bytes — see [buffer chapter](/language/17-buffers-and-binary-data/)). In other words, `hash.crc32("abc")` and `hash.crc32(bufferOfAbc)` hash exactly the same byte sequence.
+Default import, closed surface of five functions. Every one accepts **text or bytes**: a CP3 `string` (hashed as its UTF-8 bytes) or a `Buffer` (hashed as raw bytes — see [buffer chapter](/language/14-buffers-and-binary-data/)). In other words, `hash.crc32("abc")` and `hash.crc32(bufferOfAbc)` hash exactly the same byte sequence.
 
 ## Step 2: the five recipes, in plain words
 

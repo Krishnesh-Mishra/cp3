@@ -103,7 +103,7 @@ here rather than hidden:
   a kernel timer, so Python does not pay timer-wheel costs the way the
   JS and cp3 entries do. Children are explicit `asyncio.create_task`
   spawns joined with `asyncio.gather`. The token is a plain module
-  bool read at the yield point.
+  boolean read at the yield point.
 - **go**: one goroutine per node, joined by a per-node `sync.WaitGroup`
   with a buffered result channel (the async-fanout Go pattern; there
   are no timers). `runtime.Gosched()` is the cooperative yield in the
@@ -117,7 +117,7 @@ here rather than hidden:
   in a loop and joined with `Promise.all`. The token is a plain `bool`
   read at the await point. The `Promise.all`
   result is summed over the fixed `FANOUT` bound rather than
-  `values.length`, which is `usize`. This entry is the
+  `values.length`, which is a `usize`. This entry is the
   natural recursive-async spelling; it builds and runs as written.
 
 The cancellation mechanism is the same cooperative boolean token in

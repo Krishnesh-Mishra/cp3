@@ -356,6 +356,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::optional<detail::Binding> lookup(const std::string& name) const;
     // The C++ spelling of a module-scope entity, qualified with its namespace.
     std::string moduleRef(const std::string& name) const;
+    std::string moduleGlobalStorage() const;
     // True for a value binding; false for a class/interface name.
     bool hasValueBinding(const std::string& name) const;
     std::optional<Type> bindingType(const VariableDeclarator& d) const;
@@ -527,6 +528,9 @@ Type asyncValueType(const MethodDeclaration& md) const;
     void collectWorkerSites(const Program& program);
     void emitInlineWorkerEntries(std::string& decls, std::string& defs);
     std::string emitWorkerNew(const NewExpr& n);
+    std::string emitMessagingNew(const NewExpr& n);
+    std::string emitMessagingCall(const CallExpr& c, const MemberExpr& m);
+    std::string emitMessagingMember(const MemberExpr& m);
     std::string emitWorkerHandleCall(const CallExpr& c, const MemberExpr& m);
     std::string workerOnText(const CallExpr& c, const std::string& recv,
                              const Type& direction, const std::string& ownerNS,
@@ -838,6 +842,9 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitSharedResourceHandleCall(const CallExpr& c,
                                              const MemberExpr& m);
     std::string emitSharedResourceHandleMember(const MemberExpr& m);
+    std::string emitSharedMemoryNew(const NewExpr& n);
+    std::string emitSharedMemoryMember(const MemberExpr& m);
+    std::string emitAtomicsCall(const CallExpr& c, const MemberExpr& m);
     // std/date (src/std/date/codegen.cpp): the `Date.*` statics and the Date
     // value's instance methods; pure family, backed by cp3/std/date.hpp.
     std::string emitDateCall(const CallExpr& c, const MemberExpr& m);

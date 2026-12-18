@@ -1,0 +1,28 @@
+import console from "std/console";
+import { Worker } from "std/concurrency";
+import { fetch } from "std/network";
+import { Map } from "std/collections";
+
+const first = new Worker("./worker.cp3");
+const second = new Worker("./worker.cp3");
+const port = await first.request(parseTo<u16>(0));
+const secondPort = await second.request(port);
+console.log(port == secondPort && port > 0);
+
+const headers = new Map<string, string>();
+headers.set("Connection", "close");
+const url = `http://127.0.0.1:${port}/`;
+let sawFirst = false;
+let sawSecond = false;
+for (let request = 0; request < 48 && (!sawFirst || !sawSecond); request++) {
+  const response = await fetch(url, { headers: headers });
+  const label = await response.text();
+  if (label == "first") sawFirst = true;
+  if (label == "second") sawSecond = true;
+}
+console.log(sawFirst && sawSecond);
+first.terminate();
+
+const response = await fetch(url, { headers: headers });
+console.log(await response.text());
+second.terminate();

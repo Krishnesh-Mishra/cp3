@@ -133,27 +133,23 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only binary-tree
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":8.76,"medianMs":36.79,"bestMs":35.46,"p95Ms":188.3,"cv":92.9,"rss":4.8,"binKiB":841},{"lang":"go","kind":"faster","x":8.07,"medianMs":39.91,"bestMs":38.81,"p95Ms":423.3,"cv":155.5,"rss":11.9,"binKiB":1751},{"lang":"cpp","kind":"faster","x":4.94,"medianMs":65.17,"bestMs":64.12,"p95Ms":161.9,"cv":39.4,"rss":5.3,"binKiB":36},{"lang":"java","kind":"faster","x":4.26,"medianMs":75.66,"bestMs":73.36,"p95Ms":81.01,"cv":3.3,"rss":60.4,"binKiB":1},{"lang":"js","kind":"faster","x":4.08,"medianMs":78.94,"bestMs":76.07,"p95Ms":108.8,"cv":13.8,"rss":45.7},{"lang":"python","kind":"faster","x":1.16,"medianMs":277.1,"bestMs":275.8,"p95Ms":307.4,"cv":3.8,"rss":12.7},{"lang":"cp3","kind":"baseline","x":null,"medianMs":322.2,"bestMs":317.4,"p95Ms":555.7,"cv":23.5,"rss":9.7,"binKiB":526}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.42,"medianMs":38.74,"bestMs":35.95,"p95Ms":188.7,"cv":98.9,"rss":5.2,"binKiB":840},{"lang":"go","kind":"faster","x":1.21,"medianMs":45.57,"bestMs":41.75,"p95Ms":378.1,"cv":134.3,"rss":12,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":55.09,"bestMs":53.6,"p95Ms":229.9,"cv":85.2,"rss":10.3,"binKiB":522},{"lang":"cpp","kind":"slower","x":1.33,"medianMs":73.12,"bestMs":65.29,"p95Ms":155.9,"cv":43.4,"rss":5.8,"binKiB":34},{"lang":"js","kind":"slower","x":1.68,"medianMs":92.63,"bestMs":78.31,"p95Ms":105.5,"cv":10.5,"rss":47.2},{"lang":"java","kind":"slower","x":1.69,"medianMs":92.91,"bestMs":83.44,"p95Ms":98.29,"cv":6.6,"rss":60.3,"binKiB":1},{"lang":"python","kind":"slower","x":5.1,"medianMs":281.1,"bestMs":274.3,"p95Ms":303.9,"cv":4.3,"rss":12.6}]} />
 
-_Updated 2026-12-03T23:46:55 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T11:04:25 by `python benchmarks/runner/run_benchmark.py --only binary-trees --reps 5`._
 
 ```text
-  ◆ binary-trees  expected = 1348958 | full binary trees to depth 13, recursive build and check | median/best/p95 ms; CV = varia…
+  * binary-trees  expected = 1348958 | full binary trees to depth 13, recursive build and check | median/best/p95 ms; CV = vari..
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  ─────────────────────────────────────────────────────────────────────────
-  rust        36.79    35.46   188.3   92.9  8.76x faster      4.8      841
-  go          39.91    38.81   423.3  155.5  8.07x faster     11.9     1751
-  cpp         65.17    64.12   161.9   39.4  4.94x faster      5.3       36
-  java        75.66    73.36   81.01    3.3  4.26x faster     60.4        1
-  js          78.94    76.07   108.8   13.8  4.08x faster     45.7        -
-  python      277.1    275.8   307.4    3.8  1.16x faster     12.7        -
-  cp3         322.2    317.4   555.7   23.5      baseline      9.7      526
-    ✓  output verified: 7/7 match oracle '1348958'
+  -------------------------------------------------------------------------
+  rust        38.74    35.95   188.7   98.9  1.42x faster      5.2      840
+  go          45.57    41.75   378.1  134.3  1.21x faster     12.0     1751
+  cp3         55.09    53.60   229.9   85.2      baseline     10.3      522
+  cpp         73.12    65.29   155.9   43.4  1.33x slower      5.8       34
+  js          92.63    78.31   105.5   10.5  1.68x slower     47.2        -
+  java        92.91    83.44   98.29    6.6  1.69x slower     60.3        1
+  python      281.1    274.3   303.9    4.3  5.10x slower     12.6        -
+    +  output verified: 7/7 match oracle '1348958'
 
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 4.94x cpp (65 ms), tripwire 1.20x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 8.76x rust (37 ms), tripwire 1.20x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 8.07x go (40 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 4.08x js (79 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 1.16x python (277 ms), tripwire 1.00x
-gate: BIG WARN (fix this): binary-trees: cp3 322 ms is 4.26x java (76 ms), tripwire 1.00x
+gate: BIG WARN (fix this): binary-trees: cp3 55 ms is 1.42x rust (39 ms), tripwire 1.20x
+gate: BIG WARN (fix this): binary-trees: cp3 55 ms is 1.21x go (46 ms), tripwire 1.00x
 ```

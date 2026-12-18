@@ -45,28 +45,26 @@ Run: `python benchmarks/runner/run_benchmark.py --only reverse-complement`
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":7.58,"medianMs":21.49,"bestMs":18.93,"p95Ms":274.6,"cv":139.9,"rss":5.8,"binKiB":839},{"lang":"goose","kind":"faster","x":7.58,"medianMs":21.49,"bestMs":14.48,"p95Ms":179.1,"cv":129.8,"rss":3.5,"binKiB":57},{"lang":"go","kind":"faster","x":7.44,"medianMs":21.87,"bestMs":20.5,"p95Ms":480.6,"cv":152.2,"rss":6.3,"binKiB":1751},{"lang":"cpp","kind":"faster","x":3.26,"medianMs":49.86,"bestMs":36.45,"p95Ms":167.7,"cv":85.3,"rss":3.7,"binKiB":21},{"lang":"java","kind":"faster","x":1.38,"medianMs":118.2,"bestMs":108.3,"p95Ms":125.2,"cv":7.2,"rss":39.3,"binKiB":1},{"lang":"js","kind":"faster","x":1,"medianMs":162.4,"bestMs":157.3,"p95Ms":164.2,"cv":2.2,"rss":41.3},{"lang":"cp3","kind":"baseline","x":null,"medianMs":162.8,"bestMs":16.54,"p95Ms":165.7,"cv":74.2,"rss":10.2,"binKiB":526},{"lang":"python","kind":"slower","x":1.24,"medianMs":201.3,"bestMs":201.3,"p95Ms":223,"cv":6,"rss":13.9}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.86,"medianMs":10.29,"bestMs":9.7,"p95Ms":120.4,"cv":153.3,"rss":5.8,"binKiB":839},{"lang":"cpp","kind":"faster","x":1.48,"medianMs":12.91,"bestMs":12.25,"p95Ms":88.14,"cv":120.1,"rss":6.3,"binKiB":21},{"lang":"goose","kind":"faster","x":1.39,"medianMs":13.76,"bestMs":12.2,"p95Ms":85.7,"cv":107.5,"rss":5.4,"binKiB":57},{"lang":"go","kind":"faster","x":1.18,"medianMs":16.17,"bestMs":13.85,"p95Ms":306,"cv":176.5,"rss":5.2,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":19.13,"bestMs":13.76,"p95Ms":354.1,"cv":129.8,"rss":5.9,"binKiB":528},{"lang":"js","kind":"slower","x":4.94,"medianMs":94.59,"bestMs":90.88,"p95Ms":114.5,"cv":10.9,"rss":43.5},{"lang":"java","kind":"slower","x":5.54,"medianMs":106.1,"bestMs":92.43,"p95Ms":123.3,"cv":11.5,"rss":39.8,"binKiB":1},{"lang":"python","kind":"slower","x":6.62,"medianMs":126.6,"bestMs":123.6,"p95Ms":164.3,"cv":13,"rss":15.4}]} />
 
-_Updated 2026-12-09T15:34:54 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T23:52:25 by `python benchmarks/runner/run_benchmark.py --only reverse-complement --reps 5`._
 
 ```text
   * reverse-complement  expected = 200000
 41347 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  rust        21.49    18.93   274.6  139.9  7.58x faster      5.8      839
-  goose       21.49    14.48   179.1  129.8  7.58x faster      3.5       57
-  go          21.87    20.50   480.6  152.2  7.44x faster      6.3     1751
-  cpp         49.86    36.45   167.7   85.3  3.26x faster      3.7       21
-  java        118.2    108.3   125.2    7.2  1.38x faster     39.3        1
-  js          162.4    157.3   164.2    2.2  1.00x faster     41.3        -
-  cp3         162.8    16.54   165.7   74.2      baseline     10.2      526
-  python      201.3    201.3   223.0    6.0  1.24x slower     13.9        -
+  rust        10.29     9.70   120.4  153.3  1.86x faster      5.8      839
+  cpp         12.91    12.25   88.14  120.1  1.48x faster      6.3       21
+  goose       13.76    12.20   85.70  107.5  1.39x faster      5.4       57
+  go          16.17    13.85   306.0  176.5  1.18x faster      5.2     1751
+  cp3         19.13    13.76   354.1  129.8      baseline      5.9      528
+  js          94.59    90.88   114.5   10.9  4.94x slower     43.5        -
+  java        106.1    92.43   123.3   11.5  5.54x slower     39.8        1
+  python      126.6    123.6   164.3   13.0  6.62x slower     15.4        -
     +  output verified: 8/8 match oracle '200000\n41347'
 
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 3.26x cpp (50 ms), tripwire 1.20x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 7.58x rust (21 ms), tripwire 1.20x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 7.44x go (22 ms), tripwire 1.00x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 1.00x js (162 ms), tripwire 1.00x
-gate: BIG WARN (fix this): reverse-complement: cp3 163 ms is 1.38x java (118 ms), tripwire 1.00x
+gate: BIG WARN (fix this): reverse-complement: cp3 19 ms is 1.48x cpp (13 ms), tripwire 1.20x
+gate: BIG WARN (fix this): reverse-complement: cp3 19 ms is 1.86x rust (10 ms), tripwire 1.20x
+gate: BIG WARN (fix this): reverse-complement: cp3 19 ms is 1.18x go (16 ms), tripwire 1.00x
 ```

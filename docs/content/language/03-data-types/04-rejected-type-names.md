@@ -33,7 +33,7 @@ function announce(message: string): undefined {
 }
 ```
 
-(Full runnable form with the console import: [Functions](/language/10-functions-and-closures/01-declaring-and-calling-functions). A bare `return;` is accepted in such a function.)
+(Full runnable form with the console import: [Functions](/language/08-functions-and-closures/01-declaring-and-calling-functions). A bare `return;` is accepted in such a function.)
 
 "Hold a value I will not inspect here":
 

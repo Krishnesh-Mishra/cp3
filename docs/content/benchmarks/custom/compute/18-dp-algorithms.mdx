@@ -62,25 +62,26 @@ Run: `python benchmarks/runner/run_benchmark.py --only dp-algorithms`
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":1.41,"medianMs":15.71,"bestMs":13.11,"p95Ms":121.2,"cv":132.4,"rss":3.8,"binKiB":843},{"lang":"goose","kind":"faster","x":1.14,"medianMs":19.49,"bestMs":18.93,"p95Ms":89.98,"cv":86.5,"rss":11.1,"binKiB":59},{"lang":"cpp","kind":"faster","x":1.08,"medianMs":20.52,"bestMs":20.1,"p95Ms":50.11,"cv":50.4,"rss":11.6,"binKiB":22},{"lang":"cp3","kind":"baseline","x":null,"medianMs":22.18,"bestMs":20.5,"p95Ms":212.3,"cv":108.4,"rss":10.6,"binKiB":543},{"lang":"go","kind":"slower","x":6.31,"medianMs":140,"bestMs":76.83,"p95Ms":1622.2,"cv":157.2,"rss":19.2,"binKiB":1752},{"lang":"java","kind":"slower","x":7.77,"medianMs":172.4,"bestMs":160.4,"p95Ms":316.8,"cv":33.7,"rss":52.8,"binKiB":3},{"lang":"js","kind":"slower","x":12.58,"medianMs":279,"bestMs":157.3,"p95Ms":407.4,"cv":32.6,"rss":65.5},{"lang":"python","kind":"slower","x":28.37,"medianMs":629.4,"bestMs":606.8,"p95Ms":781.6,"cv":10.5,"rss":41.3}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.67,"medianMs":13.28,"bestMs":12.07,"p95Ms":117.9,"cv":139,"rss":8,"binKiB":843},{"lang":"goose","kind":"faster","x":1.56,"medianMs":14.24,"bestMs":13.82,"p95Ms":69.65,"cv":98.4,"rss":3.1,"binKiB":59},{"lang":"go","kind":"faster","x":1.32,"medianMs":16.86,"bestMs":15.88,"p95Ms":263.7,"cv":167.3,"rss":19.3,"binKiB":1752},{"lang":"cpp","kind":"faster","x":1.22,"medianMs":18.28,"bestMs":18,"p95Ms":75.65,"cv":83.8,"rss":11.1,"binKiB":22},{"lang":"cp3","kind":"baseline","x":null,"medianMs":22.21,"bestMs":17.89,"p95Ms":247.8,"cv":113.4,"rss":10.3,"binKiB":530},{"lang":"js","kind":"slower","x":4.16,"medianMs":92.42,"bestMs":90.87,"p95Ms":96.51,"cv":2.7,"rss":53.6},{"lang":"java","kind":"slower","x":4.25,"medianMs":94.47,"bestMs":92.91,"p95Ms":112.3,"cv":8.2,"rss":51.2,"binKiB":3},{"lang":"python","kind":"slower","x":22.44,"medianMs":498.5,"bestMs":492.4,"p95Ms":635.8,"cv":11.8,"rss":41.3}]} />
 
-_Updated 2026-12-12T20:46:17 by `python benchmarks/runner/run_benchmark.py --only dp-algorithms --reps 5`._
+_Updated 2026-12-13T16:10:58 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * dp-algorithms  expected = 4
+  ◆ dp-algorithms  expected = 4
 22759 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
-  --------------------------------------------------------------------------
-  rust        15.71    13.11   121.2  132.4   1.41x faster      3.8      843
-  goose       19.49    18.93   89.98   86.5   1.14x faster     11.1       59
-  cpp         20.52    20.10   50.11   50.4   1.08x faster     11.6       22
-  cp3         22.18    20.50   212.3  108.4       baseline     10.6      543
-  go          140.0    76.83  1622.2  157.2   6.31x slower     19.2     1752
-  java        172.4    160.4   316.8   33.7   7.77x slower     52.8        3
-  js          279.0    157.3   407.4   32.6  12.58x slower     65.5        -
-  python      629.4    606.8   781.6   10.5  28.37x slower     41.3        -
-    +  output verified: 8/8 match oracle '4\n22759'
+  ──────────────────────────────────────────────────────────────────────────
+  rust        13.28    12.07   117.9  139.0   1.67x faster      8.0      843
+  goose       14.24    13.82   69.65   98.4   1.56x faster      3.1       59
+  go          16.86    15.88   263.7  167.3   1.32x faster     19.3     1752
+  cpp         18.28    18.00   75.65   83.8   1.22x faster     11.1       22
+  cp3         22.21    17.89   247.8  113.4       baseline     10.3      530
+  js          92.42    90.87   96.51    2.7   4.16x slower     53.6        -
+  java        94.47    92.91   112.3    8.2   4.25x slower     51.2        3
+  python      498.5    492.4   635.8   11.8  22.44x slower     41.3        -
+    ✓  output verified: 8/8 match oracle '4\n22759'
 
-gate: WARN dp-algorithms: cp3 22 ms is 1.08x cpp (21 ms), watch 1.05x
-gate: BIG WARN (fix this): dp-algorithms: cp3 22 ms is 1.41x rust (16 ms), tripwire 1.20x
+gate: BIG WARN (fix this): dp-algorithms: cp3 22 ms is 1.22x cpp (18 ms), tripwire 1.20x
+gate: BIG WARN (fix this): dp-algorithms: cp3 22 ms is 1.67x rust (13 ms), tripwire 1.20x
+gate: BIG WARN (fix this): dp-algorithms: cp3 22 ms is 1.32x go (17 ms), tripwire 1.00x
 ```

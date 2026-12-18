@@ -24,6 +24,7 @@
     "21-time",
     "22-readline",
     "23-hash",
-    "24-url-extensions"
+    "24-url-extensions",
+    "25-concurrency"
   ]
 }

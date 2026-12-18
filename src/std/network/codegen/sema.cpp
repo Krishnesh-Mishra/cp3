@@ -1393,7 +1393,7 @@ bool Analyzer::tryInferNetworkCall(CallExpr& call, const Identifier& id, Type& o
         return true;
     }
     if (id.name == "createServer") {
-        if (checkCreateServerOptions(call)) out_.networkScaleMode = true;
+        checkCreateServerOptions(call);
         out = networkObjectType(kHttpServer);
         return true;
     }
@@ -1717,7 +1717,7 @@ void Analyzer::checkCompressionOptions(CallExpr& call) {
     }
 }
 
-bool Analyzer::checkCreateServerOptions(CallExpr& call) {
+void Analyzer::checkCreateServerOptions(CallExpr& call) {
     // Type the `onError` arrow with its request/response handler context
     // before the options object is inferred (its params need the typed
     // req/res for the member calls in the body, exactly like app.onError).
@@ -1737,22 +1737,21 @@ bool Analyzer::checkCreateServerOptions(CallExpr& call) {
         }
     }
     inferArgs(call);
-    if (call.arguments.empty()) return false;
+    if (call.arguments.empty()) return;
     if (call.arguments.size() > 1 || !call.arguments.front()) {
         report(diagcode::kTypeMismatch, anchorSpan(call.span),
                "createServer() takes at most one argument (an options object: "
                "{ threads?, tls?, cors?, static?, bodyLimit?, trustProxy?, "
                "views?, onError? })");
-        return false;
+        return;
     }
     const Expr& options = *call.arguments.front();
     if (options.kind != NodeKind::ObjectLiteral) {
         report(diagcode::kTypeMismatch, anchorSpan(options.span),
                "createServer() options must be an object literal: "
                "{ threads?: u8 }");
-        return false;
+        return;
     }
-    bool scale = false;
     const auto& literal = static_cast<const ObjectLiteral&>(options);
     // The merged v0.2 config surface (config/ + config-static/ +
     // config-apps, one entry point). Keys are validated by shape here;
@@ -1858,20 +1857,19 @@ bool Analyzer::checkCreateServerOptions(CallExpr& call) {
                 report(diagcode::kTypeMismatch, anchorSpan(prop->value->span),
                        "createServer() 'threads' must be an integer >= 1");
             } else if (literalCount != 1.0) {
-                scale = true;
+                report(diagcode::kTypeMismatch, anchorSpan(prop->value->span),
+                       "createServer() no longer accepts threads > 1. Use a Worker cluster "
+                       "from std/concurrency (cp3 create server-multithreaded <app>).");
             }
             continue;
         }
         const Type valueType = typeOfExpr(*prop->value);
         const Type expected = Type::native("u8");
-        if (valueType == expected || isPermissive(valueType)) {
-            scale = true;
-        } else {
+        if (valueType != expected && !isPermissive(valueType)) {
             report(diagcode::kTypeMismatch, anchorSpan(prop->value->span),
                    "createServer() 'threads' must be u8");
         }
     }
-    return scale;
 }
 
 Type Analyzer::inferNetworkConstruct(const std::string& name, ExprList& args,
@@ -2118,7 +2116,7 @@ bool Analyzer::tryInferNetworkMemberCall(CallExpr& call, MemberExpr& m, Type& ou
         const auto& id = static_cast<const Identifier&>(*m.object);
         Binding binding;
         if (id.name == "network" && lookup(id.name, binding) && binding.isAmbient) {
-            if (checkCreateServerOptions(call)) out_.networkScaleMode = true;
+            checkCreateServerOptions(call);
             out = networkObjectType(kHttpServer);
             return true;
         }

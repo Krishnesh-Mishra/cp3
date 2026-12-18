@@ -237,7 +237,7 @@ int codegenProgram(const FrontendResult& frontend, const BuildContext& ctx,
     CollectingDiagnosticSink cgSink;
     const bool lineDirectives =
         ctx.opt->compile.profile == BuildProfile::Debug;
-    if (ctx.opt->compile.profile == BuildProfile::Incremental) {
+    if (ctx.opt->compile.profile == BuildProfile::Incremental && !options.sharedWorkerGraph) {
         GeneratedProgramModules plural = cp3::cli::generateProgramModules(
             {*frontend.graph, checkedUnits(frontend), *ctx.moduleName, cgSink,
              /*lineDirectives=*/false, options});
@@ -276,7 +276,7 @@ int codegenProgram(const FrontendResult& frontend, const BuildContext& ctx,
 // entry-folder fallback for sites that carry none), and the sink the
 // generated modules feed into.
 struct WorkerInputs {
-    const ModuleGraph& graph;
+    ModuleGraph& graph;
     fs::path folder;
     const std::string& moduleName;
     SourceManager& sm;
@@ -291,7 +291,8 @@ struct WorkerInputs {
 int prepareWorkers(const WorkerInputs& in, CodegenOptions& options,
                    std::vector<detail::BuildRequest::ExtraModule>& extras,
                    std::vector<GeneratedModule>& modules,
-                   std::vector<std::string>& workerStdModules) {
+                   std::vector<std::string>& workerStdModules,
+                   bool mergeWorkers) {
     const std::vector<WorkerPathSite> sites = collectWorkerPathSites(in.graph);
     if (sites.empty()) return kExitSuccess;
     const bool lineDirectives =
@@ -299,7 +300,8 @@ int prepareWorkers(const WorkerInputs& in, CodegenOptions& options,
     ResolvedWorkers workers = resolveWorkerUnits(sites, in.folder,
                                                  in.moduleName, in.sm,
                                                  lineDirectives,
-                                                 in.ctx.opt->compile);
+                                                 in.ctx.opt->compile,
+                                                 mergeWorkers ? &in.graph : nullptr);
     renderDiagnostics(workers.diagnostics, *in.ctx.render, stderr);
     if (workers.failed) {
         return kExitCompileError;
@@ -331,6 +333,7 @@ int prepareWorkers(const WorkerInputs& in, CodegenOptions& options,
         }
     }
     options.workers = std::move(workers.sites);
+    options.sharedWorkerGraph = mergeWorkers;
     modules = std::move(workers.modules);
     workerStdModules = std::move(workers.stdModules);
     for (std::size_t i = 0; i < modules.size(); ++i) {
@@ -455,14 +458,25 @@ options.importedInterfaces = importedInterfacesFor(*frontend.graph, *entry);
     const int workerExit = prepareWorkers(
         WorkerInputs{*frontend.graph, fs::path(file->path).parent_path(),
                      moduleName, sm, ctx},
-        options, extras, workerModules, workerStdModules);
+        options, extras, workerModules, workerStdModules, !packageProject);
     if (workerExit != kExitSuccess) return workerExit;
+    if (options.sharedWorkerGraph) {
+        frontend.program = true;
+        options.nativeBindings = effective.compile.nativeBindings;
+        frontend.unitSemas.clear();
+        CollectingDiagnosticSink graphSink;
+        analyzeProgramGraph(*frontend.graph, frontend.sema, frontend.unitSemas,
+                            graphSink, effective.compile);
+        renderDiagnostics(graphSink.diagnostics(), ro, stderr);
+        if (graphSink.hasErrors()) return kExitCompileError;
+    }
 
     // v0.2.5 Phase 2: pin the fragment cache for the plural codegen (the
     // Incremental profile only; every other profile/config never sees the
     // variable and always emits fresh).
     const auto incrementalCache =
-        frontend.program && effective.compile.profile == BuildProfile::Incremental
+        frontend.program && !options.sharedWorkerGraph &&
+                effective.compile.profile == BuildProfile::Incremental
             ? pinIncrementalFragmentCache(frontend, entryPath) : std::nullopt;
     GeneratedModule mod;
     ProgramArtifacts programArtifacts;

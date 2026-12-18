@@ -100,35 +100,33 @@ packing itself fits in 32 bits) and spells integer division by 16 as
 alphabet is a flat `i64[64]` array of ASCII codes in alphabet order. CP3 looks alphabet codes up with
 `charCodeAt(parseTo<usize>(index))` converted by `parseTo<i64>(...)`,
 and spells the Phase 3 literals with `parseTo<i64>(200)` /
-`parseTo<i64>(201)`, because CP3 has no implicit
-`f64` to `i64` conversion. Generation, index formulas, pad
+`parseTo<i64>(201)`, because there is no implicit
+`i32` to `i64` conversion. Generation, index formulas, pad
 handling, decode formulas and fold order are otherwise identical in
 all eight entries.
 
 ## Results
 
-<CaseResults data={[{"lang":"go","kind":"faster","x":7.96,"medianMs":21.13,"bestMs":19.97,"p95Ms":539.1,"cv":154.8,"rss":4.9,"binKiB":1752},{"lang":"rust","kind":"faster","x":7.31,"medianMs":23,"bestMs":21.61,"p95Ms":200.9,"cv":126,"rss":7,"binKiB":840},{"lang":"cpp","kind":"faster","x":6.33,"medianMs":26.59,"bestMs":20.61,"p95Ms":136.4,"cv":106.5,"rss":6.5,"binKiB":21},{"lang":"goose","kind":"faster","x":5.07,"medianMs":33.2,"bestMs":30.59,"p95Ms":143.5,"cv":93.3,"rss":6.7,"binKiB":59},{"lang":"java","kind":"faster","x":1.64,"medianMs":102.5,"bestMs":85.15,"p95Ms":109.4,"cv":12.6,"rss":41.6,"binKiB":2},{"lang":"js","kind":"faster","x":1.36,"medianMs":124,"bestMs":122.3,"p95Ms":134.3,"cv":5.1,"rss":45.3},{"lang":"cp3","kind":"baseline","x":null,"medianMs":168.2,"bestMs":27.12,"p95Ms":186.8,"cv":68.6,"rss":12.8,"binKiB":540},{"lang":"python","kind":"slower","x":1.94,"medianMs":326.7,"bestMs":309,"p95Ms":361.8,"cv":8.1,"rss":18}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.82,"medianMs":16.23,"bestMs":15.91,"p95Ms":118.5,"cv":122.6,"rss":7,"binKiB":840},{"lang":"cpp","kind":"faster","x":1.57,"medianMs":18.89,"bestMs":18.03,"p95Ms":78.4,"cv":87.4,"rss":6.5,"binKiB":21},{"lang":"go","kind":"faster","x":1.48,"medianMs":19.97,"bestMs":18.27,"p95Ms":383.9,"cv":176.3,"rss":8.1,"binKiB":1752},{"lang":"goose","kind":"faster","x":1.36,"medianMs":21.69,"bestMs":18.99,"p95Ms":106.8,"cv":97.6,"rss":6.7,"binKiB":59},{"lang":"cp3","kind":"baseline","x":null,"medianMs":29.58,"bestMs":20.63,"p95Ms":322.6,"cv":115.7,"rss":6.3,"binKiB":512},{"lang":"java","kind":"slower","x":3.68,"medianMs":108.9,"bestMs":95.36,"p95Ms":130.8,"cv":12.7,"rss":40.7,"binKiB":2},{"lang":"js","kind":"slower","x":4.41,"medianMs":130.4,"bestMs":125.5,"p95Ms":137.2,"cv":3.4,"rss":47.5},{"lang":"python","kind":"slower","x":10.58,"medianMs":313,"bestMs":302.3,"p95Ms":335.7,"cv":4.3,"rss":18.1}]} />
 
-_Updated 2026-12-09T15:36:46 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-13T16:36:40 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * base64-hex  expected = 300003
+  ◆ base64-hex  expected = 300003
 29759 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  go          21.13    19.97   539.1  154.8  7.96x faster      4.9     1752
-  rust        23.00    21.61   200.9  126.0  7.31x faster      7.0      840
-  cpp         26.59    20.61   136.4  106.5  6.33x faster      6.5       21
-  goose       33.20    30.59   143.5   93.3  5.07x faster      6.7       59
-  java        102.5    85.15   109.4   12.6  1.64x faster     41.6        2
-  js          124.0    122.3   134.3    5.1  1.36x faster     45.3        -
-  cp3         168.2    27.12   186.8   68.6      baseline     12.8      540
-  python      326.7    309.0   361.8    8.1  1.94x slower     18.0        -
-    +  output verified: 8/8 match oracle '300003\n29759'
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  ──────────────────────────────────────────────────────────────────────────
+  rust        16.23    15.91   118.5  122.6   1.82x faster      7.0      840
+  cpp         18.89    18.03   78.40   87.4   1.57x faster      6.5       21
+  go          19.97    18.27   383.9  176.3   1.48x faster      8.1     1752
+  goose       21.69    18.99   106.8   97.6   1.36x faster      6.7       59
+  cp3         29.58    20.63   322.6  115.7       baseline      6.3      512
+  java        108.9    95.36   130.8   12.7   3.68x slower     40.7        2
+  js          130.4    125.5   137.2    3.4   4.41x slower     47.5        -
+  python      313.0    302.3   335.7    4.3  10.58x slower     18.1        -
+    ✓  output verified: 8/8 match oracle '300003\n29759'
 
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 6.33x cpp (27 ms), tripwire 1.20x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 7.31x rust (23 ms), tripwire 1.20x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 7.96x go (21 ms), tripwire 1.00x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 1.36x js (124 ms), tripwire 1.00x
-gate: BIG WARN (fix this): base64-hex: cp3 168 ms is 1.64x java (102 ms), tripwire 1.00x
+gate: BIG WARN (fix this): base64-hex: cp3 30 ms is 1.57x cpp (19 ms), tripwire 1.20x
+gate: BIG WARN (fix this): base64-hex: cp3 30 ms is 1.82x rust (16 ms), tripwire 1.20x
+gate: BIG WARN (fix this): base64-hex: cp3 30 ms is 1.48x go (20 ms), tripwire 1.00x
 ```

@@ -36,7 +36,7 @@ true
 true
 ```
 
-Comparisons (`===`, `>`, …) are how booleans are usually born: `connected === false` asks a question and the answer (`true`) is itself a `bool`. The full comparison and operator story lives in [Conditions and loops](/language/08-conditions).
+Comparisons (`===`, `>`, …) are how booleans are usually born: `connected === false` asks a question and the answer (`true`) is itself a `bool`. The full comparison and operator story lives in [Conditions and loops](/language/07-control-flow/conditions).
 
 ## The rule CP3 is proud of: no numeric conditions
 
@@ -57,12 +57,12 @@ The reason is precision: `if (count)` silently means "count is nonzero" in JavaS
 
 Two honest exceptions, both deliberate:
 
-1. **Nullish guards.** `if (box)` where `box` may be `undefined` or `null` is allowed — it is the standard way to prove "there is a value here" before using it. That proof is **narrowing**, taught in [Type narrowing](/language/12-advanced-types/02-type-narrowing).
+1. **Nullish guards.** `if (box)` where `box` may be `undefined` or `null` is allowed — it is the standard way to prove "there is a value here" before using it. That proof is **narrowing**, taught in [Type narrowing](/language/09-advanced-types/02-type-narrowing).
 2. **Truthiness inside `!`, `&&`, `||`.** `if ("") { ... } else { ... }` runs the else branch (empty text is falsy), and `x !== null && x.value > 0` short-circuits exactly as JavaScript programmers expect. Only a *bare numeric* condition (including a numeric union member with no nullish part) is banned; `void` conditions are the separate error `CP3415`.
 
 ## Related lessons
 
-- Conditions, branches, loops, and short-circuit evaluation in full: [Conditions and loops](/language/08-conditions).
+- Conditions, branches, loops, and short-circuit evaluation in full: [Conditions and loops](/language/07-control-flow/conditions).
 - Converting arbitrary values to boolean (`Boolean(0)`, `Boolean("x")`, …): [Parsing and Formatting Numbers](/language/04-numbers/06-parsing-and-formatting-numbers).
 - Use `bool` for boolean values. Numeric values do not work as conditions. See [Native scalar types](/language/04-numbers).
 

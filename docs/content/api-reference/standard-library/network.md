@@ -11,7 +11,7 @@ import { fetch, lookup, lookupAll, WebSocket, WebSocketServer, createServer, web
 
 The same names are also importable from narrower subpaths: `std/network/fetch` (fetching pieces), `std/network/websocket`, `std/network/server`, `std/network/middleware`, and `std/network/transport` (DNS + raw sockets). `std/network/types` publishes class names for type positions only — no runtime surface. The full treatment is in the [network guide](/standard-library/13-network); this page is a lookup table.
 
-Number widths: a `"typescript"` project keeps `f64`; a `"native"` project uses exact widths (statuses and ports are `u16`, the server option `threads` is `u8`, byte counts are `usize`/`u64`). Network operations can fail from DNS, connection, timeout, protocol and certificate errors; status codes must be checked and bodies treated as untrusted input.
+Number widths: exact widths are used throughout (statuses and ports are `u16`, the legacy HTTP option `threads: 1` uses `u8`, byte counts are `usize`/`u64`). Network operations can fail from DNS, connection, timeout, protocol and certificate errors; status codes must be checked and bodies treated as untrusted input.
 
 ## Fetching a web page (`fetch`)
 
@@ -25,7 +25,7 @@ The returned value (`FetchResponse`) has the following members:
 | Name | Type | What it is |
 | --- | --- | --- |
 | `ok` | `bool` | Yes when the status is a success (200–299). A failed status still *resolves* — "the server answered with an error page" is a successful fetch. |
-| `status` | `u16` (`f64` in `"typescript"` projects) | The HTTP status code (200, 404, 500, …). |
+| `status` | `u16` | The HTTP status code (200, 404, 500, …). |
 | `statusText` | `string` | The reason phrase the server sent (like `"Not Found"`). |
 | `headers` | `Headers` | The response headers — see the `Headers` row group below. |
 | `url` | `string` | The final address after any redirects. |
@@ -140,7 +140,7 @@ Each accepted connection is a normal `WebSocket` handle (same members and announ
 
 ## HTTP server — `createServer` and `webserver()`
 
-`createServer(options?)` builds an HTTP server ("app"). All options are optional: `threads` (worker count, at least 1), `tls` (secure mode — see above), `cors` settings, `static` (a folder to serve files from), `bodyLimit` (maximum request-body size in bytes), `trustProxy` (honour `X-Forwarded-Proto`), `views` (template folder for `res.render`), and `onError(err, req, res)` (custom error page-maker). The `webserver()` factory builds the same kind of app with webserver-style settings (see its table).
+`createServer(options?)` builds an HTTP server ("app"). All options are optional: `threads` (legacy single-loop setting; omit it or pass `1`), `tls` (secure mode — see above), `cors` settings, `static` (a folder to serve files from), `bodyLimit` (maximum request-body size in bytes), `trustProxy` (honour `X-Forwarded-Proto`), `views` (template folder for `res.render`), and `onError(err, req, res)` (custom error page-maker). The `webserver()` factory builds the same kind of app with webserver-style settings (see its table). For multiple HTTP loops, use an [HTTP Worker cluster](/standard-library/25-concurrency/06-http-worker-clusters.md). Each worker has its own module state. A package can make one live object available across workers with a [`SharedResource` handle](./concurrency.md).
 
 Route handlers are functions `(req, res)` — synchronous, or returning `Promise<undefined>`. Routes and middleware run in registration order; if no handler responds, the client receives a 404; bodies over `bodyLimit` are rejected with 413. The config keys `maxConnections`, `idleTimeout`, `maxWriteBuffer`, `timeout`, `json`, `urlencoded` and `timeouts` are accepted and validated but currently inert — they install nothing (use `app.use(json())` and friends for body parsers).
 
@@ -161,12 +161,12 @@ Route handlers are functions `(req, res)` — synchronous, or returning `Promise
 | `param` | `param(name: string, handler: (req, res, next, value) => void): void` | A parameter name and a hook | `void` | Runs the hook before every route whose pattern contains `:name`, handing it that segment's value. |
 | `onError` | `onError((err, req, res) => void): void` | An error handler | `void` | Registers the handler used when a route or middleware blows up. There is one error slot: a second registration (or a 4-argument `use` error helper, or the `onError` config key) replaces the first. A throw after the response was sent cannot rewrite it; with no catcher the server answers 500 `internal server error` for that request only. |
 | `httpError` (namespace) | `network.httpError(status: f64, message: string): HttpError` | A status code and a message | `HttpError` | Builds a typed error value to throw: readable `status`/`statusCode`, `expose` (true below 500), `message`, `code`, `stack`. Throwing it does not by itself set the response status — the catcher above decides the answer. (Spelled on the default-import namespace; see the import note at the top of the page.) |
-| `listen` | `listen(port: f64, callback?: () => void): void` · `listen(port, host: string, callback?)` · `listen(port, host: string, backlog: f64, callback?)` | A port (0 = pick a free one), optional host, optional backlog (accepted for parity; currently without effect), optional "ready" callback | `void` | Starts accepting connections. Ports are `u16` in `"native"` projects, `f64` in `"typescript"` ones. |
+| `listen` | `listen(port: f64, callback?: () => void): void` · `listen(port, host: string, callback?)` · `listen(port, host: string, backlog: f64, callback?)` | A port (0 = pick a free one), optional host, optional backlog (accepted for parity; currently without effect), optional "ready" callback | `void` | Starts accepting connections. Ports are `u16`. |
 | `addressPort` | `addressPort(): f64` | — | `f64` | The actually-bound port after a successful listen (0 before listen, or on failure). |
 | `on` | `on("listening", cb)` / `on("error", (message: string) => void)` | An announcement name and a function | `void` | Listen lifecycle announcements. Without an `"error"` listener, a failed bind throws. |
 | `path` | `path(): string` | — | `string` | This app's mount path: `"/"` at the top level, the prefix when mounted. |
 | `mountpath` | `mountpath: string` | — | `string` | The prefix this app was mounted at (set by `app.use(prefix, subApp)`). |
-| `close` | `close(callback?: () => void): void` | An optional callback | `void` | Graceful shutdown: closes the listen socket first (no new connections), allows in-flight requests to finish, then closes the remaining connections and runs the callback once (asynchronously, after drained responses reach their clients). With no callback it drains silently; a second call while draining forces immediate closure. Multi-loop servers (`threads > 1`) stop all loops together instead of draining per connection. |
+| `close` | `close(callback?: () => void): void` | An optional callback | `void` | Graceful shutdown: closes the listen socket first (no new connections), allows in-flight requests to finish, then closes the remaining connections and runs the callback once (asynchronously, after drained responses reach their clients). With no callback it drains silently; a second call while draining forces immediate closure. In a Worker cluster, send each worker a drain request and call `close` on that worker's local server. |
 | `closeIdleConnections` | `closeIdleConnections(): void` | — | `void` | Closes tracked keep-alive sockets that have no in-flight request (best effort). |
 | `webserver()` (factory) | `webserver(options?): webserverApp` | Webserver-style options/settings | a webserver app value | Builds the router-backed app variant: `set(name, value)` chainable settings (`"secret"`, routing switches), `engine`/`locals`/`settings`/`render`, `enable`/`disable`/`enabled`, `listen(port, callback?)`, `close()`, and the same verbs, `use`, `param`, `route` chains, delegating to an internal `Router` installed on first `listen`. Mounting a `webserver()` app as a sub-app is not supported. |
 
@@ -274,7 +274,7 @@ See the [compression chapter](/standard-library/13-network/02-server/04-middlewa
 
 ## Raw sockets (since v0.2.1)
 
-The raw-socket layer supports custom protocols without HTTP framing: bytes are transmitted exactly as supplied. Creating or connecting returns immediately; outcomes arrive as announcements.
+The raw-socket layer supports custom protocols without HTTP framing: bytes are transmitted exactly as supplied. Creating or connecting returns immediately; outcomes arrive as announcements. A package that shares one such connection across loops/workers wraps it in a [`SharedResource`](./concurrency.md); the runtime/package split of responsibilities for that case is documented there.
 
 ### TCP server and client
 

@@ -14,7 +14,7 @@ Four characters in this chapter, keep them straight:
 3. **`ArrayBuffer`** — the backing buffer: an owned stretch of raw bytes with no number-interpretation of its own. Typed arrays and `DataView` are *windows* onto a backing buffer.
 4. **`DataView`** — the precision instrument: reads and writes individual fields at exact byte offsets, in an explicitly chosen byte order. (Byte order — **endianness** — is explained in Step 6.)
 
-And one neighbor who is *not* family: the builtin **`Buffer`** (see [Buffer, Blob, and File](/language/17-buffers-and-binary-data/)). It is CP3's own byte-buffer API with text-encoding helpers. Typed arrays and `Buffer` are not interchangeable — pick per API: typed arrays/DataView for binary layouts, `Buffer` when the API speaks `Buffer`.
+And one neighbor who is *not* family: the builtin **`Buffer`** (see [Buffer, Blob, and File](/language/14-buffers-and-binary-data/)). It is CP3's own byte-buffer API with text-encoding helpers. Typed arrays and `Buffer` are not interchangeable — pick per API: typed arrays/DataView for binary layouts, `Buffer` when the API speaks `Buffer`.
 
 These types are **built into the language**. No import is needed — there is no `std/typed-arrays` module.
 

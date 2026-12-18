@@ -2,10 +2,33 @@
 title: "set-growth"
 description: "Insert 200,000 distinct native integers into a set. Check each integer for membership in a second pass and sum the keys found. Every entry prints 200000 and 19999900000."
 ---
+import { CaseResults } from "@/components/benchmark-case-results";
+
 Insert 200,000 distinct native integers into a set. Check each integer for membership in a second pass and sum the keys found. Every entry prints `200000` and `19999900000`.
 
 The workload measures bulk insertion into an empty hash-based set and repeated successful lookups. Entries use their language's standard hash set or an equivalent hash map with boolean values. Implementations with a capacity API reserve for the known count.
 
 ## Results
 
-No recorded result for this case is present in `benchmarks/results.md`.
+<CaseResults data={[{"lang":"rust","kind":"faster","x":2.12,"medianMs":17.84,"bestMs":16.75,"p95Ms":192.3,"cv":144.3,"rss":7,"binKiB":844},{"lang":"goose","kind":"faster","x":1.88,"medianMs":20.07,"bestMs":17.62,"p95Ms":107.5,"cv":106.3,"rss":10.4,"binKiB":58},{"lang":"cpp","kind":"faster","x":1.39,"medianMs":27.22,"bestMs":25.75,"p95Ms":94.74,"cv":75.6,"rss":12.5,"binKiB":22},{"lang":"cp3","kind":"baseline","x":null,"medianMs":37.79,"bestMs":35.31,"p95Ms":397.4,"cv":111.6,"rss":14.1,"binKiB":784},{"lang":"go","kind":"slower","x":1.18,"medianMs":44.41,"bestMs":29.49,"p95Ms":416.2,"cv":143.6,"rss":11.7,"binKiB":1751},{"lang":"python","kind":"slower","x":2.13,"medianMs":80.32,"bestMs":56.55,"p95Ms":88.48,"cv":19.6,"rss":28.5},{"lang":"java","kind":"slower","x":2.74,"medianMs":103.6,"bestMs":97.82,"p95Ms":125.1,"cv":10.9,"rss":57.3,"binKiB":1},{"lang":"js","kind":"slower","x":2.93,"medianMs":110.8,"bestMs":88.49,"p95Ms":127.1,"cv":13.5,"rss":53}]} />
+
+_Updated 2026-12-13T16:41:58 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
+
+```text
+  ◆ set-growth  expected = 200000
+19999900000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  rust        17.84    16.75   192.3  144.3  2.12x faster      7.0      844
+  goose       20.07    17.62   107.5  106.3  1.88x faster     10.4       58
+  cpp         27.22    25.75   94.74   75.6  1.39x faster     12.5       22
+  cp3         37.79    35.31   397.4  111.6      baseline     14.1      784
+  go          44.41    29.49   416.2  143.6  1.18x slower     11.7     1751
+  python      80.32    56.55   88.48   19.6  2.13x slower     28.5        -
+  java        103.6    97.82   125.1   10.9  2.74x slower     57.3        1
+  js          110.8    88.49   127.1   13.5  2.93x slower     53.0        -
+    ✓  output verified: 8/8 match oracle '200000\n19999900000'
+
+gate: BIG WARN (fix this): set-growth: cp3 38 ms is 1.39x cpp (27 ms), tripwire 1.20x
+gate: BIG WARN (fix this): set-growth: cp3 38 ms is 2.12x rust (18 ms), tripwire 1.20x
+```

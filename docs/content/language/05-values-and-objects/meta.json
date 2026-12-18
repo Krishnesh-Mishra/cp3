@@ -1,0 +1,9 @@
+{
+  "title": "Values and Objects",
+  "defaultOpen": false,
+  "pages": [
+    "strings",
+    "arrays",
+    "objects"
+  ]
+}

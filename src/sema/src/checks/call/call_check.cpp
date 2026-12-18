@@ -178,6 +178,8 @@ bool Analyzer::tryInferMemberCall(CallExpr& call, MemberExpr& m, Type& out) {
     // handle member surface (src/std/concurrency/sema.cpp).
     if (tryInferSharedResourceCall(call, m, out)) return true;
     if (tryInferSharedResourceHandleCall(call, m, out)) return true;
+    if (tryInferAtomicsCall(call, m, out)) return true;
+      if (tryInferMessagingCall(call, m, out)) return true;
     // The regular-array callback folds (`map` / `reduce`;
     // src/language/arrays/sema_methods.cpp); the family hook owns `fill`.
     if (tryInferArrayCall(call, m, out)) return true;

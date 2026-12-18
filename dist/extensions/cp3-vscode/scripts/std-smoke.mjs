@@ -51,6 +51,7 @@ console.error(`std-smoke: asking ${cp3c}`);
 const PROBES = [
     ["buffer", 'const buf = Buffer.alloc(8);\nbuf.', "named"],
     ["collections", 'import { Map } from "std/collections";\nconst m = new Map();\nm.', "named"],
+    ["concurrency", 'import { SharedResource } from "std/concurrency";\nSharedResource.', "named", ["create", "getOrCreate"]],
     ["console", 'import console from "std/console";\nconsole.', "default"],
     ["crypto", 'import crypto from "std/crypto";\ncrypto.', "default"],
     ["date", 'import date from "std/date";\ndate.', "default", "none"],
@@ -199,7 +200,8 @@ for (const [module, probe, kind, expected] of PROBES) {
         console.log(`note std/${module}: compiler answers but offers ${labels.length} member(s) (namespace completion not implemented in the server)`);
         results[module] = { kind, members: labels, note: "namespace completion not implemented in the server" };
     } else {
-        const ok = labels.length > 0;
+        const ok = labels.length > 0 &&
+            (!Array.isArray(expected) || expected.every((member) => labels.includes(member)));
         console.log(`${ok ? "ok  " : "FAIL"} std/${module}: ${labels.length} member(s) offered${ok ? ` (${labels.slice(0, 8).join(", ")}${labels.length > 8 ? ", ..." : ""})` : ""}`);
         if (!ok) {
             failures += 1;

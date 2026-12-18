@@ -1,0 +1,16 @@
+import console from "std/console";
+import { createServer } from "std/network";
+
+function openServer(threads: u8): undefined {
+  const app = createServer({ threads: threads });
+  app.close();
+  return undefined;
+}
+
+openServer(1);
+try {
+  openServer(2);
+  console.log("accepted");
+} catch {
+  console.log("rejected");
+}

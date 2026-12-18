@@ -68,7 +68,7 @@ supposed to show that honestly.
 - cpp: `std::unordered_map<long long, long long>`; `erase`.
 - rust: `std::collections::HashMap<i64, i64>`; `remove`.
 - go: `map[int64]int64`; `delete`.
-- js: `Map` with f64 keys; `delete`, `set`, `get`.
+- js: `Map` with number keys; `delete`, `set`, `get`.
 - python: `dict`; `del`, assignment, indexing.
 - java: `HashMap<Long, Long>`; `remove`, `put`, `get`.
 - cp3: `Map<i64, i64>` from `std/collections`; `delete`, `set`, `get` with
@@ -120,24 +120,20 @@ Rerun the row with `python benchmarks/runner/run_benchmark.py --only map-churn`.
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":1.55,"medianMs":14.42,"bestMs":13.63,"p95Ms":210.4,"cv":183,"rss":6.4,"binKiB":847},{"lang":"go","kind":"faster","x":1.4,"medianMs":16.03,"bestMs":15.34,"p95Ms":389.2,"cv":221.5,"rss":8.1,"binKiB":1756},{"lang":"cpp","kind":"faster","x":1.06,"medianMs":21.14,"bestMs":19.49,"p95Ms":99.25,"cv":82.6,"rss":9.1,"binKiB":24},{"lang":"cp3","kind":"baseline","x":null,"medianMs":22.38,"bestMs":19.28,"p95Ms":205.1,"cv":127.8,"rss":15,"binKiB":796},{"lang":"python","kind":"slower","x":3.1,"medianMs":69.45,"bestMs":66.31,"p95Ms":91.77,"cv":10.5,"rss":24},{"lang":"js","kind":"slower","x":3.58,"medianMs":80.22,"bestMs":74.8,"p95Ms":108.5,"cv":12.1,"rss":47.2},{"lang":"java","kind":"slower","x":4.92,"medianMs":110.1,"bestMs":95.76,"p95Ms":126.2,"cv":8,"rss":72.8,"binKiB":1}]} />
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":19.87,"bestMs":19.14,"p95Ms":388.7,"cv":129.7,"rss":9.9,"binKiB":787},{"lang":"rust","kind":"slower","x":1,"medianMs":19.9,"bestMs":18.21,"p95Ms":189.9,"cv":140.6,"rss":6.4,"binKiB":847},{"lang":"go","kind":"slower","x":1.07,"medianMs":21.34,"bestMs":19.74,"p95Ms":331.3,"cv":166.6,"rss":8.5,"binKiB":1756},{"lang":"cpp","kind":"slower","x":1.24,"medianMs":24.59,"bestMs":23.05,"p95Ms":61.71,"cv":52,"rss":9,"binKiB":21},{"lang":"js","kind":"slower","x":4.37,"medianMs":86.8,"bestMs":84.88,"p95Ms":101.6,"cv":9,"rss":49.4},{"lang":"python","kind":"slower","x":4.4,"medianMs":87.36,"bestMs":84.91,"p95Ms":99.55,"cv":6.8,"rss":23.9},{"lang":"java","kind":"slower","x":6.13,"medianMs":121.8,"bestMs":108.4,"p95Ms":141.5,"cv":10.9,"rss":70.7,"binKiB":1}]} />
 
-_Updated 2026-12-03T23:47:05 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:41:34 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  ◆ map-churn  expected = 942471769 | 100,000-key hash map, delete/reinsert/update churn | median/best/p95 ms; CV = variation %
+  ◆ map-churn  expected = 942471769 | 100,000-key hash map, delete/reinsert/update churn | median/best/p95 ms; CV = va…
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   ─────────────────────────────────────────────────────────────────────────
-  rust        14.42    13.63   210.4  183.0  1.55x faster      6.4      847
-  go          16.03    15.34   389.2  221.5  1.40x faster      8.1     1756
-  cpp         21.14    19.49   99.25   82.6  1.06x faster      9.1       24
-  cp3         22.38    19.28   205.1  127.8      baseline     15.0      796
-  python      69.45    66.31   91.77   10.5  3.10x slower     24.0        -
-  js          80.22    74.80   108.5   12.1  3.58x slower     47.2        -
-  java        110.1    95.76   126.2    8.0  4.92x slower     72.8        1
+  cp3         19.87    19.14   388.7  129.7      baseline      9.9      787
+  rust        19.90    18.21   189.9  140.6  1.00x slower      6.4      847
+  go          21.34    19.74   331.3  166.6  1.07x slower      8.5     1756
+  cpp         24.59    23.05   61.71   52.0  1.24x slower      9.0       21
+  js          86.80    84.88   101.6    9.0  4.37x slower     49.4        -
+  python      87.36    84.91   99.55    6.8  4.40x slower     23.9        -
+  java        121.8    108.4   141.5   10.9  6.13x slower     70.7        1
     ✓  output verified: 7/7 match oracle '942471769'
-
-gate: WARN map-churn: cp3 22 ms is 1.06x cpp (21 ms), watch 1.05x
-gate: BIG WARN (fix this): map-churn: cp3 22 ms is 1.55x rust (14 ms), tripwire 1.20x
-gate: BIG WARN (fix this): map-churn: cp3 22 ms is 1.40x go (16 ms), tripwire 1.00x
 ```

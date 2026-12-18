@@ -127,7 +127,7 @@ full workload above.
   (real bytes), converted with `parseTo<i64>`.
 - Native-mode ternary flags use typed `i64` constants
   (`ONE`/`ZERO`): a bare `? 1 : 0` into an `i64` is rejected with
-  `CP3411: type mismatch: numeric conversions must be explicit
+  `CP3411: type mismatch: native mode has no implicit numeric
   conversion from 'number' to 'i64'` (reproduced while
   authoring).
 - Reloading parses each generated line with
@@ -205,28 +205,26 @@ and compare the `output` and `match` columns.
 
 ## Results
 
-<CaseResults data={[{"lang":"cpp","kind":"faster","x":4.73,"medianMs":142.7,"bestMs":142.7,"p95Ms":142.7,"rss":5.2,"binKiB":30},{"lang":"goose","kind":"faster","x":3.55,"medianMs":190,"bestMs":190,"p95Ms":190,"rss":4.6,"binKiB":58},{"lang":"js","kind":"faster","x":2.32,"medianMs":291,"bestMs":291,"p95Ms":291,"rss":44.8},{"lang":"rust","kind":"faster","x":2.29,"medianMs":294.7,"bestMs":294.7,"p95Ms":294.7,"rss":4.9,"binKiB":846},{"lang":"go","kind":"faster","x":1.81,"medianMs":371.9,"bestMs":371.9,"p95Ms":371.9,"rss":7.1,"binKiB":1922},{"lang":"java","kind":"faster","x":1.26,"medianMs":535.1,"bestMs":535.1,"p95Ms":535.1,"rss":43.3,"binKiB":3},{"lang":"cp3","kind":"baseline","x":null,"medianMs":674.5,"bestMs":674.5,"p95Ms":674.5,"rss":10.9,"binKiB":1715},{"lang":"python","kind":"slower","x":2.92,"medianMs":1968.8,"bestMs":1968.8,"p95Ms":1968.8,"rss":23.6}]} />
+<CaseResults data={[{"lang":"cpp","kind":"faster","x":1.5,"medianMs":94.66,"bestMs":90.34,"p95Ms":154.1,"cv":25.6,"rss":5.2,"binKiB":30},{"lang":"js","kind":"faster","x":1.31,"medianMs":108.4,"bestMs":103.3,"p95Ms":145.6,"cv":16.1,"rss":44.2},{"lang":"goose","kind":"faster","x":1.19,"medianMs":119.7,"bestMs":102.3,"p95Ms":203.4,"cv":30.2,"rss":4.6,"binKiB":58},{"lang":"go","kind":"faster","x":1.13,"medianMs":126.3,"bestMs":121.5,"p95Ms":437.4,"cv":74.3,"rss":7.2,"binKiB":1922},{"lang":"cp3","kind":"baseline","x":null,"medianMs":142.2,"bestMs":134.9,"p95Ms":737.9,"cv":85.3,"rss":11,"binKiB":1772},{"lang":"java","kind":"slower","x":1.13,"medianMs":160.6,"bestMs":154.2,"p95Ms":186.1,"cv":7.6,"rss":43.1,"binKiB":3},{"lang":"rust","kind":"slower","x":1.15,"medianMs":163.9,"bestMs":123.7,"p95Ms":361.7,"cv":50.9,"rss":5.2,"binKiB":846},{"lang":"python","kind":"slower","x":8.15,"medianMs":1158.5,"bestMs":1121.1,"p95Ms":1184,"cv":2.2,"rss":23.9}]} />
 
-_Updated 2026-12-10T09:42:24 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-12T23:53:02 by `python benchmarks/runner/run_benchmark.py --only runtime-soak --reps 5`._
 
 ```text
   * runtime-soak  expected = 417395
 1 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         142.7    142.7   142.7    -  4.73x faster      5.2       30
-  goose       190.0    190.0   190.0    -  3.55x faster      4.6       58
-  js          291.0    291.0   291.0    -  2.32x faster     44.8        -
-  rust        294.7    294.7   294.7    -  2.29x faster      4.9      846
-  go          371.9    371.9   371.9    -  1.81x faster      7.1     1922
-  java        535.1    535.1   535.1    -  1.26x faster     43.3        3
-  cp3         674.5    674.5   674.5    -      baseline     10.9     1715
-  python     1968.8   1968.8  1968.8    -  2.92x slower     23.6        -
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  cpp         94.66    90.34   154.1  25.6  1.50x faster      5.2       30
+  js          108.4    103.3   145.6  16.1  1.31x faster     44.2        -
+  goose       119.7    102.3   203.4  30.2  1.19x faster      4.6       58
+  go          126.3    121.5   437.4  74.3  1.13x faster      7.2     1922
+  cp3         142.2    134.9   737.9  85.3      baseline     11.0     1772
+  java        160.6    154.2   186.1   7.6  1.13x slower     43.1        3
+  rust        163.9    123.7   361.7  50.9  1.15x slower      5.2      846
+  python     1158.5   1121.1  1184.0   2.2  8.15x slower     23.9        -
     +  output verified: 8/8 match oracle '417395\n1'
 
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 4.73x cpp (143 ms), tripwire 1.20x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 2.29x rust (295 ms), tripwire 1.20x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 1.81x go (372 ms), tripwire 1.00x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 2.32x js (291 ms), tripwire 1.00x
-gate: BIG WARN (fix this): runtime-soak: cp3 674 ms is 1.26x java (535 ms), tripwire 1.00x
+gate: BIG WARN (fix this): runtime-soak: cp3 142 ms is 1.50x cpp (95 ms), tripwire 1.20x
+gate: BIG WARN (fix this): runtime-soak: cp3 142 ms is 1.13x go (126 ms), tripwire 1.00x
+gate: BIG WARN (fix this): runtime-soak: cp3 142 ms is 1.31x js (108 ms), tripwire 1.00x
 ```

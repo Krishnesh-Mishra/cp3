@@ -1,0 +1,14 @@
+import console from "std/console";
+import { Worker } from "std/concurrency";
+
+const first = new Worker("./app.cp3");
+const firstReply = await first.request(1);
+const secondReply = await first.request(1);
+
+const second = new Worker("./app.cp3");
+const newWorkerReply = await second.request(1);
+const originalWorkerReply = await first.request(1);
+
+first.terminate();
+second.terminate();
+console.log(`${firstReply} ${secondReply} ${newWorkerReply} ${originalWorkerReply}`);

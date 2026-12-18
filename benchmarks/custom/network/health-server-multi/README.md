@@ -27,7 +27,7 @@ HTTP service, with the dependency-free implementation kept as a fallback.
 | `js-fastify` | Fastify 5.12 | `node:cluster`, one Fastify worker process per logical CPU |
 | `python` | FastAPI + Uvicorn | `workers=os.cpu_count()`, one process per logical CPU |
 | `java` | Undertow | `setIoThreads(cpus)`, `setWorkerThreads(cpus * 2)`, dispatched handlers |
-| `cp3` | `std/network` | `createServer({ threads: os.cpus() })`: one event loop and one uWS app per logical CPU (D79) |
+| `cp3` | `std/concurrency` + `std/network` | The supervisor starts one Worker per logical CPU (up to 64). Each Worker runs its own event loop and HTTP server on the common port. |
 
 Fallbacks used only when a dependency is absent: `cpp/main.cpp` (raw sockets
 with one `accept()` worker per core), `rust/main.rs` (`std::net` accept workers),

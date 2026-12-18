@@ -1,9 +1,12 @@
-// lib/db -- the PostgreSQL data layer: the one shared connection pool
-// and the single query this case needs (the /cached-queries cache-miss
-// fetch). ALL `postgres` package pool/query symbols are imported only
-// here (config.cp3 uses conninfo() alone to build the connection
-// string). poolQueryParams serializes per connection internally, so
-// handlers never share a live connection; every result is clear()ed.
+// lib/db -- the PostgreSQL data layer: the connection pool and the
+// single query this case needs (the /cached-queries cache-miss fetch).
+// ALL `postgres` package pool/query symbols are imported only here
+// (config.cp3 uses conninfo() alone to build the connection string).
+// poolQueryParams serializes per connection internally, so handlers
+// never share a live connection; every result is clear()ed.
+//
+// Each worker initializes its own copy of the postgres package's module
+// state. One connection per worker handles sequential cache-miss queries.
 //
 // Failure sentinel (preserved from the single-file original):
 // fetchWorld returns World { id: 0 } on any failure -- id 0 is never
@@ -24,7 +27,7 @@ import { getPgConninfo } from "./config.cp3";
 import { toInt } from "../helpers/httpHelpers.cp3";
 import { World } from "../types.cp3";
 
-const pool = poolCreate(getPgConninfo(), 16, 0);
+const pool = poolCreate(getPgConninfo(), 1, 0);
 
 export async function fetchWorld(id: i32): Promise<World> {
   const res = await poolQueryParams(

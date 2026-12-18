@@ -69,7 +69,7 @@ overflow:integer overflow in '+'
 
 The checked add throws a catchable `Error` (its `message` names the operator); `200 + 100` wrapped at `u8` is `44`.
 
-**Checked operations.** Integer `+ - * / %`, unary `-`, `++`, `--`, and the compound assignments trap on overflow (the compiler elides the check only where it can prove the range safe). Integer division by zero throws (`integer division by zero`) — `f64` division by zero does not; it produces `Infinity` or `NaN` (see [Arithmetic Operators](/language/07-operators/01-arithmetic-operators)). `INT_MIN / -1` counts as overflow. Division truncates toward zero; `%` takes the dividend's sign:
+**Checked operations.** Integer `+ - * / %`, unary `-`, `++`, `--`, and the compound assignments trap on overflow (the compiler elides the check only where it can prove the range safe). Integer division by zero throws (`integer division by zero`) — `f64` division by zero does not; it produces `Infinity` or `NaN` (see [Arithmetic Operators](/language/06-operators/01-arithmetic-operators)). `INT_MIN / -1` counts as overflow. Division truncates toward zero; `%` takes the dividend's sign:
 
 ```ts
 const a: i32 = -7;
@@ -107,7 +107,7 @@ const text: string = parseTo(u64Value, string);
 
 - A non-literal `string` source outside a `try` block earns warning `CP3521` ("can throw SyntaxError/RangeError at runtime"). Wrap the call in `try`/`catch` when the text is not known at compile time.
 
-For numeric→numeric conversion there is a second explicit form: the checked cast `value as T`. `big as u16` where `big: i32 = 70000` throws (out of range for `u16`); a fraction `1.5 as i32` throws (inexact); widening `small as i64` and the deliberately precision-losing `wide as f64` succeed. Use `parseTo` for text and cross-width work that must be refused loudly; use `as` when a checked numeric reinterpretation is the intent. (Class-type `as` casts are a different, unchecked re-labelling — see [Type narrowing](/language/12-advanced-types/02-type-narrowing).) Note also that `typeof` names the exact width: `typeof` of a `u32` value prints `"u32"` — the width is both a compile-time discipline and the run-time tag.
+For numeric→numeric conversion there is a second explicit form: the checked cast `value as T`. `big as u16` where `big: i32 = 70000` throws (out of range for `u16`); a fraction `1.5 as i32` throws (inexact); widening `small as i64` and the deliberately precision-losing `wide as f64` succeed. Use `parseTo` for text and cross-width work that must be refused loudly; use `as` when a checked numeric reinterpretation is the intent. (Class-type `as` casts are a different, unchecked re-labelling — see [Type narrowing](/language/09-advanced-types/02-type-narrowing).) Note also that `typeof` names the exact width: `typeof` of a `u32` value prints `"u32"` — the width is both a compile-time discipline and the run-time tag.
 
 ## arrays, indices, lengths
 

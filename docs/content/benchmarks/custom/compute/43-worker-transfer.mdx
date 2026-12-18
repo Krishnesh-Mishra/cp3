@@ -106,9 +106,10 @@ fold and output are identical.
 
 ## CP3 worker payloads
 
-Each channel carries a record with `f64` numeric fields, a string and a nested array. The byte-pattern workload uses a 32 KiB string across implementations. Array and string lengths use `usize`. The fold converts lengths to `f64` explicitly, and the intermediate integers stay below 2^53.
-
-The native-only entry returns `3200` and checksum `117037`.
+The workload uses byte-pattern strings because `Buffer` and `Uint8Array` are
+outside the set of copyable worker-channel payloads. Each CP3 worker exchanges
+a record whose numeric fields use `f64`. The fold uses exact integer-valued
+arithmetic within the consecutive integer range of `f64`.
 
 ## Omissions
 

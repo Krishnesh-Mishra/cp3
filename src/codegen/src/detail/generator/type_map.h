@@ -215,6 +215,7 @@ bool classifyUrl(const Type& t, CppInfo& info);
 // `std::pair` of it with the adapters object when the handle carries
 // per-handle adapter methods. Returns false for every other type.
 bool classifySharedResource(const Type& t, CppInfo& info);
+bool classifyMessaging(const Type& t, CppInfo& info);
 
 
 // The core regex value type (D48; src/emit/regex.cpp): a nominal class named

@@ -3,13 +3,12 @@ title: "Create-server configuration"
 ---
 ## Definition
 
-`createServer()` with no argument constructs the plain application. `createServer({...})` constructs the same application with construction-time configuration: thread count, TLS, CORS, static files, a body-size gate, proxy trust, a views directory, and the error handler — installed once, before the first route is registered.
+`createServer()` with no argument constructs the plain application. `createServer({...})` constructs the same application with construction-time configuration: TLS, CORS, static files, a body-size gate, proxy trust, a views directory, and the error handler — installed once, before the first route is registered.
 
 Configuration helpers are installed at construction in a fixed internal order; helpers registered afterwards with `app.use` follow them in the dispatch sequence.
 
 ```ts
 const app = createServer({
-  threads: 2,
   cors: { origin: "https://app.example.com", credentials: true, maxAge: 600 },
   static: "public",
   bodyLimit: 1 << 20,
@@ -23,24 +22,9 @@ The options must be an object literal (literal keys) — computed keys are a com
 
 ## Every key, one by one
 
-### `threads` — how many event loops carry the app
+### `threads` — legacy single-loop setting
 
----
-
-> **⚠️ `threads: N` means N Workers — data is not shared**
->
-> - **`threads: 20` is not a new feature/concept. It is just a shortcut for running 20 Workers internally.**
-> - Each of the 20 loops is a Worker: its own event loop, its own HTTP server instance, and its own copy of module state (module initializers replay per loop).
-> - **Data is NOT shared between them.** Globals, arrays, counters, and caches declared outside controllers exist once per loop — a counter increments per loop (20 loops means 20 separate counters), and a cache filled on one loop is invisible to the others. Connections/sockets are pinned to their loop and never migrate.
-> - Only things designed to be shared stay shared: native pools/handles (e.g. the PostgreSQL pool behind a handle) are process-global by design — cp3-level variables are not.
-> - Think Node cluster / 20 workers, not 20 goroutines sharing memory: Go-style sharing does not happen. If you need shared mutable state, use the explicit concurrent collections/atomics or a native pool; if you need one shared counter, use `threads: 1`.
-
----
-
-- **What it is:** an integer ≥ 1. `1` (or omitted) is the classic single-loop server. Larger values run that many loops, one per OS thread, each with its own HTTP server instance and its own module-state copies — handlers may then run concurrently on different loops.
-- **Validation:** literal `0`, negatives, fractions, NaN, and non-numbers are compile errors (`'threads' must be an integer >= 1`); a computed runtime value is judged by the constructor. The value is the exact width `u8` (1–255 by construction of the type). The examples convert CPU counts explicitly (`parseTo<u8>(os.cpus() - 1)`) for exactly this reason.
-- **Guidance:** start at 1. Go multi-loop only with a measured CPU-bound handler profile — and remember shared mutable state is then per-loop (module state is replayed per thread): counters, caches, and connections you keep in globals become per-thread islands. (Contrast the TCP server's `threads`, which means something entirely different — reuseport listeners on one loop. The [transport TCP options page](../../03-transport/01-tcp/03-socket-options.md) draws the contrast.)
-- `threads` composes with every other key on this page (the config lowering carries it into the same construction).
+Omit `threads` or pass `threads: 1` to create one server on the current event loop. A value greater than one is rejected. Move the worker count into your supervisor and call `createServer()` once per worker. The [HTTP Worker cluster guide](/standard-library/25-concurrency/06-http-worker-clusters.md) shows the migration and explains per-worker state and shutdown.
 
 ### `tls` — serve the site over encrypted doors (https)
 
@@ -101,7 +85,7 @@ Honesty rule: if you write `createServer({ timeout: 30 })` expecting a request t
 ## Installation order (config furniture, bolted in this order)
 
 1. TLS validation (files checked; failure throws before any server exists).
-2. Server built (with `threads` loops if asked; TLS enabled on it).
+2. The server is built on the current loop with TLS enabled if configured.
 3. `bodyLimit` middleware (if set) → `cors` middleware (if set) → `static` middleware (if set).
 4. `trustProxy` flag applied; `views` directory registered; `onError` installed into the slot.
 
@@ -116,10 +100,6 @@ Two failure families, both synchronous throws at construction (startup code, ord
 
 A failed construction leaves **no half-built server** and certainly no plaintext listener: fail-closed means fail-absent.
 
-## Loops, module state, and `threads` composition
-
-With `threads > 1`, each loop replays module-scope initializers onto its own thread-local state before its server instance exists. Consequences: globals are per-loop (a counter increments per-loop, not globally); connections and sockets pinned to one loop never migrate; and `app.on(...)`/route registrations must happen... they are replayed by the same mechanism that replays your module code, so ordinary top-level registration code "just works" per loop. This is why the multi-loop mode is opt-in: single-loop is the mental model everything else in this chapter assumes.
-
 ## Common pitfalls
 
 1. **Inline PEM in `createServer({ tls })`.** Files only; inline belongs to raw TLS sockets.
@@ -127,7 +107,6 @@ With `threads > 1`, each loop replays module-scope initializers onto its own thr
 3. **Expecting reserved keys to enforce.** `timeout`, `json`, `timeouts` & friends are inert here.
 4. **String `trustProxy` in config.** Boolean only; rich forms live in settings (page 3).
 5. **Forgetting construction order vs compression.** Config static precedes your compression middleware.
-6. **Reach for `threads` before measuring.** Per-loop state islands surprise; start at 1.
 
 ## Next step
 

@@ -145,28 +145,27 @@ the expected output above is the `expected` string there.
 
 ## Results
 
-<CaseResults data={[{"lang":"cpp","kind":"faster","x":7.21,"medianMs":181.9,"bestMs":181.9,"p95Ms":181.9,"rss":12.7,"binKiB":20},{"lang":"goose","kind":"faster","x":6.66,"medianMs":197.2,"bestMs":197.2,"p95Ms":197.2,"rss":12.3,"binKiB":57},{"lang":"rust","kind":"faster","x":6.1,"medianMs":215,"bestMs":215,"p95Ms":215,"rss":12.8,"binKiB":839},{"lang":"go","kind":"faster","x":3.65,"medianMs":359.4,"bestMs":359.4,"p95Ms":359.4,"rss":15.1,"binKiB":1750},{"lang":"java","kind":"faster","x":3.04,"medianMs":432,"bestMs":432,"p95Ms":432,"rss":54.2,"binKiB":1},{"lang":"js","kind":"faster","x":1.37,"medianMs":960.2,"bestMs":960.2,"p95Ms":960.2,"rss":51},{"lang":"cp3","kind":"baseline","x":null,"medianMs":1312.6,"bestMs":1312.6,"p95Ms":1312.6,"rss":22.9,"binKiB":538},{"lang":"python","kind":"slower","x":4.24,"medianMs":5561.2,"bestMs":5561.2,"p95Ms":5561.2,"rss":18.9}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":8.21,"medianMs":56.23,"bestMs":52.42,"p95Ms":221.1,"cv":84.4,"rss":12.7,"binKiB":839},{"lang":"cpp","kind":"faster","x":7.88,"medianMs":58.56,"bestMs":56.8,"p95Ms":130.9,"cv":44.1,"rss":12.7,"binKiB":20},{"lang":"goose","kind":"faster","x":7.56,"medianMs":61.01,"bestMs":57.79,"p95Ms":160.4,"cv":54.7,"rss":12.4,"binKiB":57},{"lang":"go","kind":"faster","x":5.11,"medianMs":90.32,"bestMs":80.76,"p95Ms":430.7,"cv":98.5,"rss":15,"binKiB":1750},{"lang":"java","kind":"faster","x":3.01,"medianMs":153.5,"bestMs":149.7,"p95Ms":210.4,"cv":15.4,"rss":56.2,"binKiB":1},{"lang":"cp3","kind":"baseline","x":null,"medianMs":461.5,"bestMs":393,"p95Ms":1007.7,"cv":44.7,"rss":23.1,"binKiB":522},{"lang":"js","kind":"slower","x":1.1,"medianMs":509.1,"bestMs":462.7,"p95Ms":548.3,"cv":6.7,"rss":50.9},{"lang":"python","kind":"slower","x":7.66,"medianMs":3533.4,"bestMs":3443.1,"p95Ms":3602.3,"cv":2,"rss":19}]} />
 
-_Updated 2026-12-10T09:44:40 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T16:42:51 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * zero-copy-buffer-slice  expected = 5000000
-184935811 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  cpp         181.9    181.9   181.9    -  7.21x faster     12.7       20
-  goose       197.2    197.2   197.2    -  6.66x faster     12.3       57
-  rust        215.0    215.0   215.0    -  6.10x faster     12.8      839
-  go          359.4    359.4   359.4    -  3.65x faster     15.1     1750
-  java        432.0    432.0   432.0    -  3.04x faster     54.2        1
-  js          960.2    960.2   960.2    -  1.37x faster     51.0        -
-  cp3        1312.6   1312.6  1312.6    -      baseline     22.9      538
-  python     5561.2   5561.2  5561.2    -  4.24x slower     18.9        -
-    +  output verified: 8/8 match oracle '5000000\n184935811'
+  ◆ zero-copy-buffer-slice  expected = 5000000
+184935811 | cross-language checksum | median/best/p95 ms; CV = variatio…
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ────────────────────────────────────────────────────────────────────────
+  rust        56.23    52.42   221.1  84.4  8.21x faster     12.7      839
+  cpp         58.56    56.80   130.9  44.1  7.88x faster     12.7       20
+  goose       61.01    57.79   160.4  54.7  7.56x faster     12.4       57
+  go          90.32    80.76   430.7  98.5  5.11x faster     15.0     1750
+  java        153.5    149.7   210.4  15.4  3.01x faster     56.2        1
+  cp3         461.5    393.0  1007.7  44.7      baseline     23.1      522
+  js          509.1    462.7   548.3   6.7  1.10x slower     50.9        -
+  python     3533.4   3443.1  3602.3   2.0  7.66x slower     19.0        -
+    ✓  output verified: 8/8 match oracle '5000000\n184935811'
 
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 7.21x cpp (182 ms), tripwire 1.20x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 6.10x rust (215 ms), tripwire 1.20x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 3.65x go (359 ms), tripwire 1.00x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 1.37x js (960 ms), tripwire 1.00x
-gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 1313 ms is 3.04x java (432 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 461 ms is 7.88x cpp (59 ms), tripwire 1.20x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 461 ms is 8.21x rust (56 ms), tripwire 1.20x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 461 ms is 5.11x go (90 ms), tripwire 1.00x
+gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 461 ms is 3.01x java (153 ms), tripwire 1.00x
 ```

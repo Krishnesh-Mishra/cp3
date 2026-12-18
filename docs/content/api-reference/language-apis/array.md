@@ -3,7 +3,7 @@ title: Array
 ---
 An array is an ordered sequence of values of a single element type, each at a numbered position starting from 0. The type is written `T[]` or `Array<T>`; the two spellings are equivalent. Arrays are growable and shrinkable.
 
-The step-by-step treatment is in the [arrays guide](/language/06-arrays-and-collections/); this page is a lookup table. No import is required. In the tables, "changes the list" indicates that the receiver itself is modified; "makes a copy" indicates that a new array is returned and the receiver is unchanged.
+The step-by-step treatment is in the [arrays guide](/language/05-values-and-objects/arrays/); this page is a lookup table. No import is required. In the tables, "changes the list" indicates that the receiver itself is modified; "makes a copy" indicates that a new array is returned and the receiver is unchanged.
 
 ## Making a list
 
@@ -105,6 +105,6 @@ Each of these takes a small function — a "callback" — that answers something
 
 ## Related pages
 
-- [Arrays guide](/language/06-arrays-and-collections/)
+- [Arrays guide](/language/05-values-and-objects/arrays/)
 - [Typed arrays](./typed-arrays.md) — fixed-size number lists
 - [Collections](./collections.md) — `Map` and `Set`

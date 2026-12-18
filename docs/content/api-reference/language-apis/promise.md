@@ -3,7 +3,7 @@ title: Promise
 ---
 A `Promise<T>` represents a value of type `T` that is not yet available. Asynchronous operations (file access, waiting, network requests) deliver results as promises so that execution can continue while the operation is in progress.
 
-There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async functions chapter](/language/16-async-programming/02-async-functions-and-await), the [async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the [global builtins chapter](/language/18-global-built-ins); this page is a lookup table.
+There is one event loop per thread. Asynchronous execution is eager: calling an `async` function begins execution immediately, and `await` always suspends to a queued microtask. No import is required. The full treatment is in the [async functions chapter](/language/13-async-programming/promises/02-async-functions-and-await), the [async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) and the [global builtins chapter](/language/15-global-built-ins); this page is a lookup table.
 
 ## Instance members
 
@@ -33,7 +33,7 @@ Mixed lists are accepted: `[1, Promise.resolve(2), 3]` treats the plain numbers 
 ## How results flow
 
 - **Returning a promise adopts it.** If an `async` function returns a promise, the caller waits for *that* promise; the result is never a promise-of-a-promise. `await p` unwraps likewise, and a `.then` handler returning a promise flattens the same way.
-- **`for await` unwraps each item.** `for await (const x of xs)` binds the *awaited* value of each item (a promise of nothing becomes `undefined`); anything else is its own value. It is the ordinary loop, not an async-iterator protocol. Legal inside `async` functions and at the top level. See [for…of and for await](/language/09-loops/03-for-of-and-for-await-loops).
+- **`for await` unwraps each item.** `for await (const x of xs)` binds the *awaited* value of each item (a promise of nothing becomes `undefined`); anything else is its own value. It is the ordinary loop, not an async-iterator protocol. Legal inside `async` functions and at the top level. See [for…of and for await](/language/07-control-flow/loops/03-for-of-and-for-await-loops).
 
 ## Unhandled failures
 
@@ -43,4 +43,4 @@ A promise that fails with no handler attached is **fatal**: when the event loop 
 
 - [Async guide](/internal-engineering/06-optimization-inventory/02-async-and-promises) — the event loop, microtasks and how waiting works
 - [Global functions](./global-functions.md) — `sleep`, `setTimeout`, `queueMicrotask`
-- [Errors](/language/14-error-handling/01-throwing-and-catching-errors)
+- [Errors](/language/11-error-handling/01-throwing-and-catching-errors)

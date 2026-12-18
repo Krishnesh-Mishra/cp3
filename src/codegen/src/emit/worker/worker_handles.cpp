@@ -21,6 +21,7 @@
 // see `isProvablyFreshPayload` in `workerSendText`).
 // =============================================================================
 #include "detail/generator/generator.h"
+#include "cp3/core/shared_memory_types.hpp"
 
 #include <functional>
 #include <string>
@@ -646,6 +647,10 @@ std::string Generator::workerPayloadText(const Type& raw,
     // names the re-emitted enum (same rule the channel construction uses).
     rewriteEnumTypes(t);
     if (t.isVoid()) return "void";
+    if (isSharedMemoryType(t)) return classify(t).cpp;
+    if (t.kind == TypeKind::Class && t.name == "$messaging:Port") {
+        return classify(t).cpp;
+    }
     if (t.kind == TypeKind::Enum) {
         if (t.name.empty()) return std::string();
         const std::string& ns = ownerNS.empty() ? namesp_ : ownerNS;

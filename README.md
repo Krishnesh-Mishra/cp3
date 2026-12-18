@@ -118,7 +118,7 @@ const sum: i32 = sdk.demo_add(left, right);
 
 Publish a `.cp3pak` with a CP3 API so other developers can use the SDK through a regular import. The package can carry the binding and SDK assets. Document any libraries or drivers users need to install separately.
 
-[Native library guide](./docs/content/package-management/03-native-libraries/index.md) · [Package a native binding](./docs/content/package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) · [PostgreSQL application](./examples/servers/postgres-registration)
+[Native library guide](./docs/content/package-management/03-native-libraries/index.md) · [Package a native binding](./docs/content/package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) · [PostgreSQL application](./examples/postgres-registration)
 
 ### Batteries included
 
@@ -141,7 +141,7 @@ const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
 
 ### Use the whole machine
 
-Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. The server above uses one event loop per logical CPU.
+Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. The server above uses one event loop per logical CPU — each loop is an isolated Worker with its own module state, so globals, counters, and caches are not shared between loops.
 
 ### Ship a native executable
 

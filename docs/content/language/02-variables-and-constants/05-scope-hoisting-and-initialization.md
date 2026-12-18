@@ -39,7 +39,7 @@ Expected output:
 - `result` belongs to `calculate`'s room, so the inner block can read and update it.
 - `temporary` belongs to the inner block's room only. After the closing `}`, the name means nothing: `console.log` of `temporary` after the block is a compile error ("cannot find the name"). Keep declarations close to their first use, inside the smallest room that needs them.
 
-Loop headers follow the same rule: `for (let counter = 0; ...)` — `counter` lives for the loop only and does not leak afterwards (a test pins this: reading `counter` after the loop is an error). Each iteration also gets its own binding for closures to capture — the [Closures lesson](/language/10-functions-and-closures/05-closures) proves `0 1 2` with running code.
+Loop headers follow the same rule: `for (let counter = 0; ...)` — `counter` lives for the loop only and does not leak afterwards (a test pins this: reading `counter` after the loop is an error). Each iteration also gets its own binding for closures to capture — the [Closures lesson](/language/08-functions-and-closures/05-closures) proves `0 1 2` with running code.
 
 ## Reading before the declaration
 
@@ -102,7 +102,7 @@ Inside the block, `x` means the inner binding; after it, the outer `x` is visibl
 ## Functions, modules, and lifetime
 
 - A function body is its own scope. A nested function does **not** inherit its caller's locals merely by being called there; it sees the names of the scope where it was *written*, plus anything it captures (the closures lesson's subject).
-- Module-level bindings belong to the module and can outlive any single function call; exported ones are observable by importers. Module rules live in [Modules](/language/15-modules-and-imports/01-importing-and-exporting-modules).
+- Module-level bindings belong to the module and can outlive any single function call; exported ones are observable by importers. Module rules live in [Modules](/language/12-modules-and-imports/01-importing-and-exporting-modules).
 - Scope is about *name visibility in source*, not about where bytes live. A closure that captures a binding keeps that binding's state alive after the defining block or function returns:
 
 ```ts

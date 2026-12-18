@@ -50,28 +50,24 @@ Constants: `INT_N = 1000000`, `STRING_N = 100000`, `OBJECT_N = 200000`,
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":4.33,"medianMs":188.5,"bestMs":187,"p95Ms":346,"cv":38,"rss":22.2,"binKiB":60},{"lang":"cpp","kind":"faster","x":4.04,"medianMs":202.2,"bestMs":189.5,"p95Ms":373.2,"cv":40.2,"rss":24.5,"binKiB":26},{"lang":"go","kind":"faster","x":3.44,"medianMs":237.8,"bestMs":228.6,"p95Ms":894.7,"cv":84.2,"rss":18.8,"binKiB":1754},{"lang":"rust","kind":"faster","x":2.36,"medianMs":345.9,"bestMs":333.6,"p95Ms":672.3,"cv":42.6,"rss":20,"binKiB":846},{"lang":"java","kind":"faster","x":1.89,"medianMs":431.8,"bestMs":411.8,"p95Ms":462.2,"cv":5.8,"rss":73.9,"binKiB":3},{"lang":"js","kind":"faster","x":1.17,"medianMs":696.6,"bestMs":682.2,"p95Ms":698.2,"cv":1.3,"rss":75.9},{"lang":"cp3","kind":"baseline","x":null,"medianMs":816.9,"bestMs":697.2,"p95Ms":864.2,"cv":10.9,"rss":51.4,"binKiB":562},{"lang":"python","kind":"slower","x":11.92,"medianMs":9740,"bestMs":9385.2,"p95Ms":9797.9,"cv":2.3,"rss":109.7}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":1.36,"medianMs":184.4,"bestMs":177.3,"p95Ms":219.5,"cv":8.9,"rss":22.2,"binKiB":60},{"lang":"go","kind":"faster","x":1.08,"medianMs":231.8,"bestMs":209.7,"p95Ms":485.5,"cv":41.3,"rss":19.9,"binKiB":1754},{"lang":"cp3","kind":"baseline","x":null,"medianMs":250.1,"bestMs":237.3,"p95Ms":417.9,"cv":27.9,"rss":36.5,"binKiB":546},{"lang":"cpp","kind":"slower","x":1,"medianMs":250.8,"bestMs":183.1,"p95Ms":311.2,"cv":20.3,"rss":24.6,"binKiB":26},{"lang":"rust","kind":"slower","x":1.44,"medianMs":359.6,"bestMs":337.7,"p95Ms":450.6,"cv":12.5,"rss":20,"binKiB":846},{"lang":"java","kind":"slower","x":1.64,"medianMs":410.7,"bestMs":389.8,"p95Ms":435.8,"cv":5.1,"rss":74.4,"binKiB":3},{"lang":"js","kind":"slower","x":2.96,"medianMs":739.1,"bestMs":695.7,"p95Ms":784.9,"cv":4.7,"rss":78.5},{"lang":"python","kind":"slower","x":38.6,"medianMs":9652.7,"bestMs":9161.6,"p95Ms":9980.9,"cv":3.7,"rss":109.8}]} />
 
-_Updated 2026-12-09T15:12:36 by `python benchmarks/runner/run_benchmark.py --only sort-big --reps 3`._
+_Updated 2026-12-13T16:07:25 by `python benchmarks/runner/run_benchmark.py --only sort-big --reps 5 --cp3c build/windows-release/bin/cp3c.exe`._
 
 ```text
-  * sort-big  expected = 1000000
+  ◆ sort-big  expected = 1000000
 22110 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms   CV%         vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       188.5    187.0   346.0  38.0   4.33x faster     22.2       60
-  cpp         202.2    189.5   373.2  40.2   4.04x faster     24.5       26
-  go          237.8    228.6   894.7  84.2   3.44x faster     18.8     1754
-  rust        345.9    333.6   672.3  42.6   2.36x faster     20.0      846
-  java        431.8    411.8   462.2   5.8   1.89x faster     73.9        3
-  js          696.6    682.2   698.2   1.3   1.17x faster     75.9        -
-  cp3         816.9    697.2   864.2  10.9       baseline     51.4      562
-  python     9740.0   9385.2  9797.9   2.3  11.92x slower    109.7        -
-    +  output verified: 8/8 match oracle '1000000\n22110'
+  ─────────────────────────────────────────────────────────────────────────
+  goose       184.4    177.3   219.5   8.9   1.36x faster     22.2       60
+  go          231.8    209.7   485.5  41.3   1.08x faster     19.9     1754
+  cp3         250.1    237.3   417.9  27.9       baseline     36.5      546
+  cpp         250.8    183.1   311.2  20.3   1.00x slower     24.6       26
+  rust        359.6    337.7   450.6  12.5   1.44x slower     20.0      846
+  java        410.7    389.8   435.8   5.1   1.64x slower     74.4        3
+  js          739.1    695.7   784.9   4.7   2.96x slower     78.5        -
+  python     9652.7   9161.6  9980.9   3.7  38.60x slower    109.8        -
+    ✓  output verified: 8/8 match oracle '1000000\n22110'
 
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 4.04x cpp (202 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 2.36x rust (346 ms), tripwire 1.20x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 3.44x go (238 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 1.17x js (697 ms), tripwire 1.00x
-gate: BIG WARN (fix this): sort-big: cp3 817 ms is 1.89x java (432 ms), tripwire 1.00x
+gate: BIG WARN (fix this): sort-big: cp3 250 ms is 1.08x go (232 ms), tripwire 1.00x
 ```

@@ -1043,6 +1043,8 @@ std::string CallBuilder::emitMemberCall(const CallExpr& c,
         !shared.empty()) {
         return shared;
     }
+    if (std::string atomic = g.emitAtomicsCall(c, m); !atomic.empty()) return atomic;
+    if (std::string message = g.emitMessagingCall(c, m); !message.empty()) return message;
     // `Promise.all/race/allSettled(...)`. A declared function, imported
     // binding, or local value shadows the global; the member call then goes
     // through the ordinary class/value path.

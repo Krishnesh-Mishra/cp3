@@ -7,8 +7,8 @@
 // type-checks but fails C++ codegen (HttpServer does not convert to the
 // generated interface struct), and Router values / mount middleware
 // have no cross-module C++ spelling. Registration therefore stays in
-// index.cp3 (a thin adapter calling the controller), and this module
-// owns the table that adapter registers against.
+// the worker entry app.cp3 (a thin adapter calling the controller),
+// and this module owns the table that adapter registers against.
 
 // Flat string fields (the route is GET, registered with app.get in the
 // entry): a nested { method, path } shape does not survive cross-module

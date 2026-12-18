@@ -1,0 +1,10 @@
+{
+  "title": "Async Programming",
+  "defaultOpen": false,
+  "pages": [
+    "promises",
+    "timers",
+    "patterns",
+    "parallel"
+  ]
+}

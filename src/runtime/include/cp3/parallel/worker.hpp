@@ -236,6 +236,11 @@ private:
 // ---------------------------------------------------------------------------
 namespace detail {
 
+// Subsystems can attach teardown to the worker stack, before thread-local
+// destruction starts. In particular a Windows listener may join its acceptor.
+using WorkerCleanup = std::vector<std::function<void()>>;
+inline thread_local WorkerCleanup* workerCleanup = nullptr;
+
 template <class In, class Out>
 void workerThreadMain(const std::shared_ptr<WorkerChannel<In, Out>>& channel,
                       void (*entry)(ThreadHandle<In, Out>&), EventLoop& mainLoop) {
@@ -248,9 +253,14 @@ void workerThreadMain(const std::shared_ptr<WorkerChannel<In, Out>>& channel,
     if (!channel->bindWorker(workerLoop)) {
         return;  // terminate() won the race: never started
     }
+    WorkerCleanup cleanup;
+    workerCleanup = &cleanup;
     struct WorkerLoopRelease {
         WorkerChannel<In, Out>* channel;
-        ~WorkerLoopRelease() { channel->workerExiting(); }
+        ~WorkerLoopRelease() {
+            for (auto& callback : *std::exchange(workerCleanup, nullptr)) callback();
+            channel->workerExiting();
+        }
     } workerRelease{channel.get()};
 
     ThreadHandle<In, Out> thread(channel);

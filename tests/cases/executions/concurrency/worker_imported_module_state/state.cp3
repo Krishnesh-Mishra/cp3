@@ -1,0 +1,19 @@
+const { prefix } = { prefix: "worker" };
+let total: f64 = 0;
+let history = "";
+class State {
+  static counter: f64 = 0;
+  static {
+    State.counter = 10;
+  }
+}
+
+export function append(value: f64): string {
+  total = total + value;
+  State.counter = State.counter + value;
+  if (State.counter != total + 10) {
+    throw new Error("class static state is shared across workers");
+  }
+  history = history + `${total}`;
+  return `${prefix}:${history}`;
+}

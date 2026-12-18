@@ -141,6 +141,9 @@ struct ServerImpl {
     std::vector<std::function<void()>> closeCallbacks;
     void* listenSocket = nullptr;   // us_listen_socket_t* (single-loop)
     bool listenSocketClosed = false;
+#if defined(_WIN32)
+    std::function<void()> stopSharedListener;
+#endif
     std::map<void*, int> pendingBySocket;
     std::set<void*> idleSockets;
     // Sockets already given TCP_NODELAY (ensureNoDelayOnce): guarded by

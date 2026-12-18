@@ -3,7 +3,7 @@ title: Object
 ---
 An *object* is a value with named fields of statically known shape, as in `{ name: "Ada", age: 36 }`. `Object` is the built-in namespace of static helpers for such values: enumerating fields, copying and merging objects, equality testing, and modification flags.
 
-No import is required; the namespace is always available. The full treatment is in the [arrays and objects guide](/language/11-objects-and-custom-types/01-object-literals) and the [global builtins chapter](/language/18-global-built-ins); this page is a lookup table. Plain objects have only statically known fields: there is no runtime property table and no prototype chain (the prototype is always `null`; see below).
+No import is required; the namespace is always available. The full treatment is in the [arrays and objects guide](/language/05-values-and-objects/objects/01-object-literals) and the [global builtins chapter](/language/15-global-built-ins); this page is a lookup table. Plain objects have only statically known fields: there is no runtime property table and no prototype chain (the prototype is always `null`; see below).
 
 ## Listing the fields
 
@@ -64,6 +64,6 @@ JavaScript objects inherit from a "prototype" parent object. CP3 objects do not 
 
 ## Related pages
 
-- [Global builtins chapter](/language/18-global-built-ins) — the full `Object.*` story
+- [Global builtins chapter](/language/15-global-built-ins) — the full `Object.*` story
 - [Collections](./collections.md) — `Map`, `Set`, `Object.fromEntries`, `Object.groupBy`
-- [Arrays and objects guide](/language/11-objects-and-custom-types/01-object-literals)
+- [Arrays and objects guide](/language/05-values-and-objects/objects/01-object-literals)

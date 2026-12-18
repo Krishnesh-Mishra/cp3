@@ -77,7 +77,7 @@ Expected output:
 
 A default applies when the extracted value is absent. It also rescues the extreme case: `const [x = 7] = [];` binds `x` to `7` even though the source list is empty (the compiler uses the pattern's defaults to type the empty literal). When the position *is* present, the default is ignored: `[b = 7]` over `[5]` binds `5`.
 
-For an *optional* source field with no default, the extracted local keeps the optional kind: from the `Person` above, `const { age } = person;` makes `age: f64 | undefined`, and it must be narrowed or defaulted before arithmetic (see [Type narrowing](/language/12-advanced-types/02-type-narrowing)).
+For an *optional* source field with no default, the extracted local keeps the optional kind: from the `Person` above, `const { age } = person;` makes `age: f64 | undefined`, and it must be narrowed or defaulted before arithmetic (see [Type narrowing](/language/09-advanced-types/02-type-narrowing)).
 
 ## Rest, in both shapes
 
@@ -205,4 +205,4 @@ The pattern does not choose mutability; the keyword does: `const { name } = user
 - Parameter patterns need an annotation to type the source; assignment patterns swap existing bindings.
 - Missing fields, string sources, and variable computed keys are compile errors — and destructuring declarations should always have an initializer (function-local omission is `CP3507`).
 
-Next chapter: [Functions](/language/10-functions-and-closures).
+Next chapter: [Functions](/language/08-functions-and-closures).

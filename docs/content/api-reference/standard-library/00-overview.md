@@ -19,6 +19,7 @@ The step-by-step treatment of each module is in the [standard library guide](/st
 | Cryptography | [crypto](./crypto.md) | True random bytes, secure hashes and encryption. |
 | Buffer / Blob / File (`std/data`) | [buffer](./buffer.md) | Raw bytes and text encodings: the building blocks under files and networks. |
 | Collections | [collections](./collections.md) | `Map` and `Set` (available with no import), plus caches, queues and other containers from `std/collections`. |
+| Concurrency | [concurrency](./concurrency.md) | Workers, threads and shared resources: `Worker`/`Thread`/`parallel` plus `SharedResource` from `std/concurrency`. |
 | Network | [network](./network.md) | Fetch web pages, run a web server, chat over WebSockets, raw sockets and DNS. |
 | Typed arrays | [typed-arrays](./typed-arrays.md) | Fixed-size number lists and raw byte views (built in — no import needed). |
 | Regular expressions | [regular-expressions](./regular-expressions.md) | Search text with patterns like "three digits, then a dash". |

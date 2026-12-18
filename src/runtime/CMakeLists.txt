@@ -42,6 +42,7 @@ set(cp3_runtime_sources
     ../std/network/runtime/runtime_fetch_io.cpp
     ../std/network/runtime/runtime_dns.cpp
     ../std/network/server/runtime_server.cpp
+    ../std/network/server/runtime_server_shared_windows.cpp
     ../std/network/server/runtime_compression.cpp
     ../std/network/ws/runtime_ws.cpp
     ../std/network/ws/runtime_ws_client.cpp

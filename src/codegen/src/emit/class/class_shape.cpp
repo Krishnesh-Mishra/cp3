@@ -98,10 +98,25 @@ bool handleField(const ObjectFieldModel& f) {
     return t.kind == TypeKind::Object || t.kind == TypeKind::Array;
 }
 
+std::string wrapperSetterInit(const ObjectFieldModel& field) {
+    const std::string name = mapIdent(field.name);
+    const std::string type = objectFieldCpp(field);
+    const std::string target = "static_cast<T*>(p)->" + name;
+    std::string body = target + " = std::move(v);";
+    if (type.starts_with("std::optional<")) {
+        body = "if constexpr (requires { " + target + "; }) { "
+               "if constexpr (requires { " + body + " }) { " + body +
+               " } else { " + target + " = std::move(v).value(); }"
+               " } else if (v) { throw std::bad_optional_access(); }";
+    }
+    return "cp3_s_" + name + "([](void* p, " + type + " v) { " + body + " })";
+}
+
 // The C++ return type of the field thunk / wrapper accessor.
 std::string fieldReadType(const ObjectFieldModel& f) {
     const std::string type = objectFieldCpp(f);
-    return handleField(f) ? "const " + type + "&" : type;
+    return handleField(f) && !type.starts_with("std::optional<")
+        ? "const " + type + "&" : type;
 }
 
 // One ctor-init entry per member: the field thunk reads the implementing
@@ -120,8 +135,14 @@ std::string wrapperThunkInit(const ObjectFieldModel& f) {
         return "cp3_m_" + fn + "(" + sig + ") -> " + fnReturnCpp(f.type) +
                " { return " + call + "; })";
     }
+    const std::string target = "static_cast<const T*>(p)->" + fn;
+    std::string body = "return " + target + ";";
+    if (objectFieldCpp(f).starts_with("std::optional<")) {
+        body = "if constexpr (requires { " + target + "; }) { " + body +
+               " } else { return std::nullopt; }";
+    }
     return "cp3_f_" + fn + "([](const void* p) -> " + fieldReadType(f) +
-           " { return static_cast<const T*>(p)->" + fn + "; })";
+           " { " + body + " })";
 }
 
 // The interface wrapper: a shared payload plus one thunk / accessor per member,
@@ -154,10 +175,7 @@ std::string wrapperText(const ObjectModel& om) {
     for (const ObjectFieldModel& f : om.fields) {
         line(out, 2, ", " + wrapperThunkInit(f));
         if (!f.isMethod) {
-            const std::string fn = mapIdent(f.name);
-            line(out, 2, ", cp3_s_" + fn + "([](void* p, " +
-                             objectFieldCpp(f) + " v) { static_cast<T*>(p)->" +
-                             fn + " = std::move(v); })");
+            line(out, 2, ", " + wrapperSetterInit(f));
         }
     }
     line(out, 2, "{}");
@@ -170,10 +188,7 @@ std::string wrapperText(const ObjectModel& om) {
     for (const ObjectFieldModel& f : om.fields) {
         line(out, 2, ", " + wrapperThunkInit(f));
         if (!f.isMethod) {
-            const std::string fn = mapIdent(f.name);
-            line(out, 2, ", cp3_s_" + fn + "([](void* p, " +
-                             objectFieldCpp(f) + " v) { static_cast<T*>(p)->" +
-                             fn + " = std::move(v); })");
+            line(out, 2, ", " + wrapperSetterInit(f));
         }
     }
     line(out, 2, "{}");
@@ -242,11 +257,13 @@ std::vector<const ObjectModel*> orderModels(
 
 std::string objectStructsText() {
     ModelRegistry& reg = ModelRegistry::get();
+    const std::string previousNamespace = reg.namesp();
     const std::vector<const ObjectModel*> all = reg.objects();
     const std::vector<const ObjectModel*> ordered =
         orderModels(all, [](const ObjectModel&) { return true; });
     std::string out;
     for (const ObjectModel* om : ordered) {
+        reg.setNamespace(om->ownerNamespace);
         if (!reg.objectUsable(om->label)) continue;
         if (!objectModelUsed(*om)) continue;  // the value-shape path owns it
         if (om->isInterface) {
@@ -258,6 +275,7 @@ std::string objectStructsText() {
         }
         out += plainText(*om);
     }
+    reg.setNamespace(previousNamespace);
     return out;
 }
 
@@ -268,11 +286,13 @@ std::string objectStructsText() {
 // definition per TU when a unit hosts both a .cpp and a header copy.
 std::string interfaceGlobalText() {
     ModelRegistry& reg = ModelRegistry::get();
+    const std::string previousNamespace = reg.namesp();
     const std::vector<const ObjectModel*> all = reg.objects();
     const std::vector<const ObjectModel*> ordered =
         orderModels(all, [](const ObjectModel& om) { return om.isInterface; });
     std::string out;
     for (const ObjectModel* om : ordered) {
+        reg.setNamespace(om->ownerNamespace);
         if (!reg.objectUsable(om->label)) continue;
         if (!objectModelUsed(*om)) continue;  // the value-shape path owns it
         const std::string guard = upperSnake(om->wrapper) + "_DEFINED";
@@ -281,6 +301,7 @@ std::string interfaceGlobalText() {
         out += wrapperText(*om);
         out += "#endif  // " + guard + "\n\n";
     }
+    reg.setNamespace(previousNamespace);
     return out;
 }
 

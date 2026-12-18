@@ -16,6 +16,6 @@ Integer arithmetic is checked for overflow, and integer division truncates towar
 
 Floating-point values can represent fractions and the special values `NaN` and `Infinity`. Their precision is finite. Do not convert a large exact integer to `f64` if its low digits must be preserved.
 
-A numeric value's runtime `typeof` is its exact kind name: an `i32` value reports `"i32"`, an `f64` reports `"f64"`, and so on through the fixed-width list — there is no generic `"number"` result. (See the exact-name table in [Heterogeneous unions and arrays](/language/12-advanced-types/03-heterogeneous-unions-and-arrays).)
+A numeric value's runtime `typeof` is its exact kind name: an `i32` value reports `"i32"`, an `f64` reports `"f64"`, and so on through the fixed-width list — there is no generic `"number"` result. (See the exact-name table in [Heterogeneous unions and arrays](/language/09-advanced-types/03-heterogeneous-unions-and-arrays).)
 
 For complete type widths, literal inference, indexing, checked arithmetic, and conversions, see [Native scalar types](/language/04-numbers) and [Numeric rules](/language/04-numbers/03-numeric-rules).

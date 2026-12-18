@@ -1,0 +1,9 @@
+{
+  "title": "Parallel",
+  "defaultOpen": false,
+  "pages": [
+    "run",
+    "reduce",
+    "for"
+  ]
+}

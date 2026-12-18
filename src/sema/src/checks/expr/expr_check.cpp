@@ -279,6 +279,12 @@ Type Analyzer::inferNew(NewExpr& n) {
     if (n.callee && n.callee->kind == NodeKind::Identifier) {
         auto& id = static_cast<Identifier&>(*n.callee);
         Binding b;
+        if (lookup(id.name, b)) {
+            Type shared = inferSharedMemoryNew(n, b.type);
+            if (!shared.isUnknown()) return withType(n, shared);
+            Type message = inferMessagingNew(n, b.type);
+            if (!message.isUnknown()) return withType(n, message);
+        }
         // A named std import may be bound under another spelling
         // (`import { Map as M } from "std/collections"`); the construct tables
         // key on the exported name, so resolve the alias first.

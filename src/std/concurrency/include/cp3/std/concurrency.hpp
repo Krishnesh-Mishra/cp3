@@ -62,9 +62,10 @@
 // identically to it (that is the import-vs-ambient shadowing case, and
 // it works). The ambient spellings (`new Worker(...)`,
 // `parallel.for(...)` with no import at all) keep working unchanged -
-// the import is a door to the same constructs, in the same way
-// `import { Map } from "std/collections"` reaches the ambient `Map`
-// constructor. Making aliased imports work would need binding-aware
+// the import is a door to the same constructs. (Collections are a
+// different case: `import { Map } from "std/collections"` is the only
+// spelling there, because collection names are not ambient.)
+// Making aliased imports work would need binding-aware
 // recognition in sema/codegen - a separate compiler slice, not this one.
 //
 // ISOLATED-WORKER MODEL: a worker is a separate OS thread with its own

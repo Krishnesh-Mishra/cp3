@@ -1,0 +1,16 @@
+{
+  "title": "Concurrency",
+  "defaultOpen": false,
+  "pages": [
+    "01-mental-model",
+    "02-workers",
+    "03-workers-lifecycle",
+    "06-http-worker-clusters",
+    "parallel",
+    "08-message-ports",
+    "07-atomics",
+    "04-shared-resource",
+    "shared-resource-practice",
+    "05-choosing-a-tool"
+  ]
+}

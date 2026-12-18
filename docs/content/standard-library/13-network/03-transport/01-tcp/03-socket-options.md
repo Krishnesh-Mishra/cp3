@@ -17,7 +17,7 @@ const server = createTcpServer({
 
 - **What it is:** number of listener handles (1…64; other values throw at construction). Default **1**.
 - **The honest meaning:** with `n > 1`, CP3 creates `n` listener sockets on the **same** event loop, all bound to the same port with `SO_REUSEPORT`; the kernel load-balances accepts across them. Every accepted socket still runs on the one shared loop — handlers are **never concurrent**, connections never move loops.
-- **This `threads` is unrelated to `createServer({threads})`** (which spawns real per-thread loops). Same word, opposite mechanics — the most reliable confusion on this page, named plainly so it happens here instead of in production.
+- **This is a TCP listener count.** The HTTP server accepts `threads: 1`; use an [HTTP Worker cluster](/standard-library/25-concurrency/06-http-worker-clusters.md) to serve HTTP on multiple event loops.
 - **Windows:** `SO_REUSEPORT` fan-out is unavailable in this backend, so `threads > 1` collapses to a single listener. Accepted, not an error — and on Windows it buys you nothing.
 
 ### `maxConnections` — the capacity ceiling
@@ -76,7 +76,7 @@ Common back-pressure mistakes: ignoring the `false` and writing in a hot loop (m
 
 ## What `threads` fan-out buys (and does not)
 
-Multiple `SO_REUSEPORT` listeners on one loop spread *accept* work across kernel queues (accept-rate scaling) but change nothing about handler concurrency — every byte of every socket is still processed by the single loop thread. If your bottleneck is handler CPU, the answer is the HTTP server's per-thread loops (`createServer({threads})` pattern, different surface) or less work per byte — never this option. If your bottleneck is accept storms (thousands of short connections per second), fan-out plus `maxConnections` shedding is the honest lever. On Windows the fan-out collapses (previous section) — measure on your target platform, not from a blog post.
+Multiple `SO_REUSEPORT` listeners on one loop spread *accept* work across kernel queues (accept-rate scaling) but change nothing about handler concurrency — every byte of every socket is still processed by the single loop thread. If your bottleneck is handler CPU, the answer is an [HTTP Worker cluster](/standard-library/25-concurrency/06-http-worker-clusters.md) for an HTTP workload or reducing work per byte. If your bottleneck is accept storms (thousands of short connections per second), fan-out plus `maxConnections` shedding is the honest lever. On Windows the fan-out collapses (previous section) — measure on your target platform, not from a blog post.
 
 ## Common pitfalls
 

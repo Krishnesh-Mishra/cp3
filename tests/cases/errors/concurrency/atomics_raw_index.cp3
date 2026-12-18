@@ -1,0 +1,3 @@
+import { SharedArray, SharedArrayBuffer } from "std/concurrency";
+const view = new SharedArray<i32>(new SharedArrayBuffer(4));
+view[0] = 1;

@@ -1,0 +1,24 @@
+import { SharedResource } from "std/concurrency";
+
+export class Service {
+  id: string;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+
+  name(): string {
+    return this.id;
+  }
+}
+
+export async function acquire(id: string): Promise<SharedResource<Service>> {
+  return await SharedResource.getOrCreate("service", () => new Service(id));
+}
+
+export async function getOwner(id: string): Promise<string> {
+  const resource = await acquire(id);
+  const name = await resource.name();
+  resource.release();
+  return name;
+}

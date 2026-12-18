@@ -3,7 +3,7 @@ title: Parsing and Formatting Numbers
 ---
 ## What this lesson covers
 
-Four ambient tools for turning numbers between text and values, and for testing floating-point values: **`parseTo<T>`** (checked parsing and conversion), the **`f64` formatting methods** (`toFixed`, `toPrecision`, `toExponential`, `toString(radix)`, `toLocaleString`), and the floating-point checkers **`isNaN`** and **`isFinite`** beside the predefined `NaN` and `Infinity` constants. No import is needed for any of them. Converting a value *to* text with `String(value)` is taught with strings in [Concatenating and Converting Strings](/language/05-strings/07-concatenating-and-converting-strings).
+Four ambient tools for turning numbers between text and values, and for testing floating-point values: **`parseTo<T>`** (checked parsing and conversion), the **`f64` formatting methods** (`toFixed`, `toPrecision`, `toExponential`, `toString(radix)`, `toLocaleString`), and the floating-point checkers **`isNaN`** and **`isFinite`** beside the predefined `NaN` and `Infinity` constants. No import is needed for any of them. Converting a value *to* text with `String(value)` is taught with strings in [Concatenating and Converting Strings](/language/05-values-and-objects/strings/07-concatenating-and-converting-strings).
 
 ## The words in plain language
 
@@ -33,7 +33,7 @@ Expected output: `8080 12.5`
 - `parseTo<f64>("12.50")` reads the whole text `"12.50"` as an `f64`; printed back, the trailing zero is gone, so the line shows `12.5`.
 - The log line prints both values in one template literal.
 
-`parseTo<T>` also converts between native scalars, and from a native scalar to text. There are no implicit conversions between numeric kinds, so the conversion is always written out; the full rules live in [Numeric Rules](./03-numeric-rules.md) and [Native Fixed-Width Types](./02-native-fixed-width-types.md).
+`parseTo<T>` also converts between native scalars, and from a native scalar to text. There are no implicit conversions between numeric kinds, so the conversion is always written out; the full rules live in [Numeric Rules](/language/04-numbers/03-numeric-rules) and [Native Fixed-Width Types](/language/04-numbers/02-native-fixed-width-types).
 
 ```ts
 import console from "std/console";

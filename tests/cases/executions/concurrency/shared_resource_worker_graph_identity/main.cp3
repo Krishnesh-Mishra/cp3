@@ -1,0 +1,9 @@
+import console from "std/console";
+import { Worker } from "std/concurrency";
+import { acquire } from "./service.cp3";
+
+const resource = await acquire("supervisor");
+const worker = new Worker("./worker.cp3");
+console.log(await worker.request("worker"));
+worker.terminate();
+resource.release();

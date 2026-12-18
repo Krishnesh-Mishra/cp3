@@ -1,0 +1,79 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import { env } from "std/env";
+import { handleJson, handlePlaintext } from "./controllers/staticController.cp3";
+import { getRoutePaths } from "./routes/appRoutes.cp3";
+
+// app.cp3 -- the WORKER application for the TechEmpower plain entry:
+// the file-worker entry the supervisor spawns once per worker (see
+// ./cluster/index.cp3). This is the old single-loop entry's body,
+// moved here with behavior unchanged:
+//
+//   GET /plaintext          -> 200 text/plain       "Hello, World!"
+//   GET /json               -> 200 application/json {"message":"Hello, World!"}
+//   anything else           -> 404
+//
+// How a worker entry differs from an ordinary entry file (actual
+// `new Worker(...)` API, spec 13 / D80 -- mirror of
+// examples/server-multithreaded/src/app.cp3):
+//
+//   * `Worker` is an AMBIENT global constructor: there is no
+//     `import { Worker } from "std/worker"`.
+//   * A file worker must default-export ONE arrow whose single
+//     parameter is annotated `thread: Thread<In, Out>`. That arrow is
+//     the worker's entry point: it runs once, on the worker's own OS
+//     thread, when the supervisor creates the worker. Everything this
+//     file normally does at top level goes inside that arrow (or in
+//     module-level state the runtime re-initializes per worker --
+//     module state is thread_local in a worker unit, so every worker
+//     gets its own copy).
+//   * The arrow must NOT be `async` (CP3914) and takes no type args.
+//
+// The channel types are f64 in both directions. This entry uses the
+// channel only for a one-value "started" ping (1) from each worker to
+// the supervisor; HTTP traffic never crosses it. Correctness never
+// depends on which worker serves a request: the routes are stateless.
+
+export default (thread: Thread<f64, f64>) => {
+  // One event loop, one HTTP server per worker: createServer() with no
+  // options is the single-loop server (the `{ threads: 1 }` spelling
+  // means the same). Multicore scaling comes from the supervisor
+  // spawning more workers, not from this option. Never reintroduce a
+  // multi-thread std/network server here.
+  const app = createServer();
+
+  const routes = getRoutePaths();
+
+  app.get(routes.plaintext, (req, res) => {
+    const r = handlePlaintext();
+    res.header("Content-Type", r.contentType).text(r.body, r.status);
+  });
+
+  app.get(routes.json, (req, res) => {
+    const r = handleJson();
+    res.header("Content-Type", r.contentType).text(r.body, r.status);
+  });
+
+  // Anything that matched no route above.
+  app.use((req, res, next) => {
+    res.status(404).text("not found");
+  });
+
+  // The port comes from the process environment (PORT, default 8080).
+  // Workers are threads in the supervisor's process, so they read the
+  // same env map the supervisor resolved and published from argv[1]
+  // (see ./index.cp3) -- under the runner that is the trial port,
+  // exported both as argv[1] and as PORT.
+  let port: u16 = 8080;
+  try {
+    port = parseTo<u16>(env.get<string>("PORT", { default: "8080" }));
+  } catch {
+    console.error("worker: ignoring invalid PORT value, using 8080");
+  }
+
+  app.listen(port, () => {
+    const boundPort = app.addressPort();
+    console.log(`worker listening on http://127.0.0.1:${boundPort}`);
+    thread.postMessage(parseTo<f64>(boundPort));
+  });
+};

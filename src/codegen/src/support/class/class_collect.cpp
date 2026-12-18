@@ -45,14 +45,14 @@ void Generator::collectModels(const Program& program) {
         // class, or the owning unit's walk in the fresh whole-program order):
         // keep it. Only a model this consumer never saw gets the owner's
         // qualified spelling.
-        const bool fresh = ModelRegistry::get().classByName(c.name) == nullptr;
-        ClassModel& cm = ModelRegistry::get().addClass(c.name, false, &c);
+        ClassModel& cm = ModelRegistry::get().addClass(
+            c.name, false, &c, suggestNamespace(imported.moduleName));
         if (cm.typeParams.empty()) {
             for (const auto& tp : c.typeParams) {
                 if (tp) cm.typeParams.push_back(tp->name);
             }
         }
-        if (fresh || cm.decl == &c) {
+        if (cm.decl == &c) {
             cm.cpp = "::" + suggestNamespace(imported.moduleName) + "::" +
                      cm.structName;
         }

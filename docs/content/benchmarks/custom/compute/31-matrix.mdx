@@ -62,28 +62,24 @@ Run: `python benchmarks/runner/run_benchmark.py --only matrix`
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":8.33,"medianMs":14.63,"bestMs":10.47,"p95Ms":294.9,"cv":152.8,"rss":4.9,"binKiB":839},{"lang":"goose","kind":"faster","x":8.14,"medianMs":14.98,"bestMs":14.68,"p95Ms":141.7,"cv":128.2,"rss":3.5,"binKiB":58},{"lang":"cpp","kind":"faster","x":7.28,"medianMs":16.73,"bestMs":16.6,"p95Ms":129.1,"cv":119.9,"rss":4.1,"binKiB":21},{"lang":"go","kind":"faster","x":6.03,"medianMs":20.21,"bestMs":19.83,"p95Ms":464.8,"cv":152.6,"rss":6,"binKiB":1750},{"lang":"js","kind":"faster","x":1.15,"medianMs":105.6,"bestMs":89.17,"p95Ms":108.3,"cv":10.3,"rss":41},{"lang":"java","kind":"faster","x":1.08,"medianMs":113.1,"bestMs":110.7,"p95Ms":127.7,"cv":7.9,"rss":39.2,"binKiB":1},{"lang":"cp3","kind":"baseline","x":null,"medianMs":121.9,"bestMs":21.86,"p95Ms":172.5,"cv":72.7,"rss":7.6,"binKiB":528},{"lang":"python","kind":"slower","x":6.05,"medianMs":737.7,"bestMs":605.5,"p95Ms":779,"cv":12.8,"rss":12}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.29,"medianMs":12.55,"bestMs":10.52,"p95Ms":200.6,"cv":169.3,"rss":4.8,"binKiB":839},{"lang":"goose","kind":"faster","x":1.22,"medianMs":13.27,"bestMs":12.69,"p95Ms":95.37,"cv":123,"rss":5.1,"binKiB":58},{"lang":"cp3","kind":"baseline","x":null,"medianMs":16.15,"bestMs":15.53,"p95Ms":307.7,"cv":124.3,"rss":5.8,"binKiB":540},{"lang":"go","kind":"slower","x":1,"medianMs":16.18,"bestMs":15.24,"p95Ms":378.6,"cv":182.2,"rss":6.6,"binKiB":1750},{"lang":"cpp","kind":"slower","x":1.07,"medianMs":17.23,"bestMs":14.71,"p95Ms":97.35,"cv":110.4,"rss":4.9,"binKiB":21},{"lang":"js","kind":"slower","x":5.18,"medianMs":83.58,"bestMs":70.81,"p95Ms":107.8,"cv":17.2,"rss":43.3},{"lang":"java","kind":"slower","x":6.68,"medianMs":107.8,"bestMs":93.57,"p95Ms":124.8,"cv":12.6,"rss":39.5,"binKiB":1},{"lang":"python","kind":"slower","x":31.05,"medianMs":501.5,"bestMs":493.4,"p95Ms":551.1,"cv":4.5,"rss":12.1}]} />
 
-_Updated 2026-12-09T14:36:41 by `python benchmarks/runner/run_benchmark.py --only matrix --reps 3`._
+_Updated 2026-12-12T23:50:57 by `python benchmarks/runner/run_benchmark.py --only matrix --reps 5`._
 
 ```text
   * matrix  expected = 128
 12922 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  rust        14.63    10.47   294.9  152.8  8.33x faster      4.9      839
-  goose       14.98    14.68   141.7  128.2  8.14x faster      3.5       58
-  cpp         16.73    16.60   129.1  119.9  7.28x faster      4.1       21
-  go          20.21    19.83   464.8  152.6  6.03x faster      6.0     1750
-  js          105.6    89.17   108.3   10.3  1.15x faster     41.0        -
-  java        113.1    110.7   127.7    7.9  1.08x faster     39.2        1
-  cp3         121.9    21.86   172.5   72.7      baseline      7.6      528
-  python      737.7    605.5   779.0   12.8  6.05x slower     12.0        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        12.55    10.52   200.6  169.3   1.29x faster      4.8      839
+  goose       13.27    12.69   95.37  123.0   1.22x faster      5.1       58
+  cp3         16.15    15.53   307.7  124.3       baseline      5.8      540
+  go          16.18    15.24   378.6  182.2   1.00x slower      6.6     1750
+  cpp         17.23    14.71   97.35  110.4   1.07x slower      4.9       21
+  js          83.58    70.81   107.8   17.2   5.18x slower     43.3        -
+  java        107.8    93.57   124.8   12.6   6.68x slower     39.5        1
+  python      501.5    493.4   551.1    4.5  31.05x slower     12.1        -
     +  output verified: 8/8 match oracle '128\n12922'
 
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 7.28x cpp (17 ms), tripwire 1.20x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 8.33x rust (15 ms), tripwire 1.20x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 6.03x go (20 ms), tripwire 1.00x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 1.15x js (106 ms), tripwire 1.00x
-gate: BIG WARN (fix this): matrix: cp3 122 ms is 1.08x java (113 ms), tripwire 1.00x
+gate: BIG WARN (fix this): matrix: cp3 16 ms is 1.29x rust (13 ms), tripwire 1.20x
 ```

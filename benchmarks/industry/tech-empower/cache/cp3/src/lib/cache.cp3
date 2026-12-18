@@ -1,31 +1,42 @@
-// lib/cache -- Redis cache for /cached-queries: one pooled redis-cp3
-// client (createClient(url, { concurrency: 16 }) -- 16 TCP connections,
-// commands dispatched round-robin by the pool, replies matched per
-// connection FIFO inside the package), created from CP3_REDIS_HOST/PORT
-// (defaults 127.0.0.1/6379; a bad port exits 2 exactly as lib/config
-// does for PostgreSQL). ALL `redis` package symbols are imported only
-// here. Requires redis-cp3 0.2.2+ (lockfile pins 0.2.2): its typed
-// lifecycle callbacks, single-flight connect(), and reconnect-after-
-// unexpected-close are what let this module stay small.
+// lib/cache -- Redis cache for /cached-queries: this worker's OWN
+// redis-cp3 client (createClient(url, { concurrency: 1 }) -- ONE TCP
+// connection, NOT shared with any other worker), created from
+// CP3_REDIS_HOST/PORT (defaults 127.0.0.1/6379; a bad port exits 2
+// exactly as lib/config does for PostgreSQL). ALL `redis` package
+// symbols are imported only here. Use redis-cp3 0.3.0 with CP3 0.4.1:
+// its typed lifecycle callbacks, single-flight
+// connect(), and reconnect-after-unexpected-close are what let this
+// module stay small.
 //
-// Concurrency design (replaces the old single-socket client behind a
-// global async FIFO mutex, which serialized every cache op across all
-// handlers and capped the case at ~51 req/s): cache operations run
-// concurrently with NO mutex -- the pooled client is the package's
-// designed-for-concurrent-commands surface, and each connection keeps
-// its own pending-reply FIFO, so concurrent GET/SETs cannot desync.
-// Safe on the entry's single event loop (index.cp3 pins threads:1 --
-// the pooled client wedges when dispatched cross-thread, hammer-verified
-// there); concurrency comes from interleaved awaits across handlers
-// and across the pool's connections, not from threads.
+// Per-worker ownership (cluster migration): module state is
+// thread_local in a worker unit, so the `client` below is created
+// once per worker thread (at that worker's module init) and is only
+// ever dispatched from that worker's own event loop. It replaces the
+// pre-migration design -- a single-loop threads:1 server sharing one
+// pooled client with concurrency:16 -- which existed because the
+// pooled client wedged when dispatched cross-thread (hammer-verified
+// then; see git history). With ownership per worker, multi-worker
+// scaling no longer needs the shared pool or the threads:1 pin.
 //
-// Connection lifecycle lives in the library now: connect() is
+// Why concurrency: 1 (not a pool): this worker's handlers issue cache
+// commands sequentially (GET, then on miss fetch + SET, each awaited),
+// so at most one command per request is ever in flight and the loop
+// interleaves other requests while it awaits its reply. Concurrent
+// requests' commands queue on the single connection and their replies
+// are matched FIFO inside the package -- no desync, no mutex.
+// Parallelism across requests comes from the workers themselves;
+// total Redis connections are workers x 1. Raise this only for a
+// handler that issues many parallel commands (Promise.all /
+// pipelining), which /cached-queries does not.
+//
+// Connection lifecycle lives in the library: connect() is
 // single-flight (concurrent ops share one attempt instead of racing a
 // second connect() onto one client), an unexpected socket loss emits
 // error/close and leaves the client reconnectable, and the next
-// connect()/command re-establishes the pool on this same instance.
-// The callbacks below only mirror that lifecycle into `clientReady`;
-// there is no client discarding or generation tracking any more.
+// connect()/command re-establishes the connection on this same
+// instance. The callbacks below only mirror that lifecycle into
+// `clientReady`; there is no client discarding or generation
+// tracking any more.
 //
 // Failures: cacheGetWorld returns the -1 sentinel on miss or any error
 // (non-integer cached text included); cacheSetWorld returns false on any
@@ -50,21 +61,23 @@ function redisUrl(): string {
   return `redis://${host}:${redisPort}`;
 }
 
-// Number of pooled TCP connections (package `concurrency` option): sized
-// to cover the 20-way concurrent load with headroom for pipelined ops.
-const POOL_CONNECTIONS: i32 = 16;
+// TCP connections for THIS worker's client (package `concurrency`
+// option): exactly 1 -- see the header for why a pool is neither
+// needed nor wanted on a per-worker loop.
+const CONNECTIONS: i32 = 1;
 
-// The shared pooled client, for the life of the process. (createClient
-// is inlined here rather than wrapped in a typed factory: importing the
-// RedisClient type name trips a cp3 frontend ordering bug inside the
-// package -- CP3302 'Fifo' -- probed live; the inferred type suffices.)
-const client = createClient(redisUrl(), { concurrency: POOL_CONNECTIONS });
+// This worker's own client, for the life of its worker thread.
+// (createClient is inlined here rather than wrapped in a typed
+// factory: importing the RedisClient type name trips a cp3 frontend
+// ordering bug inside the package -- CP3302 'Fifo' -- probed live;
+// the inferred type suffices.)
+const client = createClient(redisUrl(), { concurrency: CONNECTIONS });
 
 // Mirror of the library's lifecycle state, maintained by its callbacks:
 // ready flips true on "ready"; error/close/end (connection lost, failed
-// connect, dead pooled worker) flip it false. The next operation then
-// re-runs connect() -- single-flight in the library -- which either
-// rejoins the pool or reconnects it. ensureCacheClient re-syncs the
+// connect) flip it false. The next operation then re-runs connect() --
+// single-flight in the library -- which re-establishes the connection
+// on this same client instance. ensureCacheClient re-syncs the
 // mirror from client.isReady() after every connect attempt (and the
 // operation catch paths below do the same): a plain server error reply
 // (e.g. WRONGTYPE) rejects get/set with NO lifecycle event, and a
@@ -88,9 +101,9 @@ client.onEnd((): undefined => {
   return undefined;
 });
 
-// True once the shared client is connected. Concurrent callers share the
-// library's single in-flight connect() attempt; a failed attempt fails
-// soft (false) and the next operation retries.
+// True once this worker's client is connected. Concurrent callers share
+// the library's single in-flight connect() attempt; a failed attempt
+// fails soft (false) and the next operation retries.
 async function ensureCacheClient(): Promise<bool> {
   if (clientReady && client.isReady()) return true;
   try {
@@ -103,15 +116,17 @@ async function ensureCacheClient(): Promise<bool> {
   }
 }
 
-// Connect the shared pooled client before listen. A failure is not fatal:
-// the server still starts and /cached-queries falls back to PostgreSQL
-// (each operation retries the connect, see ensureCacheClient).
+// Connect this worker's own client at worker startup (kicked off by
+// app.cp3 without awaiting -- the entry arrow cannot be async). A
+// failure is not fatal: the server still starts and /cached-queries
+// falls back to PostgreSQL (each operation retries the connect, see
+// ensureCacheClient).
 export async function initCache(): Promise<undefined> {
   await ensureCacheClient();
   return undefined;
 }
 
-// --- operations (concurrent; no mutex -- see header) -------------------------
+// --- operations (interleaved on this worker's loop; no mutex -- see header) --
 
 // Flatten a redis GET reply at the boundary (the redis-cp3 package's own
 // flatten pattern): optionals lowered inline in an expression do not

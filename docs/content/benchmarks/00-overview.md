@@ -12,6 +12,6 @@ Custom Benchmarks are the benchmark cases maintained in this repository, grouped
 
 ## Industry Standard Benchmarks
 
-Industry-standard benchmark suites will be published in this section. Results are not yet available.
+Industry Standard Benchmarks publish TechEmpower FrameworkBenchmarks-style results recorded in this repository (plain, PostgreSQL, and cache cases), with per-case and per-route throughput charts and tables.
 
 [Industry Standard Benchmarks](./industry/index.md)

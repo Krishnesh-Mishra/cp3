@@ -61,7 +61,7 @@ The cp3 row: close behind the native pack after the P1 wave (1.08x C++ and
 1.25x Rust), 6.7x faster than V8 and ≈59x faster than CPython. The remaining
 native ratio is what the performance gate flags as `BIG WARN (fix this)`
 (D67 tiering); closing it is the performance wave's checklist - this table is
-the honest state of the beta-one codegen for f64-heavy loops, not an
+the honest state of the beta-one codegen for number-heavy loops, not an
 implementation trick. Pure CPython bytecode being ~64x behind C++ here is
 also the result, not a flaw in the entry. Rerun it on your machine - `python
 ../run_benchmark.py --only compute-single` - before quoting any of it.

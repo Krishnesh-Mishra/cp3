@@ -41,6 +41,8 @@ namespace cp3::detail {
 // explains why and is reported if the name is used).
 struct LinkedName {
     std::string cpp;                          // "cp3_mod_mathx::triple"
+    std::string classCpp;                     // qualified class type, when exported
+    const ClassDeclaration* classDecl = nullptr;
     const FunctionDeclaration* fn = nullptr;  // non-null when it is a function
     bool isAsync = false;
     // Whether the target declares type parameters (`export function f<T>`),

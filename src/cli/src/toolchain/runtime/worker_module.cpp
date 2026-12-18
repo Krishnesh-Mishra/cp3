@@ -136,6 +136,7 @@ struct WorkerResolver {
     std::unordered_map<std::string, WorkerChannel> channelByKey;
     std::set<std::string> usedNames;
     const CompileOptions& compile;
+    ModuleGraph* sharedGraph;
 
     std::string resolveSite(const WorkerPathSite& site);
     bool generateUnit(const fs::path& resolved, const WorkerPathSite& site,
@@ -210,6 +211,13 @@ bool WorkerResolver::generateUnit(const fs::path& resolved,
         return false;
     }
     const std::string moduleName = uniqueModuleName(site.literal, usedNames);
+    if (sharedGraph != nullptr) {
+        auto* root = sharedGraph->importWorkerGraph(std::move(*graph));
+        nameByKey[key] = moduleName;
+        siteNameByKey[key] = root->moduleName;
+        channelByKey[key] = *channel;
+        return true;
+    }
     std::string siteModuleName = moduleName;
     GeneratedModule module;
     if (hasProgramModules(*graph)) {
@@ -368,12 +376,13 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
                                    const fs::path& entryFolder,
                                    const std::string& entryModuleName,
                                    SourceManager& sm, bool lineDirectives,
-                                   const CompileOptions& compile) {
+                                   const CompileOptions& compile,
+                                   ModuleGraph* sharedGraph) {
     ResolvedWorkers out;
     CollectingDiagnosticSink sink;
     WorkerResolver resolver{sm,          lineDirectives, sink,
                             entryModuleName, entryFolder,   out,
-                            {},          {},             {}, {}, compile};
+                            {},          {},             {}, {}, compile, sharedGraph};
     for (const WorkerPathSite& site : sites) {
         const std::string moduleName = resolver.resolveSite(site);
         if (moduleName.empty()) continue;
@@ -389,7 +398,9 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
             siteName != resolver.siteNameByKey.end() ? siteName->second
                                                     : moduleName;
         workerSite.unitModuleName = site.unitModuleName;
-        workerSite.headerPath = workerHeaderPath(entryModuleName, moduleName);
+        if (sharedGraph == nullptr) {
+            workerSite.headerPath = workerHeaderPath(entryModuleName, moduleName);
+        }
         workerSite.in = channel->second.in;
         workerSite.out = channel->second.out;
         workerSite.inlineSite = false;

@@ -51,6 +51,8 @@ export function answer(): i32 {
 
 Consumers install your package and use a regular import. For a package named `native-demo`, call `answer()` after `import { answer } from "native-demo"`. An exported `i32` remains `i32` in every importing package. Choose widths that match the values your API represents, and document resources the caller must close, SDK status codes to handle, and operations that can block. [Types across a package boundary](../03-native-libraries/02-pass-values-and-bytes.md#types-across-a-package-boundary)
 
+If your package wraps a connection pool or client that consumers in multi-loop programs should share deliberately, see [Sharing one resource between loops](./03-sharing-a-resource.md) for the `shared: true` shape (`SharedResource` from `std/concurrency`), its key rules, and its `close`/`quit` adapter discipline.
+
 ## Try the public API
 
 From a separate application, run `cp3c link ../basickit` and import `basickit` just as an installed user would. A link lets you edit the library and immediately rebuild the consumer. Before publishing, also [install the actual .cp3pak](./02-build-and-publish.md#install-the-archive-locally) in a separate project and try the same import. For a native binding, [verify an SDK call from that installation](./02-build-and-publish.md#check-a-native-package-before-publishing).

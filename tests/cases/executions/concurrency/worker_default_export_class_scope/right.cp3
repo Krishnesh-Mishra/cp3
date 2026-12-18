@@ -1,0 +1,6 @@
+import { ClientOptions } from "./right-options.cp3";
+
+export function rightRead(): i32 {
+  const options = new ClientOptions();
+  return options.count;
+}

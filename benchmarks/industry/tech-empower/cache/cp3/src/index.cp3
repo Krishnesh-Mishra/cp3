@@ -1,39 +1,55 @@
-import { createServer } from "std/network";
+import { createServer } from "./cluster/index.cp3";
 import console from "std/console";
+import os from "std/os";
 import process from "std/process";
-import { handleCachedQueries } from "./controllers/worldController.cp3";
-import { initCache } from "./lib/cache.cp3";
-import { getRoutePaths } from "./routes/appRoutes.cp3";
+import { env } from "std/env";
 
-// tech-empower/cache (cp3 entry) -- the TechEmpower FrameworkBenchmarks
-// cached-queries test type against Redis + PostgreSQL, using
-// std/network for HTTP, the `postgres` package (async libpq client) for
-// the database miss path, and the `redis` package for the cache. The
-// other language entries in ../ (cpp, rust, go, js, java) implement the
-// same contract; see ../README.md for the exact wire definition.
+// index.cp3 -- the SUPERVISOR entry. It executes exactly once and does
+// NOT run the HTTP app: no routes, no PostgreSQL pool, no Redis client
+// are created here. It only parses the runner contract (port, worker
+// count), publishes the port to the workers through the process
+// environment, and hands off to the cluster wrapper in
+// ./cluster/index.cp3, which spawns one worker per count. Each worker
+// runs ./app.cp3 independently (its own module state, event loop, Redis
+// client and HTTP server) on the common port. See ../README.md in
+// ../../ (cache/) for the TechEmpower wire contract.
 //
-//   GET /cached-queries?queries=N -> 200 application/json [world, ...]
-//                               (N clamped 1..500; each randomNumber comes
-//                               from Redis key "world:<id>" when cached,
-//                               else PostgreSQL + cache fill; Redis errors
-//                               are misses)
-//   anything else             -> 404
+// Runner contract (preserved from the single-loop entry): the cache
+// runner (../runner.py, _build_cp3 + run_trial) builds this entry with
+// benchlib.try_cp3_build and launches the exe as `<exe> <port>` --
+// argv[1] is the HTTP port. run_trial also exports PORT=<same port>
+// (plus CP3_PG_* / CP3_REDIS_*), so under the runner argv[1] and the
+// PORT environment variable always agree. Resolution here:
 //
-// Port is argv[1] like every other entry (default 8080). PostgreSQL
-// settings come from the environment (CP3_PG_CONNINFO wins, else
-// CP3_PG_HOST/PORT/DB/USER/PASSWORD; see lib/config.cp3) and Redis from
-// CP3_REDIS_HOST/PORT (see lib/cache.cp3). Install the packages first:
+//   port:   argv[1] if present (strict u16 parse; garbage exits 2,
+//           exactly as the old single-loop entry did), else the PORT
+//           environment variable (invalid -> log + 8080), else 8080.
 //
-//   cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3
-//   cp3 install https://github.com/Krishnesh-Mishra/redis-cp3
+//   workers: argv[2] if present and parses as a positive integer
+//           (non-numeric is logged and ignored), else the CP3_WORKERS
+//           environment variable (same lenient parse), else os.cpus()
+//           (logical CPU count), minimum 1. Under `cp3c run`, argv[0]
+//           is the program path and argv[1] is the first program
+//           argument (verified by dumping argv; see
+//           examples/server-multithreaded/src/index.cp3) -- so the
+//           port is argv[1] here too, NEVER a scan for "the first
+//           numeric argument" (that would misread the port as the
+//           worker count).
 //
-// This file is the entry only: port parse, server creation, route
-// registration (thin adapter over the controller -- in cp3 0.4.0
-// app.get() registration only codegens for inline arrows in this
-// module; see types.cp3/routes/appRoutes.cp3 for the probed limits),
-// the 404 fallback, and listen. The handler lives in
-// controllers/worldController.cp3, data access in lib/db.cp3 + lib/cache.cp3,
-// and the path table in routes/appRoutes.cp3.
+// Publishing the port: before createServer() spawns any worker, the
+// supervisor writes the resolved port into the process environment
+// (process.env.set -- the program-wide env map in std/process, shared
+// by every thread in this process). Each worker then reads PORT from
+// that same map in ./app.cp3, so a manual `<exe> <port>` run (no PORT
+// in the OS environment) and a runner run (PORT exported) both land
+// the workers on the argv[1] port. This must happen BEFORE the first
+// `new Worker(...)` in the cluster wrapper.
+//
+// createServer() never returns in normal operation: it suspends
+// holding the worker handles (see ./cluster/index.cp3), and the await
+// below keeps the supervisor alive for the process lifetime. SIGINT /
+// SIGTERM run the wrapper's single shutdown handler, after which the
+// runtime ends the process and the worker threads end with it.
 
 let port: u16 = 8080;
 if (process.argv.length > 1) {
@@ -43,40 +59,46 @@ if (process.argv.length > 1) {
     console.error("Expected a port from 0 through 65535");
     process.exit(2);
   }
+} else {
+  try {
+    port = parseTo<u16>(env.get<string>("PORT", { default: "8080" }));
+  } catch {
+    console.error("ignoring invalid PORT value, using 8080");
+  }
 }
 
-// Single server thread, deliberately -- re-verified with the pooled
-// cache layer (lib/cache.cp3): threads:parseTo<u8>(os.cpus() - 1) with
-// the 16-connection pool WEDGES under 20-way concurrent
-// /cached-queries?queries=20 (10s hammer x3: round 1 = 61 ok / 20
-// client-timeout errors in 15.5s, rounds 2-3 = 2 ok / 20 errors --
-// concurrent requests hang until the client times out while sequential
-// probes still answer 200 and the process stays alive; cross-thread
-// dispatch into the pooled cp3 client's socket/promise state is the
-// suspect). The earlier single-socket design instead crashed outright
-// (access violation 0xC0000005) multi-threaded. threads:1 + pool passes
-// the same 3x hammer cleanly (725/917/1035 req/s, 0 errors, cache
-// warming across rounds) because the one event loop interleaves the
-// concurrent network waits -- do not re-enable multi-thread here
-// without re-running that hammer.
-const app = createServer({ threads: parseTo<u8>(1) });
+let threads: usize = os.cpus();
+if (threads < 1) {
+  threads = 1;
+}
+try {
+  const fromEnv: usize = parseTo<usize>(
+    env.get<string>("CP3_WORKERS", { default: "" })
+  );
+  if (fromEnv > 0) {
+    threads = fromEnv;
+  }
+} catch {
+  // CP3_WORKERS unset/garbage: argv[2] or os.cpus() below decides.
+}
+if (process.argv.length > 2) {
+  try {
+    const fromArgv: usize = parseTo<usize>(process.argv[2]);
+    if (fromArgv > 0) {
+      threads = fromArgv;
+    } else {
+      console.error(`ignoring non-positive worker count '${process.argv[2]}'`);
+    }
+  } catch {
+    console.error(`ignoring non-numeric worker count '${process.argv[2]}'`);
+  }
+}
 
-const routes = getRoutePaths();
+// Publish the argv[1]-wins port where every worker reads it (see the
+// header). Workers are threads in this process, so they share this
+// env map; the write lands before any worker is spawned.
+process.env.set("PORT", `${port}`);
 
-app.get(routes.cachedQueries, async (req, res) => {
-  const r = await handleCachedQueries(req.query.get("queries") ?? "1");
-  res.header("Content-Type", r.contentType).text(r.body, r.status);
-});
+console.log(`supervisor: starting ${threads} worker(s) on port ${port}`);
 
-// Anything that matched no route above.
-app.use((req, res, next) => {
-  res.status(404).text("not found");
-});
-
-// Connect the shared Redis client before listen (failure is soft: the
-// cache layer retries per operation and falls back to PostgreSQL).
-await initCache();
-
-app.listen(port, () => {
-  console.log(`tech-empower cp3 listening on http://127.0.0.1:${port}`);
-});
+await createServer({ threads: threads });

@@ -33,12 +33,12 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 | `CP3409` | error | Excess property on a fresh literal | Remove/rename the extra field, or extend the shape deliberately |
 | `CP3410` | error | Missing required property | Supply the field the shape demands |
 | `CP3411` | error | Mixed numeric kinds; numeric conversions must be explicit | Convert one side explicitly with `parseTo<T>(x)` (or a checked `x as T` for numerics) |
-| `CP3412` | error | Generic constraint not satisfied | Supply a type argument that meets the `extends` bound (see [Generics](/language/13-generics)) |
+| `CP3412` | error | Generic constraint not satisfied | Supply a type argument that meets the `extends` bound (see [Generics](/language/10-generics)) |
 | `CP3414` | error | Unknown or retired type | Use a supported scalar type such as `f64`, `i32`, or `u64`, and use `bool` for logical values. |
 | `CP3415` | error | Invalid condition (a `void` condition) | Give the condition a boolean (or nullish-guard) kind |
-| `CP3416` | error | No matching overload | Some overload exists, none accepts these arguments — adjust the call or add the overload (see [Functions](/language/10-functions-and-closures/02-function-parameters)) |
+| `CP3416` | error | No matching overload | Some overload exists, none accepts these arguments — adjust the call or add the overload (see [Functions](/language/08-functions-and-closures/02-function-parameters)) |
 | `CP3420` / `CP3421` | error | Retired spellings `void` / `unknown` | `undefined`; concrete type or `object` — see [Retired type names](/language/03-data-types/04-rejected-type-names) |
-| `CP3504` | error | Function can fall off the end without returning | Return on every path, or annotate the result `undefined` (see [Functions](/language/10-functions-and-closures/01-declaring-and-calling-functions)) |
+| `CP3504` | error | Function can fall off the end without returning | Return on every path, or annotate the result `undefined` (see [Functions](/language/08-functions-and-closures/01-declaring-and-calling-functions)) |
 | `CP3506` | error | `await` outside an async function or the top level | Mark the function `async`, or move the `await` to the top level |
 | `CP3507` | error | Destructuring declaration without an initializer (function-local) | Give the pattern a source value — see [Destructuring](/language/02-variables-and-constants/06-destructuring) |
 | `CP3520` | warning | Loose `==` against a nullish literal | Use `===` per flavour (`undefined` and `null` are different kinds) |
@@ -66,7 +66,7 @@ Each commented line fails for the reason its neighbouring comment states. Notice
 
 ## The two "impossible-looking" mismatches
 
-1. **Freshness.** `{ id: 1, value: [1], extra: true }` assigned directly to a `SomeType` annotation fails with an excess-property error naming `extra`, while the same object stored in a variable first assigns cleanly. The literal is fresh and checked exactly; the variable is checked structurally (required fields must match, extras tolerated). See [Object shapes](/language/11-objects-and-custom-types/02-object-shapes-and-interfaces).
+1. **Freshness.** `{ id: 1, value: [1], extra: true }` assigned directly to a `SomeType` annotation fails with an excess-property error naming `extra`, while the same object stored in a variable first assigns cleanly. The literal is fresh and checked exactly; the variable is checked structurally (required fields must match, extras tolerated). See [Object shapes](/language/05-values-and-objects/objects/02-object-shapes-and-interfaces).
 2. **Retired spellings.** `number` and `boolean` are not CP3 types; use `f64` and `bool` (and fixed-width spellings such as `i32`/`u64` where the width matters). See [Numeric types](/language/04-numbers/02-native-fixed-width-types).
 
 ## Common pitfalls

@@ -1,0 +1,8 @@
+import console from "std/console";
+import { Worker } from "std/concurrency";
+import { left } from "./left.cp3";
+
+console.log(left());
+const worker = new Worker("./worker.cp3");
+console.log(await worker.request("run"));
+worker.terminate();

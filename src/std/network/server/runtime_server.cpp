@@ -21,6 +21,7 @@
 #include "cp3/std/network.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -41,6 +42,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #endif
+#include "cp3/parallel/worker.hpp"
 #include <openssl/ssl.h>  // SSL_get_fd (ensureNoDelay, TLS flavor)
 
 #include "cp3/std/json.hpp"
@@ -49,6 +51,12 @@
 #include "runtime_server_internal.hpp"
 
 namespace cp3::runtime::network {
+#if defined(_WIN32)
+namespace detail {
+int listenSharedWindows(const std::shared_ptr<ServerImpl>& impl,
+                        const std::string& host, int port);
+}
+#endif
 namespace {
 
 using NativeRequest = detail::NativeRequest;
@@ -785,44 +793,12 @@ void completeCloseNow(const std::shared_ptr<ServerImpl>& impl) {
     invokeCloseCallbacks(callbacks);
 }
 
-/// Final release for a scaled server: the existing scaledClose (join the
-/// child loops) plus the callbacks. Scaled drains are a deviation: the
-/// per-loop listeners/workers stop together rather than draining per socket.
-void completeScaledClose(const std::shared_ptr<ServerImpl>& impl) {
-    if (!impl) return;
-    std::vector<std::function<void()>> callbacks;
-    {
-        std::lock_guard<std::mutex> lock(impl->closeMutex);
-        if (impl->closeCompleted) return;
-        impl->closeCompleted = true;
-        callbacks = impl->closeCallbacks;
-        impl->closeCallbacks.clear();
-        impl->idleSockets.clear();
-        impl->noDelaySockets.clear();
-    }
-    detail::scaledClose(impl);
-    invokeCloseCallbacks(callbacks);
-}
-
-/// Schedules drain completion once (guarded by `closeScheduled`): a short
-/// timer on the single-loop server (the callback is asynchronous and lands
-/// after the client processed the response that drained the last request),
-/// a hop to the main loop for scaled servers.
+/// Schedules drain completion once after the client can read its response.
 void scheduleCloseCompletion(const std::shared_ptr<ServerImpl>& impl) {
     {
         std::lock_guard<std::mutex> lock(impl->closeMutex);
         if (impl->closeCompleted || impl->closeScheduled) return;
         impl->closeScheduled = true;
-    }
-    if (impl->scaled) {
-        EventLoop* mainLoop = impl->mainLoop;
-        if (mainLoop != nullptr &&
-            impl->mainThread != std::this_thread::get_id()) {
-            mainLoop->postFromThread([impl] { completeScaledClose(impl); });
-        } else {
-            completeScaledClose(impl);
-        }
-        return;
     }
     ensureLoop();
     currentLoop().addTimer(5, [impl] { completeCloseNow(impl); });
@@ -839,10 +815,15 @@ void maybeScheduleWhenDrained(const std::shared_ptr<ServerImpl>& impl) {
 }
 
 /// Stops accepting NEW connections only (the held listen socket closes;
-/// live connections keep draining). No-op when no token was stored (scaled
-/// servers keep their per-loop listeners — see completeScaledClose).
+/// live connections keep draining).
 void stopListenerOnly(const std::shared_ptr<ServerImpl>& impl) {
     if (!impl) return;
+#if defined(_WIN32)
+    if (auto stop = std::exchange(impl->stopSharedListener, {})) {
+        stop();
+        return;
+    }
+#endif
     void* token = nullptr;
     bool ssl = false;
     {
@@ -1375,6 +1356,19 @@ HttpServer::HttpServer() : impl_(std::make_shared<detail::ServerImpl>()) {
     // createServer({tls}) has had a chance to set TLS material.
 }
 
+HttpServer::HttpServer(double threads) {
+    if (!std::isfinite(threads) || threads < 1.0 || threads != std::floor(threads)) {
+        throw Thrown::make("std/network: createServer threads must be an integer >= 1");
+    }
+    if (threads > 1.0) {
+        throw Thrown::make(
+            "std/network: createServer() no longer accepts threads > 1. Use a Worker cluster "
+            "from std/concurrency (cp3 create server-multithreaded <app>).");
+    }
+    impl_ = std::make_shared<detail::ServerImpl>();
+    ensureLoop();
+}
+
 void HttpServer::addRouteImpl(const char* method, const std::string& path,
                               detail::RouteFn handler) const {
     if (!impl_ || !handler) return;
@@ -1526,14 +1520,6 @@ namespace {
 void listenImpl(const std::shared_ptr<detail::ServerImpl>& impl, double port,
                 const std::string& host, std::function<void()> callback) {
     if (!impl || impl->listening) return;
-    if (impl->scaled) {
-        // Host/backlog forms on a scaled server: the child loops bind the
-        // resolved port on all interfaces (documented deviation).
-        detail::scaledListen(impl, port, callback);
-        impl->boundPort = impl->requestedPort;
-        if (impl->boundPort > 0 && impl->listeningHandler) impl->listeningHandler();
-        return;
-    }
     if (impl->ssl) {
         if (impl->sslApp == nullptr) {
             ensureLoop();
@@ -1555,12 +1541,14 @@ void listenImpl(const std::shared_ptr<detail::ServerImpl>& impl, double port,
     if (impl->ssl) detail::installWildcardRoute<true>(impl, sslApp);
     else detail::installWildcardRoute<false>(impl, plainApp);
     const int bound = static_cast<int>(port);
-    auto done = [impl, callback](us_listen_socket_t* socket) {
+    bool boundSuccessfully = false;
+    auto done = [impl, callback, &boundSuccessfully](us_listen_socket_t* socket) {
         if (socket != nullptr) {
             // Held for a listen-only stop during a graceful drain.
             std::lock_guard<std::mutex> lock(impl->closeMutex);
             impl->listenSocket = socket;
             impl->listenSocketClosed = false;
+            boundSuccessfully = true;
         }
         if (socket == nullptr) {
             impl->listening = false;
@@ -1575,10 +1563,32 @@ void listenImpl(const std::shared_ptr<detail::ServerImpl>& impl, double port,
         }
         impl->boundPort = static_cast<int>(us_socket_local_port(
             impl->ssl ? 1 : 0, reinterpret_cast<us_socket_t*>(socket)));
+        if (auto* cleanup = ::cp3::runtime::detail::workerCleanup) {
+            cleanup->push_back([weak = std::weak_ptr(impl)] {
+                if (auto live = weak.lock(); live && !live->closeCompleted) {
+                    stopListenerOnly(live);
+                    completeCloseNow(live);
+                }
+            });
+        }
         if (callback) callback();
         if (impl->listeningHandler) impl->listeningHandler();
     };
     try {
+#if defined(_WIN32)
+        if (::cp3::runtime::detail::workerCleanup != nullptr) {
+            const int listeningPort = detail::listenSharedWindows(impl, host, bound);
+            if (listeningPort == 0) {
+                done(nullptr);
+                return;
+            }
+            impl->boundPort = listeningPort;
+            boundSuccessfully = true;
+            if (callback) callback();
+            if (impl->listeningHandler) impl->listeningHandler();
+            return;
+        }
+#endif
         if (impl->ssl) {
             if (!host.empty()) sslApp->listen(host, bound, done);
             else sslApp->listen(bound, done);
@@ -1587,9 +1597,11 @@ void listenImpl(const std::shared_ptr<detail::ServerImpl>& impl, double port,
             else plainApp->listen(bound, done);
         }
     } catch (...) {
-        // Binding failed: undo the pending-work retain before rethrowing.
-        impl->listening = false;
-        releaseNetwork();
+        // Throwing from a user callback must leave a bound server tracked.
+        if (impl->listening && !boundSuccessfully) {
+            impl->listening = false;
+            releaseNetwork();
+        }
         throw;
     }
 }
@@ -1720,24 +1732,7 @@ void HttpServer::close() const { close(std::function<void()>{}); }
 
 void HttpServer::close(std::function<void()> callback) const {
     if (!impl_) return;
-    if (impl_->scaled) {
-        // Scaled deviation: per-loop listeners stop together via the
-        // existing scaledClose (no per-socket drain); any queued callback
-        // fires after the joins (on this thread, or deferred by scaledClose
-        // when called from a child handler).
-        bool force = false;
-        {
-            std::lock_guard<std::mutex> lock(impl_->closeMutex);
-            if (impl_->closeCompleted) return;
-            force = impl_->drainingClose;
-            impl_->drainingClose = true;
-            impl_->closeScheduled = true;
-            if (callback) impl_->closeCallbacks.push_back(std::move(callback));
-        }
-        (void)force;
-        completeScaledClose(impl_);
-        return;
-    }
+
     bool force = false;
     {
         std::lock_guard<std::mutex> lock(impl_->closeMutex);

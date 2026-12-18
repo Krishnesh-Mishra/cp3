@@ -1,0 +1,10 @@
+{
+  "title": "SharedResource in practice",
+  "defaultOpen": false,
+  "pages": [
+    "custom-tcp",
+    "child-process-coordinator",
+    "package-authoring",
+    "finalizing"
+  ]
+}

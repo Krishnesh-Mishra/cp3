@@ -1,0 +1,118 @@
+import { createServer } from "std/network";
+import console from "std/console";
+import { env } from "std/env";
+import { handleCachedQueries } from "./controllers/worldController.cp3";
+import { initCache } from "./lib/cache.cp3";
+import { getRoutePaths } from "./routes/appRoutes.cp3";
+
+// app.cp3 -- the WORKER application for the TechEmpower cache entry:
+// the file-worker entry the supervisor spawns once per worker (see
+// ./cluster/index.cp3). This is the old single-loop entry's body,
+// moved here unchanged in behavior and given per-worker ownership of
+// its clients:
+//
+//   GET /cached-queries?queries=N -> 200 application/json [world, ...]
+//                               (N clamped 1..500; each randomNumber comes
+//                               from Redis key "world:<id>" when cached,
+//                               else PostgreSQL + cache fill; Redis errors
+//                               are misses)
+//   anything else             -> 404
+//
+// (No other routes: the runner's readiness probe polls
+// /cached-queries?queries=1, and this entry never exposed /healthz.)
+//
+// How a worker entry differs from an ordinary entry file (actual
+// `new Worker(...)` API, spec 13 / D80 -- mirror of
+// examples/server-multithreaded/src/app.cp3):
+//
+//   * `Worker` is an AMBIENT global constructor: there is no
+//     `import { Worker } from "std/worker"`.
+//   * A file worker must default-export ONE arrow whose single
+//     parameter is annotated `thread: Thread<In, Out>`. That arrow is
+//     the worker's entry point: it runs once, on the worker's own OS
+//     thread, when the supervisor creates the worker. Everything this
+//     file normally does at top level goes inside that arrow (or in
+//     module-level state the runtime re-initializes per worker --
+//     module state is thread_local in a worker unit, so every worker
+//     gets its own copy; that is what gives each worker its OWN
+//     Redis client, see lib/cache.cp3).
+//   * The arrow must NOT be `async` (CP3914) and takes no type args.
+//
+// Per-worker clients:
+//
+//   * Redis: this worker creates its OWN non-shared client in
+//     lib/cache.cp3 (createClient(url, { concurrency: 1 })), connected
+//     at worker startup below via initCache(). Concurrency 1 is enough
+//     on this worker's single event loop: handlers issue GET/SET
+//     sequentially (awaited), and while one command awaits its reply
+//     the loop interleaves other requests whose commands queue on the
+//     one connection's FIFO. Total Redis connections are
+//     workers x 1, never workers x pool-size. Because no client ever
+//     crosses a thread boundary, the cross-thread pooled-client wedge
+//     that forced the old threads:1 + shared-pool:16 compromise
+//     (hammer-verified in git history) cannot occur: concurrent
+//     /cached-queries load spreads across workers, each with its own
+//     loop and its own client.
+//
+//   * PostgreSQL: the worker graph initializes the postgres package's
+//     module state per worker. lib/db.cp3 configures one connection in
+//     that worker's pool for cache misses.
+//
+// The channel types are f64 in both directions. This entry uses the
+// channel only for a one-value "started" ping (1) from each worker to
+// the supervisor; HTTP traffic never crosses it. Correctness never
+// depends on which worker serves a request: workers are stateless
+// apart from their clients, and the shared truth (PostgreSQL rows,
+// Redis keys) lives in the external services.
+
+export default (thread: Thread<f64, f64>) => {
+  // One event loop, one HTTP server per worker: createServer() with no
+  // options is the single-loop server (the `{ threads: 1 }` spelling
+  // means the same). Multicore scaling comes from the supervisor
+  // spawning more workers, not from this option. Never reintroduce a
+  // multi-thread std/network server here: that was the other half of
+  // the old compromise this migration removes.
+  const app = createServer();
+
+  const routes = getRoutePaths();
+
+  // Thin adapter over the controller (registration only codegens for
+  // inline arrows in the entry module; see types.cp3/appRoutes.cp3).
+  app.get(routes.cachedQueries, async (req, res) => {
+    const r = await handleCachedQueries(req.query.get("queries") ?? "1");
+    res.header("Content-Type", r.contentType).text(r.body, r.status);
+  });
+
+  // Anything that matched no route above.
+  app.use((req, res, next) => {
+    res.status(404).text("not found");
+  });
+
+  // The port comes from the process environment (PORT, default 8080).
+  // Workers are threads in the supervisor's process, so they read the
+  // same env map the supervisor resolved and published from argv[1]
+  // (see ./index.cp3) -- under the runner that is the trial port,
+  // exported both as argv[1] and as PORT.
+  let port: u16 = 8080;
+  try {
+    port = parseTo<u16>(env.get<string>("PORT", { default: "8080" }));
+  } catch {
+    console.error("worker: ignoring invalid PORT value, using 8080");
+  }
+
+  // Connect this worker's OWN Redis client at worker startup. The
+  // entry arrow cannot be async (CP3914), so initCache() is kicked
+  // off without awaiting it: a failure is soft by design (the cache
+  // layer retries per operation and falls back to PostgreSQL -- see
+  // lib/cache.cp3), and the first request's ensureCacheClient await
+  // joins the same single-flight attempt anyway. The runner's
+  // readiness probe (/cached-queries?queries=1) therefore doubles as
+  // the connect handshake.
+  initCache();
+
+  app.listen(port, () => {
+    const boundPort = app.addressPort();
+    console.log(`worker listening on http://127.0.0.1:${boundPort}`);
+    thread.postMessage(parseTo<f64>(boundPort));
+  });
+};

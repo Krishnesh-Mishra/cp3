@@ -62,28 +62,24 @@ temporary-based iteration, the same per-row fold and the same output.
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":4.57,"medianMs":38.2,"bestMs":37.83,"p95Ms":201.9,"cv":102.1,"rss":4.3,"binKiB":57},{"lang":"rust","kind":"faster","x":4.55,"medianMs":38.34,"bestMs":36.61,"p95Ms":382.8,"cv":130.7,"rss":4.7,"binKiB":838},{"lang":"cpp","kind":"faster","x":4.36,"medianMs":40.03,"bestMs":37.6,"p95Ms":195.7,"cv":99.4,"rss":4.7,"binKiB":19},{"lang":"go","kind":"faster","x":3.12,"medianMs":55.87,"bestMs":34.66,"p95Ms":697.3,"cv":143.4,"rss":6,"binKiB":1750},{"lang":"js","kind":"faster","x":1.53,"medianMs":114.3,"bestMs":106.6,"p95Ms":119,"cv":5.5,"rss":40.1},{"lang":"java","kind":"faster","x":1.44,"medianMs":121.1,"bestMs":110.6,"p95Ms":136.9,"cv":10.8,"rss":39.2,"binKiB":1},{"lang":"cp3","kind":"baseline","x":null,"medianMs":174.5,"bestMs":37.53,"p95Ms":219.5,"cv":65.9,"rss":6.3,"binKiB":522},{"lang":"python","kind":"slower","x":6.46,"medianMs":1126.6,"bestMs":1115.9,"p95Ms":1150.2,"cv":1.6,"rss":11}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":1.02,"medianMs":33.22,"bestMs":32.18,"p95Ms":394.9,"cv":153.8,"rss":6,"binKiB":1750},{"lang":"cp3","kind":"baseline","x":null,"medianMs":33.91,"bestMs":31.95,"p95Ms":271.8,"cv":101.3,"rss":6.6,"binKiB":518},{"lang":"rust","kind":"slower","x":1.02,"medianMs":34.66,"bestMs":31.05,"p95Ms":195.3,"cv":110.7,"rss":4.7,"binKiB":838},{"lang":"goose","kind":"slower","x":1.04,"medianMs":35.18,"bestMs":32.38,"p95Ms":114.1,"cv":69.3,"rss":4.3,"binKiB":57},{"lang":"cpp","kind":"slower","x":1.06,"medianMs":35.99,"bestMs":34.37,"p95Ms":106.7,"cv":63.9,"rss":4.7,"binKiB":19},{"lang":"js","kind":"slower","x":2.59,"medianMs":87.82,"bestMs":86.34,"p95Ms":89.05,"cv":1.2,"rss":43},{"lang":"java","kind":"slower","x":3.39,"medianMs":115.1,"bestMs":100.6,"p95Ms":148.7,"cv":15.1,"rss":38.9,"binKiB":1},{"lang":"python","kind":"slower","x":34.13,"medianMs":1157.2,"bestMs":1123.9,"p95Ms":1160.4,"cv":1.3,"rss":11}]} />
 
-_Updated 2026-12-09T15:26:14 by `python benchmarks/runner/run_benchmark.py --only mandelbrot --reps 3`._
+_Updated 2026-12-12T23:50:22 by `python benchmarks/runner/run_benchmark.py --only mandelbrot --reps 5`._
 
 ```text
   * mandelbrot  expected = 600
 3284 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  goose       38.20    37.83   201.9  102.1  4.57x faster      4.3       57
-  rust        38.34    36.61   382.8  130.7  4.55x faster      4.7      838
-  cpp         40.03    37.60   195.7   99.4  4.36x faster      4.7       19
-  go          55.87    34.66   697.3  143.4  3.12x faster      6.0     1750
-  js          114.3    106.6   119.0    5.5  1.53x faster     40.1        -
-  java        121.1    110.6   136.9   10.8  1.44x faster     39.2        1
-  cp3         174.5    37.53   219.5   65.9      baseline      6.3      522
-  python     1126.6   1115.9  1150.2    1.6  6.46x slower     11.0        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  go          33.22    32.18   394.9  153.8   1.02x faster      6.0     1750
+  cp3         33.91    31.95   271.8  101.3       baseline      6.6      518
+  rust        34.66    31.05   195.3  110.7   1.02x slower      4.7      838
+  goose       35.18    32.38   114.1   69.3   1.04x slower      4.3       57
+  cpp         35.99    34.37   106.7   63.9   1.06x slower      4.7       19
+  js          87.82    86.34   89.05    1.2   2.59x slower     43.0        -
+  java        115.1    100.6   148.7   15.1   3.39x slower     38.9        1
+  python     1157.2   1123.9  1160.4    1.3  34.13x slower     11.0        -
     +  output verified: 8/8 match oracle '600\n3284'
 
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 4.36x cpp (40 ms), tripwire 1.20x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 4.55x rust (38 ms), tripwire 1.20x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 3.12x go (56 ms), tripwire 1.00x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 1.53x js (114 ms), tripwire 1.00x
-gate: BIG WARN (fix this): mandelbrot: cp3 174 ms is 1.44x java (121 ms), tripwire 1.00x
+gate: BIG WARN (fix this): mandelbrot: cp3 34 ms is 1.02x go (33 ms), tripwire 1.00x
 ```

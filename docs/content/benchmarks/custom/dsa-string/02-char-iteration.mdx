@@ -97,27 +97,25 @@ spellings forced by each language differ:
 
 ## Results
 
-<CaseResults data={[{"lang":"go","kind":"faster","x":5.02,"medianMs":32.55,"bestMs":31.65,"p95Ms":494.3,"cv":143.3,"rss":14.7,"binKiB":1752},{"lang":"cpp","kind":"faster","x":4.98,"medianMs":32.8,"bestMs":32.31,"p95Ms":111,"cv":77.1,"rss":12.3,"binKiB":21},{"lang":"goose","kind":"faster","x":4.7,"medianMs":34.76,"bestMs":32.49,"p95Ms":178.2,"cv":102,"rss":11.5,"binKiB":57},{"lang":"rust","kind":"faster","x":4.35,"medianMs":37.58,"bestMs":36.1,"p95Ms":291.8,"cv":120.8,"rss":12.3,"binKiB":839},{"lang":"java","kind":"faster","x":1.6,"medianMs":102.1,"bestMs":100.4,"p95Ms":113.7,"cv":6.9,"rss":45.7,"binKiB":1},{"lang":"cp3","kind":"baseline","x":null,"medianMs":163.5,"bestMs":47.04,"p95Ms":191.7,"cv":57.2,"rss":22.3,"binKiB":526},{"lang":"js","kind":"slower","x":1.54,"medianMs":252,"bestMs":244.4,"p95Ms":260.3,"cv":3.1,"rss":95.9},{"lang":"python","kind":"slower","x":5.98,"medianMs":977.9,"bestMs":974.7,"p95Ms":1002.8,"cv":1.6,"rss":27}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":1.29,"medianMs":21.79,"bestMs":21.36,"p95Ms":136.4,"cv":115.1,"rss":14.7,"binKiB":1752},{"lang":"goose","kind":"faster","x":1.03,"medianMs":27.13,"bestMs":26.3,"p95Ms":71.95,"cv":55.7,"rss":12.1,"binKiB":57},{"lang":"cp3","kind":"baseline","x":null,"medianMs":28.06,"bestMs":25.94,"p95Ms":148.2,"cv":86.1,"rss":14.4,"binKiB":528},{"lang":"rust","kind":"slower","x":1.35,"medianMs":37.85,"bestMs":35.42,"p95Ms":209.6,"cv":107.9,"rss":12.4,"binKiB":839},{"lang":"cpp","kind":"slower","x":1.51,"medianMs":42.45,"bestMs":35.73,"p95Ms":101.9,"cv":51.9,"rss":12.3,"binKiB":21},{"lang":"js","kind":"slower","x":6.15,"medianMs":172.6,"bestMs":168.2,"p95Ms":185.5,"cv":3.8,"rss":98.1},{"lang":"java","kind":"slower","x":8.7,"medianMs":244.1,"bestMs":219.2,"p95Ms":358.5,"cv":21.5,"rss":46.6,"binKiB":1},{"lang":"python","kind":"failed","x":null,"note":"run failed: [runner] command timed out after 900s and was killed"}]} />
 
-_Updated 2026-12-09T15:36:19 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-13T09:14:24 by `python benchmarks/runner/run_benchmark.py --only char-iteration --reps 5`._
 
 ```text
   * char-iteration  expected = 1000000
 40484 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
   -------------------------------------------------------------------------
-  go          32.55    31.65   494.3  143.3  5.02x faster     14.7     1752
-  cpp         32.80    32.31   111.0   77.1  4.98x faster     12.3       21
-  goose       34.76    32.49   178.2  102.0  4.70x faster     11.5       57
-  rust        37.58    36.10   291.8  120.8  4.35x faster     12.3      839
-  java        102.1    100.4   113.7    6.9  1.60x faster     45.7        1
-  cp3         163.5    47.04   191.7   57.2      baseline     22.3      526
-  js          252.0    244.4   260.3    3.1  1.54x slower     95.9        -
-  python      977.9    974.7  1002.8    1.6  5.98x slower     27.0        -
-    +  output verified: 8/8 match oracle '1000000\n40484'
+  go          21.79    21.36   136.4  115.1  1.29x faster     14.7     1752
+  goose       27.13    26.30   71.95   55.7  1.03x faster     12.1       57
+  cp3         28.06    25.94   148.2   86.1      baseline     14.4      528
+  rust        37.85    35.42   209.6  107.9  1.35x slower     12.4      839
+  cpp         42.45    35.73   101.9   51.9  1.51x slower     12.3       21
+  js          172.6    168.2   185.5    3.8  6.15x slower     98.1        -
+  java        244.1    219.2   358.5   21.5  8.70x slower     46.6        1
+  python          -        -       -      -             -     27.8        -
+    x python  run failed: [runner] command timed out after 900s and was killed
+    +  output verified: 7/7 match oracle '1000000\n40484'
 
-gate: BIG WARN (fix this): char-iteration: cp3 163 ms is 4.98x cpp (33 ms), tripwire 1.20x
-gate: BIG WARN (fix this): char-iteration: cp3 163 ms is 4.35x rust (38 ms), tripwire 1.20x
-gate: BIG WARN (fix this): char-iteration: cp3 163 ms is 5.02x go (33 ms), tripwire 1.00x
-gate: BIG WARN (fix this): char-iteration: cp3 163 ms is 1.60x java (102 ms), tripwire 1.00x
+gate: BIG WARN (fix this): char-iteration: cp3 28 ms is 1.29x go (22 ms), tripwire 1.00x
 ```

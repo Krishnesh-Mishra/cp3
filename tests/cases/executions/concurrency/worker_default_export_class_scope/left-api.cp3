@@ -1,0 +1,9 @@
+import { ClientOptions } from "./left-options.cp3";
+
+function describe(options: ClientOptions): string {
+  return options.label;
+}
+
+// The default export's object model must spell ClientOptions from this
+// module's imports, even after the worker's other modules have been emitted.
+export default { describe };

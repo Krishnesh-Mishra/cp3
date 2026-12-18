@@ -9,7 +9,7 @@ Each row also links back to the tutorial chapter that treats the same surface in
 
 | Area | What is inside |
 | --- | --- |
-| [Language APIs](./language-apis/00-overview.md) | Things that are always available with no import: text (`String`), numbers (`Number`), lists (`Array`), objects (`Object`), fixed-size number lists (typed arrays), `Promise`, `Map`/`Set`, `EventEmitter`, `parallel.*`, and everyday global functions. |
+| [Language APIs](./language-apis/00-overview.md) | Things that are always available with no import: text (`String`), numbers (`Number`), lists (`Array`), objects (`Object`), fixed-size number lists (typed arrays), `Promise`, `Map`/`Set`, `EventEmitter`, and everyday global functions. Threading (`parallel.*`, workers, `SharedResource`) is documented on the [standard-library concurrency page](./standard-library/concurrency.md). |
 | [Standard library APIs](./standard-library/00-overview.md) | Modules imported with a statement such as `import fs from "std/fs"`: files, paths, math, dates, JSON, crypto, networking, and more — one page per module. |
 | [Error codes](./error-codes/00-overview.md) | Every numbered diagnostic the compiler can print (for example `CP3401`). Each code has its own page stating what went wrong and how to correct it, with a minimal example. |
 

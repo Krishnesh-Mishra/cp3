@@ -95,22 +95,23 @@ Rerun the tier with `python benchmarks/runner/run_benchmark.py --only buffer-cop
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":1.46,"medianMs":20.97,"bestMs":18.99,"p95Ms":224.5,"cv":153.2,"rss":4.5,"binKiB":841},{"lang":"cp3","kind":"baseline","x":null,"medianMs":30.54,"bestMs":26.79,"p95Ms":217.7,"cv":116,"rss":6.4,"binKiB":520},{"lang":"go","kind":"slower","x":2.2,"medianMs":67.17,"bestMs":54.22,"p95Ms":603.8,"cv":145.3,"rss":59.9,"binKiB":1752},{"lang":"python","kind":"slower","x":3.17,"medianMs":96.69,"bestMs":69.65,"p95Ms":157.6,"cv":28.7,"rss":11.7},{"lang":"cpp","kind":"slower","x":3.36,"medianMs":102.6,"bestMs":23.18,"p95Ms":175.1,"cv":55.9,"rss":4.5,"binKiB":24},{"lang":"java","kind":"slower","x":5.34,"medianMs":163.2,"bestMs":150.7,"p95Ms":172.2,"cv":4.3,"rss":264.5,"binKiB":1},{"lang":"js","kind":"slower","x":8.73,"medianMs":266.6,"bestMs":240.1,"p95Ms":340.7,"cv":11.6,"rss":115.8}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.37,"medianMs":17.11,"bestMs":16.87,"p95Ms":168.9,"cv":141.8,"rss":4.8,"binKiB":839},{"lang":"cpp","kind":"faster","x":1.09,"medianMs":21.5,"bestMs":19.64,"p95Ms":183,"cv":105,"rss":4.8,"binKiB":21},{"lang":"cp3","kind":"baseline","x":null,"medianMs":23.47,"bestMs":21.87,"p95Ms":229.8,"cv":107.6,"rss":6.9,"binKiB":568},{"lang":"python","kind":"slower","x":3.25,"medianMs":76.15,"bestMs":74.03,"p95Ms":98.45,"cv":14.9,"rss":11.8},{"lang":"go","kind":"slower","x":4.39,"medianMs":103,"bestMs":81.2,"p95Ms":442.7,"cv":88.9,"rss":65.2,"binKiB":1753},{"lang":"java","kind":"slower","x":7.31,"medianMs":171.5,"bestMs":169.6,"p95Ms":180.8,"cv":2.7,"rss":264.1,"binKiB":1},{"lang":"js","kind":"slower","x":13.09,"medianMs":307.1,"bestMs":275.3,"p95Ms":328.9,"cv":8.2,"rss":112.6}]} />
 
-_Updated 2026-12-03T23:38:54 by `python benchmarks/runner/run_benchmark.py --reps 10 --seconds 10`._
+_Updated 2026-12-13T16:38:10 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
   ◆ buffer-copy  expected = 688024 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  ─────────────────────────────────────────────────────────────────────────
-  rust        20.97    18.99   224.5  153.2  1.46x faster      4.5      841
-  cp3         30.54    26.79   217.7  116.0      baseline      6.4      520
-  go          67.17    54.22   603.8  145.3  2.20x slower     59.9     1752
-  python      96.69    69.65   157.6   28.7  3.17x slower     11.7        -
-  cpp         102.6    23.18   175.1   55.9  3.36x slower      4.5       24
-  java        163.2    150.7   172.2    4.3  5.34x slower    264.5        1
-  js          266.6    240.1   340.7   11.6  8.73x slower    115.8        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  ──────────────────────────────────────────────────────────────────────────
+  rust        17.11    16.87   168.9  141.8   1.37x faster      4.8      839
+  cpp         21.50    19.64   183.0  105.0   1.09x faster      4.8       21
+  cp3         23.47    21.87   229.8  107.6       baseline      6.9      568
+  python      76.15    74.03   98.45   14.9   3.25x slower     11.8        -
+  go          103.0    81.20   442.7   88.9   4.39x slower     65.2     1753
+  java        171.5    169.6   180.8    2.7   7.31x slower    264.1        1
+  js          307.1    275.3   328.9    8.2  13.09x slower    112.6        -
     ✓  output verified: 7/7 match oracle '688024'
 
-gate: BIG WARN (fix this): buffer-copy: cp3 31 ms is 1.46x rust (21 ms), tripwire 1.20x
+gate: WARN buffer-copy: cp3 23 ms is 1.09x cpp (21 ms), watch 1.05x
+gate: BIG WARN (fix this): buffer-copy: cp3 23 ms is 1.37x rust (17 ms), tripwire 1.20x
 ```

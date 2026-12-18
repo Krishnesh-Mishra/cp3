@@ -110,7 +110,7 @@ above. The independent computation and all entries agree.
   reslicing `window[1:]` (Go), `ArrayList.remove(0)` (Java),
   `erase(begin())` (C++), ring head advance (Goose).
 - cp3 `String.slice` takes `f64` indices, so the slice bounds go
-  through `parseTo<f64>` (the native-mode spelling used by the other
+  through `parseTo<f64>` (the spelling used by the other
   cp3 string entries). cp3 strings are immutable: every concatenation
   and join copies, and that copying is part of what the cp3 row
   measures.
@@ -128,21 +128,21 @@ goose) have entries and reproduce the expected output.
 
 ## Results
 
-<CaseResults data={[{"lang":"goose","kind":"faster","x":1.99,"medianMs":428.5,"bestMs":428.5,"p95Ms":428.5,"rss":4.9,"binKiB":58},{"lang":"cp3","kind":"baseline","x":null,"medianMs":854.8,"bestMs":854.8,"p95Ms":854.8,"rss":11.2,"binKiB":554},{"lang":"cpp","kind":"slower","x":1.19,"medianMs":1018.8,"bestMs":1018.8,"p95Ms":1018.8,"rss":6.1,"binKiB":29},{"lang":"java","kind":"slower","x":1.37,"medianMs":1168.2,"bestMs":1168.2,"p95Ms":1168.2,"rss":660.8,"binKiB":3},{"lang":"go","kind":"slower","x":1.4,"medianMs":1198.7,"bestMs":1198.7,"p95Ms":1198.7,"rss":20.9,"binKiB":1770},{"lang":"js","kind":"slower","x":1.43,"medianMs":1223.6,"bestMs":1223.6,"p95Ms":1223.6,"rss":122.9},{"lang":"python","kind":"slower","x":1.73,"medianMs":1479.5,"bestMs":1479.5,"p95Ms":1479.5,"rss":14},{"lang":"rust","kind":"slower","x":2.23,"medianMs":1907.5,"bestMs":1907.5,"p95Ms":1907.5,"rss":6.8,"binKiB":846}]} />
+<CaseResults data={[{"lang":"goose","kind":"faster","x":1.38,"medianMs":305.5,"bestMs":288,"p95Ms":416.6,"cv":16.6,"rss":5,"binKiB":58},{"lang":"cp3","kind":"baseline","x":null,"medianMs":420.7,"bestMs":413.6,"p95Ms":584.3,"cv":16.1,"rss":9.4,"binKiB":594},{"lang":"go","kind":"slower","x":1.21,"medianMs":508.1,"bestMs":482.4,"p95Ms":881.9,"cv":29.6,"rss":35.7,"binKiB":1770},{"lang":"cpp","kind":"slower","x":1.35,"medianMs":567.3,"bestMs":541.3,"p95Ms":594.3,"cv":3.5,"rss":6.1,"binKiB":29},{"lang":"java","kind":"slower","x":1.81,"medianMs":762.9,"bestMs":755.6,"p95Ms":788.9,"cv":1.7,"rss":390.2,"binKiB":3},{"lang":"rust","kind":"slower","x":1.82,"medianMs":766.2,"bestMs":740.1,"p95Ms":881.3,"cv":8.1,"rss":8.4,"binKiB":846},{"lang":"js","kind":"slower","x":2.23,"medianMs":937.3,"bestMs":928,"p95Ms":970.3,"cv":1.8,"rss":117.3},{"lang":"python","kind":"slower","x":3.15,"medianMs":1326.1,"bestMs":1292,"p95Ms":1364.1,"cv":2,"rss":14.3}]} />
 
-_Updated 2026-12-10T09:18:47 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T16:38:50 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
 
 ```text
-  * prompt-context-builder  expected = 992524290 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms  CV%        vs cp3  RSS MiB  bin KiB
-  -----------------------------------------------------------------------
-  goose       428.5    428.5   428.5    -  1.99x faster      4.9       58
-  cp3         854.8    854.8   854.8    -      baseline     11.2      554
-  cpp        1018.8   1018.8  1018.8    -  1.19x slower      6.1       29
-  java       1168.2   1168.2  1168.2    -  1.37x slower    660.8        3
-  go         1198.7   1198.7  1198.7    -  1.40x slower     20.9     1770
-  js         1223.6   1223.6  1223.6    -  1.43x slower    122.9        -
-  python     1479.5   1479.5  1479.5    -  1.73x slower     14.0        -
-  rust       1907.5   1907.5  1907.5    -  2.23x slower      6.8      846
-    +  output verified: 8/8 match oracle '992524290'
+  ◆ prompt-context-builder  expected = 992524290 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ────────────────────────────────────────────────────────────────────────
+  goose       305.5    288.0   416.6  16.6  1.38x faster      5.0       58
+  cp3         420.7    413.6   584.3  16.1      baseline      9.4      594
+  go          508.1    482.4   881.9  29.6  1.21x slower     35.7     1770
+  cpp         567.3    541.3   594.3   3.5  1.35x slower      6.1       29
+  java        762.9    755.6   788.9   1.7  1.81x slower    390.2        3
+  rust        766.2    740.1   881.3   8.1  1.82x slower      8.4      846
+  js          937.3    928.0   970.3   1.8  2.23x slower    117.3        -
+  python     1326.1   1292.0  1364.1   2.0  3.15x slower     14.3        -
+    ✓  output verified: 8/8 match oracle '992524290'
 ```

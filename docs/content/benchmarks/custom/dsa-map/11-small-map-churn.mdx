@@ -2,10 +2,28 @@
 title: "small-map-churn"
 description: "Construct 160,000 integer maps in sequence. Map i gets i % 5 entries with keys from zero and values i 17 + key. Read each map's size and its last key before releasing it. A..."
 ---
+import { CaseResults } from "@/components/benchmark-case-results";
+
 Construct 160,000 integer maps in sequence. Map `i` gets `i % 5` entries with keys from zero and values `i * 17 + key`. Read each map's size and its last key before releasing it. A missing key contributes zero. The checksum is `174080512000`.
 
 The working set includes empty maps and maps of one to four entries. It measures initial allocation and peak memory separately from `map-churn`, which maintains one large table, and `word-frequency`, which repeats lookups in a populated table.
 
 ## Results
 
-No recorded result for this case is present in `benchmarks/results.md`.
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":22.35,"bestMs":20.25,"p95Ms":390.5,"cv":125.6,"rss":7,"binKiB":780},{"lang":"rust","kind":"slower","x":1.14,"medianMs":25.42,"bestMs":23.72,"p95Ms":197.1,"cv":128.9,"rss":4.7,"binKiB":844},{"lang":"go","kind":"slower","x":1.41,"medianMs":31.6,"bestMs":25.53,"p95Ms":374.7,"cv":155.3,"rss":5.9,"binKiB":1751},{"lang":"cpp","kind":"slower","x":1.7,"medianMs":37.93,"bestMs":31.18,"p95Ms":112.1,"cv":67.5,"rss":4.7,"binKiB":21},{"lang":"python","kind":"slower","x":3.93,"medianMs":87.9,"bestMs":85.74,"p95Ms":105.7,"cv":9.3,"rss":11},{"lang":"js","kind":"slower","x":4.25,"medianMs":94.87,"bestMs":84.43,"p95Ms":116.7,"cv":13.8,"rss":42.7},{"lang":"java","kind":"slower","x":4.86,"medianMs":108.6,"bestMs":106.9,"p95Ms":127.6,"cv":7.9,"rss":62,"binKiB":1}]} />
+
+_Updated 2026-12-13T16:41:45 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._
+
+```text
+  ◆ small-map-churn  expected = 174080512000 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
+  ─────────────────────────────────────────────────────────────────────────
+  cp3         22.35    20.25   390.5  125.6      baseline      7.0      780
+  rust        25.42    23.72   197.1  128.9  1.14x slower      4.7      844
+  go          31.60    25.53   374.7  155.3  1.41x slower      5.9     1751
+  cpp         37.93    31.18   112.1   67.5  1.70x slower      4.7       21
+  python      87.90    85.74   105.7    9.3  3.93x slower     11.0        -
+  js          94.87    84.43   116.7   13.8  4.25x slower     42.7        -
+  java        108.6    106.9   127.6    7.9  4.86x slower     62.0        1
+    ✓  output verified: 7/7 match oracle '174080512000'
+```

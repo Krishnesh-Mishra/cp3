@@ -67,11 +67,11 @@ Expected output:
 3 3
 ```
 
-`b = a` copies the *label reference*, not the contents: both names point at the same list, so pushing through `b` grows the list seen through `a`. This sharing is why list and object parameters behave the same way — a function receiving a list can mutate the caller's list through it (unless the parameter kind is `readonly f64[]`, which signals read intent; see [Arrays and tuples](/language/06-arrays-and-collections/01-arrays-and-tuples) for what that marker does and does not enforce today). Primitive values (`f64`, `string`, `bool`) do not share this way: `let x = 5; let y = x; y = 6;` leaves `x` at `5`, because numbers are copied by value. The test suite pins both behaviours (`array_share_ref`, `prim_number_copy`).
+`b = a` copies the *label reference*, not the contents: both names point at the same list, so pushing through `b` grows the list seen through `a`. This sharing is why list and object parameters behave the same way — a function receiving a list can mutate the caller's list through it (unless the parameter kind is `readonly f64[]`, which signals read intent; see [Arrays and tuples](/language/05-values-and-objects/arrays/01-arrays-and-tuples) for what that marker does and does not enforce today). Primitive values (`f64`, `string`, `bool`) do not share this way: `let x = 5; let y = x; y = 6;` leaves `x` at `5`, because numbers are copied by value. The test suite pins both behaviours (`array_share_ref`, `prim_number_copy`).
 
 ## Captures keep the same rule
 
-A closure (a function that remembers surrounding names — taught in [Functions](/language/10-functions-and-closures/05-closures)) obeys the identical split:
+A closure (a function that remembers surrounding names — taught in [Functions](/language/08-functions-and-closures/05-closures)) obeys the identical split:
 
 - Capturing a `const` name never unlocks reassignment through the closure.
 - Capturing a `let` name lets the closure update it, and the update is visible outside:
@@ -109,7 +109,7 @@ Prefer the narrowest label rule that matches the code. It tells the checker — 
 
 ## Freeze marks and typed arrays
 
-- **`Object.freeze` and friends** mark values in a small registry: freeze *queries* (`isFrozen`) work through variables and on nested values, but *write* enforcement (the `Object.assign` throw) only follows the directly-visible form, and freeze is never deep — nested values stay unfrozen. The exact surface is taught in [Global builtins](/language/11-objects-and-custom-types/09-the-object-builtin). Do not build a safety argument on it.
+- **`Object.freeze` and friends** mark values in a small registry: freeze *queries* (`isFrozen`) work through variables and on nested values, but *write* enforcement (the `Object.assign` throw) only follows the directly-visible form, and freeze is never deep — nested values stay unfrozen. The exact surface is taught in [Global builtins](/language/05-values-and-objects/objects/09-the-object-builtin). Do not build a safety argument on it.
 - **Typed arrays** apply their slot conversion rules and support integer index types; do not transfer ordinary-array assumptions to them — see [Typed arrays](/standard-library/16-typed-arrays).
 
 ## Common misconceptions, retired

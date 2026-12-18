@@ -33,7 +33,7 @@ import { Map, Set, LRUCache, Queue, Stack, PriorityQueue, RingBuffer, BitSet, Mu
 
 That long line is awkward, so in real programs you import only the names you use. The examples in this course do exactly that: each chapter imports just what it teaches.
 
-One special case: `Map` and `Set` are also **ambient** — the compiler already knows them without any import, the same way it knows `String` and `Array`. So `new Map()` works in a program that never imports it. Importing them anyway, as this course does, also works. The other tools in this chapter (Queue, LRUCache, and the rest) are ambient too — the compiler declares the whole family — but importing them from `"std/collections"` is equally valid and is the spelling this course uses in its examples.
+Imports are **required**: the compiler does not pre-declare any collection name, so `new Map<string, f64>()` (type arguments required) only compiles after `import { Map } from "std/collections";` — bare use is an undefined-name error whose message shows the exact import to add. Import exactly the names you use, as the examples in this course do.
 
 Printing works the same way it did in the Buffer course: `import console from "std/console";` gives you `console.log(...)`, the real printing idiom used throughout the CP3 tests and examples. Comments like `// prints: a,b,c` show the exact screen text.
 

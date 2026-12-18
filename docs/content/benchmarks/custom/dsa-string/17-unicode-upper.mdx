@@ -62,28 +62,24 @@ Run: `python benchmarks/runner/run_benchmark.py --only unicode-upper`
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":7.94,"medianMs":18.72,"bestMs":17.18,"p95Ms":251.6,"cv":140.8,"rss":5.8,"binKiB":839},{"lang":"goose","kind":"faster","x":7.74,"medianMs":19.22,"bestMs":18.02,"p95Ms":176.6,"cv":128,"rss":3.6,"binKiB":57},{"lang":"cpp","kind":"faster","x":7.43,"medianMs":20.02,"bestMs":19.17,"p95Ms":136.9,"cv":115.4,"rss":6.2,"binKiB":21},{"lang":"go","kind":"faster","x":7.22,"medianMs":20.61,"bestMs":17.53,"p95Ms":506.3,"cv":155,"rss":7.2,"binKiB":1751},{"lang":"java","kind":"faster","x":1.62,"medianMs":91.85,"bestMs":91.11,"p95Ms":117.2,"cv":14.9,"rss":40.9,"binKiB":1},{"lang":"js","kind":"faster","x":1.11,"medianMs":134.1,"bestMs":131.2,"p95Ms":135.1,"cv":1.5,"rss":43.4},{"lang":"cp3","kind":"baseline","x":null,"medianMs":148.7,"bestMs":23.5,"p95Ms":388.7,"cv":99.3,"rss":10,"binKiB":524},{"lang":"python","kind":"slower","x":1.59,"medianMs":237,"bestMs":234.2,"p95Ms":282.6,"cv":10.8,"rss":12.6}]} />
+<CaseResults data={[{"lang":"rust","kind":"faster","x":1.16,"medianMs":15.17,"bestMs":12.27,"p95Ms":181.2,"cv":145.7,"rss":5.8,"binKiB":839},{"lang":"cpp","kind":"faster","x":1.01,"medianMs":17.49,"bestMs":15.07,"p95Ms":113.6,"cv":119.5,"rss":5.8,"binKiB":21},{"lang":"cp3","kind":"baseline","x":null,"medianMs":17.64,"bestMs":16.75,"p95Ms":127,"cv":124.3,"rss":8.2,"binKiB":526},{"lang":"go","kind":"slower","x":1.11,"medianMs":19.6,"bestMs":15.39,"p95Ms":338.4,"cv":175.1,"rss":7.3,"binKiB":1751},{"lang":"goose","kind":"slower","x":1.19,"medianMs":21.07,"bestMs":19.32,"p95Ms":120.8,"cv":109.7,"rss":6.3,"binKiB":57},{"lang":"java","kind":"slower","x":4.56,"medianMs":80.47,"bestMs":79.29,"p95Ms":90.54,"cv":5.7,"rss":41.2,"binKiB":1},{"lang":"js","kind":"slower","x":5.47,"medianMs":96.43,"bestMs":95.29,"p95Ms":101.8,"cv":2.8,"rss":46.1},{"lang":"python","kind":"slower","x":13.23,"medianMs":233.5,"bestMs":227.5,"p95Ms":267,"cv":6.8,"rss":12.6}]} />
 
-_Updated 2026-12-09T15:36:59 by `python benchmarks/runner/run_benchmark.py --only reverse-complement,regex-redux,strings-ops,string-builder,parse-numbers,char-iteration,kmp-search,base64-hex,unicode-upper,template-format --reps 3`._
+_Updated 2026-12-12T23:56:58 by `python benchmarks/runner/run_benchmark.py --only unicode-upper --reps 5`._
 
 ```text
   * unicode-upper  expected = 200000
 60754 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms  p95 ms    CV%        vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  rust        18.72    17.18   251.6  140.8  7.94x faster      5.8      839
-  goose       19.22    18.02   176.6  128.0  7.74x faster      3.6       57
-  cpp         20.02    19.17   136.9  115.4  7.43x faster      6.2       21
-  go          20.61    17.53   506.3  155.0  7.22x faster      7.2     1751
-  java        91.85    91.11   117.2   14.9  1.62x faster     40.9        1
-  js          134.1    131.2   135.1    1.5  1.11x faster     43.4        -
-  cp3         148.7    23.50   388.7   99.3      baseline     10.0      524
-  python      237.0    234.2   282.6   10.8  1.59x slower     12.6        -
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        15.17    12.27   181.2  145.7   1.16x faster      5.8      839
+  cpp         17.49    15.07   113.6  119.5   1.01x faster      5.8       21
+  cp3         17.64    16.75   127.0  124.3       baseline      8.2      526
+  go          19.60    15.39   338.4  175.1   1.11x slower      7.3     1751
+  goose       21.07    19.32   120.8  109.7   1.19x slower      6.3       57
+  java        80.47    79.29   90.54    5.7   4.56x slower     41.2        1
+  js          96.43    95.29   101.8    2.8   5.47x slower     46.1        -
+  python      233.5    227.5   267.0    6.8  13.23x slower     12.6        -
     +  output verified: 8/8 match oracle '200000\n60754'
 
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 7.43x cpp (20 ms), tripwire 1.20x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 7.94x rust (19 ms), tripwire 1.20x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 7.22x go (21 ms), tripwire 1.00x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 1.11x js (134 ms), tripwire 1.00x
-gate: BIG WARN (fix this): unicode-upper: cp3 149 ms is 1.62x java (92 ms), tripwire 1.00x
+gate: WARN unicode-upper: cp3 18 ms is 1.16x rust (15 ms), watch 1.05x
 ```

@@ -51,6 +51,7 @@ struct ObjectFieldModel {
 // separate literal struct for object-literal construction).
 struct ObjectModel {
     std::string label;        // the sema object-shape label
+    std::string ownerNamespace; // class-name resolution for the shape's members
     std::string structName;   // C++ struct for the fields (plain objects)
     std::string wrapper;      // interface wrapper spelling ("" when plain)
     std::string literalName;  // interface literal struct ("" when not usable)
@@ -170,11 +171,15 @@ public:
     const std::string& namesp() const { return namesp_; }
 
     ClassModel& addClass(const std::string& name, bool local,
-                         const ClassDeclaration* decl);
+                         const ClassDeclaration* decl,
+                         const std::string& ownerNamespace = {});
     // A unique C++ struct name for a namespace-scope local class template.
     std::string nextLocalClassName(const std::string& name);
     ClassModel* classByName(const std::string& name);
     const ClassModel* classByName(const std::string& name) const;
+    void setClassImports(std::unordered_map<std::string, std::string> imports) {
+        classImports_[namesp_] = std::move(imports);
+    }
     // The classes in declaration order (deterministic struct emission).
     std::vector<ClassModel*> allClasses();
 
@@ -221,6 +226,9 @@ private:
 
     std::string namesp_;
     std::unordered_map<std::string, ClassModel> classes_;
+    std::unordered_map<std::string,
+                       std::unordered_map<std::string, std::string>> classImports_;
+    std::unordered_map<std::string, std::vector<std::string>> classNames_;
     std::vector<std::string> classOrder_;
     std::unordered_map<std::string, ObjectModel> objects_;
     std::unordered_map<std::string, std::string> ifaceLabelByName_;

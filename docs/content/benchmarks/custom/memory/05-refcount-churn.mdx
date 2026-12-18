@@ -118,26 +118,23 @@ the `output` and `match` columns against `772673190`.
 
 ## Results
 
-<CaseResults data={[{"lang":"java","kind":"faster","x":15.66,"medianMs":118.5,"bestMs":118.5,"p95Ms":118.5,"rss":38.1,"binKiB":1},{"lang":"rust","kind":"faster","x":10.53,"medianMs":176.4,"bestMs":176.4,"p95Ms":176.4,"rss":4.8,"binKiB":840},{"lang":"js","kind":"faster","x":7.02,"medianMs":264.4,"bestMs":264.4,"p95Ms":264.4,"rss":42.9},{"lang":"go","kind":"faster","x":6.48,"medianMs":286.7,"bestMs":286.7,"p95Ms":286.7,"rss":6.1,"binKiB":1751},{"lang":"cpp","kind":"faster","x":2.42,"medianMs":767.4,"bestMs":767.4,"p95Ms":767.4,"rss":4.8,"binKiB":23},{"lang":"cp3","kind":"baseline","x":null,"medianMs":1856.3,"bestMs":1856.3,"p95Ms":1856.3,"rss":7.2,"binKiB":527},{"lang":"python","kind":"slower","x":6.29,"medianMs":11669.1,"bestMs":11669.1,"p95Ms":11669.1,"rss":11.2}]} />
+<CaseResults data={[{"lang":"go","kind":"faster","x":1.23,"medianMs":43.81,"bestMs":41.89,"p95Ms":400,"cv":134.2,"rss":6.1,"binKiB":1751},{"lang":"rust","kind":"faster","x":1.19,"medianMs":45.48,"bestMs":43.67,"p95Ms":215.3,"cv":96.4,"rss":5.2,"binKiB":840},{"lang":"cp3","kind":"baseline","x":null,"medianMs":54.07,"bestMs":51.86,"p95Ms":341.7,"cv":92.5,"rss":7.1,"binKiB":531},{"lang":"java","kind":"slower","x":2.02,"medianMs":109.2,"bestMs":102.8,"p95Ms":115.2,"cv":4.7,"rss":39.5,"binKiB":1},{"lang":"js","kind":"slower","x":3.3,"medianMs":178.5,"bestMs":164.2,"p95Ms":197,"cv":6.8,"rss":40.5},{"lang":"cpp","kind":"slower","x":12.97,"medianMs":701.2,"bestMs":700.9,"p95Ms":818.6,"cv":7.2,"rss":4.9,"binKiB":23},{"lang":"python","kind":"slower","x":114.41,"medianMs":6185.4,"bestMs":5780.4,"p95Ms":6506,"cv":4.2,"rss":11.4}]} />
 
-_Updated 2026-12-10T09:43:34 by `python benchmarks/runner/run_benchmark.py --only sse-stream-parser,json-stream-incremental,http-client-concurrent,prompt-context-builder,tokenizer-bpe,json-schema-validation,tool-dispatch,context-deduplication,embedding-cosine-search,binary-serialization,async-task-density,async-task-churn,state-hibernate-resume,actor-mailbox,actor-ping-pong,actor-broadcast,recursive-task-spawn,dag-scheduler,worker-transfer,durable-checkpoint,subprocess-streaming,runtime-soak,promise-chain,async-frame-capture,refcount-churn,cyclic-object-graph,zero-copy-buffer-slice,bounded-async-queue,async-cancellation,timer-density --reps 1`._
+_Updated 2026-12-13T09:19:27 by `python benchmarks/runner/run_benchmark.py --only refcount-churn --reps 5`._
 
 ```text
   * refcount-churn  expected = 772673190 | cross-language checksum | median/best/p95 ms; CV = variation %
-  lang    median ms  best ms   p95 ms  CV%         vs cp3  RSS MiB  bin KiB
-  -------------------------------------------------------------------------
-  java        118.5    118.5    118.5    -  15.66x faster     38.1        1
-  rust        176.4    176.4    176.4    -  10.53x faster      4.8      840
-  js          264.4    264.4    264.4    -   7.02x faster     42.9        -
-  go          286.7    286.7    286.7    -   6.48x faster      6.1     1751
-  cpp         767.4    767.4    767.4    -   2.42x faster      4.8       23
-  cp3        1856.3   1856.3   1856.3    -       baseline      7.2      527
-  python    11669.1  11669.1  11669.1    -   6.29x slower     11.2        -
+  lang    median ms  best ms  p95 ms    CV%          vs cp3  RSS MiB  bin KiB
+  ---------------------------------------------------------------------------
+  go          43.81    41.89   400.0  134.2    1.23x faster      6.1     1751
+  rust        45.48    43.67   215.3   96.4    1.19x faster      5.2      840
+  cp3         54.07    51.86   341.7   92.5        baseline      7.1      531
+  java        109.2    102.8   115.2    4.7    2.02x slower     39.5        1
+  js          178.5    164.2   197.0    6.8    3.30x slower     40.5        -
+  cpp         701.2    700.9   818.6    7.2   12.97x slower      4.9       23
+  python     6185.4   5780.4  6506.0    4.2  114.41x slower     11.4        -
     +  output verified: 7/7 match oracle '772673190'
 
-gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 2.42x cpp (767 ms), tripwire 1.20x
-gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 10.53x rust (176 ms), tripwire 1.20x
-gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 6.48x go (287 ms), tripwire 1.00x
-gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 7.02x js (264 ms), tripwire 1.00x
-gate: BIG WARN (fix this): refcount-churn: cp3 1856 ms is 15.66x java (119 ms), tripwire 1.00x
+gate: WARN refcount-churn: cp3 54 ms is 1.19x rust (45 ms), watch 1.05x
+gate: BIG WARN (fix this): refcount-churn: cp3 54 ms is 1.23x go (44 ms), tripwire 1.00x
 ```

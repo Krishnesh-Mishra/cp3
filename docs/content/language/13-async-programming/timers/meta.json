@@ -1,0 +1,10 @@
+{
+  "title": "Timers",
+  "defaultOpen": false,
+  "pages": [
+    "01-settimeout-and-clearing-timers",
+    "02-sleep-and-countdowns",
+    "03-setinterval-and-repeating-timers",
+    "04-microtasks-immediates-and-event-loop-order"
+  ]
+}

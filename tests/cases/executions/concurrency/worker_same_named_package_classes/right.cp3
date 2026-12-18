@@ -1,0 +1,6 @@
+import { Service } from "./right-service.cp3";
+
+export function right(): i32 {
+  const service = new Service();
+  return service.value;
+}

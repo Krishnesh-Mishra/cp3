@@ -96,7 +96,8 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
                                    const std::filesystem::path& entryFolder,
                                    const std::string& entryModuleName,
                                    SourceManager& sm, bool lineDirectives,
-                                   const CompileOptions& compile);
+                                   const CompileOptions& compile,
+                                   ModuleGraph* sharedGraph = nullptr);
 
 // Every top-level enum declared in a unit of `graph` other than `unit` (a
 // local import, including one reached through another import). The CLI hands
