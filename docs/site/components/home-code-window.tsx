@@ -3,19 +3,17 @@ import { Comparison } from './home-comparison';
 import { examples as libraryExamples } from './home-examples';
 import { Library } from './home-explore';
 
-// Keep the examples focused on one route. The linked benchmark also
-// implements the root and fallback handlers and accepts a port argument.
+// One HTTP loop per example. The benchmark varies the CP3 worker count.
 const examples = [
   {
     id: 'cp3', label: 'CP3', lang: 'ts', file: 'server.cp3',
     code: `import { createServer } from "std/network";
 import console from "std/console";
-import os from "std/os";
 
-const app = createServer({ threads: os.cpus() });
+const app = createServer();
 
-app.get("/healthz", (req, res) => {
-  res.text("ok");
+app.get("/plaintext", (req, res) => {
+  res.text("Hello, World!");
 });
 
 app.listen(8080, () => {
@@ -27,10 +25,10 @@ app.listen(8080, () => {
     code: `use axum::{routing::get, Router};
 use tokio::net::TcpListener;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() {
     let app = Router::new()
-        .route("/healthz", get(|| async { "ok" }));
+        .route("/plaintext", get(|| async { "Hello, World!" }));
 
     let socket = TcpListener::bind("127.0.0.1:8080")
         .await.unwrap();
@@ -45,29 +43,23 @@ import (
     "github.com/gin-gonic/gin"
 )
 func main() {
-    runtime.GOMAXPROCS(runtime.NumCPU())
+    runtime.GOMAXPROCS(1)
     app := gin.New()
-    app.GET("/healthz", func(c *gin.Context) {
-        c.String(200, "ok")
+    app.GET("/plaintext", func(c *gin.Context) {
+        c.String(200, "Hello, World!")
     })
     app.Run("127.0.0.1:8080")
 }`,
   },
   {
     id: 'js', label: 'Node.js', lang: 'js', file: 'server.mjs',
-    code: `import cluster from "node:cluster";
-import os from "node:os";
-import express from "express";
+    code: `import express from "express";
 
-if (cluster.isPrimary) {
-  for (const cpu of os.cpus()) cluster.fork();
-} else {
-  const app = express();
-  app.get("/healthz", (req, res) => {
-    res.type("text/plain").send("ok");
-  });
-  app.listen(8080, "127.0.0.1");
-}`,
+const app = express();
+app.get("/plaintext", (req, res) => {
+  res.type("text/plain").send("Hello, World!");
+});
+app.listen(8080, "127.0.0.1");`,
   },
 ];
 

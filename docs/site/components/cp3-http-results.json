@@ -1,0 +1,327 @@
+{
+  "date": "2026-12-18",
+  "platform": "Windows x64",
+  "processor": "Intel Core i7-12700H (14 physical cores, 20 logical CPUs)",
+  "compiler": "0.4.1",
+  "postgresPackage": "0.4.0",
+  "redisPackage": "0.3.0",
+  "loadGenerator": "k6 2.4.0",
+  "concurrency": 96,
+  "secondsPerRoute": 6,
+  "warmupRequests": 100,
+  "trials": 3,
+  "routes": {
+    "plaintext": [
+      {
+        "workers": 1,
+        "samples": [
+          {
+            "requestsPerSecond": 25915.99,
+            "peakRssMiB": 19.4,
+            "requests": 155603,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 26503.72,
+            "peakRssMiB": 12.13,
+            "requests": 159106,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 27292.36,
+            "peakRssMiB": 12.16,
+            "requests": 163857,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 26503.72,
+        "peakRssMiB": 12.16
+      },
+      {
+        "workers": 20,
+        "samples": [
+          {
+            "requestsPerSecond": 70712.37,
+            "peakRssMiB": 26.23,
+            "requests": 424297,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 72663.71,
+            "peakRssMiB": 26.28,
+            "requests": 436053,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 73321.01,
+            "peakRssMiB": 26.18,
+            "requests": 440009,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 72663.71,
+        "peakRssMiB": 26.23
+      }
+    ],
+    "db": [
+      {
+        "workers": 1,
+        "samples": [
+          {
+            "requestsPerSecond": 929.35,
+            "peakRssMiB": 22.85,
+            "requests": 6937,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 1116.25,
+            "peakRssMiB": 14.95,
+            "requests": 8318,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 1240.99,
+            "peakRssMiB": 15.06,
+            "requests": 9262,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 1116.25,
+        "peakRssMiB": 15.06
+      },
+      {
+        "workers": 20,
+        "samples": [
+          {
+            "requestsPerSecond": 13296.74,
+            "peakRssMiB": 30.67,
+            "requests": 80581,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 13765.63,
+            "peakRssMiB": 30.62,
+            "requests": 83508,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 14015.26,
+            "peakRssMiB": 30.78,
+            "requests": 85031,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 13765.63,
+        "peakRssMiB": 30.67
+      }
+    ],
+    "queries": [
+      {
+        "workers": 1,
+        "samples": [
+          {
+            "requestsPerSecond": 75.55,
+            "peakRssMiB": 22.85,
+            "requests": 593,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 88.43,
+            "peakRssMiB": 14.95,
+            "requests": 680,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 91.04,
+            "peakRssMiB": 15.06,
+            "requests": 705,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 88.43,
+        "peakRssMiB": 15.06
+      },
+      {
+        "workers": 20,
+        "samples": [
+          {
+            "requestsPerSecond": 894.21,
+            "peakRssMiB": 30.67,
+            "requests": 5489,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 917.52,
+            "peakRssMiB": 30.62,
+            "requests": 5632,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 953.91,
+            "peakRssMiB": 30.78,
+            "requests": 5848,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 917.52,
+        "peakRssMiB": 30.67
+      }
+    ],
+    "fortunes": [
+      {
+        "workers": 1,
+        "samples": [
+          {
+            "requestsPerSecond": 1046.74,
+            "peakRssMiB": 22.85,
+            "requests": 7800,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 1034.16,
+            "peakRssMiB": 14.95,
+            "requests": 7732,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 1124.05,
+            "peakRssMiB": 15.06,
+            "requests": 8363,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 1046.74,
+        "peakRssMiB": 15.06
+      },
+      {
+        "workers": 20,
+        "samples": [
+          {
+            "requestsPerSecond": 12743.24,
+            "peakRssMiB": 30.67,
+            "requests": 77123,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 12139.54,
+            "peakRssMiB": 30.62,
+            "requests": 73575,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 12951.25,
+            "peakRssMiB": 30.78,
+            "requests": 78491,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 12743.24,
+        "peakRssMiB": 30.67
+      }
+    ],
+    "updates": [
+      {
+        "workers": 1,
+        "samples": [
+          {
+            "requestsPerSecond": 26.13,
+            "peakRssMiB": 22.85,
+            "requests": 264,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 26.25,
+            "peakRssMiB": 14.95,
+            "requests": 266,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 32.21,
+            "peakRssMiB": 15.06,
+            "requests": 300,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 26.25,
+        "peakRssMiB": 15.06
+      },
+      {
+        "workers": 20,
+        "samples": [
+          {
+            "requestsPerSecond": 316.25,
+            "peakRssMiB": 30.67,
+            "requests": 1996,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 333.0,
+            "peakRssMiB": 30.62,
+            "requests": 2110,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 339.3,
+            "peakRssMiB": 30.78,
+            "requests": 2134,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 333.0,
+        "peakRssMiB": 30.67
+      }
+    ],
+    "cachedQueries": [
+      {
+        "workers": 1,
+        "samples": [
+          {
+            "requestsPerSecond": 72.65,
+            "peakRssMiB": 15.09,
+            "requests": 507,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 70.81,
+            "peakRssMiB": 15.11,
+            "requests": 488,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 74.3,
+            "peakRssMiB": 15.17,
+            "requests": 529,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 72.65,
+        "peakRssMiB": 15.11
+      },
+      {
+        "workers": 20,
+        "samples": [
+          {
+            "requestsPerSecond": 1941.4,
+            "peakRssMiB": 31.05,
+            "requests": 11704,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 1709.72,
+            "peakRssMiB": 31.23,
+            "requests": 10312,
+            "errors": 0
+          },
+          {
+            "requestsPerSecond": 1949.17,
+            "peakRssMiB": 31.16,
+            "requests": 11751,
+            "errors": 0
+          }
+        ],
+        "requestsPerSecond": 1941.4,
+        "peakRssMiB": 31.16
+      }
+    ]
+  }
+}

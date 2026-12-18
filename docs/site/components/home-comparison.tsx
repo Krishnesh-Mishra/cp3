@@ -4,19 +4,19 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Activity, ArrowUpRight, Check, CodeXml, Copy, FileCode2, X } from 'lucide-react';
 import Link from 'next/link';
 import styles from '@/app/home.module.css';
+import httpResults from './cp3-http-results.json';
 
 type Snippet = { id: string; label: string; file: string; code: string; highlighted: ReactNode };
 
-// Selected health-server-multi results from the same December 3 snapshot
-// as the workload highlights. Keep the two metrics on the same cohort.
-const servers = [
-  { name: 'CP3', reqPerSec: 69962, rss: 30.7 },
-  { name: 'Go', reqPerSec: 53039, rss: 72 },
-  { name: 'Fastify', reqPerSec: 37153, rss: 54.5 },
-  { name: '.NET', reqPerSec: 34020, rss: 363.5 },
-  { name: 'Node.js', reqPerSec: 30963, rss: 50.9 },
-  { name: 'Java', reqPerSec: 28846, rss: 381.6 },
-];
+const routes = {
+  plaintext: '/plaintext',
+  db: '/db',
+  queries: '/queries?queries=20',
+  fortunes: '/fortunes',
+  updates: '/updates?queries=20',
+  cachedQueries: '/cached-queries?queries=20',
+} satisfies Record<keyof typeof httpResults.routes, string>;
+type Route = keyof typeof routes;
 
 export function CopyButton({ code, label = 'Copy code' }: { code: string; label?: string }) {
   const [message, setMessage] = useState('');
@@ -45,34 +45,48 @@ export function CopyButton({ code, label = 'Copy code' }: { code: string; label?
 
 function Chart() {
   const [memory, setMemory] = useState(false);
-  const metric = memory ? 'rss' : 'reqPerSec';
+  const [route, setRoute] = useState<Route>('plaintext');
+  const metric = memory ? 'peakRssMiB' : 'requestsPerSecond';
+  const servers = httpResults.routes[route];
   const max = Math.max(...servers.map(row => row[metric]));
 
   return (
-    <section className={styles.chart} aria-label="Multi-core HTTP benchmark">
+    <section id="http-benchmark" className={styles.chart} aria-label="Single-worker and multi-worker HTTP results">
       <div className={styles.toolbar}>
-        <h2><Activity size={17} /> Multi-core HTTP</h2>
+        <h2><Activity size={17} /> HTTP benchmark</h2>
         <div className={styles.switcher} role="group" aria-label="Metric">
           <span aria-hidden="true" style={{ transform: memory ? 'translateX(100%)' : 'none' }} />
           <button type="button" aria-pressed={!memory} onClick={() => setMemory(false)}>Req/s</button>
           <button type="button" aria-pressed={memory} onClick={() => setMemory(true)}>Memory</button>
         </div>
       </div>
-      <div className={styles.results} aria-live="polite">
-        <p>{memory ? 'Peak RSS in MiB · Lower is better' : 'Requests per second · Higher is better'}</p>
-        {servers.map(row => (
-          <div key={row.name} className={styles.row} data-cp3={row.name === 'CP3'}>
-            <span>{row.name}</span>
-            <span className={styles.track}>
-              <span style={{ transform: `scaleX(${row[metric] / max})` }} />
-            </span>
-            <span key={metric}>{row[metric].toLocaleString('en-US')}</span>
-          </div>
-        ))}
+      <div className={styles.httpPanel}>
+        <label className={styles.httpWorkload}>
+          Workload
+          <select value={route} onChange={event => setRoute(event.currentTarget.value as Route)}>
+            {(Object.keys(routes) as Route[]).map(key => (
+              <option value={key} key={key}>{routes[key]}</option>
+            ))}
+          </select>
+        </label>
+        <div className={`${styles.results} ${styles.httpResults}`} aria-live="polite">
+          <p>{memory ? 'Median peak process RSS (MiB)' : 'Median requests per second'}</p>
+          {servers.map(row => (
+            <div key={row.workers} className={styles.row} data-cp3={row.workers > 1}>
+              <span>{row.workers} {row.workers === 1 ? 'worker' : 'workers'}</span>
+              <span className={styles.track}>
+                <span style={{ transform: `scaleX(${row[metric] / max})` }} />
+              </span>
+              <span key={metric}>{row[metric].toLocaleString('en-US', {
+                maximumFractionDigits: memory ? 1 : 0,
+              })}</span>
+            </div>
+          ))}
+        </div>
       </div>
       <div className={styles.caption}>
-        Dec 3, 2026 · Selected servers · 1 run
-        <Link href="/benchmarks/custom/network/02-health-server-multi/">Full results <ArrowUpRight size={14} /></Link>
+        CP3 {httpResults.compiler} · {httpResults.platform} · {httpResults.trials} trials
+        <Link href="/benchmarks/industry/cp3-0.4.1-http/">Method <ArrowUpRight size={14} /></Link>
       </div>
     </section>
   );
@@ -103,7 +117,7 @@ export function Comparison({ snippets }: { snippets: Snippet[] }) {
           </div>
           <div className={styles.caption}>
             <span><FileCode2 size={14} /> {active.file}</span>
-            <span>Single-route example</span>
+            <span>Single-worker example</span>
           </div>
         </section>
         <Chart />

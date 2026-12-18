@@ -82,8 +82,9 @@ applicable). Equivalent manual commands, from this folder:
 - **cp3** — needs the `postgres` package first (see Deviations):
 
   ```sh
-  cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3   # if .cp3/packages/postgres is missing
-  cp3c build src/index.cp3                                        # in cp3/
+  cd cp3
+  cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3 --auto
+  cp3c build src/index.cp3
   <built-exe> <port>
   ```
 
