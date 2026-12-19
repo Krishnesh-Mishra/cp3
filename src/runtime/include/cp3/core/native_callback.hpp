@@ -24,6 +24,15 @@ public:
 
 namespace detail {
 
+template <class T>
+using QueuedPayloadValue = std::conditional_t<std::is_same_v<T, const char*>, std::string, T>;
+
+template <class T>
+QueuedPayloadValue<T> snapshotQueuedPayload(T value) {
+    if constexpr (std::is_same_v<T, const char*>) return nativeString(value);
+    else return value;
+}
+
 template <class Pointer, class PayloadIndices>
 class QueuedNativeCallback;
 
@@ -33,8 +42,8 @@ class QueuedNativeCallback<void (*)(Args...), std::index_sequence<Index...>> fin
     using Pointer = void (*)(Args...);
     using Arguments = std::tuple<Args...>;
     static_assert(std::is_same_v<std::tuple_element_t<sizeof...(Args) - 1, Arguments>, void*>);
-    using Payload = std::tuple<std::tuple_element_t<Index, Arguments>...>;
-    using Listener = std::function<void(std::tuple_element_t<Index, Arguments>...)>;
+    using Payload = std::tuple<QueuedPayloadValue<std::tuple_element_t<Index, Arguments>>...>;
+    using Listener = std::function<void(QueuedPayloadValue<std::tuple_element_t<Index, Arguments>>...)>;
     using Start = void (*)(Pointer, void*);
     using Stop = void (*)(void*);
 
@@ -99,7 +108,7 @@ private:
             return;
         }
         try {
-            bridge->pending_.emplace_back(std::get<Index>(arguments)...);
+            bridge->pending_.emplace_back(snapshotQueuedPayload(std::get<Index>(arguments))...);
         } catch (...) {
             if (!bridge->failure_) bridge->failure_ = std::current_exception();
         }

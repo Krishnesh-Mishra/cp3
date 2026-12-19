@@ -6,6 +6,8 @@
 // =============================================================================
 #include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -206,7 +208,7 @@ void Binder::collectTemplate(CXCursor cursor) {
 }
 
 void Binder::collectMacro(CXCursor cursor) {
-    if (!inBoundHeader(cursor) || !lib_.clang_Cursor_isMacroFunctionLike(cursor)) return;
+    if (!inBoundHeader(cursor)) return;
     CXToken* tokens = nullptr;
     unsigned int count = 0;
     lib_.clang_tokenize(translationUnit_, lib_.clang_getCursorExtent(cursor), &tokens, &count);
@@ -218,6 +220,72 @@ void Binder::collectMacro(CXCursor cursor) {
         lib_.clang_disposeString(value);
     }
     if (tokens != nullptr) lib_.clang_disposeTokens(translationUnit_, tokens, count);
+    if (!lib_.clang_Cursor_isMacroFunctionLike(cursor)) {
+        if (spellings.size() < 2) return;
+        std::size_t begin = 1;
+        std::size_t end = spellings.size();
+        while (end > begin + 2 && spellings[begin] == "(" && spellings[end - 1] == ")") {
+            ++begin;
+            --end;
+        }
+        if (end != begin + 1) return;
+        const auto& literal = spellings[begin];
+        Type type = Type::unknown();
+        if (literal == "true" || literal == "false") type = Type::boolean();
+        else if (literal.size() >= 2 && literal.front() == '"' && literal.back() == '"') type = Type::string();
+        else if (!literal.empty() && (std::isdigit(static_cast<unsigned char>(literal.front())) || literal.front() == '.')) {
+            std::string text = literal;
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            const bool hexadecimal = text.starts_with("0x");
+            const bool binary = text.starts_with("0b");
+            const bool floating = text.find('.') != std::string::npos ||
+                (!hexadecimal && !binary && text.find('e') != std::string::npos) ||
+                (hexadecimal && text.find('p') != std::string::npos);
+            if (floating && !hexadecimal && !binary) {
+                const bool narrow = text.ends_with('f');
+                if (narrow) text.pop_back();
+                double number;
+                const auto result = std::from_chars(text.data(), text.data() + text.size(), number);
+                if (result.ec == std::errc{} && result.ptr == text.data() + text.size()) {
+                    type = narrow ? Type::native("f32") : Type::f64();
+                }
+            } else if (!floating) {
+                const auto suffixStart = text.find_last_not_of("ul");
+                if (suffixStart == std::string::npos) return;
+                const auto suffix = text.substr(suffixStart + 1);
+                text.resize(suffixStart + 1);
+                if (suffix != "" && suffix != "u" && suffix != "l" && suffix != "ul" &&
+                    suffix != "lu" && suffix != "ll" && suffix != "ull" && suffix != "llu") return;
+                // Leading-zero integer constants are octal in C and C++.
+                if (text.size() > 1 && text.front() == '0' && !hexadecimal && !binary) {
+                    text.insert(1, "o");
+                }
+                bool negative = false;
+                unsigned __int128 magnitude = 0;
+                if (!parseExactIntegerLiteral(text, negative, magnitude) || negative || magnitude > UINT64_MAX) return;
+                const bool unsignedValue = suffix.find('u') != std::string::npos;
+                const bool longValue = suffix.find('l') != std::string::npos;
+                const bool long64 = suffix.find("ll") != std::string::npos ||
+                    (longValue && module_.target.find("windows") == std::string::npos &&
+                     module_.target.find("mingw") == std::string::npos);
+                if (!long64 && !unsignedValue && magnitude <= INT32_MAX) type = Type::native("i32");
+                else if (!long64 && (unsignedValue || hexadecimal || binary || text.starts_with("0o")) &&
+                         magnitude <= UINT32_MAX) type = Type::native("u32");
+                else if (!unsignedValue && magnitude <= INT64_MAX) type = Type::native("i64");
+                else if (unsignedValue || hexadecimal || binary || text.starts_with("0o")) type = Type::native("u64");
+            }
+        }
+        if (type.isUnknown() || !emittedGlobals_.insert(spellings.front()).second) return;
+        std::string name = spellings.front();
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        module_.globals.push_back({uniqueName(cp3SafeIdent(name), "constant"), spellings.front(),
+                                   type, true, cursorDeclaration(cursor), true});
+        return;
+    }
     if (spellings.size() < 5 || spellings[1] != "(") return;
     std::vector<std::string> parameters;
     std::size_t position = 2;
@@ -253,7 +321,11 @@ void Binder::collectMacro(CXCursor cursor) {
         return static_cast<char>(std::tolower(c));
     });
     fn.name = uniqueName(cp3SafeIdent(name), "macro");
-    fn.macroOperator = simplePlus ? '+' : 'e';
+    const bool integerOnly = std::any_of(expression.begin(), expression.end(), [](const auto& token) {
+        return token == "&" || token == "|" || token == "^" || token == "~" ||
+               token == "<<" || token == ">>" || token == "%";
+    });
+    fn.macroOperator = simplePlus ? '+' : integerOnly ? 'i' : 'e';
     fn.returnType = Type::named(TypeKind::TypeParam, "T");
     for (const auto& name : parameters) {
         NativeParam param;

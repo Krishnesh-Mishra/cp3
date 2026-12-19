@@ -202,7 +202,7 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     const CXType canonical = lib_.clang_getCanonicalType(pointee);
     const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
     if (!parameter && canonical.kind == CXType_FunctionProto) {
-        mapped = mapCallback(type);
+        mapped = mapCallback(type, false);
         if (mapped.ok) {
             mapped.kind = NativeParamKind::Value;
             mapped.cppType = spelling;
@@ -315,7 +315,7 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     return mapped;
 }
 
-MappedType Binder::mapCallback(CXType pointer) const {
+MappedType Binder::mapCallback(CXType pointer, bool adaptArguments) const {
     const CXType signature = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(pointer));
     if (signature.kind != CXType_FunctionProto || lib_.clang_isFunctionTypeVariadic(signature)) {
         return {};
@@ -327,12 +327,13 @@ MappedType Binder::mapCallback(CXType pointer) const {
                            type.type.kind == TypeKind::Boolean);
     };
     const auto result = mapType(lib_.clang_getResultType(signature), false);
-    if (!scalar(result) && !(result.ok && result.type.isVoid())) return {};
+    if (!scalar(result) && !(result.ok && (result.type.isVoid() || isNativeHandleType(result.type)))) return {};
     const int count = lib_.clang_getNumArgTypes(signature);
     std::vector<Type> params;
     for (int i = 0; i < count; ++i) {
         const auto param = mapType(lib_.clang_getArgType(signature, i), false);
-        if (!scalar(param)) return {};
+        if (!scalar(param) && !(param.ok && (isNativeHandleType(param.type) ||
+            (adaptArguments && (param.returnsCStr || isNativePointerType(param.type)))))) return {};
         params.push_back(param.type);
     }
     MappedType out;

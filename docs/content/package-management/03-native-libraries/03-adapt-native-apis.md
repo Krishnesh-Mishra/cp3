@@ -225,9 +225,9 @@ const factor: i32 = 2;
 const result = sdk.apply(input, x => x * factor);
 ```
 
-The binding keeps the CP3 functions alive for the call and rethrows a callback error after C returns. Each callback can take and return supported scalars, or return `void`. Each thread supports up to 32 active callbacks of the same signature, including callbacks in nested calls. Use this feature only when the library calls each callback on the calling thread and finishes using it before returning.
+The binding keeps the CP3 functions alive for the call and rethrows a callback error after C returns. Each callback can take supported scalars, strings, handles, or numeric pointers and return a supported scalar, handle, or `void`. Each thread supports up to 32 active callbacks of the same signature, including callbacks in nested calls. Use this feature only when the library calls each callback on the calling thread and finishes using it before returning. Any borrowed pointer passed into the callback follows the SDK's lifetime rules.
 
-For a callback that the library retains or invokes on another thread, use `@cp3 queued_callback` followed by the exact C name of the unregister function. The callback takes scalar arguments followed by its `void *` context and returns `void`. Unregister must prevent future invocations and wait for any native calls already in progress.
+For a callback that the library retains or invokes on another thread, use `@cp3 queued_callback` followed by the exact C name of the unregister function. The callback takes scalar or C string arguments followed by its `void *` context and returns `void`. String payloads are copied when C calls the callback, so the original text can expire before CP3 dispatches the event. Unregister must prevent future invocations and wait for any native calls already in progress.
 
 ```c
 /** @cp3 queued_callback stop_events */
@@ -303,7 +303,7 @@ const before: i32 = sdk.debugLevel;
 sdk.debugLevel = 2;
 ```
 
-A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` can be imported as `sdk.add`. CP3 evaluates each argument once before invoking the macro. Supported scalar expressions can also use numeric literals, arithmetic, comparisons, logical operators, and conditional expressions. Macros that expand into statements or declarations, call other functions, or use token pasting need an adapter.
+A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` can be imported as `sdk.add`. CP3 evaluates each argument once before invoking the macro. Supported scalar expressions can also use numeric literals, arithmetic, comparisons, logical operators, conditional expressions, and bitwise operations with native integer arguments. Object-like macros that contain a supported scalar literal become read-only values, for example `#define VERSION "1.0"` is `sdk.version`. Macros that expand into statements or declarations, call other functions, or use token pasting need an adapter.
 
 A C++ function template such as `template<class T> T add(T a, T b) { return a + b; }` has one public name. The arguments and result use the same type parameter. Use `sdk.add<i32>(2, 3)` to choose a mapped type, or supply arguments from which CP3 can infer it. The template definition must be available to the C++ compiler, and that compiler checks whether the specialization works for the chosen type.
 

@@ -44,6 +44,8 @@ int fixture_checksum(const unsigned char *data, size_t length);
 int fixture_apply(int value, int (*callback)(int));
 /** @cp3 synchronous_callback */
 int fixture_apply_pair(int value, int (*first)(int), int (*second)(int));
+/** @cp3 synchronous_callback */
+int fixture_message(int (*callback)(const char *, const int *));
 int fixture_completed_callbacks(void);
 
 union FixtureNumber { int i32; double f64; };

@@ -398,6 +398,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         switch (param.kind) {
             case NativeParamKind::Callback: {
                 const auto temp = nativeTempName(i);
+                std::vector<std::string> inputs;
+                for (std::size_t j = 0; j + 1 < param.type.parts.size(); ++j) {
+                    inputs.push_back(classify(param.type.parts[j]).cpp);
+                }
+                value = "::cp3::runtime::adaptNativeCallback<" + joinStrings(inputs, ", ") + ">(" + value + ")";
                 prologue += "::cp3::runtime::NativeCallback<" + param.cppPointer +
                             "> " + temp + "(" + value + "); ";
                 callbackChecks += temp + ".rethrowIfFailed(); ";
@@ -625,7 +630,13 @@ const NativeGlobal* Generator::nativeGlobalFor(const MemberExpr& m) const {
 
 std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
     if (!m.object) return std::string();
-    if (const auto* global = nativeGlobalFor(m)) return "::" + global->cppName;
+    if (const auto* global = nativeGlobalFor(m)) {
+        if (global->macroConstant) {
+            const auto cpp = classify(global->type).cpp;
+            return "static_cast<" + cpp + ">(" + global->cppName + ")";
+        }
+        return "::" + global->cppName;
+    }
     const Type receiver = effectiveType(*m.object);
     if (isNativePointerType(receiver) && nativePointerBounded(receiver) && m.property == "length") {
         return "(" + expr(*m.object) + ").size()";

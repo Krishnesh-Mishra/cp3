@@ -318,6 +318,7 @@ std::string renderMetadata(const NativeModule& module,
         out += "\n    {\"name\": " + jsonQuote(global.name) + ", \"cppName\": " +
                jsonQuote(global.cppName) + ", \"type\": " + typeJson(global.type) +
                ", \"readOnly\": " + (global.readOnly ? "true" : "false") +
+               (global.macroConstant ? ", \"macroConstant\": true" : "") +
                (global.cppDeclaration.empty() ? "" : ", \"cppDeclaration\": " + jsonQuote(global.cppDeclaration)) + "}";
     }
     if (!module.globals.empty()) out += "\n  ";

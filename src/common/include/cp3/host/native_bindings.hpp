@@ -135,6 +135,7 @@ struct NativeGlobal {
     Type type;
     bool readOnly = true;
     std::string cppDeclaration;
+    bool macroConstant = false;
 };
 
 struct NativeBoundClass {

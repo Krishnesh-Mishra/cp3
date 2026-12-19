@@ -1,0 +1,8 @@
+import native "queued_callbacks" as queued;
+import console from "std/console";
+
+const subscription = queued.fixture_callbacks_start_text(text => {
+  console.log("queued=" + text);
+});
+console.log(subscription.dispatch());
+subscription.close();

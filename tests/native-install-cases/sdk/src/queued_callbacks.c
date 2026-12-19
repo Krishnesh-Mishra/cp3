@@ -63,3 +63,13 @@ int fixture_callbacks_emit_from_thread(int value) {
 int fixture_callbacks_stop_count(void) {
     return stops;
 }
+
+void fixture_callbacks_start_text(FixtureTextHandler handler, void *context) {
+    char text[] = "copy me";
+    handler(text, context);
+    text[0] = 'X';
+    handler(text, context);
+    handler(0, context);
+}
+
+void fixture_callbacks_stop_text(void *context) { (void)context; }

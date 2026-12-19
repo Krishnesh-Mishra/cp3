@@ -61,8 +61,8 @@ inline bool Binder::collectQueuedCallback(CXCursor cursor, std::string_view anno
     for (int i = 0; i < count - 1; ++i) {
         const auto mapped = mapType(lib_.clang_getArgType(callback, i), false);
         if (!mapped.ok || !(mapped.type.isNative() || mapped.type.isNumber() ||
-                            mapped.type.kind == TypeKind::Boolean)) {
-            return fail("queued_callback payload arguments must be supported C scalars");
+                            mapped.type.kind == TypeKind::Boolean || mapped.returnsCStr)) {
+            return fail("queued_callback payload arguments must be supported C scalars or C strings");
         }
         payload.push_back(mapped.type);
     }

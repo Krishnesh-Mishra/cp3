@@ -571,7 +571,8 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             }
             if (selected.isUnknown() && !actual.empty()) selected = actual.front().literalBaseType();
         }
-        const bool valid = selected.isNumber() || selected.isNative() ||
+        const bool valid = fn->macroOperator == 'i' ? isNativeInteger(selected) :
+            selected.isNumber() || selected.isNative() ||
             (selected.isString() && (fn->functionTemplate || fn->macroOperator == '+'));
         if (!valid) {
             report(diagcode::kTypeMismatch, call.span,

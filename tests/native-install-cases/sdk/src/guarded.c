@@ -73,6 +73,11 @@ int fixture_apply_pair(int value, int (*first)(int), int (*second)(int)) {
     return first(value) + second(value);
 }
 
+int fixture_message(int (*callback)(const char *, const int *)) {
+    const int values[] = {4, 8};
+    return callback("hello", values) + callback(NULL, values);
+}
+
 int fixture_apply(int value, int (*callback)(int)) {
     const int result = callback(value);
     ++completed_callbacks;

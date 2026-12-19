@@ -413,6 +413,22 @@ inline std::string nativeString(const char* text) {
     return text == nullptr ? std::string() : std::string(text);
 }
 
+template <class Expected, class Actual>
+Expected nativeCallbackValue(Actual value) {
+    if constexpr (std::is_same_v<Expected, std::string> && std::is_convertible_v<Actual, const char*>) {
+        return nativeString(value);
+    } else {
+        return static_cast<Expected>(value);
+    }
+}
+
+template <class... Expected, class Callback>
+auto adaptNativeCallback(Callback callback) {
+    return [callback = std::move(callback)](auto... values) mutable -> decltype(auto) {
+        return callback(nativeCallbackValue<Expected>(values)...);
+    };
+}
+
 template <class Length>
 Length nativeLength(std::size_t length) {
     if constexpr (std::numeric_limits<Length>::digits < std::numeric_limits<std::size_t>::digits) {

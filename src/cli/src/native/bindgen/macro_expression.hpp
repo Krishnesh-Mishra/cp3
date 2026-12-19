@@ -29,10 +29,14 @@ private:
     static int precedence(std::string_view token) {
         if (token == "||") return 2;
         if (token == "&&") return 3;
-        if (token == "==" || token == "!=") return 4;
-        if (token == "<" || token == ">" || token == "<=" || token == ">=") return 5;
-        if (token == "+" || token == "-") return 6;
-        if (token == "*" || token == "/") return 7;
+        if (token == "|") return 4;
+        if (token == "^") return 5;
+        if (token == "&") return 6;
+        if (token == "==" || token == "!=") return 7;
+        if (token == "<" || token == ">" || token == "<=" || token == ">=") return 8;
+        if (token == "<<" || token == ">>") return 9;
+        if (token == "+" || token == "-") return 10;
+        if (token == "*" || token == "/" || token == "%") return 11;
         return 0;
     }
 
@@ -59,7 +63,7 @@ private:
     bool primary(unsigned depth) {
         if (depth >= 64 || offset_ == tokens_.size()) return false;
         if (consume("(")) return expression(1, depth + 1) && consume(")");
-        if (consume("+") || consume("-") || consume("!")) return primary(depth + 1);
+        if (consume("+") || consume("-") || consume("!") || consume("~")) return primary(depth + 1);
         const auto& token = tokens_[offset_++];
         const auto parameter = std::find(parameters_.begin(), parameters_.end(), token);
         if (parameter != parameters_.end()) {

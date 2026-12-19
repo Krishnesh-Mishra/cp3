@@ -1,0 +1,7 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+console.log(sdk.fixture_message((text, data) => {
+  console.log("text=" + text, data[1]);
+  return data[0];
+}));

@@ -368,7 +368,7 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "functionTemplate", out.functionTemplate);
     std::string op;
     if (stringField(node, "macroOperator", op) &&
-        op.size() == 1 && std::string_view("+-*/e").find(op.front()) != std::string_view::npos) {
+        op.size() == 1 && std::string_view("+-*/ei").find(op.front()) != std::string_view::npos) {
         out.macroOperator = op.front();
     }
     if (stringField(node, "unionOutput", out.unionOutput) && !out.unionOutput.empty()) {
@@ -572,6 +572,7 @@ bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err)
                 return false;
             }
             boolFlag(item, "readOnly", global.readOnly);
+            boolFlag(item, "macroConstant", global.macroConstant);
             stringField(item, "cppDeclaration", global.cppDeclaration);
             out.globals.push_back(std::move(global));
         }

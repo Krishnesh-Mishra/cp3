@@ -10,3 +10,5 @@ function next(): i32 {
 const clamped = sdk.fixture_clamp<i32>(next(), 2, 10);
 console.log(clamped, calls);
 console.log(sdk.fixture_abs<i32>(-7));
+console.log(sdk.fixture_flags<i32>(15, 6));
+console.log(sdk.fixture_limit, sdk.fixture_version, sdk.fixture_ratio);
