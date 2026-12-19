@@ -41,7 +41,7 @@ redis/
 | `lock.json` | Tracked | Exact resolved graph, sources and integrity. |
 | `src/` | Tracked | Author's source code. |
 | `native/` | Tracked | Author-maintained C/C++ source projects, headers and build configuration. |
-| `native/<binding>/out/` | Ignored | External compiler output before CP3 imports a validated SDK snapshot. |
+| `native/<binding>/out/` (or its configured replacement) | Ignored | External compiler output before CP3 imports a validated SDK snapshot. |
 | `.cp3/native/` | Tracked | Installed native SDK and generated bindings for every supported target. |
 | `.cp3/packages/embedded/` | Tracked | Local or private dependency snapshots needed to restore the project. |
 | `.cp3/packages/reference/` | Ignored | Downloadable packages restored from the lock. |
@@ -433,26 +433,33 @@ redis/
 
 The root `native/` directory contains editable source projects. Their generated SDK snapshots are installed under `.cp3/native/` and follow the same ownership, platform validation and Git tracking rules as imported SDKs. Temporary objects and generated build files go under `.cp3/build/` or `.cp3/cache/`.
 
-For a simple source project, `native-project.json` can be as small as the following example. The project and binding name are derived from the directory name; public header paths are relative to `include/`.
+For a simple source project, `native-project.json` can be as small as the following example. The manifest's `name` must match the binding registered in `package.json` and the native source project directory. The initializer records conventional source/header locations and target library declarations, all of which are configurable. `includeDirs` and `headers` are paths relative to the native source project root.
 
 ```json
 {
+  "name": "redis",
   "description": "Native Redis client implementation",
   "buildMode": "cp3",
   "watchUnderDev": false,
   "bundleSource": true,
-  "headers": ["redis.h"],
-  "targets": ["x86_64-w64-mingw32", "x86_64-unknown-linux-gnu"]
+  "includeDirs": ["include"],
+  "headers": ["include/redis.h"],
+  "targets": {
+    "x86_64-w64-mingw32": {
+      "linkLibraries": ["lib/libredis.dll.a"],
+      "runtimeLibraries": ["runtime/redis.dll"]
+    }
+  }
 }
 ```
 
 By convention, CP3 builds C and C++ implementation files under `src/` according to their extensions, using its selected native toolchain and supported language standards. The initializer supplies an ordinary public header and implementation, with C-compatible exports (including `extern "C"` guards for C++) when appropriate. CP3 generates or configures public symbol exports for the target. The default native build output is a shared library to support owner-specific loading; an author can explicitly select static linkage when appropriate. Native functions use the existing C/C++ interop support, including its supported C++ declarations and explicit adapters for unsupported API shapes. An authored source project needs no additional Python or shell script for the conventional build.
 
-For advanced CP3-managed projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and required native bindings from the same owning CP3 project (for example Hiredis). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph.
+For advanced CP3-managed projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and required native bindings from the same owning CP3 project (for example Hiredis). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph. Target records can configure the SDK outputs, target-specific compiler settings and system dependencies. The common public header list and exposed interface apply to all targets. Target-specific supplemental include paths and definitions may be used for native layout and configuration details.
 
 #### External compiler and build system
 
-An author who chooses external mode receives an additional `out/` directory in the native source project. They may use CMake, Ninja, Make, their own compiler invocation or another build tool. The author declares their external build command as a `script` string in `native-project.json`. CP3 invokes that command when a fresh native variant is required and validates the resulting SDK. For example:
+An author who chooses external mode receives an additional `out/` directory in the native source project by default. They may use CMake, Ninja, Make, their own compiler invocation or another build tool. The author declares their external build command as a string in `scripts.build` in `native-project.json`, leaving room for additional script types. CP3 invokes that command when a fresh native variant is required and validates the resulting SDK. For example:
 
 ```text
 native/redis/
@@ -472,19 +479,35 @@ The source-project manifest for an external CMake-based library could look like 
 
 ```json
 {
+  "name": "redis",
   "description": "Native Redis client implementation",
   "buildMode": "external",
-  "script": "cmake --preset cp3-native && cmake --build --preset cp3-native",
+  "scripts": {
+    "build": "cmake --preset cp3-native && cmake --build --preset cp3-native"
+  },
   "watchUnderDev": false,
   "bundleSource": true,
-  "headers": ["redis.h"],
-  "targets": ["x86_64-w64-mingw32", "x86_64-unknown-linux-gnu"]
+  "includeDirs": ["include"],
+  "headers": ["include/redis.h"],
+  "outputDir": "out",
+  "targets": {
+    "x86_64-w64-mingw32": {
+      "linkLibraries": ["lib/libredis.dll.a"],
+      "runtimeLibraries": ["runtime/redis.dll"]
+    },
+    "x86_64-unknown-linux-gnu": {
+      "linkLibraries": ["lib/libredis.so"],
+      "runtimeLibraries": ["runtime/libredis.so.1"]
+    }
+  }
 }
 ```
 
+The default external output root is `out`. Each target's output directory defaults to `<outputDir>/<target>`. A target can optionally declare its own `outputDir` relative to the native source project root, overriding that default. The listed `linkLibraries` and `runtimeLibraries` are relative to the selected target's output directory. Both can be empty when the binding needs no library of that kind. Paths are configurable, relative to their documented roots, validated inside the owning source project or target output, and recorded in the generated build fingerprint. CP3-managed mode stages the same target outputs internally; its build configuration may optionally specify a persistent output location. Initializer-generated Git rules exclude the configured external output locations.
+
 CP3 runs the script from the native source project directory using the host's documented command runner. It supplies the requested target using `CP3_NATIVE_TARGET` and the absolute fresh output directory using `CP3_NATIVE_OUT`; the author's build command can use these values to select its compiler, configuration and SDK destination. The script must terminate after producing the complete target's link and runtime libraries in the supplied output directory. It may run any required external build tool. The author is responsible for making the command usable on its intended build hosts, including any target dispatch, required compiler, SDK and other build tools.
 
-Public headers come from the declared common `include/` directory, with optional target configuration headers in the target output. After the script succeeds, CP3 validates the native artifacts and the public header bindings using the same SDK import pipeline and atomically promotes the completed output to `out/<target>/` and the installed SDK to `.cp3/native/<binding>/`. Keep the output tree Git-ignored; the validated installed SDK snapshot follows the usual native tracking rules. Ambiguous outputs require an explicit selection of link and runtime libraries. A failed or incomplete script cannot be treated as a successful build through leftover artifacts in the output directory.
+Public headers come from the configured common `headers` and `includeDirs`, with optional target configuration headers in the target output. After `scripts.build` succeeds, CP3 validates the declared native artifacts and the public header bindings using the same SDK import pipeline and atomically promotes the completed output to the configured target output directory and the installed SDK to `.cp3/native/<binding>/`. Keep the output tree Git-ignored; the validated installed SDK snapshot follows the usual native tracking rules. Missing declared libraries or ambiguous outputs produce an explicit error. A failed or incomplete script cannot be treated as a successful build through leftover artifacts in the output directory.
 
 Before the regular CP3 build or run, resolve the native build dependency graph and prepare the required native variants in dependency order. Reuse a compatible verified artifact when its fingerprint matches. Invoke the declared external script or CP3-managed compiler only when the native build is missing, its inputs changed, its toolchain or target changed, or its cached output is invalid. The fingerprint includes the declared script, authored source and build files (excluding generated output), headers, native dependency artifacts, target and build-tool identity. Authors can declare additional file and environment inputs used by external builds. This avoids re-running the script on every unchanged invocation. The first build and a deliberate rebuild must remain possible. CP3 waits for successful script completion, validates the fresh output, writes the resulting SDK and lock/cache records, then continues compiling the CP3 program. A failure preserves the last verified SDK and reports the binding, command, requested target and diagnostics. A manual SDK import remains available through `native-install` for libraries built separately.
 
@@ -498,7 +521,7 @@ On entry to `cp3 dev`, ensure the required native variant is available. With `wa
 
 - `cp3 init-native` scaffolds the source project and records its binding. The first CP3 build compiles it (CP3 mode) or runs the declared script and imports its completed target output (external mode), discovers the public header declarations, validates the generated binding and installs the resulting SDK. Imported SDKs continue to use the `native-install` path.
 - Subsequent builds use a fingerprint of the source files, public and private headers, compile-affecting build configuration, selected target, toolchain/ABI, and resolved native dependencies. Reuse a verified compiled variant while its inputs match. Rebuild and regenerate binding metadata when those inputs change. Merely adding another desired target does not invalidate an existing compatible build.
-- The `native-project.json` target list identifies author-selected targets. The installed `native.json` describes validated variants, and the root lock records each successful build or import's input fingerprint and snapshot integrity. Source changes invalidate outdated target builds; stale binaries are excluded from supported-target reporting and publication until refreshed. For a source-bundled package, additional targets can be built by consumers when the source and its requirements support them. A failed build does not replace the last verified SDK snapshot.
+- The `native-project.json` targets map identifies author-selected targets and their expected outputs. The installed `native.json` describes validated variants, and the root lock records each successful build or import's input fingerprint and snapshot integrity. Source changes invalidate outdated target builds; stale binaries are excluded from supported-target reporting and publication until refreshed. For a source-bundled package, additional targets can be built by consumers when the source and its requirements support them. CP3-managed source builds infer conventional outputs for additional targets; an external source project's build recipe and its declared output layout must allow CP3 to resolve the required target's outputs. A failed build does not replace the last verified SDK snapshot.
 - Keep the native source origin, project-relative path, build mode and per-target input fingerprints and integrity in the root lock. A pending source project can have an empty validated target list. `native-project.json` records the author's source, development and build choices; the lock records the actual resolutions and validated outputs.
 - Before packing, check the common interface and the integrity of every precompiled variant to be included. Build missing or stale requested cache variants using the selected CP3-managed toolchain or external script, with a compatible target build environment. A public API change establishes a new common interface and invalidates the previously generated target bindings until rebuilt. Binary-only publication requires all advertised targets to have current verified artifacts. Source-bundled publication can defer other target builds to the consumer.
 
@@ -591,6 +614,35 @@ The common SDK headers reside under `include/`. If the SDK requires target-speci
 ```
 
 The header list is global and relative to the binding's include roots. The ABI family (`c` or the appropriate C++ family) and common definitions apply to the binding. Link and runtime paths are relative to their selected target directory. Actual library filenames come from the supplied SDK.
+
+For an authored, source-bundled Redis binding, the generated manifest also identifies the source project and the targets validated by the author. If both of the authored project's desired binary caches were prepared, an example installed manifest is:
+
+```json
+{
+  "schema": "cp3-native-binding/2",
+  "id": "redis",
+  "version": "1.0.0",
+  "abi": "c",
+  "headers": ["redis.h"],
+  "source": {
+    "path": "native/redis",
+    "buildMode": "external",
+    "validatedTargets": ["x86_64-w64-mingw32", "x86_64-unknown-linux-gnu"]
+  },
+  "targets": {
+    "x86_64-w64-mingw32": {
+      "linkLibraries": ["lib/libredis.dll.a"],
+      "runtimeLibraries": ["runtime/redis.dll"]
+    },
+    "x86_64-unknown-linux-gnu": {
+      "linkLibraries": ["lib/libredis.so"],
+      "runtimeLibraries": ["runtime/libredis.so.1"]
+    }
+  }
+}
+```
+
+The installed SDK paths are normalized to the portable binding layout. Source project header and output paths may differ, and the installer preserves the relative include structure needed to resolve those headers while verifying for path collisions. The `source.path` is relative to the package owning the binding. The external command is read from that source project's `native-project.json`; the generated manifest records the source location, public interface and installed artifacts. For a source-bundled variant with no binary cache, the corresponding compiled target library records are absent even if `source.validatedTargets` identifies the author's successfully built targets.
 
 The CP3 entry point, `index.cp3`, is common across targets. Each target's generated `bindings.json` contains the actual native signatures, calling conventions, type representations, layouts, ABI and toolchain metadata required by the compiler. Even identical headers may describe platform-dependent native type representations, so the implementation validates each target independently while keeping a consistent CP3 API.
 
@@ -715,6 +767,7 @@ Update the package CLI, compiler module resolver, type and symbol identities, in
 | Install a source-bundled native package | Consumer reuses a matching precompiled variant when available and otherwise builds a compatible target from the bundled source. |
 | Native source watching enabled or disabled | Disabled is the default; enabled rebuilds or imports validated SDKs incrementally and restarts the dev process once per successful change. |
 | External native build backend | Run the declared script only when required, wait for completion, and import validated target outputs. Missing, invalid or stale outputs are diagnosed, and prior validated SDKs survive failures. |
+| Configured native source and output paths | The external command receives its target-specific staging path; declared headers, link libraries and runtime files map into portable installed paths. Conflicting or missing paths are rejected. |
 | Unchanged native source and normal run | Reuse the validated cached SDK without invoking its external script or recompiling it. A changed input triggers a new native build before the CP3 build or execution. |
 | Install native-backed or pure CP3 packages | Report the native-backed package's effective supported OS/architecture/ABI targets, including transitive dependencies. Pure CP3 packages retain the ordinary success message. |
 | Binary-only native target sets differ between dependencies | Advertise only their intersection, explain any host mismatch, and reject a graph with no common target. Source-bundled dependencies can attempt additional builds within those constraints. |
