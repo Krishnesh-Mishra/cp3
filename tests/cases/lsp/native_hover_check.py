@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Check CP3 types and original declarations in native hover responses."""
+
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+from intel_check import REPO, Session, hover_value, position
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cp3c", required=True, type=Path)
+    args = parser.parse_args()
+    compiler = args.cp3c.resolve()
+    fixtures = Path(REPO) / "tests" / "native-install-cases" / "sdk" / "include" / "native_cases"
+    scratch = Path(REPO) / "build" / "scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="native-hover-", dir=scratch) as directory:
+        work = Path(directory)
+        (work / "package.json").write_text('{"name":"native-hover","main":"main.cp3"}', encoding="utf-8")
+        (work / "guarded.h").write_bytes((fixtures / "guarded.h").read_bytes())
+        (work / "layout.h").write_bytes((fixtures / "layout.h").read_bytes())
+        for name in ("guarded", "layout"):
+            subprocess.run([str(compiler), "native-install", str(work / f"{name}.h"), "--name", name],
+                           cwd=work, check=True, timeout=60, capture_output=True)
+        source = ('import native "guarded" as sdk;\n'
+                  'import native "layout" as layout;\n'
+                  'const total = sdk.sum(1, 2);\n'
+                  'const point = sdk.FixturePoint({x: 1.0, y: 2.0});\n'
+                  'const x = point.x;\n'
+                  'const value = layout.fixture_layout_value(1);\n'
+                  'const window = layout.fixture_layout_window();\n'
+                  'const samples = window.samples;\n')
+        path = work / "main.cp3"
+        path.write_text(source, encoding="utf-8")
+        uri = path.as_uri()
+        session = Session(str(compiler), work)
+        try:
+            session.request("initialize", {"rootUri": work.as_uri(), "capabilities": {}})
+            session.notify("initialized", {})
+            session.notify("textDocument/didOpen", {"textDocument": {
+                "uri": uri, "languageId": "cp3", "version": 1, "text": source,
+            }})
+            for token, offset, expected in (
+                ("sdk.sum", 4, ("sum(", "int fixture_sum(int left, int right)")),
+                ("const total", 6, ("total: i32", "int fixture_sum")),
+                ("const point", 6, ("FixturePoint", "struct FixturePoint")),
+                ("point.x", 6, ("x: f64", "double x")),
+                ("const value", 6, ("FixtureRawValue", "union FixtureRawValue")),
+                ("window.samples", 7, ("NativeArray<i32>", "int samples[3]")),
+            ):
+                result = session.request("textDocument/hover", {
+                    "textDocument": {"uri": uri}, "position": position(source, token, offset),
+                })
+                value = hover_value(result)
+                if any(text not in value for text in expected):
+                    raise AssertionError(f"Hover for {token!r} should include {expected!r}, got {value!r}")
+        finally:
+            session.shutdown()
+    print("PASS native declaration hover")
+
+
+if __name__ == "__main__":
+    main()

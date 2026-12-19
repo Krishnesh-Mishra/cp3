@@ -29,6 +29,7 @@
 #include "cp3/core/source.hpp"
 #include "cp3/core/types.hpp"
 #include "cp3/host/native_types.hpp"
+#include "cp3/host/native_bindings.hpp"
 #include "cp3/diag/diagnostic.hpp"
 #include "cp3/host/options.hpp"
 
@@ -1954,6 +1955,236 @@ bool carveHoverName(const SourceSpan& span, const std::string& name,
     }
 }
 
+namespace {
+
+const NativeModule* hoverNativeModule(const AnalyzedDocument& document,
+                                      const std::string& id) {
+    if (!document.graph || id.empty()) return nullptr;
+    const auto root = document.entry->packageRoot.generic_string();
+    for (const auto& binding : document.graph->nativeBindings()) {
+        if (binding.id == id &&
+            std::find(binding.packageRoots.begin(), binding.packageRoots.end(), root) !=
+                binding.packageRoots.end()) {
+            return &binding.module;
+        }
+    }
+    return nullptr;
+}
+
+// Decode the native type's nominal name using the very binding sema selected.
+const NativeModule* hoverNativeTypeModule(const AnalyzedDocument& document,
+                                          const Type& type) {
+    if (isNativeEnumType(type)) {
+        const auto first = type.name.find(':') + 1;
+        return hoverNativeModule(document,
+            type.name.substr(first, type.name.find(':', first) - first));
+    }
+    return hoverNativeModule(document, nativeTypeModule(type));
+}
+
+const NativeBoundClass* hoverNativeClass(const NativeModule& module,
+                                         const Type& type) {
+    const char* prefix = isNativeRecordType(type) ? kNativeRecordTypePrefix :
+                         isNativeHandleType(type) ? kNativeHandleTypePrefix :
+                         kNativeClassTypePrefix;
+    std::string cpp = nativeTypeCpp(type.name, prefix);
+    if (cpp.ends_with(" const")) cpp.resize(cpp.size() - 6);
+    for (const auto& cls : module.classes) {
+        if (cls.cppQualified == cpp) return &cls;
+    }
+    return nullptr;
+}
+
+Type hoverPublicType(const AnalyzedDocument& document, Type type) {
+    if (isNativePointerType(type)) {
+        const std::string surface = nativePointerBounded(type) ? "NativeArray<" : "NativePointer<";
+        return Type::named(TypeKind::Class, surface + describeHoverType(type.parts.front()) + ">");
+    }
+    if (const auto* module = hoverNativeTypeModule(document, type)) {
+        if (const auto* cls = hoverNativeClass(*module, type)) {
+            type.name = cls->name;
+        } else if (isNativeEnumType(type)) {
+            const auto cpp = nativeTypeCpp(type.name, kNativeEnumTypePrefix);
+            type.name = cpp;
+            for (const auto& en : module->enums) {
+                if (en.cppQualified == cpp) {
+                    type.name = en.name;
+                    break;
+                }
+            }
+        } else if (isNativeHandleType(type)) {
+            type.name = nativeTypeCpp(type.name, kNativeHandleTypePrefix);
+            if (type.name == "void" || type.name == "void const") type.name = "OpaquePointer";
+        } else if (isNativeRecordType(type)) {
+            type.name = nativeTypeCpp(type.name, kNativeRecordTypePrefix);
+        }
+    }
+    for (auto& part : type.parts) part = hoverPublicType(document, std::move(part));
+    return type;
+}
+
+std::string nativeHoverTypeText(const AnalyzedDocument& document, const Type& type) {
+    return describeHoverType(hoverPublicType(document, type));
+}
+
+// The C/C++ text came from a header and may itself contain fenced code in
+// comments. Choose a fence that cannot terminate inside the excerpt.
+std::string nativeHoverDoc(const NativeModule& module, const std::string& declaration,
+                           const std::string& qualifiedName) {
+    if (declaration.empty()) {
+        return "Native symbol (binding " + module.id + ")\n\n" +
+            "```" + (module.cHeaders ? std::string("c") : "cpp") + "\n" +
+            qualifiedName + "\n```";
+    }
+    std::size_t run = 0;
+    std::size_t longest = 2;
+    for (char c : declaration) {
+        run = c == '`' ? run + 1 : 0;
+        longest = std::max(run, longest);
+    }
+    std::string fence(longest + 1, '`');
+    return "Native declaration (binding " + module.id + ")\n\n" +
+        fence + (module.cHeaders ? "c" : "cpp") + "\n" + declaration + "\n" + fence;
+}
+
+const Node* hoverResolvedDeclaration(const AnalyzedDocument& document, const Node& node) {
+    const auto found = document.sema.resolvedBindings.find(node.nodeId);
+    if (found != document.sema.resolvedBindings.end()) {
+        return findNodeById(*document.entry->ast, found->second);
+    }
+    return nullptr;
+}
+
+std::string nativeFunctionLabel(const AnalyzedDocument& document, const NativeFunction& fn,
+                                const std::string& name, std::size_t skip = 0) {
+    std::string label = name + (fn.functionTemplate || fn.macroOperator ? "<T>(" : "(");
+    for (std::size_t i = skip; i < fn.params.size(); ++i) {
+        if (i != skip) label += ", ";
+        const auto& p = fn.params[i];
+        label += p.name + ": " + nativeHoverTypeText(document, p.type);
+    }
+    if (fn.variadic) label += fn.params.size() == skip ? "...args: unknown[]" : ", ...args: unknown[]";
+    return label + "): " + nativeHoverTypeText(document, fn.returnType);
+}
+
+std::optional<lsp::HoverAnswer> nativeTypeHover(const AnalyzedDocument& document,
+                                               const Type& type, const std::string& name) {
+    const auto* module = hoverNativeTypeModule(document, type);
+    if (!module) return std::nullopt;
+    lsp::HoverAnswer answer;
+    answer.contents = (name.empty() ? "" : name + ": ") + nativeHoverTypeText(document, type);
+    if (const auto* cls = hoverNativeClass(*module, type)) {
+        if (isNativeRecordType(type) && !cls->fields.empty()) {
+            answer.contents += "\ninterface " + cls->name + " {";
+            for (const auto& field : cls->fields) {
+                answer.contents += "\n    " + field.name + ": " +
+                    nativeHoverTypeText(document, field.type) + ";";
+            }
+            answer.contents += "\n}";
+        }
+        answer.documentation = nativeHoverDoc(*module, cls->cppDeclaration, cls->cppQualified);
+    } else if (isNativeEnumType(type)) {
+        const auto cpp = nativeTypeCpp(type.name, kNativeEnumTypePrefix);
+        for (const auto& en : module->enums) {
+            if (en.cppQualified == cpp) {
+                answer.documentation = nativeHoverDoc(*module, en.cppDeclaration, en.cppQualified);
+                break;
+            }
+        }
+    } else {
+        answer.documentation = nativeHoverDoc(*module, "", hoverPublicType(document, type).name);
+    }
+    return answer;
+}
+
+std::optional<lsp::HoverAnswer> nativeMemberHover(const AnalyzedDocument& document,
+                                                 const MemberExpr& member) {
+    if (!member.object) return std::nullopt;
+    const NativeModule* module = nullptr;
+    if (member.object->kind == NodeKind::Identifier) {
+        const Node* decl = hoverResolvedDeclaration(document, *member.object);
+        if (decl && decl->kind == NodeKind::ImportDeclaration) {
+            const auto& import = static_cast<const ImportDeclaration&>(*decl);
+            if (import.kind == ImportKind::Native) module = hoverNativeModule(document, import.source);
+        }
+    }
+    if (module) {
+        if (const auto* fn = findNativeFunction(*module, member.property)) {
+            return lsp::HoverAnswer{nativeFunctionLabel(document, *fn, member.property),
+                nativeHoverDoc(*module, fn->cppDeclaration, fn->cppName)};
+        }
+        if (const auto* global = findNativeGlobal(*module, member.property)) {
+            return lsp::HoverAnswer{member.property + ": " + nativeHoverTypeText(document, global->type),
+                nativeHoverDoc(*module, global->cppDeclaration, global->cppName)};
+        }
+        if (const auto* cls = findNativeClass(*module, member.property)) {
+            const Type type = cls->plainRecord ? nativeRecordType(module->id, cls->cppQualified)
+                                             : nativeClassType(module->id, cls->cppQualified);
+            return nativeTypeHover(document, type, member.property);
+        }
+        if (const auto* en = findNativeEnum(*module, member.property)) {
+            return nativeTypeHover(document, nativeEnumType(module->id, en->cppQualified),
+                                   member.property);
+        }
+    }
+    const auto* type = document.sema.typeOf(member.object->nodeId);
+    if (!type) return std::nullopt;
+    module = hoverNativeTypeModule(document, *type);
+    if (!module) return std::nullopt;
+    if (const auto* field = findNativeField(*module, *type, member.property)) {
+        return lsp::HoverAnswer{member.property + ": " + nativeHoverTypeText(document, field->type),
+            nativeHoverDoc(*module, field->cppDeclaration, field->cppType + " " + field->cppName)};
+    }
+    if (const auto* method = findNativeClassMethod(*module, *type, member.property)) {
+        return lsp::HoverAnswer{nativeFunctionLabel(document, *method, member.property),
+            nativeHoverDoc(*module, method->cppDeclaration, method->cppName)};
+    }
+    if (const auto* fn = findNativeMethod(*module, *type, member.property)) {
+        return lsp::HoverAnswer{nativeFunctionLabel(document, *fn, member.property, 1),
+            nativeHoverDoc(*module, fn->cppDeclaration, fn->cppName)};
+    }
+    return std::nullopt;
+}
+
+std::optional<lsp::HoverAnswer> nativeHoverAtNode(const AnalyzedDocument& document,
+                                                 const Node& node, const Type* type,
+                                                 const std::string& name,
+                                                 std::uint32_t offset) {
+    if (node.kind == NodeKind::MemberExpr) {
+        if (auto answer = nativeMemberHover(document, static_cast<const MemberExpr&>(node))) {
+            return answer;
+        }
+    }
+    if (type) {
+        if (auto answer = nativeTypeHover(document, *type, name)) return answer;
+    }
+
+    // A scalar, buffer or array may carry no native nominal name. For a
+    // variable inferred directly from a native call, its declaration still
+    // records the originating callee.
+    const Node* value = &node;
+    if (node.kind == NodeKind::Identifier) {
+        value = hoverResolvedDeclaration(document, node);
+        if (!value) {
+            const auto* symbol = nearestSymbolAt(document.sema, name, *document.file, offset);
+            if (symbol) value = findNodeById(*document.entry->ast, symbol->declNodeId);
+        }
+    }
+    if (value && value->kind == NodeKind::VariableDeclarator) {
+        value = static_cast<const VariableDeclarator&>(*value).init.get();
+    }
+    const Expr* callee = value && value->kind == NodeKind::CallExpr ? calleeOf(*value) : nullptr;
+    if (!callee || callee->kind != NodeKind::MemberExpr || !type ||
+        isPlaceholderType(*type) || neverType(*type)) return std::nullopt;
+    if (auto answer = nativeMemberHover(document, static_cast<const MemberExpr&>(*callee))) {
+        answer->contents = (name.empty() ? "" : name + ": ") + nativeHoverTypeText(document, *type);
+        return answer;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
 std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
                                         const std::string& text,
                                         std::uint32_t line,
@@ -2001,6 +2232,9 @@ std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
     if (type == nullptr && !name.empty()) {
         symbol = nearestSymbolAt(document->sema, name, *document->file, offset);
         if (symbol != nullptr) type = &symbol->type;
+    }
+    if (auto native = nativeHoverAtNode(*document, *node, type, name, offset)) {
+        return native;
     }
     // The documentation: the std surface's own description, or the doc
     // comment of the declaration the name refers to.
