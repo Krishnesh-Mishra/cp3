@@ -144,3 +144,15 @@ The mechanism-level inventory remains the source for measured claims. Consult [O
 1. Show that the cost survives CP3 lowering and the same release backend. Identify the present proof and fallback.
 2. Prove behavior for all admitted inputs, including ownership, aliasing and error order. Add a focused regression when the proof introduces a real edge case.
 3. Run comparable benchmark samples with exact matching output. Record both time and peak RAM; leave candidates on hold if evidence is inconclusive or a regression is observed.
+
+## Windows integration check (2026-12-19)
+
+The 1513 patches were evaluated with one warm-up and 16 counterordered before/after pairs per case. All 102 outputs matched their independent oracles. Each native ABI comparison used the same DLL bytes on both sides. Times include process startup.
+
+| CP3 workload | Median wall time before → after | Faster pairs | Median peak RSS before → after | Decision |
+| --- | --- | ---: | --- | --- |
+| Rolling rank window | 19.35 → 17.13 ms | 16/16 | 5.156 → 4.652 MiB | Accept scalar `copyWithin` |
+| PCM gain | 22.60 → 22.94 ms | 4/16 | 5.031 → 5.027 MiB | Hold the writable-view scratch change |
+| Fresh string list | 67.08 → 65.12 ms | 8/16 | 5.068 → 5.082 MiB | Hold the fresh-literal ownership change |
+
+Both native candidates passed their focused regression fixtures. The paired median wall differences were +0.32 ms for PCM and +0.10 ms for fresh strings. The fixtures and benchmark clients are retained for subsequent investigation.
