@@ -32,10 +32,14 @@ benchmarks/
                # load generator, oracle, vendored tools, setup scripts
     .cache/    # per-run caches (see below); gitignored
   custom/      # user cases: <category>/<case>/runner.py + per-language sources
-  industry/    # future cases, same shape as custom/ (currently empty)
+  industry/    # independently specified industry benchmarks and results
   README.md
   results.md
 ```
+
+See the [industry benchmark index](industry/README.md) for upstream-oriented
+launchers, input and license requirements, and verification scope.
+Standalone industry reports are separate from the custom suite.
 
 A case is a folder `custom/<category>/<case>/` containing:
 

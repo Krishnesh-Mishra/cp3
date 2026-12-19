@@ -1,0 +1,104 @@
+import console from "std/console";
+import process from "std/process";
+import Math from "std/math";
+
+// Coordinates, velocity factors and masses are the published benchmark data
+// for the Sun, Jupiter, Saturn, Uranus, and Neptune. The integrator below is
+// written independently using the stated symplectic Euler equations.
+const year: f64 = 365.24;
+const sunMass: f64 = 4.0 * Math.PI * Math.PI;
+class Body {
+  x: f64; y: f64; z: f64;
+  vx: f64; vy: f64; vz: f64;
+  m: f64;
+  constructor(x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, relativeMass: f64) {
+    this.x = x; this.y = y; this.z = z;
+    this.vx = vx * year; this.vy = vy * year; this.vz = vz * year;
+    this.m = relativeMass * sunMass;
+  }
+}
+
+function momentum(b: Body[]): undefined {
+  let px: f64 = 0.0;
+  let py: f64 = 0.0;
+  let pz: f64 = 0.0;
+  let i: i64 = 0;
+  while (i < 5) {
+    const p = b[i];
+    px = px + p.vx * p.m;
+    py = py + p.vy * p.m;
+    pz = pz + p.vz * p.m;
+    i = i + 1;
+  }
+  b[0].vx = -px / sunMass;
+  b[0].vy = -py / sunMass;
+  b[0].vz = -pz / sunMass;
+  return undefined;
+}
+
+function advance(b: Body[]): undefined {
+  let i: i64 = 0;
+  while (i < 5) {
+    const p = b[i];
+    let j = i + 1;
+    while (j < 5) {
+      const q = b[j];
+      const dx = p.x - q.x;
+      const dy = p.y - q.y;
+      const dz = p.z - q.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const scale = 0.01 / (d2 * Math.sqrt(d2));
+      const a = scale * q.m;
+      const other = scale * p.m;
+      p.vx = p.vx - dx * a; p.vy = p.vy - dy * a; p.vz = p.vz - dz * a;
+      q.vx = q.vx + dx * other; q.vy = q.vy + dy * other; q.vz = q.vz + dz * other;
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  i = 0;
+  while (i < 5) {
+    const p = b[i];
+    p.x = p.x + 0.01 * p.vx; p.y = p.y + 0.01 * p.vy; p.z = p.z + 0.01 * p.vz;
+    i = i + 1;
+  }
+  return undefined;
+}
+
+function energy(b: Body[]): f64 {
+  let result: f64 = 0.0;
+  let i: i64 = 0;
+  while (i < 5) {
+    const p = b[i];
+    result = result + 0.5 * p.m * (p.vx * p.vx + p.vy * p.vy + p.vz * p.vz);
+    let j = i + 1;
+    while (j < 5) {
+      const q = b[j];
+      const dx = p.x - q.x; const dy = p.y - q.y; const dz = p.z - q.z;
+      result = result - p.m * q.m / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  return result;
+}
+
+if (process.argv.length != 2) throw new Error("n-body requires one step count");
+const steps: i64 = parseTo<i64>(process.argv[1]);
+if (steps < 0) throw new Error("step count must be non-negative");
+const bodies: Body[] = [
+  new Body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0),
+  new Body(4.84143144246472090, -1.16032004402742839, -0.103622044471123109,
+    0.00166007664274403694, 0.00769901118419740425, -0.0000690460016972063023, 0.000954791938424326609),
+  new Body(8.34336671824457987, 4.12479856412430479, -0.403523417114321381,
+    -0.00276742510726862411, 0.00499852801234917238, 0.0000230417297573763929, 0.000285885980666130812),
+  new Body(12.8943695621391310, -15.1111514016986312, -0.223307578892655734,
+    0.00296460137564761618, 0.00237847173959480950, -0.0000296589568540237556, 0.0000436624404335156298),
+  new Body(15.3796971148509165, -25.9193146099879641, 0.179258772950371181,
+    0.00268067772490389322, 0.00162824170038242295, -0.0000951592254519715870, 0.0000515138902046611451)
+];
+momentum(bodies);
+console.log(energy(bodies).toFixed(9));
+let k: i64 = 0;
+while (k < steps) { advance(bodies); k = k + 1; }
+console.log(energy(bodies).toFixed(9));

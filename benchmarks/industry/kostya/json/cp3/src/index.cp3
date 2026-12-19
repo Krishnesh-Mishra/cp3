@@ -1,0 +1,46 @@
+import console from "std/console";
+import { env } from "std/env";
+import fs from "std/fs";
+import JSON from "std/json";
+import process from "std/process";
+
+interface Coordinate {
+  x: f64;
+  y: f64;
+  z: f64;
+}
+// The native v0.4.1 parser stores a const-callable callback. The named
+// handler has no captures; this single-threaded entry resets its private
+// accumulator before every parse (self-test and actual workload).
+const totals: f64[] = [0.0, 0.0, 0.0, 0.0];
+function accumulate(p: Coordinate): undefined {
+  totals[0] = totals[0] + p.x;
+  totals[1] = totals[1] + p.y;
+  totals[2] = totals[2] + p.z;
+  totals[3] = totals[3] + 1.0;
+}
+// A streaming/pull-style entry, like upstream's SAX variants. The whole
+// file is loaded before the phase and scanned, without a materialized DOM.
+function mean(text: string): f64[] {
+  totals[0] = 0.0;
+  totals[1] = 0.0;
+  totals[2] = 0.0;
+  totals[3] = 0.0;
+  const parser = JSON.parser<Coordinate>("$.coordinates.*", accumulate);
+  parser.write(text);
+  parser.end();
+  const count = totals[3];
+  if (count === 0.0) { throw new Error("empty coordinates"); }
+  return [totals[0] / count, totals[1] / count, totals[2] / count];
+}
+const checked = mean('{"coordinates":[{"y":0.5,"x":2.0,"z":0.25}]}');
+if (checked[0] !== 2.0 || checked[1] !== 0.5 || checked[2] !== 0.25) {
+  throw new Error("JSON self-test failed");
+}
+const path = process.argv.length > 1 ? process.argv[1] : "/tmp/1.json";
+const source = fs.readFileSync(path);
+const phase = env.has("CP3_KOSTYA_PHASE");
+if (phase) { process.stderr.write("@@kostya:start\n"); }
+const result = mean(source);
+if (phase) { process.stderr.write("@@kostya:stop\n"); }
+console.log(result[0], result[1], result[2]);

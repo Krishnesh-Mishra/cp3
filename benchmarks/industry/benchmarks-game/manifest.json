@@ -1,0 +1,466 @@
+{
+  "schema": 1,
+  "official_suite": "The Computer Language Benchmarks Game 25.03",
+  "official_index": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/index.html",
+  "official_license": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/license.html",
+  "coverage": "exact current homepage set of 10 ordinary task families; not an upstream submission/measurement",
+  "active": [
+    {
+      "id": "binary-trees",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/binarytrees.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [
+          "10"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "binarytrees-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/binarytrees-output.txt",
+          "sha256": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb",
+          "bytes": 223
+        }
+      },
+      "performance": {
+        "argv": [
+          "21"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "local independently calculated tree count; larger runner still requires an expected file and its SHA-256",
+        "correctness_evidence": {
+          "method": "Expected tree values derived from 2^(depth+1)-1 and the specified iteration counts, not from the CP3 output. The same oracle exactly reproduced the official depth-10 probe first.",
+          "status": "locally-verified-correctness-only",
+          "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+          "source_sha256": "a57f9f7453f5b4f1784dad8b3dfec0b5ed817e58c756f0324025cf75a65bbb15",
+          "actual_stdout_sha256": "341de11a51feab3d8122b4b5d6a68b038a2d14434aa9bc2372f39300bf5f48e1"
+        }
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "a57f9f7453f5b4f1784dad8b3dfec0b5ed817e58c756f0324025cf75a65bbb15",
+        "actual_stdout_sha256": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb"
+      }
+    },
+    {
+      "id": "fannkuch-redux",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [
+          "7"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "fannkuchredux-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/fannkuchredux-output.txt",
+          "sha256": "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f",
+          "bytes": 24
+        }
+      },
+      "performance": {
+        "argv": [
+          "12"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "9cc167b908dd06d94fbbe1a9cdd7794034d94a96eaa5ba6b1ef3fd3750b31429",
+        "actual_stdout_sha256": "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f"
+      }
+    },
+    {
+      "id": "n-body",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/nbody.html",
+      "validation": "number-lines-9",
+      "stdout": "text",
+      "small": {
+        "argv": [
+          "1000"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "nbody-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/nbody-output.txt",
+          "sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+          "bytes": 26
+        }
+      },
+      "performance": {
+        "argv": [
+          "50000000"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "08467ba8ff97bfd4671c5df09edc6d1dc45d2e83b984c4c1dcf30b4ef0d7add1",
+        "actual_stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7"
+      }
+    },
+    {
+      "id": "spectral-norm",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/spectralnorm.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [
+          "100"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "spectralnorm-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/spectralnorm-output.txt",
+          "sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+          "bytes": 12
+        }
+      },
+      "performance": {
+        "argv": [
+          "5500"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "2553ec80b353122cef5388db332adb0c821b43302b182ebaa6f02f9e4f7510fc",
+        "actual_stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6"
+      }
+    },
+    {
+      "id": "mandelbrot",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/mandelbrot.html",
+      "validation": "exact",
+      "stdout": "binary-pbm",
+      "small": {
+        "argv": [
+          "200"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "mandelbrot-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/mandelbrot-output.txt",
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "bytes": 5011
+        }
+      },
+      "performance": {
+        "argv": [
+          "16000"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "3cbfa0777ba889f0677708fdedbb5a1cf1c99e7b497b0e9d3a10297eccbc2471",
+        "actual_stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+      }
+    },
+    {
+      "id": "pidigits",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/pidigits.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [
+          "30"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "pidigits-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/pidigits-output.txt",
+          "sha256": "dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c",
+          "bytes": 45
+        }
+      },
+      "performance": {
+        "argv": [
+          "10000"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "dependencies": [
+        "system GMP development SDK",
+        "C compiler",
+        "ar",
+        "pkg-config",
+        "libclang supported by CP3"
+      ],
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "111e6768db8e322b18c20e409e538255f3c839c9e80aad0cbd61a59ccad653dc",
+        "actual_stdout_sha256": "dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c",
+        "arithmetic_backend": "GNU MP 6.3.0 (system libgmp.so.10)",
+        "extra_source_sha256": {
+          "integers.c": "f44b8e488477c4b73a8de398a1fa2e27831874873f5cb92184f4e3508319fa12",
+          "integers.h": "66676a9b9d725b5d3d4c42f0fb12cb82e87b15260e63d8b54f6cfdace9906124",
+          "prepare.py": "fb7d0c2412c762b4a6e1b3dc1a9e44250e0ab86ab420e11e4788fdad7b43c172"
+        }
+      }
+    },
+    {
+      "id": "fasta",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fasta.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [
+          "1000"
+        ],
+        "stdin": null,
+        "oracle": {
+          "file": "fasta-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/fasta-output.txt",
+          "sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+          "bytes": 10245
+        }
+      },
+      "performance": {
+        "argv": [
+          "25000000"
+        ],
+        "stdin_fasta_n": null,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "4a5e689e8233d9c304b722d093e409e5ed3890e891a70bed838e1ad0a58aebf4",
+        "actual_stdout_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73"
+      }
+    },
+    {
+      "id": "k-nucleotide",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/knucleotide.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [],
+        "stdin": {
+          "file": "knucleotide-input.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/knucleotide-input.txt",
+          "sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+          "bytes": 10245
+        },
+        "oracle": {
+          "file": "knucleotide-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/knucleotide-output.txt",
+          "sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+          "bytes": 242
+        }
+      },
+      "performance": {
+        "argv": [],
+        "stdin_fasta_n": 25000000,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "f970bc6984825300df2c054675568aa30f0098ddae89b998abf6843bd7e989a8",
+        "actual_stdout_sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500"
+      }
+    },
+    {
+      "id": "reverse-complement",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/revcomp.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [],
+        "stdin": {
+          "file": "revcomp-input.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/revcomp-input.txt",
+          "sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+          "bytes": 10245
+        },
+        "oracle": {
+          "file": "revcomp-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/revcomp-output.txt",
+          "sha256": "549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855",
+          "bytes": 10245
+        }
+      },
+      "performance": {
+        "argv": [],
+        "stdin_fasta_n": 25000000,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "0ec0ad5fe1db6cde67244cd69a64fad0b593f1761acb69e50e574822b55b5f35",
+        "actual_stdout_sha256": "549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855"
+      }
+    },
+    {
+      "id": "regex-redux",
+      "status": "smoke-verified",
+      "spec": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/regexredux.html",
+      "validation": "exact",
+      "stdout": "text",
+      "small": {
+        "argv": [],
+        "stdin": {
+          "file": "regexredux-input.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/regexredux-input.txt",
+          "sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+          "bytes": 10245
+        },
+        "oracle": {
+          "file": "regexredux-output.txt",
+          "url": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/regexredux-output.txt",
+          "sha256": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1",
+          "bytes": 262
+        }
+      },
+      "performance": {
+        "argv": [],
+        "stdin_fasta_n": 5000000,
+        "oracle": "unverified; explicit independent expected file and SHA-256 required"
+      },
+      "small_evidence": {
+        "compiler_sha256": "b735d3b3be778034948e1434bb912998f5913e484a346e1066a0638a5aeb4ce9",
+        "source_sha256": "83e89ebdf2b80e0dfd872f5211eb6dd1cbc49f2108434de54967d92c848e084b",
+        "actual_stdout_sha256": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1"
+      }
+    }
+  ],
+  "non_current": {
+    "confirmed_current_variants_not_counted": [
+      {
+        "id": "n-body-in-process",
+        "source": "https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/nbodyinprocess.html",
+        "reason": "different warmup/measurement protocol; not an extra ordinary task"
+      }
+    ],
+    "scope": "Complete immediate task-directory enumeration within these two pinned official Alioth archive trees, excluding Include. The archive preserves contributed-source-code directories, not every task in all historical editions. Repeated directory keys across the two trees can be distinct variants and are not counted as new current tasks.",
+    "official_alioth_archive": {
+      "project": "https://salsa.debian.org/benchmarksgame-team/archive-alioth-benchmarksgame",
+      "commit": "ec9e748193825c3572a627b7c6a43ac9e885c5bd",
+      "trees": [
+        {
+          "scope": "benchmarksgame",
+          "tree": "https://salsa.debian.org/benchmarksgame-team/archive-alioth-benchmarksgame/-/tree/ec9e748193825c3572a627b7c6a43ac9e885c5bd/contributed-source-code/benchmarksgame",
+          "directory_count": 15,
+          "current_family_keys_also_present": [
+            "binarytrees",
+            "fannkuchredux",
+            "fasta",
+            "knucleotide",
+            "mandelbrot",
+            "nbody",
+            "pidigits",
+            "regexredux",
+            "revcomp",
+            "spectralnorm"
+          ],
+          "archive_only_directory_keys": [
+            "chameneosredux",
+            "fastaredux",
+            "meteor",
+            "regexdna",
+            "threadring"
+          ],
+          "excluded_support_directories": [
+            "Include"
+          ],
+          "status": "directory manifest verified, no archived program ported or run"
+        },
+        {
+          "scope": "shootout",
+          "tree": "https://salsa.debian.org/benchmarksgame-team/archive-alioth-benchmarksgame/-/tree/ec9e748193825c3572a627b7c6a43ac9e885c5bd/contributed-source-code/shootout",
+          "directory_count": 67,
+          "current_family_keys_also_present": [
+            "binarytrees",
+            "fannkuchredux",
+            "fasta",
+            "knucleotide",
+            "mandelbrot",
+            "nbody",
+            "pidigits",
+            "revcomp",
+            "spectralnorm"
+          ],
+          "archive_only_directory_keys": [
+            "ackermann",
+            "ary",
+            "binarytreesredux",
+            "chameneos",
+            "chameneosredux",
+            "discovery",
+            "dispatch",
+            "echo",
+            "except",
+            "fannkuch",
+            "fastaredux",
+            "fibo",
+            "flyweightstate",
+            "gifdeanim",
+            "harmonic",
+            "hash",
+            "hash2",
+            "health",
+            "heapsort",
+            "hello",
+            "implicitode",
+            "lists",
+            "magicsquares",
+            "matrix",
+            "matrixnorm",
+            "message",
+            "messagering",
+            "meteor",
+            "methcall",
+            "moments",
+            "nestedloop",
+            "nsieve",
+            "nsievebits",
+            "objinst",
+            "partialsums",
+            "primes",
+            "process",
+            "prodcons",
+            "random",
+            "raytracer",
+            "recursive",
+            "regexdna",
+            "regexmatch",
+            "regexsub",
+            "regsub",
+            "reversefile",
+            "sieve",
+            "spellcheck",
+            "strcat",
+            "sumcol",
+            "takfp",
+            "tcpecho",
+            "tcprequest",
+            "tcpsocket",
+            "tcpstream",
+            "threadring",
+            "wc",
+            "wordfreq"
+          ],
+          "excluded_support_directories": [
+            "Include"
+          ],
+          "status": "directory manifest verified, no archived program ported or run"
+        }
+      ]
+    }
+  }
+}

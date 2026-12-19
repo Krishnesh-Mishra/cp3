@@ -1,0 +1,29 @@
+import console from "std/console";
+import { env } from "std/env";
+import { createClient, SetOptions } from "redis";
+
+// The runner starts a fresh private Redis; there is no configurable host.
+const port = parseTo<i32>(env.get<string>("CP3_MEMTIER_PORT", { default: "0" }));
+if (port < 1 || port > 65535) throw new Error("Set CP3_MEMTIER_PORT using the loopback runner");
+const client = createClient(`redis://127.0.0.1:${port}`, { concurrency: 1 });
+const value = "abcdefghijklmnopqrstuvwxyz012345";
+const options = new SetOptions();
+function plain(raw: string | null): string {
+  const copy: string | null = raw;
+  return copy ?? "";
+}
+
+await client.connect();
+let count: i32 = 0;
+for (let i: i32 = 1; i <= 64; i = i + 1) {
+  const key = `cp3:memtier:${i}`;
+  const reply = plain(await client.set(key, value, options));
+  if (reply !== "OK") throw new Error("Unexpected SET reply");
+  for (let j: i32 = 0; j < 3; j = j + 1) {
+    const got = plain(await client.get(key));
+    if (got !== value) throw new Error("GET did not return the written value");
+    count = count + 1;
+  }
+}
+await client.quit();
+console.log(`sets=64 gets=192 verified=${count}`);

@@ -1,0 +1,57 @@
+import native "clbg-integers" as big;
+import process from "std/process";
+
+if (process.argv.length != 2) throw new Error("pidigits requires one count");
+const count: i64 = parseTo<i64>(process.argv[1]);
+if (count < 1) throw new Error("pidigits requires a positive count");
+
+const bank = big.clbg_integers_open();
+if (bank.isNull()) throw new Error("cannot create arbitrary-precision state");
+
+const q: u32 = 0;
+const r: u32 = 1;
+const t: u32 = 2;
+const work: u32 = 3;
+const quotient: u32 = 4;
+
+try {
+  big.clbg_integers_set(bank, q, 1);
+  big.clbg_integers_set(bank, t, 1);
+  let printed: i64 = 0;
+  let k: i64 = 1;
+  let line: string = "";
+  while (printed < count) {
+    // Extract at both endpoints of the unknown tail: a digit is safe only
+    // when both floor values agree. All intermediate values are exact.
+    big.clbg_integers_multiply(bank, work, q, 3);
+    big.clbg_integers_add(bank, work, work, r);
+    const atThree = big.clbg_integers_floor(bank, quotient, work, t);
+    big.clbg_integers_multiply(bank, work, q, 4);
+    big.clbg_integers_add(bank, work, work, r);
+    const atFour = big.clbg_integers_floor(bank, quotient, work, t);
+    if (atThree == atFour) {
+      if (atThree < 0 || atThree > 9) throw new Error("invalid spigot digit");
+      big.clbg_integers_subtract_product(bank, r, t, parseTo<u32>(atThree));
+      big.clbg_integers_multiply(bank, r, r, 10);
+      big.clbg_integers_multiply(bank, q, q, 10);
+      line = line + `${atThree}`;
+      printed = printed + 1;
+      if (printed % 10 == 0 || printed == count) {
+        process.stdout.write(`${line.padEnd(10, " ")}\t:${printed}\n`);
+        line = "";
+      }
+    } else {
+      const nextFactor: u32 = parseTo<u32>(k);
+      const odd: u32 = parseTo<u32>(2 * k + 1);
+      big.clbg_integers_multiply(bank, work, q, 2);
+      big.clbg_integers_add(bank, r, r, work);
+      big.clbg_integers_multiply(bank, r, r, odd);
+      big.clbg_integers_multiply(bank, t, t, odd);
+      big.clbg_integers_multiply(bank, q, q, nextFactor);
+      k = k + 1;
+    }
+  }
+} finally {
+  big.clbg_integers_close(bank);
+}
+process.stdout.flush();

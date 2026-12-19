@@ -1,0 +1,54 @@
+import console from "std/console";
+import process from "std/process";
+import Math from "std/math";
+
+function element(i: i64, j: i64): f64 {
+  const sum = i + j;
+  return 1.0 / parseTo<f64>(sum * (sum + 1) / 2 + i + 1);
+}
+
+function apply(input: f64[], output: f64[], n: i64): undefined {
+  let i: i64 = 0;
+  while (i < n) {
+    let j: i64 = 0;
+    let total: f64 = 0.0;
+    while (j < n) { total = total + element(i, j) * input[j]; j = j + 1; }
+    output[i] = total;
+    i = i + 1;
+  }
+  return undefined;
+}
+
+function applyTranspose(input: f64[], output: f64[], n: i64): undefined {
+  let i: i64 = 0;
+  while (i < n) {
+    let j: i64 = 0;
+    let total: f64 = 0.0;
+    while (j < n) { total = total + element(j, i) * input[j]; j = j + 1; }
+    output[i] = total;
+    i = i + 1;
+  }
+  return undefined;
+}
+
+function normal(input: f64[], output: f64[], scratch: f64[], n: i64): undefined {
+  apply(input, scratch, n);
+  applyTranspose(scratch, output, n);
+  return undefined;
+}
+
+if (process.argv.length != 2) throw new Error("spectral-norm requires one dimension");
+const n: i64 = parseTo<i64>(process.argv[1]);
+if (n < 1 || n > 100000) throw new Error("dimension out of supported range");
+const u: f64[] = [];
+const v: f64[] = [];
+const scratch: f64[] = [];
+let k: i64 = 0;
+while (k < n) { u.push(1.0); v.push(0.0); scratch.push(0.0); k = k + 1; }
+k = 0;
+while (k < 10) { normal(u, v, scratch, n); normal(v, u, scratch, n); k = k + 1; }
+let uv: f64 = 0.0;
+let vv: f64 = 0.0;
+k = 0;
+while (k < n) { uv = uv + u[k] * v[k]; vv = vv + v[k] * v[k]; k = k + 1; }
+console.log(Math.sqrt(uv / vv).toFixed(9));

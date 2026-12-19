@@ -1,0 +1,31 @@
+import console from "std/console";
+import { env } from "std/env";
+import process from "std/process";
+
+if (Buffer.from("hello").toString("base64") !== "aGVsbG8=" ||
+    Buffer.from("d29ybGQ=", "base64").toString() !== "world") {
+  throw new Error("Base64 self-test failed");
+}
+const size = process.argv.length > 1 ? parseTo<usize>(process.argv[1]) : 131072;
+const tries = process.argv.length > 2 ? parseTo<usize>(process.argv[2]) : 8192;
+if (size === 0 || tries === 0) { throw new Error("positive size and tries required"); }
+const payload = Buffer.from("a".repeat(size));
+const encoded = payload.toString("base64");
+const decoded = Buffer.from(encoded, "base64");
+const phase = env.has("CP3_KOSTYA_PHASE");
+if (phase) { process.stderr.write("@@kostya:start\n"); }
+let enc: u64 = 0;
+let dec: u64 = 0;
+let i: usize = 0;
+while (i < tries) {
+  enc = enc + parseTo<u64>(payload.toString("base64").length);
+  i = i + 1;
+}
+i = 0;
+while (i < tries) {
+  dec = dec + parseTo<u64>(Buffer.from(encoded, "base64").length);
+  i = i + 1;
+}
+if (phase) { process.stderr.write("@@kostya:stop\n"); }
+console.log("encode", payload.toString().slice(0, 4), encoded.slice(0, 4), enc);
+console.log("decode", encoded.slice(0, 4), decoded.toString().slice(0, 4), dec);

@@ -1,0 +1,54 @@
+import console from "std/console";
+import process from "std/process";
+
+if (process.argv.length != 2) throw new Error("fannkuch-redux requires one n");
+const n: i64 = parseTo<i64>(process.argv[1]);
+if (n < 1 || n > 12) throw new Error("n out of supported range");
+const original: i64[] = [];
+const scratch: i64[] = [];
+const rotations: i64[] = [0];
+let i: i64 = 0;
+while (i < n) {
+  original.push(i + 1);
+  scratch.push(0);
+  rotations.push(i + 1);
+  i = i + 1;
+}
+let sign: i64 = 1;
+let checksum: i64 = 0;
+let maximum: i64 = 0;
+let done = false;
+while (!done) {
+  i = 0;
+  while (i < n) { scratch[i] = original[i]; i = i + 1; }
+  let flips: i64 = 0;
+  while (scratch[0] != 1) {
+    let low: i64 = 0;
+    let high: i64 = scratch[0] - 1;
+    while (low < high) {
+      const temp = scratch[high];
+      scratch[high] = scratch[low];
+      scratch[low] = temp;
+      low = low + 1;
+      high = high - 1;
+    }
+    flips = flips + 1;
+  }
+  if (flips > maximum) maximum = flips;
+  checksum = checksum + sign * flips;
+  sign = -sign;
+  let width: i64 = 2;
+  while (width <= n) {
+    const first = original[0];
+    i = 1;
+    while (i < width) { original[i - 1] = original[i]; i = i + 1; }
+    original[width - 1] = first;
+    rotations[width] = rotations[width] - 1;
+    if (rotations[width] > 0) break;
+    rotations[width] = width;
+    width = width + 1;
+  }
+  done = width > n;
+}
+console.log(checksum);
+console.log(`Pfannkuchen(${n}) = ${maximum}`);

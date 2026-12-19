@@ -1,0 +1,51 @@
+import process from "std/process";
+
+function member(cr: f64, ci: f64): bool {
+  let re: f64 = 0.0;
+  let im: f64 = 0.0;
+  let re2: f64 = 0.0;
+  let im2: f64 = 0.0;
+  let iteration: i64 = 0;
+  while (iteration < 50) {
+    im = (2.0 * re) * im + ci;
+    re = (re2 - im2) + cr;
+    re2 = re * re;
+    im2 = im * im;
+    if (re2 + im2 > 4.0) return false;
+    iteration = iteration + 1;
+  }
+  return true;
+}
+
+if (process.argv.length != 2) throw new Error("mandelbrot requires one bitmap dimension");
+const n: i64 = parseTo<i64>(process.argv[1]);
+if (n < 1) throw new Error("bitmap dimension must be positive");
+const side: f64 = parseTo<f64>(n);
+const stride: i64 = ((n - 1) / 8) + 1;
+const row = Buffer.alloc(parseTo<usize>(stride));
+process.stdout.write(`P4\n${n} ${n}\n`);
+
+let y: i64 = 0;
+while (y < n) {
+  const ci: f64 = 2.0 * parseTo<f64>(y) / side - 1.0;
+  let x: i64 = 0;
+  let byteIndex: i64 = 0;
+  while (byteIndex < stride) {
+    let packed: i64 = 0;
+    let bit: i64 = 0;
+    while (bit < 8) {
+      packed = packed * 2;
+      if (x < n) {
+        const cr: f64 = 2.0 * parseTo<f64>(x) / side - 1.5;
+        if (member(cr, ci)) packed = packed + 1;
+        x = x + 1;
+      }
+      bit = bit + 1;
+    }
+    row.writeUInt8(parseTo<f64>(packed), parseTo<isize>(byteIndex));
+    byteIndex = byteIndex + 1;
+  }
+  process.stdout.write(row);
+  y = y + 1;
+}
+process.stdout.flush();

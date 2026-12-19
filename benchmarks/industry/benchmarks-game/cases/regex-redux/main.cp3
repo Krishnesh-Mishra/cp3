@@ -1,0 +1,48 @@
+// Original implementation of the Benchmarks Game regex-redux task description.
+import console from "std/console";
+import process from "std/process";
+
+let blocks: string[] = [];
+let block = await process.stdin.read();
+while (block.length > 0) {
+    blocks.push(block.toString());
+    block = await process.stdin.read();
+}
+let input = blocks.join("");
+blocks = [];
+const initialLength = input.length;
+let dna = input.replace(/>[^\n]*\n|\n/g, "");
+const cleanLength = dna.length;
+input = "";
+
+// v0.4.1 RegExp is a literal-only type and is not storable in an array.
+// Each global .match executes the entire original pattern independently.
+const p0 = /agggtaaa|tttaccct/g;
+const p1 = /[cgt]gggtaaa|tttaccc[acg]/g;
+const p2 = /a[act]ggtaaa|tttacc[agt]t/g;
+const p3 = /ag[act]gtaaa|tttac[agt]ct/g;
+const p4 = /agg[act]taaa|ttta[agt]cct/g;
+const p5 = /aggg[acg]aaa|ttt[cgt]ccct/g;
+const p6 = /agggt[cgt]aa|tt[acg]accct/g;
+const p7 = /agggta[cgt]a|t[acg]taccct/g;
+const p8 = /agggtaa[cgt]|[acg]ttaccct/g;
+console.log(`${p0.source} ${p0.match(dna).length}`);
+console.log(`${p1.source} ${p1.match(dna).length}`);
+console.log(`${p2.source} ${p2.match(dna).length}`);
+console.log(`${p3.source} ${p3.match(dna).length}`);
+console.log(`${p4.source} ${p4.match(dna).length}`);
+console.log(`${p5.source} ${p5.match(dna).length}`);
+console.log(`${p6.source} ${p6.match(dna).length}`);
+console.log(`${p7.source} ${p7.match(dna).length}`);
+console.log(`${p8.source} ${p8.match(dna).length}`);
+
+let reduced = dna.replace(/tHa[Nt]/g, "<4>");
+dna = "";
+reduced = reduced.replace(/aND|caN|Ha[DS]|WaS/g, "<3>");
+reduced = reduced.replace(/a[NSt]|BY/g, "<2>");
+reduced = reduced.replace(/<[^>]*>/g, "|");
+reduced = reduced.replace(/\|[^|][^|]*\|/g, "-");
+console.log("");
+console.log(initialLength);
+console.log(cleanLength);
+console.log(reduced.length);

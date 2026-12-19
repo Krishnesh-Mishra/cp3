@@ -1,0 +1,91 @@
+import process from "std/process";
+
+// Fixed ALU input data from the Benchmarks Game FASTA specification's
+// official N=1000 fixture, not a prerecorded generated result.
+// https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fasta.html
+const alu = Buffer.from("GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA");
+const iub = Buffer.from("acgtBDHKMNRSVWY");
+const homo = Buffer.from("acgt");
+const iubWeights: f64[] = [0.27, 0.12, 0.12, 0.27, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02];
+const homoWeights: f64[] = [0.3029549426680, 0.1979883004921, 0.1975473066391, 0.3015094502008];
+
+const output = Buffer.alloc(65536);
+let used: i64 = 0;
+function flush(): undefined {
+  if (used == 65536) process.stdout.write(output.toString());
+  else if (used > 0) process.stdout.write(output.toString().slice(0, used as f64));
+  used = 0;
+  return undefined;
+}
+function put(value: f64): undefined {
+  output[used] = value;
+  used = used + 1;
+  if (used == 65536) flush();
+  return undefined;
+}
+
+function cumulative(weights: f64[]): f64[] {
+  const sums: f64[] = [];
+  let sum: f64 = 0.0;
+  for (const weight of weights) {
+    sum = sum + weight;
+    sums.push(sum);
+  }
+  return sums;
+}
+
+let seed: i64 = 42;
+function draw(): f64 {
+  seed = (seed * 3877 + 29573) % 139968;
+  return (seed as f64) / 139968.0;
+}
+
+function repeat(n: i64): undefined {
+  const length = alu.length as i64;
+  let offset: i64 = 0;
+  let column: i64 = 0;
+  for (let i: i64 = 0; i < n; i = i + 1) {
+    put(alu[offset]);
+    offset = offset + 1;
+    if (offset == length) offset = 0;
+    column = column + 1;
+    if (column == 60) {
+      put(10.0);
+      column = 0;
+    }
+  }
+  if (column != 0) put(10.0);
+  return undefined;
+}
+
+function randomSequence(alphabet: Buffer, weights: f64[], n: i64): undefined {
+  const sums = cumulative(weights);
+  const limit = (alphabet.length as i64) - 1;
+  let column: i64 = 0;
+  for (let i: i64 = 0; i < n; i = i + 1) {
+    const value = draw();
+    let j: i64 = 0;
+    while (j < limit && value >= sums[j]) j = j + 1;
+    put(alphabet[j]);
+    column = column + 1;
+    if (column == 60) {
+      put(10.0);
+      column = 0;
+    }
+  }
+  if (column != 0) put(10.0);
+  return undefined;
+}
+
+if (process.argv.length != 2) throw new Error("fasta requires one input length");
+const n: i64 = parseTo<i64>(process.argv[1]);
+if (n < 0 || n > 100000000) throw new Error("fasta input length out of range");
+process.stdout.write(">ONE Homo sapiens alu\n");
+repeat(n * 2);
+flush();
+process.stdout.write(">TWO IUB ambiguity codes\n");
+randomSequence(iub, iubWeights, n * 3);
+flush();
+process.stdout.write(">THREE Homo sapiens frequency\n");
+randomSequence(homo, homoWeights, n * 5);
+flush();

@@ -1,0 +1,112 @@
+import process from "std/process";
+
+// Benchmarks Game reverse-complement: stream FASTA records from stdin.
+// Keep only the current record and traverse its blocks in reverse at output.
+const width: i64 = 65536;
+const input = Buffer.alloc(65536);
+const output = Buffer.alloc(65536);
+let written: i64 = 0;
+let pieces: string[] = [];
+const fragment = Buffer.alloc(65536);
+let length: i64 = 0;
+let atColumnOne = true;
+let inHeader = false;
+let haveRecord = false;
+
+const symbols = Buffer.from("ACGTUMRWSYKVHDBNacgtumrwsykvhdbn");
+const complements = Buffer.from("TGCAAKYWSRMBDHVNTGCAAKYWSRMBDHVN");
+const table = Buffer.alloc(256);
+const symbolCount = symbols.length as i64;
+for (let i: i64 = 0; i < symbolCount; i = i + 1) {
+  const key = symbols[i] as i64;
+  table[key] = complements[i];
+}
+
+function flushOutput(): undefined {
+  if (written == width) process.stdout.write(output.toString());
+  else if (written > 0) process.stdout.write(output.toString().slice(0, written as f64));
+  written = 0;
+  return undefined;
+}
+function put(value: f64): undefined {
+  output[written] = value;
+  written = written + 1;
+  if (written == width) flushOutput();
+  return undefined;
+}
+
+function emitRecord(): undefined {
+  let column: i64 = 0;
+  let index: i64 = length;
+  while (index > 0) {
+    index = index - 1;
+    put(fragment[index]);
+    column = column + 1;
+    if (column == 60) {
+      put(10.0);
+      column = 0;
+    }
+  }
+  let block = pieces.length as i64;
+  while (block > 0) {
+    block = block - 1;
+    const piece = pieces[block];
+    let offset: i64 = width;
+    while (offset > 0) {
+      offset = offset - 1;
+      put(piece[offset]);
+      column = column + 1;
+      if (column == 60) {
+        put(10.0);
+        column = 0;
+      }
+    }
+  }
+  if (column != 0) put(10.0);
+  pieces = [];
+  length = 0;
+  return undefined;
+}
+
+function accept(value: f64): undefined {
+  if (value == 13.0) return undefined; // optional CR before LF
+  if (value == 10.0) {
+    if (inHeader) put(10.0);
+    inHeader = false;
+    atColumnOne = true;
+    return undefined;
+  }
+  if (atColumnOne && value == 62.0) {
+    if (haveRecord) emitRecord();
+    haveRecord = true;
+    inHeader = true;
+  }
+  atColumnOne = false;
+  if (inHeader) {
+    put(value);
+  } else {
+    if (!haveRecord) throw new Error("FASTA sequence before first header");
+    const code = value as i64;
+    const mapped = table[code];
+    if (mapped == 0.0) throw new Error("Unexpected FASTA symbol");
+    if (length == width) {
+      // CP3 v0.4.1 represents binary Buffer objects but not Buffer[];
+      // completed ASCII blocks have an exact, independently owned byte string.
+      pieces.push(fragment.toString());
+      length = 0;
+    }
+    fragment[length] = mapped;
+    length = length + 1;
+  }
+  return undefined;
+}
+
+let count = await process.stdin.readInto(input);
+while (count > 0.0) {
+  const size = count as i64;
+  for (let i: i64 = 0; i < size; i = i + 1) accept(input[i]);
+  count = await process.stdin.readInto(input);
+}
+if (inHeader) put(10.0);
+if (haveRecord) emitRecord();
+flushOutput();

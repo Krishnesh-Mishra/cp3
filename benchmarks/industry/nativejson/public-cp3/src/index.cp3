@@ -1,0 +1,30 @@
+import console from "std/console";
+import fs from "std/fs";
+import JSON from "std/json";
+import Math from "std/math";
+import process from "std/process";
+
+if (process.argv.length < 2) {
+  throw new Error("Pass the authentic nativejson canada.json path");
+}
+
+let positions: i64 = 0;
+let longitude: i64 = 0;
+let latitude: i64 = 0;
+
+// Canada is a GeoJSON Polygon collection. Project each position as a
+// public typed f64[]; this intentionally does not build an untyped DOM.
+const parser = JSON.parser<f64[]>("$.features.*.geometry.coordinates.*.*", (position) => {
+  if (position.length !== 2) {
+    throw new Error("Expected a two-dimensional GeoJSON position");
+  }
+  longitude = longitude + parseTo<i64>(Math.trunc(position[0] * 10000.0));
+  latitude = latitude + parseTo<i64>(Math.trunc(position[1] * 10000.0));
+  positions = positions + 1;
+});
+parser.write(fs.readFileSync(process.argv[1]));
+parser.end();
+
+console.log(positions);
+console.log(longitude);
+console.log(latitude);

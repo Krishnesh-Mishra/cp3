@@ -1,0 +1,63 @@
+// Matrix formula and transposed multiplication from Attractive Chaos (MIT),
+// as used by kostya/benchmarks. No imported code or benchmark-specific branch.
+import console from "std/console";
+import { env } from "std/env";
+import process from "std/process";
+import Math from "std/math";
+
+function matrix(n: usize, seed: f64): Float64Array {
+  const a = new Float64Array(n * n);
+  const size = parseTo<f64>(n);
+  const t = seed / size / size;
+  let i: usize = 0;
+  while (i < n) {
+    let j: usize = 0;
+    const x = parseTo<f64>(i);
+    while (j < n) {
+      const y = parseTo<f64>(j);
+      a[i * n + j] = t * (x - y) * (x + y);
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  return a;
+}
+function mul(a: Float64Array, b: Float64Array, n: usize): Float64Array {
+  const t = new Float64Array(n * n);
+  const d = new Float64Array(n * n);
+  let i: usize = 0;
+  while (i < n) {
+    let j: usize = 0;
+    while (j < n) { t[i * n + j] = (b[j * n + i] ?? 0.0); j = j + 1; }
+    i = i + 1;
+  }
+  i = 0;
+  while (i < n) {
+    let j: usize = 0;
+    while (j < n) {
+      let k: usize = 0;
+      let v: f64 = 0.0;
+      while (k < n) {
+        v = v + (a[i * n + k] ?? 0.0) * (t[j * n + k] ?? 0.0);
+        k = k + 1;
+      }
+      d[i * n + j] = v;
+      j = j + 1;
+    }
+    i = i + 1;
+  }
+  return d;
+}
+function calc(dim: usize): f64 {
+  const half = dim / 2;
+  const n = half * 2;
+  if (n < 2) { throw new Error("matrix size must be at least 2"); }
+  return mul(matrix(n, 1.0), matrix(n, 2.0), n)[half * n + half] ?? 0.0;
+}
+if (Math.abs(calc(101) - -18.67) > 0.1) { throw new Error("matrix self-test failed"); }
+const n = process.argv.length > 1 ? parseTo<usize>(process.argv[1]) : 1500;
+const phase = env.has("CP3_KOSTYA_PHASE");
+if (phase) { process.stderr.write("@@kostya:start\n"); }
+const answer = calc(n);
+if (phase) { process.stderr.write("@@kostya:stop\n"); }
+console.log(answer);

@@ -1,0 +1,47 @@
+import console from "std/console";
+import process from "std/process";
+
+class Node {
+  left: Node | undefined;
+  right: Node | undefined;
+  constructor(left: Node | undefined, right: Node | undefined) {
+    this.left = left;
+    this.right = right;
+  }
+}
+
+function allocate(depth: i64): Node {
+  if (depth == 0) return new Node(undefined, undefined);
+  const left = allocate(depth - 1);
+  const right = allocate(depth - 1);
+  return new Node(left, right);
+}
+
+function count(node: Node): i64 {
+  const left = node.left;
+  const right = node.right;
+  if (left === undefined || right === undefined) return 1;
+  return 1 + count(left) + count(right);
+}
+
+if (process.argv.length != 2) throw new Error("binary-trees requires one depth");
+const requested: i64 = parseTo<i64>(process.argv[1]);
+if (requested < 0 || requested > 30) throw new Error("depth out of supported range");
+const minDepth: i64 = 4;
+const maxDepth: i64 = requested < minDepth + 2 ? minDepth + 2 : requested;
+const stretch = maxDepth + 1;
+console.log(`stretch tree of depth ${stretch}\t check: ${count(allocate(stretch))}`);
+const longLived = allocate(maxDepth);
+let depth = minDepth;
+while (depth <= maxDepth) {
+  const trees: i64 = 1 << (maxDepth - depth + minDepth);
+  let i: i64 = 0;
+  let sum: i64 = 0;
+  while (i < trees) {
+    sum = sum + count(allocate(depth));
+    i = i + 1;
+  }
+  console.log(`${trees}\t trees of depth ${depth}\t check: ${sum}`);
+  depth = depth + 2;
+}
+console.log(`long lived tree of depth ${maxDepth}\t check: ${count(longLived)}`);

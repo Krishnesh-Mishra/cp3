@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/kostya/benchmarks",
+  "commit": "83852b246c4f6342ba676d3f2eabc21c3089ef18",
+  "commit_date": "2026-11-26T16:23:02-05:00",
+  "license": "MIT; see LICENSE.kostya",
+  "source_sha256": {
+    "brainfuck/bench.b": "d3b0eace3fae44dd49f877c0e2ae7a67a3bdb1936d002e181084126a80139f95",
+    "brainfuck/mandel.b": "f0f048e90855450fb06f2bea21f914f0d24e6b6c15fd050c68176ff794c6229e",
+    "json/generate_json.rb": "5bbfc35e142951014605e544505d47e26b9ace90e6881412900b6011d6a9d140"
+  },
+  "brainfuck_oracle": {
+    "bench-b": {
+      "verbose_sha256": "a8ac3a1054c1aa7ac25f9b1e652a96a7ac86a1c1130687fc53b90e20c766d149",
+      "bytes": 27,
+      "fletcher16": 23280,
+      "reference": "brainfuck/bf.c, GCC 14.2 -O3 with no-op benchmark notifications"
+    },
+    "mandel-b": {
+      "verbose_sha256": "83a0aac65090b3b5e85c22337afac39d8ac17bfd88675f044b33bd55ca0c351b",
+      "bytes": 6240,
+      "fletcher16": 11962,
+      "reference": "brainfuck/bf.c, GCC 14.2 -O3 with no-op benchmark notifications"
+    }
+  }
+}

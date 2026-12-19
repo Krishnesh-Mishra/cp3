@@ -1,0 +1,105 @@
+import console from "std/console";
+import { env } from "std/env";
+import process from "std/process";
+
+// Sieve of Atkin followed by an actual decimal trie of all the found primes.
+function sieve(limit: i32): i32[] {
+  const mark = new Uint8Array(parseTo<usize>(limit + 1));
+  let x: i32 = 1;
+  while (x * x < limit) {
+    const xx = x * x;
+    let y: i32 = 1;
+    while (y * y < limit) {
+      const yy = y * y;
+      let n = 4 * xx + yy;
+      if (n <= limit && (n % 12 === 1 || n % 12 === 5)) { mark[n] = 1.0 - (mark[n] ?? 0.0); }
+      n = 3 * xx + yy;
+      if (n <= limit && n % 12 === 7) { mark[n] = 1.0 - (mark[n] ?? 0.0); }
+      n = 3 * xx - yy;
+      if (x > y && n <= limit && n % 12 === 11) { mark[n] = 1.0 - (mark[n] ?? 0.0); }
+      y = y + 1;
+    }
+    x = x + 1;
+  }
+  let p: i32 = 5;
+  while (p * p < limit) {
+    if ((mark[p] ?? 0.0) !== 0.0) {
+      const step = p * p;
+      let n = step;
+      while (n < limit) { mark[n] = 0.0; n = n + step; }
+    }
+    p = p + 1;
+  }
+  const primes: i32[] = [2, 3];
+  p = 5;
+  while (p <= limit) {
+    if ((mark[p] ?? 0.0) !== 0.0) { primes.push(p); }
+    p = p + 1;
+  }
+  return primes;
+}
+class Trie {
+  edges: i32[] = [];
+  words: i32[] = [];
+  constructor() { this.addNode(); }
+  addNode(): i32 {
+    const index = parseTo<i32>(this.words.length);
+    this.words.push(0);
+    for (let d: i32 = 0; d < 10; d = d + 1) { this.edges.push(0); }
+    return index;
+  }
+  insert(p: i32): undefined {
+    const s = p.toString();
+    let node: i32 = 0;
+    let i: usize = 0;
+    while (i < s.length) {
+      const digit = parseTo<i32>(s.charCodeAt(i)) - 48;
+      const position = node * 10 + digit;
+      if (this.edges[position] === 0) { this.edges[position] = this.addNode(); }
+      node = this.edges[position];
+      i = i + 1;
+    }
+    this.words[node] = p;
+  }
+  find(prefix: i32): i32[] {
+    const s = prefix.toString();
+    let at: i32 = 0;
+    for (let i: usize = 0; i < s.length; i = i + 1) {
+      const d = parseTo<i32>(s.charCodeAt(i)) - 48;
+      at = this.edges[at * 10 + d];
+      if (at === 0) { return []; }
+    }
+    // BFS left-to-right emits shorter matches first, then lexical digit order.
+    const queue: i32[] = [at];
+    const hits: i32[] = [];
+    let head: usize = 0;
+    while (head < queue.length) {
+      const node = queue[head];
+      if (this.words[node] !== 0) { hits.push(this.words[node]); }
+      let d: i32 = 0;
+      while (d < 10) {
+        const child = this.edges[node * 10 + d];
+        if (child !== 0) { queue.push(child); }
+        d = d + 1;
+      }
+      head = head + 1;
+    }
+    return hits;
+  }
+}
+function find(limit: i32, prefix: i32): i32[] {
+  const primes = sieve(limit);
+  const trie = new Trie();
+  let i: usize = 0;
+  while (i < primes.length) { trie.insert(primes[i]); i = i + 1; }
+  return trie.find(prefix);
+}
+if (find(100, 2).join(",") !== "2,23,29") { throw new Error("trie self-test failed"); }
+const limit = process.argv.length > 1 ? parseTo<i32>(process.argv[1]) : 5000000;
+const prefix = process.argv.length > 2 ? parseTo<i32>(process.argv[2]) : 32338;
+if (limit < 5 || limit > 5000000 || prefix < 1) { throw new Error("invalid limit/prefix"); }
+const phase = env.has("CP3_KOSTYA_PHASE");
+if (phase) { process.stderr.write("@@kostya:start\n"); }
+const hits = find(limit, prefix);
+if (phase) { process.stderr.write("@@kostya:stop\n"); }
+console.log("[" + hits.join(", ") + "]");
