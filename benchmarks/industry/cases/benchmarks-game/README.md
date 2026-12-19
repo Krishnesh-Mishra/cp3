@@ -19,7 +19,7 @@ All ten present-day CP3 ports pass the official small input/output checks byte-f
 
 ## Run an official small check
 
-On Linux, use an already built CP3 compiler and its matching runtime source root. The runner builds each generated program only, in a new scratch directory. It does not build cp3c, emit timing comparisons, write into the suite, change global registries, or run TechEmpower. Use foreground console/stdin/stdout rather than hidden checksum substitutes. Exit status and stderr are checked; binary/byte output is compared exactly except for the upstream absolute 1e-8 numeric tolerance for the two n-body energy lines, which also must retain the prescribed output shape.
+On Linux, use an already built CP3 compiler and its matching runtime source root. The runner builds each generated program only, in a new scratch directory. The runner records each completed correctness check in the industry results file; generated programs and raw receipts stay in the selected scratch directory. Use foreground console/stdin/stdout rather than hidden checksum substitutes. Exit status and stderr are checked; binary/byte output is compared exactly except for the upstream absolute 1e-8 numeric tolerance for the two n-body energy lines, which also must retain the prescribed output shape.
 
 ```sh
 python3 run.py --list

@@ -63,7 +63,7 @@ the dependency separately at that exact tag, then build the client:
 ```sh
 cd benchmarks/industry/cases/memtier/cp3
 cp3c link /path/to/redis-cp3
-cp3c build src/index.cp3 --incremental
+cp3c build src/index.cp3 --release
 ```
 
 Run the same driver with `--cp3-bin /absolute/path/to/cp3/.cp3/out/index`
@@ -76,20 +76,12 @@ to memtier's internal latency statistics.
 
 ### Integration verification
 
-The standalone runner was exercised against Redis 8.0.2 on Linux with
-the official memtier 2.6.2 source build, at pipeline 1 and 8. Both runs
-completed all 256 requests with no misses or connection errors and passed
-the server-side oracle and cleanup. The optional CP3 client also passed the pipeline-1 oracle with
-CP3 v0.4.1 and redis-cp3 v0.3.0 using an incremental native build. Each
-client executed 64 SET and 192 GET commands and left all 64 keys exact;
-the CP3 client additionally checked every GET reply. The optimized build
-previously timed out and was not used. This is functional verification,
-not a CP3 versus memtier timing comparison.
+The pinned memtier 2.6.2 source build passed both pipeline profiles against Redis 8.0.5 on Linux. The optimized CP3 client using redis-cp3 v0.3.0 also passed the pipeline-1 oracle. Each client executed 64 SET and 192 GET commands, verified all 64 final keys, and completed cleanup. The CP3 client checked every GET reply. The latest verification results are recorded in the industry results file.
 
 ## Latest results
 
 ### memtier-pipeline-1
-_Updated 2026-12-19T06:08:01._
+_Updated 2026-12-19T06:10:42._
 
 | metric | value |
 | --- | --- |
@@ -97,14 +89,19 @@ _Updated 2026-12-19T06:08:01._
 | scope | standalone smoke, not a language ranking |
 | pipeline | 1 |
 | request_budget | 256 |
-| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
 | redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
 | memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
 | redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
+| trace_sha256 | 61cc95b651c80b9ee40a778578813e51f112f2c4fe6b3001e471934918fe71d8 |
+| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
 | rows / memtier / commands / set | 64 |
 | rows / memtier / commands / get | 192 |
 | rows / memtier / keys_verified | 64 |
-| rows / memtier / spawn_to_exit_ms_smoke_only | 1017.424 |
+| rows / memtier / spawn_to_exit_ms_smoke_only | 1022.577 |
+| rows / cp3 / commands / set | 64 |
+| rows / cp3 / commands / get | 192 |
+| rows / cp3 / keys_verified | 64 |
+| rows / cp3 / spawn_to_exit_ms_smoke_only | 16.197 |
 
 ### memtier-pipeline-8
 _Updated 2026-12-19T06:08:03._

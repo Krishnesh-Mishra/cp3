@@ -241,7 +241,7 @@ def main():
     p.add_argument("--max-seconds", type=float, default=600, help="hard wall cap per case")
     p.add_argument("--build-seconds", type=float, default=600, help="app build cap, not a measured case")
     p.add_argument("--group-seconds", type=float, default=1800, help="hard combined app execution budget")
-    p.add_argument("--report", type=Path, help="new JSON file; never updates suite history")
+    p.add_argument("--report", type=Path, help="optional separate raw JSON receipt")
     args = p.parse_args()
     if args.report and args.report.exists():
         p.error("refusing to overwrite a prior report")

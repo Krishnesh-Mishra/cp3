@@ -387,7 +387,7 @@ _Updated 2026-12-19T06:03:30._
 
 <!-- test:memtier-pipeline-1:start -->
 ### memtier-pipeline-1
-_Updated 2026-12-19T06:08:01._
+_Updated 2026-12-19T06:10:42._
 
 | metric | value |
 | --- | --- |
@@ -395,14 +395,19 @@ _Updated 2026-12-19T06:08:01._
 | scope | standalone smoke, not a language ranking |
 | pipeline | 1 |
 | request_budget | 256 |
-| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
 | redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
 | memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
 | redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
+| trace_sha256 | 61cc95b651c80b9ee40a778578813e51f112f2c4fe6b3001e471934918fe71d8 |
+| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
 | rows / memtier / commands / set | 64 |
 | rows / memtier / commands / get | 192 |
 | rows / memtier / keys_verified | 64 |
-| rows / memtier / spawn_to_exit_ms_smoke_only | 1017.424 |
+| rows / memtier / spawn_to_exit_ms_smoke_only | 1022.577 |
+| rows / cp3 / commands / set | 64 |
+| rows / cp3 / commands / get | 192 |
+| rows / cp3 / keys_verified | 64 |
+| rows / cp3 / spawn_to_exit_ms_smoke_only | 16.197 |
 <!-- test:memtier-pipeline-1:end -->
 
 <!-- test:memtier-pipeline-8:start -->

@@ -60,7 +60,7 @@ the dependency separately at that exact tag, then build the client:
 ```sh
 cd benchmarks/industry/cases/memtier/cp3
 cp3c link /path/to/redis-cp3
-cp3c build src/index.cp3 --incremental
+cp3c build src/index.cp3 --release
 ```
 
 Run the same driver with `--cp3-bin /absolute/path/to/cp3/.cp3/out/index`
@@ -73,12 +73,4 @@ to memtier's internal latency statistics.
 
 ### Integration verification
 
-The standalone runner was exercised against Redis 8.0.2 on Linux with
-the official memtier 2.6.2 source build, at pipeline 1 and 8. Both runs
-completed all 256 requests with no misses or connection errors and passed
-the server-side oracle and cleanup. The optional CP3 client also passed the pipeline-1 oracle with
-CP3 v0.4.1 and redis-cp3 v0.3.0 using an incremental native build. Each
-client executed 64 SET and 192 GET commands and left all 64 keys exact;
-the CP3 client additionally checked every GET reply. The optimized build
-previously timed out and was not used. This is functional verification,
-not a CP3 versus memtier timing comparison.
+The pinned memtier 2.6.2 source build passed both pipeline profiles against Redis 8.0.5 on Linux. The optimized CP3 client using redis-cp3 v0.3.0 also passed the pipeline-1 oracle. Each client executed 64 SET and 192 GET commands, verified all 64 final keys, and completed cleanup. The CP3 client checked every GET reply. The latest verification results are recorded in the industry results file.

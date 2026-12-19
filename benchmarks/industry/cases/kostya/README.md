@@ -40,7 +40,7 @@ Use `--bf-verbose` for the upstream default Brainfuck mode; otherwise validation
 
 ## Measurement boundary
 
-Upstream `xtime.rb` times between a ready notification (after data load and self-test) and a stop notification; Linux RSS is start RSS plus sampled execution growth, with hardware energy where available. CP3 entries have opt-in `CP3_KOSTYA_PHASE=1` stderr markers at matching phase boundaries. Verification does not implement upstream socket timing, energy measurement, publish these measurements, or update `benchmarks/custom/results.md`.
+Upstream `xtime.rb` times between a ready notification (after data load and self-test) and a stop notification; Linux RSS is start RSS plus sampled execution growth, with hardware energy where available. CP3 entries have opt-in `CP3_KOSTYA_PHASE=1` stderr markers at matching phase boundaries. The verifier records its correctness results in `benchmarks/industry/results.md`. Upstream socket timing and energy measurement require a separate measurement harness.
 
 For a comparison, adapt peers and CP3 to the same chosen phase harness, record exact executable/fixture digests, compiler flags and versions, run repeated Release processes under the same host and resources, isolate fixtures and stdout sinks, and check every result. Use median and variation in the declared units. A process-start-to-exit timing or process high-water RSS is not numerically interchangeable with the upstream measurement. Keep official full-input, quiet/verbose, SAX/DOM, and smoke rows separate. Do not compare other-host upstream tables as if run locally.
 
