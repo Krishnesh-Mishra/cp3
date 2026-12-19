@@ -134,8 +134,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--wrk2', type=Path, required=True)
     p.add_argument('--wrk2-sha256', required=True, help='fingerprint of the client produced by the pinned build')
-    p.add_argument('--server', choices=('cp3', 'go', 'node'), required=True)
-    p.add_argument('--program', type=Path, help='prebuilt CP3 or Go server binary')
+    p.add_argument('--server', choices=('cp3', 'cpp', 'go', 'node', 'python'), required=True)
+    p.add_argument('--program', type=Path, help='prebuilt CP3, C++ or Go server binary')
     p.add_argument('--out', type=Path, required=True, help='new output directory outside the repository')
     p.add_argument('--rate', type=int, default=500)
     p.add_argument('--warmup', type=int, default=15)
@@ -143,8 +143,8 @@ def main():
     a = p.parse_args()
     if not (500 <= a.rate <= 1500 and 12 <= a.warmup <= 30 and 35 <= a.duration <= 90):
         p.error('rate 500–1500, warm-up 12–30s, duration 35–90s')
-    if (a.server == 'node') == (a.program is not None):
-        p.error('pass --program for CP3/Go only; Node uses the bundled fixture')
+    if (a.server in ('node', 'python')) == (a.program is not None):
+        p.error('pass --program for compiled servers only')
     wrk = a.wrk2.resolve(strict=True)
     digest = sha(wrk)
     if digest != a.wrk2_sha256.lower():
@@ -153,8 +153,11 @@ def main():
         launcher = shutil.which('node')
         if launcher is None:
             p.error('Node is unavailable')
-        program = HERE / 'node/server.mjs'
+        program = HERE / 'plain/js/server.mjs'
         command = [launcher, str(program)]
+    elif a.server == 'python':
+        program = HERE / 'plain/python/main.py'
+        command = [sys.executable, str(program)]
     else:
         program = a.program.resolve(strict=True)
         command = [str(program)]
@@ -200,7 +203,7 @@ def main():
             for phase, seconds in [('warmup', a.warmup), ('measured', a.duration)]:
                 argv = [str(wrk), '-t', str(threads), '-c', str(connections),
                         '-d', f'{seconds}s', '-R', str(a.rate), '--timeout', '2s',
-                        '--latency', '-s', str(HERE / 'check_response.lua'),
+                        '--latency', '-s', str(HERE / 'plain/check_response.lua'),
                         f'http://{LISTEN}:{port}/plaintext']
                 receipt[phase + '_argv'] = argv
                 receipt[phase + '_started_utc'] = current_utc()
@@ -232,5 +235,8 @@ def main():
 
 
 if __name__ == '__main__':
+    if '--portable' in sys.argv:
+        import portable
+        sys.exit(portable.main([arg for arg in sys.argv[1:] if arg != '--portable']))
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt('terminated')))
     sys.exit(main())

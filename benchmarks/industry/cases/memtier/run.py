@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner"))
 from industry_results import record_receipt
+from peer import build_peer, kill_process_tree, normalized_text
 
 HOST = "127.0.0.1"
 PREFIX = "cp3:memtier:"
@@ -90,8 +91,9 @@ def main():
     parser.add_argument("--out", required=True, type=Path, help="new directory for all private results")
     parser.add_argument("--pipeline", type=int, choices=[1, 8], default=1)
     parser.add_argument("--cp3-bin", type=Path, help="optional matching compiled CP3 program; pipeline 1 only")
+    parser.add_argument("--peer", action="append", choices=("cpp", "go", "js", "python"), help="build and run a matching sequential client")
     a = parser.parse_args()
-    if a.cp3_bin and a.pipeline != 1:
+    if (a.cp3_bin or a.peer) and a.pipeline != 1:
         parser.error("the CP3 client path is sequential; do not compare it to a pipelined memtier run")
     # Debian Redis dispatches by argv[0]: keep its redis-server symlink name.
     tool, redis = a.memtier_bin.absolute(), a.redis_server_bin.absolute()
@@ -128,7 +130,7 @@ def main():
             finally:
                 if process.poll() is None:
                     try:
-                        os.killpg(process.pid, signal.SIGKILL)
+                        kill_process_tree(process)
                     except ProcessLookupError:
                         pass
                     process.wait(timeout=3)
@@ -158,6 +160,12 @@ def main():
         if cp3:
             result["cp3_client_sha256"] = file_hash(cp3)
             profiles.append(("cp3", [cp3]))
+        for language in dict.fromkeys(a.peer or []):
+            project = dest / "peers" / language
+            def invoke(argv):
+                run_and_capture(argv, language + "-build", 120)
+            command = build_peer(language, Path(__file__).resolve().parent / "resp2" / language, project, invoke, cpp_flags=["-lws2_32"] if os.name=="nt" and language=="cpp" else ())
+            profiles.append((language, command))
         for label, argv in profiles:
             port = free_port()
             local = dest / (label + "-redis")
@@ -185,7 +193,7 @@ def main():
                     require(resp(port, "DBSIZE") == 0, "expected an empty Redis instance")
                     before = counter(port)
                     cmd = list(argv) + ([f"--port={port}"] if label == "memtier" else [])
-                    env = dict(os.environ, CP3_MEMTIER_PORT=str(port)) if label == "cp3" else None
+                    env = dict(os.environ, CP3_MEMTIER_PORT=str(port)) if label != "memtier" else None
                     wall_ms = run_and_capture(cmd, label, 30, env)
                     after = counter(port)
                     observed = {name: after[name] - before[name] for name in COUNTS}
@@ -199,8 +207,8 @@ def main():
                                 and native.get("Errors", 0) == 0 and native["Misses/sec"] == 0,
                                 "memtier counters did not confirm the full successful query mix")
                     else:
-                        require((dest / "cp3.stdout").read_bytes() == b"sets=64 gets=192 verified=192\n"
-                                and not (dest / "cp3.stderr").stat().st_size, "CP3 read-output oracle failed")
+                        require(normalized_text((dest / f"{label}.stdout").read_bytes()) == b"sets=64 gets=192 verified=192\n"
+                                and not (dest / f"{label}.stderr").stat().st_size, f"{label} read-output oracle failed")
                     result["rows"][label] = {"commands": observed, "keys_verified": KEYS,
                                              "spawn_to_exit_ms_smoke_only": wall_ms, "argv": [str(x) for x in cmd]}
                 finally:
@@ -226,4 +234,7 @@ def main():
         raise
 
 if __name__ == "__main__":
+    if "--portable" in sys.argv:
+        import portable
+        sys.exit(portable.main([arg for arg in sys.argv[1:] if arg != "--portable"]))
     main()

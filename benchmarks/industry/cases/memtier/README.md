@@ -7,6 +7,16 @@ standalone C++ load generator, not a CP3 program. This case checks its
 RESP2 over loopback. The upstream tool is GPL-2.0-only; this folder does not
 vendor or distribute its source or binary.
 
+## Portable RESP2 comparison
+
+Run the same sequential workload on Windows or Linux with a local Redis executable. Use an existing CP3 Redis package artifact built for the compiler under test.
+
+```sh
+python benchmarks/industry/cases/memtier/run.py --portable --cp3c path/to/cp3c --cp3-root . --redis-package path/to/redis.cp3pak --redis-server-bin path/to/redis-server --out build/redis-portable
+```
+
+The implementations in `resp2/` run with a fresh loopback fixture for every sample. The results record process elapsed time and, when available, peak resident memory. The upstream CLI profiles below have their own result sections.
+
 ## Fixed workload
 
 Each profile launches its own temporary, empty Redis instance on

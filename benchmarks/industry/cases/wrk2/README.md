@@ -19,9 +19,17 @@ counts the checks against wrk2's total. Startup, route/404 checks, and a
 post-run health check are separate. The same oracle is applied to all
 peers. The Go server is limited to one execution thread (`GOMAXPROCS=1`);
 the CP3 server uses its standard single event loop; Node runs one process.
-No C++, Rust, Java or Python peer is included in this fixture yet.
+## Portable fixed-rate comparison
 
-## Reproduce on Linux
+Run the local Python driver on Windows or Linux with CP3, C++, Go, Node and Python installed.
+
+```sh
+python benchmarks/industry/cases/wrk2/run.py --portable --cp3c path/to/cp3c --cp3-root . --out build/wrk-portable
+```
+
+This profile runs the five implementations in `plain/` and checks every response. It measures scheduling-to-response latency for a fixed offered load and records the results separately from upstream wrk2.
+
+## Run upstream wrk2 on Linux
 
 Prerequisites: shell, C compiler, GNU make/coreutils, OpenSSL development
 headers, curl, Python 3.12+, the CP3 compiler, and optionally Go and Node.
@@ -34,9 +42,9 @@ mkdir "$OUT"
 bash "$CASE/build-wrk2.sh" "$OUT/wrk2-build"
 WRK="$OUT/wrk2-build/wrk2-44a94c17d8e6a0bac8559b53da76848e430cb7a7/wrk"
 WRK_SHA=$(sha256sum "$WRK" | cut -d' ' -f1)
-cp -R "$CASE/cp3" "$OUT/cp3"
+cp -R "$CASE/plain/cp3" "$OUT/cp3"
 (cd "$OUT/cp3" && cp3c build src/index.cp3 --release)
-GO111MODULE=off go build -o "$OUT/go-server" "$CASE/go/main.go"
+GO111MODULE=off go build -o "$OUT/go-server" "$CASE/plain/go/main.go"
 
 python3 "$CASE/run.py" --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
   --server cp3 --program "$OUT/cp3/.cp3/out/index" --out "$OUT/run-cp3"
