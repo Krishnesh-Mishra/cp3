@@ -1264,7 +1264,7 @@ def check_documentation(report, session, uri, std_uri):
 
 
 def check_rich_documentation(report, session, work):
-    source = """import { compute as calculate, legacyLimit as limit } from "./docs_barrel";
+    source = """import { compute as calculate, legacyLimit as limit, Counter } from "./docs_barrel";
 
 /**
  * Calculate a retry delay.
@@ -1337,6 +1337,9 @@ const there = calculate(3);
 const variable = limit + slashValue + inlineValue + ordinaryValue + afterString;
 const wrong = mistagged(1);
 const increased = increment(2);
+const counter = new Counter();
+const stored = counter.value;
+const added = counter.add(3);
 """
     library = """/**
  * Imported calculation.
@@ -1349,10 +1352,21 @@ export function compute(input: i32): i32 { return input; }
  * @deprecated Use the current limit.
  */
 export const legacyLimit: i32 = 4;
+
+export class Counter {
+    /** Stored count. */
+    value: i32 = 0;
+    /**
+     * Add to the count.
+     * @param amount Amount to add.
+     * @deprecated Use another method.
+     */
+    add(amount: i32): i32 { return this.value + amount; }
+}
 """
     write_fixture(work, "docs_library.cp3", library)
     write_fixture(work, "docs_barrel.cp3",
-                  'export { compute, legacyLimit } from "./docs_library";\n')
+                  'export { compute, legacyLimit, Counter } from "./docs_library";\n')
     uri = file_uri(write_fixture(work, "rich_docs.cp3", source))
     document = {"uri": uri}
     session.notify("textDocument/didOpen", {"textDocument": {
@@ -1433,13 +1447,22 @@ export const legacyLimit: i32 = 4;
     member = candidate("provider.timeout", len("provider."), "timeout")
     report.check("JSDoc interface member completion carries documentation",
                  "Delay before the next attempt." in item_documentation(member), member)
+    report.check("JSDoc imported class field carries its documentation",
+                 "Stored count." in hover("counter.value", len("counter.v")))
+    report.check("JSDoc imported method signature carries its parameter docs",
+                 param_text(signature("counter.add(3)")) == "Amount to add.")
+    imported_member = candidate("counter.value", len("counter."), "add")
+    report.check("JSDoc imported deprecated method completion carries its documentation",
+                 imported_member.get("tags") == [1] and
+                 "Add to the count." in item_documentation(imported_member), imported_member)
     hints = [
         entry for entry in diagnostics_for(session, uri) or []
         if entry.get("severity") == 4 and entry.get("tags") == [2]
     ]
     report.check("JSDoc deprecation is an editor hint at use sites",
                  sorted(hint["message"] for hint in hints) ==
-                 ["computeLocal is deprecated.", "limit is deprecated.", "local is deprecated."],
+                 ["add is deprecated.", "computeLocal is deprecated.",
+                  "limit is deprecated.", "local is deprecated."],
                  hints)
     session.notify("textDocument/didClose", {"textDocument": document})
 
