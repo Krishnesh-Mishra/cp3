@@ -57,6 +57,7 @@
 #include <mutex>
 #include <random>
 #include <stdexcept>
+#include <cctype>
 #include <string>
 #include <thread>
 #include <utility>
@@ -714,11 +715,11 @@ const char* status_text(int status) {
     }
 }
 
-void send_response(sock_t s, const Response& resp) {
+void send_response(sock_t s, const Response& resp, bool keep_alive) {
     std::string head = "HTTP/1.1 " + std::to_string(resp.status) + " " + status_text(resp.status) +
                        "\r\nContent-Type: " + resp.content_type +
                        "\r\nContent-Length: " + std::to_string(resp.body.size()) +
-                       "\r\nConnection: close\r\n\r\n";
+                       "\r\nConnection: " + (keep_alive ? "keep-alive" : "close") + "\r\n\r\n";
     send_all_sock(s, head);
     if (!resp.body.empty()) send_all_sock(s, resp.body);
 }
@@ -736,46 +737,87 @@ bool parse_request_line(const std::string& header, std::string& method, std::str
     return !method.empty() && !target.empty();
 }
 
-void handle_client(sock_t client, PgPool& pool) {
-    try {
-        std::string header;
-        char buf[4096];
-        while (header.find("\r\n\r\n") == std::string::npos &&
-               header.find("\n\n") == std::string::npos && header.size() < 16384) {
-            int n = ::recv(client, buf, static_cast<int>(sizeof(buf)), 0);
-            if (n <= 0) break;
-            header.append(buf, static_cast<std::size_t>(n));
+bool keep_http_connection(const std::string& header) {
+    const std::size_t first_line = header.find("\r\n");
+    if (first_line == std::string::npos || first_line < 9 ||
+        header.compare(first_line - 9, 9, " HTTP/1.1") != 0) return false;
+    for (std::size_t pos = first_line + 2; pos < header.size();) {
+        const std::size_t end = header.find("\r\n", pos);
+        if (end == std::string::npos || end == pos) break;
+        std::string line = header.substr(pos, end - pos);
+        for (char& c : line) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         }
-        if (header.empty()) {
-            close_sock(client);
-            return;
+        const std::size_t colon = line.find(':');
+        const auto name = line.substr(0, colon);
+        if (name == "transfer-encoding") return false;
+        if (colon != std::string::npos) {
+            const std::size_t value_start = line.find_first_not_of(" \t", colon + 1);
+            const std::size_t value_end = line.find_last_not_of(" \t");
+            const auto value = value_start == std::string::npos ? "" :
+                               line.substr(value_start, value_end - value_start + 1);
+            if (name == "content-length" && value != "0") return false;
+            if (name == "connection") {
+                std::size_t start = 0;
+                while (start < value.size()) {
+                    const auto comma = value.find(',', start);
+                    auto token = value.substr(start, comma == std::string::npos ? comma : comma - start);
+                    token.erase(0, token.find_first_not_of(" \t"));
+                    token.erase(token.find_last_not_of(" \t") + 1);
+                    if (token == "close") return false;
+                    if (comma == std::string::npos) break;
+                    start = comma + 1;
+                }
+            }
         }
+        pos = end + 2;
+    }
+    return true;
+}
 
-        Response resp;
-        std::string method, target;
-        if (!parse_request_line(header, method, target)) {
-            resp = Response{400, "text/plain", ""};
-        } else {
+void handle_client(sock_t client, PgPool& pool) {
+#ifdef _WIN32
+    DWORD receive_timeout = 30000;
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+               reinterpret_cast<const char*>(&receive_timeout), sizeof(receive_timeout));
+#else
+    timeval receive_timeout{30, 0};
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &receive_timeout, sizeof(receive_timeout));
+#endif
+    try {
+        std::string pending;
+        char buf[4096];
+        for (;;) {
+            std::size_t end = pending.find("\r\n\r\n");
+            while (end == std::string::npos && pending.size() < 16384) {
+                int n = ::recv(client, buf, static_cast<int>(sizeof(buf)), 0);
+                if (n <= 0) break;
+                pending.append(buf, static_cast<std::size_t>(n));
+                end = pending.find("\r\n\r\n");
+            }
+            if (end == std::string::npos || end >= 16384) break;
+            std::string header = pending.substr(0, end + 4);
+            pending.erase(0, end + 4);
+            std::string method, target;
+            if (!parse_request_line(header, method, target)) {
+                send_response(client, Response{400, "text/plain", ""}, false);
+                break;
+            }
+            const bool keep_alive = keep_http_connection(header);
+            Response resp;
             try {
                 resp = dispatch(method, target, pool);
             } catch (const std::exception& e) {
                 std::cerr << "handler error: " << e.what() << '\n';
                 resp = Response{500, "text/plain", ""};
             } catch (...) {
-                std::cerr << "handler error: unknown exception\n";
                 resp = Response{500, "text/plain", ""};
             }
-        }
-        try {
-            send_response(client, resp);
-        } catch (...) {
-            // Client went away; nothing more to do.
+            send_response(client, resp, keep_alive);
+            if (!keep_alive) break;
         }
     } catch (...) {
-        try {
-            send_response(client, Response{500, "text/plain", ""});
-        } catch (...) {
-        }
+        // A closed or failed client socket cannot receive another response.
     }
     close_sock(client);
 }

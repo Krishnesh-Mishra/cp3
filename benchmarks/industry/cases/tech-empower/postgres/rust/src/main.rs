@@ -574,24 +574,30 @@ fn listen_port() -> u16 {
         .unwrap_or(8080)
 }
 
-fn respond(stream: &mut TcpStream, code: u16, reason: &str, content_type: &str, body: &[u8]) {
+fn respond(
+    stream: &mut TcpStream,
+    code: u16,
+    reason: &str,
+    content_type: &str,
+    body: &[u8],
+    keep_alive: bool,
+) -> std::io::Result<()> {
     let header = format!(
-        "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nContent-Type: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nContent-Type: {}\r\nConnection: {}\r\n\r\n",
         code,
         reason,
         body.len(),
-        content_type
+        content_type,
+        if keep_alive { "keep-alive" } else { "close" }
     );
-    let _ = stream.write_all(header.as_bytes());
-    if !body.is_empty() {
-        let _ = stream.write_all(body);
-    }
-    let _ = stream.flush();
-    let _ = stream.shutdown(Shutdown::Both);
+    stream.write_all(header.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()
 }
 
 fn handle_connection(mut stream: TcpStream, pool: Arc<PgPool>) {
     let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
 
     let read_half = match stream.try_clone() {
         Ok(s) => s,
@@ -600,65 +606,55 @@ fn handle_connection(mut stream: TcpStream, pool: Arc<PgPool>) {
     let mut reader = BufReader::new(read_half);
 
     let mut request_line = String::new();
-    match reader.read_line(&mut request_line) {
-        Ok(0) => return,
-        Ok(_) => {}
-        Err(_) => return,
-    }
-
-    // Consume remaining headers up to the blank line (GET has no body here).
+    let mut line = String::new();
     loop {
-        let mut line = String::new();
-        match reader.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {
-                if line == "\r\n" || line == "\n" || line.is_empty() {
-                    break;
+        request_line.clear();
+        match reader.read_line(&mut request_line) {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+        let mut parts = request_line.split_whitespace();
+        let (method, target, version) = match (parts.next(), parts.next(), parts.next()) {
+            (Some(method), Some(target), Some(version)) => (method, target, version),
+            _ => {
+                let _ = respond(&mut stream, 400, "Bad Request", "text/plain", &[], false);
+                return;
+            }
+        };
+        let mut keep_alive = version == "HTTP/1.1";
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => return,
+                Ok(_) if line == "\r\n" || line == "\n" => break,
+                Ok(_) => {}
+            }
+            if let Some((name, value)) = line.split_once(':') {
+                if name.eq_ignore_ascii_case("transfer-encoding")
+                    || (name.eq_ignore_ascii_case("content-length") && value.trim() != "0")
+                    || (name.eq_ignore_ascii_case("connection") && value.split(',')
+                        .any(|token| token.trim().eq_ignore_ascii_case("close")))
+                {
+                    keep_alive = false;
                 }
             }
-            Err(_) => break,
         }
-    }
-
-    let parts: Vec<&str> = request_line.split_whitespace().collect();
-    if parts.len() < 2 {
-        respond(&mut stream, 400, "Bad Request", "text/plain", &[]);
-        return;
-    }
-    let method = parts[0];
-    let target = parts[1];
-
-    if method != "GET" {
-        respond(&mut stream, 404, "Not Found", "text/plain", &[]);
-        return;
-    }
-
-    let (path, query) = match target.find('?') {
-        Some(idx) => (&target[..idx], Some(&target[idx + 1..])),
-        None => (target, None),
-    };
-
-    // Distinguish unknown path (404) from handler failure (500).
-    let known = matches!(path, "/db" | "/queries" | "/fortunes" | "/updates");
-    if !known {
-        respond(&mut stream, 404, "Not Found", "text/plain", &[]);
-        return;
-    }
-
-    let mut rng = Rng::new();
-    match route(path, query, &mut rng, &pool) {
-        Ok((content_type, body)) => {
-            respond(&mut stream, 200, "OK", &content_type, &body);
-        }
-        Err(e) => {
-            eprintln!("handler error for {}: {}", path, e);
-            respond(
-                &mut stream,
-                500,
-                "Internal Server Error",
-                "text/plain",
-                &[],
-            );
+        let (path, query) = target.split_once('?')
+            .map_or((target, None), |(path, query)| (path, Some(query)));
+        let result = if method != "GET" || !matches!(path, "/db" | "/queries" | "/fortunes" | "/updates") {
+            respond(&mut stream, 404, "Not Found", "text/plain", &[], keep_alive)
+        } else {
+            let mut rng = Rng::new();
+            match route(path, query, &mut rng, &pool) {
+                Ok((content_type, body)) => respond(&mut stream, 200, "OK", &content_type, &body, keep_alive),
+                Err(e) => {
+                    eprintln!("handler error for {}: {}", path, e);
+                    respond(&mut stream, 500, "Internal Server Error", "text/plain", &[], keep_alive)
+                }
+            }
+        };
+        if result.is_err() || !keep_alive {
+            return;
         }
     }
 }
