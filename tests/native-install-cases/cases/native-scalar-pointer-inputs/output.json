@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "3000 -1\n144\n35 1\n9 3000\n"
+}

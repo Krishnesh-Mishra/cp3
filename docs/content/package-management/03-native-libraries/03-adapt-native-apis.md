@@ -150,6 +150,15 @@ The library still owns the source allocation. For allocations that must be freed
 
 ### View a returned numeric pointer
 
+A single numeric pointer parameter without an accompanying length can receive a scalar of the corresponding type. CP3 provides C with storage for that value. The SDK may use the temporary for the call, and a returned native pointer view retains the temporary when necessary. The source scalar itself remains independent. Pass `null` when an SDK accepts an absent pointer.
+
+```ts
+const port: i32 = 3000;
+console.log(sdk.read_port(port));
+const squared = sdk.square(12);
+console.log(squared[0]);
+```
+
 Some libraries return an address into storage they own. CP3 can read and write the elements at that address while the library keeps the storage live. A pointer to `const` elements allows reads only.
 
 ```c
@@ -275,7 +284,7 @@ const increment = sdk.get_increment();
 console.log(increment(10));
 ```
 
-These signatures can take supported scalars and return a scalar or `void`. The SDK is responsible for keeping the native function callable during use. The original C or C++ declaration is available from editor hover when the binding includes it.
+These signatures can take supported scalars, enums, strings, and native pointers. Their supported return values include scalars, enums, strings, pointers, and `void`. The SDK is responsible for keeping the native function callable during use. The original C or C++ declaration is available from editor hover when the binding includes it.
 
 ## Return a tagged C union
 

@@ -7,6 +7,9 @@ console.log(table.increment(5));
 table.reset();
 const increment = sdk.fixture_layout_operation();
 console.log(increment(5));
+console.log(table.describe("native text", sdk.fixture_layout_readonly_number()));
+const action = table.action(sdk.FixtureAction.FIXTURE_ACTION_SECOND);
+console.log(action === sdk.FixtureAction.FIXTURE_ACTION_SECOND);
 const missing = sdk.fixture_layout_no_operation();
 try {
   missing(5);

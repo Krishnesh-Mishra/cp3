@@ -1,0 +1,11 @@
+import native "pointer_contracts" as sdk;
+import console from "std/console";
+
+const port: i32 = 3000;
+console.log(sdk.fixture_pointer_read_scalar(port), sdk.fixture_pointer_read_scalar(null));
+const result = sdk.fixture_pointer_square(12);
+console.log(result[0]);
+const chosen = sdk.fixture_pointer_choose(17, 35).asArray(1);
+console.log(chosen[0], chosen.length);
+chosen[0] = 9;
+console.log(chosen[0], port);

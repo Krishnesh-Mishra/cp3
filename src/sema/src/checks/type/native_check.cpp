@@ -182,6 +182,13 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
     const auto typedArray = nativeTypedArrayName(param);
     if (!typedArray.empty() && site.type.kind == TypeKind::Class && site.type.name == typedArray) return;
     if (acceptsNativeArrayView(param, site.type)) return;
+    if (site.type.isNull() && (isNativePointerType(param.type) || isNativeHandleType(param.type) ||
+                              param.kind == NativeParamKind::RecordPointer)) return;
+    if (isNativePointerType(param.type) && !nativePointerBounded(param.type)) {
+        const auto& element = param.type.parts.front();
+        if ((element.isNative() || element.isNumber() || element.isBoolean()) &&
+            wouldAccept(site.type, element, false)) return;
+    }
     if (isNativePointerType(param.type) && isNativePointerType(site.type)) {
         const auto expected = nativeTypeCpp(param.type.name, kNativePointerTypePrefix);
         const auto actual = nativeTypeCpp(site.type.name, kNativePointerTypePrefix);
@@ -362,7 +369,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
                 if (actual == param.type) match.ranks.push_back(0);
                 else if (actual.isLiteral() && defaultLiteralType(actual) == param.type) match.ranks.push_back(1);
                 else if (wouldAccept(actual, param.type, false)) match.ranks.push_back(2);
-                else if (acceptsNativeHandle(param, actual) ||
+                else if (acceptsNativeHandle(param, actual) || acceptsNativeArrayView(param, actual) ||
                          std::find(param.implicitFrom.begin(), param.implicitFrom.end(), actual) != param.implicitFrom.end() ||
                          (actual.kind == TypeKind::Class && actual.name == nativeTypedArrayName(param))) {
                     match.ranks.push_back(3);

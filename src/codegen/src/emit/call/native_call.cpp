@@ -152,7 +152,10 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
         return "::cp3::runtime::nativeSequenceResult<" + classify(fn.returnType.parts.front()).cpp +
                ">(" + call + ")";
     }
-    if (isNativePointerType(fn.returnType) || fn.returnType.kind == TypeKind::Function) {
+    if (fn.returnType.kind == TypeKind::Function) {
+        return "::cp3::runtime::wrapNativeFunction<" + classify(fn.returnType).cpp + ">(" + call + ")";
+    }
+    if (isNativePointerType(fn.returnType)) {
         return classify(fn.returnType).cpp + "(" + call + ")";
     }
     if (fn.returnType.isNumber()) return "static_cast<double>(" + call + ")";
@@ -321,6 +324,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     }
     std::string callbackChecks;
     std::vector<std::string> args;
+    std::vector<std::string> scalarPointerOwners;
     for (std::size_t i = 0; i < fn->params.size(); ++i) {
         const NativeParam& param = fn->params[i];
         const Expr* arg = (method && i == 0) ? m.object.get()
@@ -392,8 +396,10 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         const auto typedArray = nativeTypedArrayName(param);
         const bool typedView = !typedArray.empty() && actual.kind == TypeKind::Class && actual.name == typedArray;
         const bool borrowedView = acceptsNativeArrayView(param, actual);
-        expected_ = generic ? concrete : (typedView || convertsObject || isNativePointerType(actual))
-            ? actual : param.type;
+        const bool scalarPointer = isNativePointerType(param.type) && !isNativePointerType(actual) && !actual.isNull() &&
+            (param.type.parts.front().isNative() || param.type.parts.front().isNumber() || param.type.parts.front().isBoolean());
+        expected_ = generic ? concrete : scalarPointer ? param.type.parts.front() :
+            (typedView || convertsObject || isNativePointerType(actual)) ? actual : param.type;
         std::string value = expr(*arg);
         expected_ = saved;
         if (fn->variadic) {
@@ -512,7 +518,22 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 if (isNativeRecordType(param.type) || isNativeClassType(param.type)) {
                     value = "*(" + value + ")";
                 } else if (isNativePointerType(param.type)) {
-                    value = "(" + value + ").data()";
+                    if (scalarPointer) {
+                        const auto storage = "std::remove_cv_t<std::remove_pointer_t<" + param.cppType + ">>";
+                        const auto slot = nativeTempName(i) + "_scalar";
+                        if (isNativePointerType(fn->returnType)) {
+                            prologue += "auto " + slot + " = std::make_shared<" + storage + ">(" + value + "); ";
+                            scalarPointerOwners.push_back(slot);
+                            value = slot + ".get()";
+                        } else {
+                            prologue += storage + " " + slot + " = " + value + "; ";
+                            value = "&" + slot;
+                        }
+                    } else if (actual.isNull()) {
+                        value = "nullptr";
+                    } else {
+                        value = "(" + value + ").data()";
+                    }
                 } else if (isNativeHandleType(param.type) && (isNativeClassType(actual) || isNativeRecordType(actual))) {
                     value = "(" + value + ").get()";
                 } else if (selectedOverload && !param.cppType.empty() &&
@@ -567,6 +588,15 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     else if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
     if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";
+    std::string keepAlive;
+    if (isNativePointerType(fn->returnType) && !scalarPointerOwners.empty()) {
+        if (scalarPointerOwners.size() == 1) keepAlive = ".keepAlive(" + scalarPointerOwners.front() + ")";
+        else {
+            prologue += "auto cp3_scalar_owners = std::make_shared<std::vector<std::shared_ptr<const void>>>("
+                        "std::initializer_list<std::shared_ptr<const void>>{" + joinStrings(scalarPointerOwners, ", ") + "}); ";
+            keepAlive = ".keepAlive(cp3_scalar_owners)";
+        }
+    }
     if (generic) return "[&]() -> " + concreteCpp + " { " + prologue + "return " + call + "; }()";
     if (!fn->outputs.empty()) {
         std::string result;
@@ -594,7 +624,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     if (!fn->pointerLengthType.empty()) {
         return "[&]() { " + prologue + fn->pointerLengthType + " cp3_native_out{}; auto cp3_pointer = " +
                call + "; " + callbackChecks + "return " + classify(fn->returnType).cpp +
-               "(cp3_pointer, cp3_native_out); }()";
+               "(cp3_pointer, cp3_native_out)" + keepAlive + "; }()";
     }
     if (fn->copiesByteResult) {
         needsBuffer_ = true;
@@ -642,11 +672,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     }
     if (!callbackChecks.empty()) {
         if (fn->returnType.isVoid()) return "[&]() { " + prologue + call + "; " + callbackChecks + "}()";
-        return "[&]() { " + prologue + "auto cp3_result = " + nativeResultText(*fn, call) +
+        return "[&]() { " + prologue + "auto cp3_result = " + nativeResultText(*fn, call) + keepAlive +
                "; " + callbackChecks + "return cp3_result; }()";
     }
     if (prologue.empty()) return nativeResultText(*fn, call);
-    return "[&]() { " + prologue + "return " + nativeResultText(*fn, call) + "; }()";
+    return "[&]() { " + prologue + "return " + nativeResultText(*fn, call) + keepAlive + "; }()";
 }
 
 // A member read of a native binding: `dm.Color` is the enum's C++ name and
@@ -687,6 +717,10 @@ std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
             const auto object = expr(*m.object);
             const auto source = record ? "(" + object + ")" : "::cp3::runtime::requireNativeRecord(" + object + ")";
             if (asTarget) return source + "->" + field->cppName;
+            if (field->type.kind == TypeKind::Function) {
+                return "::cp3::runtime::wrapNativeFunction<" + classify(field->type).cpp + ">(" +
+                       source + "->" + field->cppName + ")";
+            }
             if (isNativePointerType(field->type) || isNativeRecordType(field->type)) {
                 const auto prefix = "[&]() { auto cp3_parent = " + source + "; return ";
                 const auto member = "cp3_parent->" + field->cppName;

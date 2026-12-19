@@ -430,7 +430,9 @@ CppInfo classify(const Type& raw) {
                         std::string("std::type_identity_t<") + (opaque ? "" : "::") + cpp + "*>", t};
             }
             return classifyClassValue(t);
-        case TypeKind::Enum: return classifyEnum(t);  // spec 04: enum class
+        case TypeKind::Enum:
+            if (isNativeEnumType(t)) return {Shape::Enum, true, "::" + nativeTypeCpp(t.name, kNativeEnumTypePrefix), t};
+            return classifyEnum(t);  // spec 04: enum class
         case TypeKind::TypeParam:
             // A generic field/function type: the C++ spelling is the template
             // parameter itself (`T`), usable anywhere a value type is.

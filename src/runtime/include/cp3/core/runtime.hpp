@@ -501,6 +501,41 @@ auto adaptNativeCallback(Callback callback) {
     };
 }
 
+template <class Native, class Value>
+decltype(auto) nativeFunctionArgument(Value& value) {
+    if constexpr (std::is_same_v<std::remove_cvref_t<Value>, std::string> &&
+                  std::is_same_v<Native, const char*>) {
+        return value.c_str();
+    } else if constexpr (std::is_pointer_v<Native> && requires { value.data(); }) {
+        return static_cast<Native>(value.data());
+    } else {
+        return static_cast<Native>(value);
+    }
+}
+
+template <class Signature>
+struct NativeFunctionAdapter;
+
+template <class R, class... Args>
+struct NativeFunctionAdapter<std::function<R(Args...)>> {
+    template <class NativeResult, class... NativeArgs>
+    static std::function<R(Args...)> wrap(NativeResult (*pointer)(NativeArgs...)) {
+        if (pointer == nullptr) return {};
+        return [pointer](Args... args) -> R {
+            if constexpr (std::is_void_v<R>) {
+                pointer(nativeFunctionArgument<NativeArgs>(args)...);
+            } else {
+                return nativeCallbackValue<R>(pointer(nativeFunctionArgument<NativeArgs>(args)...));
+            }
+        };
+    }
+};
+
+template <class Signature, class Pointer>
+Signature wrapNativeFunction(Pointer pointer) {
+    return NativeFunctionAdapter<Signature>::wrap(pointer);
+}
+
 template <class Length>
 Length nativeLength(std::size_t length) {
     if constexpr (std::numeric_limits<Length>::digits < std::numeric_limits<std::size_t>::digits) {

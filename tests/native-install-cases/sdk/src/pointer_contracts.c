@@ -147,3 +147,12 @@ void fixture_pointer_increment_values(int *data, size_t count) {
 }
 
 void *fixture_pointer_unaligned(void) { return (unsigned char *)values + 1; }
+
+int fixture_pointer_read_scalar(const int *value) { return value == NULL ? -1 : *value; }
+
+int *fixture_pointer_square(int *value) {
+    *value *= *value;
+    return value;
+}
+
+int *fixture_pointer_choose(int *first, int *second) { return *first > *second ? first : second; }

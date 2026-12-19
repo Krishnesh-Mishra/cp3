@@ -350,16 +350,19 @@ MappedType Binder::mapCallback(CXType pointer, bool adaptArguments) const {
     if (convention != CXCallingConv_C && convention != CXCallingConv_Default) return {};
     const auto scalar = [](const MappedType& type) {
         return type.ok && (type.type.isNative() || type.type.isNumber() ||
-                           type.type.kind == TypeKind::Boolean);
+                           type.type.kind == TypeKind::Boolean || isNativeEnumType(type.type));
     };
     const auto result = mapType(lib_.clang_getResultType(signature), false);
-    if (!scalar(result) && !(result.ok && (result.type.isVoid() || isNativeHandleType(result.type)))) return {};
+    if (result.returnsReference) return {};
+    if (!scalar(result) && !(result.ok && (result.type.isVoid() || isNativeHandleType(result.type) ||
+        (!adaptArguments && (result.type.isString() || isNativePointerType(result.type)))))) return {};
     const int count = lib_.clang_getNumArgTypes(signature);
     std::vector<Type> params;
     for (int i = 0; i < count; ++i) {
         const auto param = mapType(lib_.clang_getArgType(signature, i), false);
-        if (!scalar(param) && !(param.ok && (isNativeHandleType(param.type) ||
-            (adaptArguments && (param.returnsCStr || isNativePointerType(param.type)))))) return {};
+        if (param.returnsReference) return {};
+        if (!scalar(param) && !(param.ok && (isNativeHandleType(param.type) || param.type.isString() ||
+            isNativePointerType(param.type)))) return {};
         params.push_back(param.type);
     }
     MappedType out;

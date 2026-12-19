@@ -73,9 +73,16 @@ double fixture_layout_decimal(union FixtureRawValue value) { return value.decima
 static int operation_calls;
 static int increment(int value) { return value + ++operation_calls; }
 static void reset(void) { operation_calls = 0; }
+static const char *describe(const char *text, const int *number) { return *number == 1 ? text : NULL; }
+static enum FixtureAction action(enum FixtureAction value) { return value; }
+
+const int *fixture_layout_readonly_number(void) {
+    static const int number = 1;
+    return &number;
+}
 
 const struct FixtureOperationTable *fixture_layout_operations(void) {
-    static const struct FixtureOperationTable table = {increment, reset};
+    static const struct FixtureOperationTable table = {increment, reset, describe, action};
     return &table;
 }
 

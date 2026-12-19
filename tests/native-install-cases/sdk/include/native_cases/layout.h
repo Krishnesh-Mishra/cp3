@@ -51,13 +51,17 @@ union FixtureRawValue fixture_layout_value(int integer);
 double fixture_layout_decimal(union FixtureRawValue value);
 
 typedef int (*FixtureOperation)(int value);
+enum FixtureAction { FIXTURE_ACTION_FIRST = 1, FIXTURE_ACTION_SECOND = 2 };
 struct FixtureOperationTable {
     FixtureOperation increment;
     void (*reset)(void);
+    const char *(*describe)(const char *text, const int *number);
+    enum FixtureAction (*action)(enum FixtureAction value);
 };
 const struct FixtureOperationTable *fixture_layout_operations(void);
 FixtureOperation fixture_layout_operation(void);
 FixtureOperation fixture_layout_no_operation(void);
+const int *fixture_layout_readonly_number(void);
 
 void fixture_layout_measure(int *out_low, int seed, double *out_high);
 /** @cp3 scalar_output_zero_success */

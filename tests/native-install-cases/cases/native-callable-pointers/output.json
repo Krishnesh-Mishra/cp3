@@ -2,5 +2,5 @@
   "binding": "layout",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "6\n7\n6\nempty operation\n"
+  "stdout": "6\n7\n6\nnative text\ntrue\nempty operation\n"
 }
