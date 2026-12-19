@@ -1975,6 +1975,40 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
     return row
 
 
+def repeat_http_trials(reps: int, run_trial) -> list[dict]:
+    """Run independent HTTP trials and summarize each route separately."""
+    by_variant: dict[str, list[dict]] = {}
+    for index in range(reps):
+        if reps > 1:
+            print(f"trial: {index + 1}/{reps}", file=sys.stderr, flush=True)
+        for row in run_trial():
+            by_variant.setdefault(row["variant"], []).append(row)
+
+    summary = []
+    for trials in by_variant.values():
+        measured = [row for row in trials if row["rps"] is not None]
+        row = dict(measured[0] if measured else trials[-1])
+        row.pop("latencies", None)
+        row["build_ms"] = trials[0]["build_ms"]
+        row["attempts"] = sum(trial["attempts"] for trial in trials)
+        row["successful_runs"] = len(measured)
+        row["requests"] = sum(trial["requests"] for trial in trials)
+        row["errors"] = sum(trial["errors"] for trial in trials)
+        row["runs_boot_ms"] = [trial["boot_ms"] for trial in trials if trial["boot_ms"] is not None]
+        row["runs_rps"] = [trial["rps"] for trial in measured]
+        latencies = [value for trial in trials for value in trial.get("latencies", [])]
+        row["boot_ms"] = median(row["runs_boot_ms"])
+        row["rps"] = median(row["runs_rps"])
+        row["p50"] = median(latencies)
+        row["p95"] = percentile(latencies, 95) if latencies else None
+        row["peak_rss_mb"] = median([trial["peak_rss_mb"] for trial in trials
+                                     if trial["peak_rss_mb"] is not None])
+        failures = [trial["note"] for trial in trials if not trial["successful_runs"]]
+        row["note"] = "; ".join(dict.fromkeys(filter(None, [row["note"], *failures])))
+        summary.append(row)
+    return summary
+
+
 # --------------------------------------------------------------------------
 # compute trials
 # --------------------------------------------------------------------------
@@ -2857,7 +2891,8 @@ def print_server_table(task: str, rows: list[dict]) -> None:
                                      language in best_p50)
             cells["p95"] = value_cell(f"{row['p95']:.2f}" if row["p95"] is not None else "-",
                                      language in best_p95)
-            cells["rps"] = value_cell(f"{row['rps']:,.0f}", language in best_rps)
+            cells["rps"] = (value_cell(f"{row['rps']:,.0f}", language in best_rps)
+                            if row["rps"] is not None else cell("no run", "red", "bold"))
             cells["cv"] = cell(cv_cell(row.get("runs_rps", [])), "dim")
         else:
             for key in ("boot", "p50", "p95", "cv"):

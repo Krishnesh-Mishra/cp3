@@ -3,7 +3,7 @@ import sys
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -27,6 +27,26 @@ class BenchmarkTrialsTest(unittest.TestCase):
 
         for row in rows:
             self.assertIn(row["language"], output.getvalue())
+
+    def test_http_repetitions_keep_route_medians_separate(self):
+        def trial(rps, latencies, route, index):
+            return {"variant": route, "boot_ms": 5, "rps": rps,
+                    "latencies": latencies, "peak_rss_mb": None,
+                    "build_ms": 12 if index == 0 else None,
+                    "attempts": 1, "successful_runs": 1,
+                    "requests": rps * 10, "errors": index, "note": "load=k6"}
+
+        samples = [[trial(rps, [1, 7] if index == 0 else [4], "db", index),
+                    trial(rps * 2, [8], "queries", index)]
+                   for index, rps in enumerate((30, 10, 20))]
+        with redirect_stderr(io.StringIO()):
+            results = runner.repeat_http_trials(3, iter(samples).__next__)
+
+        db, queries = results
+        self.assertEqual(db["runs_rps"], [30, 10, 20])
+        self.assertEqual((db["rps"], queries["rps"]), (20, 40))
+        self.assertEqual((db["p50"], db["build_ms"], db["errors"]), (4, 12, 3))
+        self.assertEqual((db["attempts"], db["successful_runs"], db["requests"]), (3, 3, 600))
 
     def test_invalid_flag_explains_options_in_both_launchers(self):
         for suite in ("custom", "industry"):

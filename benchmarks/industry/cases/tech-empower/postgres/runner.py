@@ -372,6 +372,9 @@ def _build_rust_axum(row: dict, case_dir: Path):
     manifest = axum_dir / "Cargo.toml"
     source = axum_dir / "src" / "main.rs"
     target_dir = benchlib.BUILD / "tech-empower-rust-axum-target"
+    if os.name == "nt" and os.environ.get("BENCH_CACHE_DIR"):
+        # MinGW dlltool cannot write Cargo import libraries past MAX_PATH.
+        target_dir = Path(os.environ["BENCH_CACHE_DIR"]) / "axum-postgres"
     target_dir.mkdir(parents=True, exist_ok=True)
     inputs = [p for p in (manifest, source, axum_dir / "Cargo.lock")
               if p.exists()]
@@ -1570,7 +1573,7 @@ def _measure_route_load(port: int, args, route: str, path: str,
 
 
 def _measure_db_latency(port: int, args):
-    """Returns (p50, p95, errors): sequential latency on /db, once.
+    """Returns (latency samples, errors): sequential latency on /db, once.
 
     run_trial reuses these numbers on every route row of the language.
     """
@@ -1594,11 +1597,7 @@ def _measure_db_latency(port: int, args):
         if session is not None:
             session.close()
 
-    p50 = benchlib.median(latencies) if latencies else None
-    p95 = benchlib.percentile(latencies, 95) if latencies else None
-    if p95 is not None and p95 != p95:  # NaN guard (empty percentile)
-        p95 = None
-    return p50, p95, errors
+    return latencies, errors
 
 
 # ---------------------------------------------------------------------------
@@ -1612,9 +1611,9 @@ def _verification_errors_for_route(route: str,
     return [e for e in verification_errors if e.startswith(prefix)]
 
 
-def run_trial(language: str, case_dir: Path, args,
+def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv,
               container_name: str, pg_port: int) -> list[dict]:
-    """Build+boot once, then emit ONE ROW PER (language, route).
+    """Boot once, then emit ONE ROW PER (language, route).
 
     Row variant is "postgres-<route>" (route in db|queries|fortunes|
     updates); every row of the language carries the same measured
@@ -1623,12 +1622,7 @@ def run_trial(language: str, case_dir: Path, args,
     attributed to their route by path prefix, the /db latency errors
     to the db row, and each route's load errors to its own row.
     """
-    build_row = _new_row(language)
-    ok, make_argv = _build_for_language(language, case_dir, build_row)
-    if not ok or make_argv is None:
-        # benchlib rows keep attempts=0/successful_runs=0 here.
-        return _rows_for_each_route(build_row)
-
+    build_row = dict(prepared)
     port = _free_port()
     env = {**os.environ,
            "CP3_PG_HOST": "127.0.0.1",
@@ -1677,7 +1671,7 @@ def run_trial(language: str, case_dir: Path, args,
         build_row["runs_boot_ms"] = [boot_ms]
 
         verification_errors = _verify_routes(port, container_name)
-        p50, p95, latency_errors = _measure_db_latency(port, args)
+        latencies, latency_errors = _measure_db_latency(port, args)
 
         warmup = min(max(0, int(getattr(args, "warmup", 0) or 0)), WARMUP_CAP)
         for route, path, queries in PG_ROUTES:
@@ -1685,8 +1679,7 @@ def run_trial(language: str, case_dir: Path, args,
             row["boot_ms"] = boot_ms
             row["runs_boot_ms"] = [boot_ms]
             row["attempts"] = 1
-            row["p50"] = p50
-            row["p95"] = p95
+            row["latencies"] = latencies
 
             route_rps, load_errors, ok_requests, load_method = \
                 _measure_route_load(port, args, route, path, queries)
@@ -1779,6 +1772,7 @@ def main(argv: list[str] | None = None) -> int:
     case_parser = getattr(benchlib, "_case_parser", None)
     if case_parser is not None:
         parser = case_parser()
+        parser.set_defaults(reps=1)
         parser.description = ("tech-empower/postgres: TechEmpower routes "
                               "against a throwaway PostgreSQL container")
     else:  # pragma: no cover - benchlib always ships _case_parser today
@@ -1792,6 +1786,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", default=None,
                         help="run only this language (with --selftest)")
     args, _unknown = parser.parse_known_args(argv)
+    if args.reps < 1:
+        parser.error("--reps must be positive")
 
     _resolve_cp3c()
     case_dir = _case_dir()
@@ -1836,8 +1832,15 @@ def main(argv: list[str] | None = None) -> int:
                 lang_rows = _docker_unavailable_rows(
                     language, case_dir, docker_error)
             else:
-                lang_rows = run_trial(language, case_dir, args,
-                                      container_name or "", pg_port or 5432)
+                prepared = _new_row(language)
+                ok, make_argv = _build_for_language(language, case_dir, prepared)
+                if ok and make_argv is not None:
+                    lang_rows = benchlib.repeat_http_trials(
+                        args.reps, lambda: run_trial(
+                            language, case_dir, args, prepared, make_argv,
+                            container_name or "", pg_port or 5432))
+                else:
+                    lang_rows = _rows_for_each_route(prepared)
             rows.extend(lang_rows)
             if getattr(args, "selftest", False):
                 for row in lang_rows:

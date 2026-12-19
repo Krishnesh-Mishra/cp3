@@ -354,6 +354,9 @@ def _build_rust_axum(row: dict, case_dir: Path):
     manifest = axum_dir / "Cargo.toml"
     source = axum_dir / "src" / "main.rs"
     target_dir = benchlib.BUILD / "tech-empower-rust-axum-target"
+    if os.name == "nt" and os.environ.get("BENCH_CACHE_DIR"):
+        # MinGW dlltool cannot write Cargo import libraries past MAX_PATH.
+        target_dir = Path(os.environ["BENCH_CACHE_DIR"]) / "axum-cache"
     target_dir.mkdir(parents=True, exist_ok=True)
     inputs = [p for p in (manifest, source, axum_dir / "Cargo.lock")
               if p.exists()]
@@ -1523,9 +1526,8 @@ def _run_k6_load(port: int, seconds: float, concurrency: int):
             pass
 
 
-def _measure(port: int, args) -> tuple[float | None, float | None, float | None,
-                                       int, int, str]:
-    """Returns (rps, p50, p95, errors, ok_requests, load_method).
+def _measure(port: int, args) -> tuple[float | None, list[float], int, int, str]:
+    """Returns (rps, latency samples, errors, ok_requests, load_method).
 
     Throughput comes from k6 (load/k6.js, ROUTE=cached-queries
     QUERIES=20) when k6 is available, else from the Python thread load
@@ -1648,26 +1650,18 @@ def _measure(port: int, args) -> tuple[float | None, float | None, float | None,
         if session is not None:
             session.close()
 
-    p50 = benchlib.median(latencies) if latencies else None
-    p95 = benchlib.percentile(latencies, 95) if latencies else None
-    if p95 is not None and p95 != p95:  # NaN guard (empty percentile)
-        p95 = None
-    return rps, p50, p95, errors, ok_requests, load_method
+    return rps, latencies, errors, ok_requests, load_method
 
 
 # ---------------------------------------------------------------------------
 # per-language trial
 # ---------------------------------------------------------------------------
 
-def run_trial(language: str, case_dir: Path, args,
+def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv,
               container_name: str, pg_port: int,
               redis_name: str | None = None,
               redis_port: int | None = None) -> dict:
-    row = _new_row(language)
-    ok, make_argv = _build_for_language(language, case_dir, row)
-    if not ok or make_argv is None:
-        return row  # benchlib rows keep attempts=0/successful_runs=0 here
-
+    row = dict(prepared)
     port = _free_port()
     env = {**os.environ,
            "CP3_PG_HOST": "127.0.0.1",
@@ -1713,15 +1707,14 @@ def run_trial(language: str, case_dir: Path, args,
         row["runs_boot_ms"] = [boot_ms]
 
         verification_errors = _verify_routes(port, container_name, redis_name)
-        rps, p50, p95, load_errors, ok_requests, load_method = _measure(
+        rps, latencies, load_errors, ok_requests, load_method = _measure(
             port, args)
 
         row["errors"] = len(verification_errors) + load_errors
         row["requests"] = ok_requests
         row["rps"] = rps
         row["runs_rps"] = [rps] if rps is not None else []
-        row["p50"] = p50
-        row["p95"] = p95
+        row["latencies"] = latencies
         row["successful_runs"] = 1 if rps is not None else 0
 
         details = []
@@ -1792,6 +1785,7 @@ def main(argv: list[str] | None = None) -> int:
     case_parser = getattr(benchlib, "_case_parser", None)
     if case_parser is not None:
         parser = case_parser()
+        parser.set_defaults(reps=1)
         parser.description = ("tech-empower/cache: TechEmpower "
                               "cached-queries against throwaway "
                               "PostgreSQL + Redis containers")
@@ -1806,6 +1800,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", default=None,
                         help="run only this language (with --selftest)")
     args, _unknown = parser.parse_known_args(argv)
+    if args.reps < 1:
+        parser.error("--reps must be positive")
 
     _resolve_cp3c()
     case_dir = _case_dir()
@@ -1868,9 +1864,13 @@ def main(argv: list[str] | None = None) -> int:
             if docker_error is not None:
                 row = _docker_unavailable_row(language, case_dir, docker_error)
             else:
-                row = run_trial(language, case_dir, args,
-                                container_name or "", pg_port or 5432,
-                                redis_name, redis_port)
+                row = _new_row(language)
+                ok, make_argv = _build_for_language(language, case_dir, row)
+                if ok and make_argv is not None:
+                    [row] = benchlib.repeat_http_trials(
+                        args.reps, lambda: [run_trial(
+                            language, case_dir, args, row, make_argv,
+                            container_name or "", pg_port or 5432, redis_name, redis_port)])
             rows.append(row)
             if getattr(args, "selftest", False):
                 print(f"selftest {language}: rps={row.get('rps')} "
