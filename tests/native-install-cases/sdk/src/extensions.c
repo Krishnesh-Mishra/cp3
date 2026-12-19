@@ -80,3 +80,11 @@ size_t fixture_ext_samples(int *dst, size_t capacity) {
     for (size_t i = 0; i < capacity; ++i) dst[i] = 10 + (int)(i % 20);
     return capacity;
 }
+
+int fixture_ext_sample_partial(int *dst, size_t capacity) {
+    if (capacity == 0) return dst == NULL ? 0 : -1;
+    if (capacity != 3 || dst[0] != (-2147483647 - 1) || dst[1] != 77 ||
+        dst[2] != 2147483647) return -1;
+    dst[1] = 314;
+    return 1;
+}

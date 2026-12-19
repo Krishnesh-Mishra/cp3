@@ -27,6 +27,7 @@ void fixture_ext_close_db(struct FixtureDatabase *db);
 int fixture_ext_db_live(void);
 
 size_t fixture_ext_samples(int *dst, size_t capacity);
+int fixture_ext_sample_partial(int *dst, size_t capacity);
 
 #ifdef __cplusplus
 }

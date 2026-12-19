@@ -10,6 +10,28 @@ import console from "std/console";
   console.log(sdk.fixture_check_names(empty, 0));
 }
 
+// A later argument cannot
+// change the captured values of a named array or a fresh string list.
+function updateNames(names: string[]): usize {
+  names[0] = "changed";
+  return 3;
+}
+function label(order: string[], index: string, text: string): string {
+  order.push(index);
+  return text;
+}
+{
+  const order: string[] = [];
+  console.log(sdk.fixture_check_names([
+    label(order, "1", "red"), label(order, "2", ""), label(order, "3", "green\nblue")
+  ], 3));
+  console.log(order.join(""));
+  const shared: string[] = ["red", "", "green\nblue"];
+  console.log(sdk.fixture_check_names(shared, updateNames(shared)));
+  console.log(shared[0]);
+  console.log(sdk.fixture_check_names([...shared], 3));
+}
+
 // typed-native-argument-slots — exact values through one void ** argument
 {
   const deviceAddress: u64 = 9007199254740993;
