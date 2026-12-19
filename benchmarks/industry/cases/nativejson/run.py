@@ -10,11 +10,13 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import threading
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner"))
 from industry_results import record_receipt
+from peer import kill_process_tree, windows_peak_rss
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -52,25 +54,28 @@ def bounded(cmd, cwd, logfile, limit):
     with logfile.open("wb") as log:
         proc = subprocess.Popen(cmd, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
                                 start_new_session=True)
+        expired = threading.Event()
+        def timeout():
+            expired.set()
+            try:
+                kill_process_tree(proc)
+            except ProcessLookupError:
+                pass
+        timer = threading.Timer(limit, timeout)
+        timer.start()
         try:
-            code = proc.wait(timeout=limit)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-                proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                pass
-            except ProcessLookupError:
-                pass
-            # A child may still exist after its leader exits.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            code = proc.wait()
+        except KeyboardInterrupt:
+            timeout()
             proc.wait()
-            raise TimeoutError(f"stop or {limit}s limit; partial output at {logfile}, not a result") from None
+            raise
+        finally:
+            timer.cancel()
+        if expired.is_set():
+            raise TimeoutError(f"{limit}s limit; partial output at {logfile}")
     if code:
         raise RuntimeError(f"process returned {code}; see {logfile}")
+    return windows_peak_rss(proc)
 
 
 def prepare_oracle(rapidjson, work):
@@ -78,7 +83,8 @@ def prepare_oracle(rapidjson, work):
     destination = work/"oracle/include"
     shutil.copytree(rapidjson/"include/rapidjson", destination/"rapidjson")
     header = destination/"rapidjson/document.h"
-    old = header.read_bytes()
+    # Git may check out this C++ source with CRLF on Windows.
+    old = header.read_bytes().replace(b"\r\n", b"\n")
     if hashlib.sha256(old).hexdigest() != PIN["rapidjson_legacy_header_sha256"]:
         raise ValueError("legacy RapidJSON header changed; refuse the compatibility shim")
     # The pinned 2016 template tries to assign to const data members.
@@ -99,11 +105,28 @@ def build(cxx, upstream, rapidjson, work, timeout, optimize):
     (work / "machine.h").write_text('#define MACHINE "cp3-local"\n', encoding="utf-8")
     including += sorted(path for path in ROOT.glob("src/**/include") if path.is_dir())
     including += [vendor / name / "include" for name in ("simdjson", "glaze", "fast_float", "function2")]
-    inputs = [upstream/"src/main.cpp", upstream/"src/memorystat.cpp",
-              upstream/"src/tests/rapidjsontest.cpp", HERE/"adapter.cpp",
+    main = upstream / "src/main.cpp"
+    if os.name == "nt":
+        # Select the existing Windows process API when building with MinGW.
+        # Keep the pinned checkout and the harness's timed code unchanged.
+        source = main.read_text(encoding="utf-8")
+        replacements = {
+            "#if defined(_MSC_VER) || defined(__CYGWIN__)\n#include <process.h>":
+                "#if defined(_WIN32) || defined(__CYGWIN__)\n#include <process.h>",
+            "#ifdef _MSC_VER\n    int ret = _spawnv":
+                "#ifdef _WIN32\n    int ret = _spawnv",
+        }
+        for before, after in replacements.items():
+            if source.count(before) != 1:
+                raise ValueError("unrecognized nativejson Windows process branch")
+            source = source.replace(before, after)
+        main = work / "main.cpp"
+        main.write_text(source, encoding="utf-8")
+    inputs = [main, upstream/"src/memorystat.cpp",
+              upstream/"src/tests/rapidjsontest.cpp", HERE/"dom/cpp/adapter.cpp",
               ROOT/"src/std/json/parse.cpp", vendor/"simdjson/src/simdjson.cpp"]
     inputs += [ROOT/"src/runtime/src/core"/name for name in ("runtime.cpp", "error.cpp", "cycle.cpp")]
-    binary = work / "bin/nativejson_release_x64"
+    binary = work / ("bin/nativejson_release_x64.exe" if os.name == "nt" else "bin/nativejson_release_x64")
     # Timing and correctness only. Upstream heap hooks do not measure process RSS.
     args = [cxx, "-std=c++23", "-O3" if optimize else "-O0",
             "-DNDEBUG", "-DUSE_MEMORYSTAT=0", "-pthread"]
@@ -189,8 +212,6 @@ def report_performance(rows, observations):
 
 
 def execute(args):
-    if os.name != "posix":
-        raise ValueError("POSIX runner required for hard process-tree timeouts")
     upstream = args.upstream.resolve()
     rapidjson = validate_upstream(upstream)
     cxx = shutil.which(args.cxx)

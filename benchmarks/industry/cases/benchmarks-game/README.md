@@ -1,4 +1,4 @@
-# Computer Language Benchmarks Game, CP3 ports
+# Computer Language Benchmarks Game
 
 These standalone CP3 workloads follow the ten task families on the [official 25.03 index](https://benchmarksgame-team.pages.debian.net/benchmarksgame/). The [official task descriptions](manifest.json) define the workload, small check input, and larger suggested parameters. This project is not endorsed by upstream. A local check is not an upstream submission, result, ranking, or performance comparison.
 
@@ -19,7 +19,7 @@ All ten present-day CP3 ports pass the official small input/output checks byte-f
 
 ## Run an official small check
 
-On Linux, use an already built CP3 compiler and its matching runtime source root. The runner builds each generated program only, in a new scratch directory. The runner records each completed correctness check in the industry results file; generated programs and raw receipts stay in the selected scratch directory. Use foreground console/stdin/stdout rather than hidden checksum substitutes. Exit status and stderr are checked; binary/byte output is compared exactly except for the upstream absolute 1e-8 numeric tolerance for the two n-body energy lines, which also must retain the prescribed output shape.
+On Windows or Linux, use an already built CP3 compiler and its matching runtime source root. The runner builds the selected CP3, C++, Go, JavaScript and Python entries in a fresh scratch directory. Use `--language` to choose entrants and `--reps` for repeated measurements. The runner records each completed correctness check in the industry results file; generated programs and raw receipts stay in the selected scratch directory. Use foreground console/stdin/stdout rather than hidden checksum substitutes. Exit status and stderr are checked; binary/byte output is compared exactly except for the upstream absolute 1e-8 numeric tolerance for the two n-body energy lines, which also must retain the prescribed output shape.
 
 ```sh
 python3 run.py --list

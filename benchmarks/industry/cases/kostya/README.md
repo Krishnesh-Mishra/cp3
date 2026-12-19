@@ -19,7 +19,7 @@ The official references include self-tests and sometimes print timings or langua
 
 ## Run the checks
 
-Use a Linux CP3 Release compiler with its matching runtime sources. Examples below are from the repository root:
+Use a CP3 Release compiler and its matching runtime sources on Windows or Linux. The runner builds the available C++, Go, JavaScript and Python peers and checks the same output for each. Select peers with `--language` and repetitions with `--reps`. Examples below are from the repository root:
 
 ```sh
 python3 benchmarks/industry/cases/kostya/verify.py --cp3c /absolute/path/to/cp3c --cp3-root "$PWD"

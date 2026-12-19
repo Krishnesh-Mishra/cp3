@@ -49,7 +49,7 @@ the failures and nonzero conformance status remain visible. Separately,
 in the genuine performance corpus (see below). Do not treat that timing
 as value-equivalent, all-cases conformance, or a universal performance claim.
 
-### Separate public CP3 check
+### Public typed projection on Windows and Linux
 
 ```sh
 python3 benchmarks/industry/cases/nativejson/smoke.py --upstream /tmp/nativejson --cp3c /path/to/cp3c
@@ -60,8 +60,7 @@ This runs an actual CP3 program using the public
 same Canada bytes. A separate Python reader checks the position count and
 both sums of fixed-point coordinates (truncate each coordinate times
 10,000). The executable shape-checks every selected pair; it does not
-materialize the arbitrary document. This check has no timings and is
-not an upstream DOM/SAX/conformance row.
+materialize the arbitrary document. The Windows and Linux runner compares CP3, C++, Go, JavaScript and Python against the same projection oracle. It records elapsed time and available process memory separately from the upstream DOM conformance results.
 
 ## Coverage
 
