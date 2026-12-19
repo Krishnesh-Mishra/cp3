@@ -49,9 +49,9 @@
   "medianDeficit": 1.69,
   "rankDist": [
    29,
-   16,
-   23,
-   81
+   13,
+   24,
+   83
   ],
   "strongest": [
    {
@@ -128,7 +128,7 @@
    },
    {
     "lang": "go",
-    "count": 148
+    "count": 147
    },
    {
     "lang": "python",
@@ -140,23 +140,15 @@
    },
    {
     "lang": "java",
-    "count": 129
+    "count": 128
    },
    {
     "lang": "rust",
-    "count": 113
+    "count": 112
    },
    {
     "lang": "goose",
     "count": 69
-   },
-   {
-    "lang": "cpp-drogon",
-    "count": 6
-   },
-   {
-    "lang": "go-gin",
-    "count": 6
    },
    {
     "lang": "js-express",
@@ -165,6 +157,14 @@
    {
     "lang": "rust-axum",
     "count": 6
+   },
+   {
+    "lang": "cpp-drogon",
+    "count": 5
+   },
+   {
+    "lang": "go-gin",
+    "count": 5
    },
    {
     "lang": "dotnet",
@@ -182,15 +182,15 @@
   "medianRssByLang": [
    {
     "lang": "cpp",
-    "medianRss": 6.01
+    "medianRss": 5.91
+   },
+   {
+    "lang": "rust",
+    "medianRss": 6.6
    },
    {
     "lang": "goose",
     "medianRss": 6.9
-   },
-   {
-    "lang": "rust",
-    "medianRss": 7
    },
    {
     "lang": "cp3",
@@ -202,15 +202,15 @@
    },
    {
     "lang": "rust-axum",
-    "medianRss": 17.19921875
+    "medianRss": 12.89453125
+   },
+   {
+    "lang": "cpp-drogon",
+    "medianRss": 14.953125
    },
    {
     "lang": "python",
     "medianRss": 18.1
-   },
-   {
-    "lang": "cpp-drogon",
-    "medianRss": 22.21875
    }
   ],
   "lowestRss": [
@@ -1039,16 +1039,6 @@
     "rssRatio": 2.88
    },
    {
-    "name": "TechEmpower · fortunes",
-    "url": "/benchmarks/industry/tech-empower/postgres/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.44,
-    "cp3Rss": 30.16796875,
-    "minOtherRss": 9.01953125,
-    "rssRatio": 3.34
-   },
-   {
     "name": "records",
     "url": "/benchmarks/custom/dsa-object/10-records/",
     "category": "dsa-object",
@@ -1219,16 +1209,6 @@
     "rssRatio": 1.83
    },
    {
-    "name": "TechEmpower · plaintext",
-    "url": "/benchmarks/industry/tech-empower/plain/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.36,
-    "cp3Rss": 26.0859375,
-    "minOtherRss": 7.171875,
-    "rssRatio": 3.64
-   },
-   {
     "name": "sexp",
     "url": "/benchmarks/custom/dsa-string/06-sexp/",
     "category": "dsa-string",
@@ -1359,6 +1339,26 @@
     "rssRatio": 1.41
    },
    {
+    "name": "TechEmpower · plaintext",
+    "url": "/benchmarks/industry/tech-empower/plain/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.15,
+    "cp3Rss": 20.921875,
+    "minOtherRss": 5.25,
+    "rssRatio": 3.99
+   },
+   {
+    "name": "TechEmpower · fortunes",
+    "url": "/benchmarks/industry/tech-empower/postgres/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.14,
+    "cp3Rss": 28.8515625,
+    "minOtherRss": 5.9296875,
+    "rssRatio": 4.87
+   },
+   {
     "name": "file-big",
     "url": "/benchmarks/custom/dsa-array/06-file-big/",
     "category": "dsa-array",
@@ -1377,6 +1377,16 @@
     "cp3Rss": 7,
     "minOtherRss": 4.4,
     "rssRatio": 1.59
+   },
+   {
+    "name": "TechEmpower · queries",
+    "url": "/benchmarks/industry/tech-empower/postgres/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.1,
+    "cp3Rss": 28.8515625,
+    "minOtherRss": 5.9296875,
+    "rssRatio": 4.87
    },
    {
     "name": "fannkuch-redux",
@@ -1399,6 +1409,26 @@
     "rssRatio": 1.4
    },
    {
+    "name": "TechEmpower · db",
+    "url": "/benchmarks/industry/tech-empower/postgres/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.07,
+    "cp3Rss": 28.8515625,
+    "minOtherRss": 5.9296875,
+    "rssRatio": 4.87
+   },
+   {
+    "name": "TechEmpower · updates",
+    "url": "/benchmarks/industry/tech-empower/postgres/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.07,
+    "cp3Rss": 28.8515625,
+    "minOtherRss": 5.9296875,
+    "rssRatio": 4.87
+   },
+   {
     "name": "math-kernel",
     "url": "/benchmarks/custom/stdlib/11-math-kernel/",
     "category": "stdlib",
@@ -1407,16 +1437,6 @@
     "cp3Rss": 6,
     "minOtherRss": 4.2,
     "rssRatio": 1.43
-   },
-   {
-    "name": "TechEmpower · db",
-    "url": "/benchmarks/industry/tech-empower/postgres/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.05,
-    "cp3Rss": 30.16796875,
-    "minOtherRss": 9.01953125,
-    "rssRatio": 3.34
    },
    {
     "name": "interp",
@@ -1447,26 +1467,6 @@
     "cp3Rss": 6.6,
     "minOtherRss": 4.3,
     "rssRatio": 1.53
-   },
-   {
-    "name": "TechEmpower · cached-queries",
-    "url": "/benchmarks/industry/tech-empower/cache/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.02,
-    "cp3Rss": 29.0078125,
-    "minOtherRss": 7.29296875,
-    "rssRatio": 3.98
-   },
-   {
-    "name": "TechEmpower · updates",
-    "url": "/benchmarks/industry/tech-empower/postgres/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.02,
-    "cp3Rss": 30.16796875,
-    "minOtherRss": 9.01953125,
-    "rssRatio": 3.34
    },
    {
     "name": "timer-density",
@@ -1699,6 +1699,16 @@
     "rssRatio": 1.47
    },
    {
+    "name": "TechEmpower · cached-queries",
+    "url": "/benchmarks/industry/tech-empower/cache/",
+    "category": "network",
+    "margin": 1.22,
+    "deficit": null,
+    "cp3Rss": 24.65234375,
+    "minOtherRss": 6.73046875,
+    "rssRatio": 3.66
+   },
+   {
     "name": "compute-single",
     "url": "/benchmarks/custom/compute/13-compute-single/",
     "category": "compute",
@@ -1749,16 +1759,6 @@
     "rssRatio": 1.67
    },
    {
-    "name": "TechEmpower · queries",
-    "url": "/benchmarks/industry/tech-empower/postgres/",
-    "category": "network",
-    "margin": 1.01,
-    "deficit": null,
-    "cp3Rss": 30.16796875,
-    "minOtherRss": 9.01953125,
-    "rssRatio": 3.34
-   },
-   {
     "name": "map-churn",
     "url": "/benchmarks/custom/dsa-map/05-map-churn/",
     "category": "dsa-map",
@@ -1780,9 +1780,9 @@
    "medianDeficit": 1.69,
    "rankDist": [
     29,
-    16,
-    23,
-    81
+    13,
+    24,
+    83
    ],
    "strongest": [
     {
@@ -1859,7 +1859,7 @@
     },
     {
      "lang": "go",
-     "count": 148
+     "count": 147
     },
     {
      "lang": "python",
@@ -1871,23 +1871,15 @@
     },
     {
      "lang": "java",
-     "count": 129
+     "count": 128
     },
     {
      "lang": "rust",
-     "count": 113
+     "count": 112
     },
     {
      "lang": "goose",
      "count": 69
-    },
-    {
-     "lang": "cpp-drogon",
-     "count": 6
-    },
-    {
-     "lang": "go-gin",
-     "count": 6
     },
     {
      "lang": "js-express",
@@ -1896,6 +1888,14 @@
     {
      "lang": "rust-axum",
      "count": 6
+    },
+    {
+     "lang": "cpp-drogon",
+     "count": 5
+    },
+    {
+     "lang": "go-gin",
+     "count": 5
     },
     {
      "lang": "dotnet",
@@ -1913,15 +1913,15 @@
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 6.01
+     "medianRss": 5.91
+    },
+    {
+     "lang": "rust",
+     "medianRss": 6.6
     },
     {
      "lang": "goose",
      "medianRss": 6.9
-    },
-    {
-     "lang": "rust",
-     "medianRss": 7
     },
     {
      "lang": "cp3",
@@ -1933,15 +1933,15 @@
     },
     {
      "lang": "rust-axum",
-     "medianRss": 17.19921875
+     "medianRss": 12.89453125
+    },
+    {
+     "lang": "cpp-drogon",
+     "medianRss": 14.953125
     },
     {
      "lang": "python",
      "medianRss": 18.1
-    },
-    {
-     "lang": "cpp-drogon",
-     "medianRss": 22.21875
     }
    ],
    "lowestRss": [
@@ -2770,16 +2770,6 @@
      "rssRatio": 2.88
     },
     {
-     "name": "TechEmpower · fortunes",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.44,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
      "name": "records",
      "url": "/benchmarks/custom/dsa-object/10-records/",
      "category": "dsa-object",
@@ -2950,16 +2940,6 @@
      "rssRatio": 1.83
     },
     {
-     "name": "TechEmpower · plaintext",
-     "url": "/benchmarks/industry/tech-empower/plain/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
-    },
-    {
      "name": "sexp",
      "url": "/benchmarks/custom/dsa-string/06-sexp/",
      "category": "dsa-string",
@@ -3090,6 +3070,26 @@
      "rssRatio": 1.41
     },
     {
+     "name": "TechEmpower · plaintext",
+     "url": "/benchmarks/industry/tech-empower/plain/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
+    },
+    {
+     "name": "TechEmpower · fortunes",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.14,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
      "name": "file-big",
      "url": "/benchmarks/custom/dsa-array/06-file-big/",
      "category": "dsa-array",
@@ -3108,6 +3108,16 @@
      "cp3Rss": 7,
      "minOtherRss": 4.4,
      "rssRatio": 1.59
+    },
+    {
+     "name": "TechEmpower · queries",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.1,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "fannkuch-redux",
@@ -3130,6 +3140,26 @@
      "rssRatio": 1.4
     },
     {
+     "name": "TechEmpower · db",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
+     "name": "TechEmpower · updates",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
      "name": "math-kernel",
      "url": "/benchmarks/custom/stdlib/11-math-kernel/",
      "category": "stdlib",
@@ -3138,16 +3168,6 @@
      "cp3Rss": 6,
      "minOtherRss": 4.2,
      "rssRatio": 1.43
-    },
-    {
-     "name": "TechEmpower · db",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.05,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
     },
     {
      "name": "interp",
@@ -3178,26 +3198,6 @@
      "cp3Rss": 6.6,
      "minOtherRss": 4.3,
      "rssRatio": 1.53
-    },
-    {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
-    },
-    {
-     "name": "TechEmpower · updates",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
     },
     {
      "name": "timer-density",
@@ -3430,6 +3430,16 @@
      "rssRatio": 1.47
     },
     {
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
+     "category": "network",
+     "margin": 1.22,
+     "deficit": null,
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
+    },
+    {
      "name": "compute-single",
      "url": "/benchmarks/custom/compute/13-compute-single/",
      "category": "compute",
@@ -3478,16 +3488,6 @@
      "cp3Rss": 8.5,
      "minOtherRss": 5.1,
      "rssRatio": 1.67
-    },
-    {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": 1.01,
-     "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
     },
     {
      "name": "map-churn",
@@ -4207,8 +4207,8 @@
    "rankDist": [
     13,
     13,
-    33,
-    86
+    34,
+    85
    ],
    "strongest": [
     {
@@ -4285,7 +4285,7 @@
     },
     {
      "lang": "go",
-     "count": 143
+     "count": 142
     },
     {
      "lang": "python",
@@ -4297,23 +4297,15 @@
     },
     {
      "lang": "java",
-     "count": 124
+     "count": 123
     },
     {
      "lang": "rust",
-     "count": 108
+     "count": 107
     },
     {
      "lang": "goose",
      "count": 68
-    },
-    {
-     "lang": "cpp-drogon",
-     "count": 3
-    },
-    {
-     "lang": "go-gin",
-     "count": 3
     },
     {
      "lang": "js-express",
@@ -4324,7 +4316,15 @@
      "count": 3
     },
     {
+     "lang": "cpp-drogon",
+     "count": 2
+    },
+    {
      "lang": "dotnet",
+     "count": 2
+    },
+    {
+     "lang": "go-gin",
      "count": 2
     },
     {
@@ -4339,15 +4339,15 @@
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 6.01
+     "medianRss": 5.91
+    },
+    {
+     "lang": "rust",
+     "medianRss": 6.7
     },
     {
      "lang": "goose",
      "medianRss": 6.9
-    },
-    {
-     "lang": "rust",
-     "medianRss": 7
     },
     {
      "lang": "cp3",
@@ -4355,19 +4355,19 @@
     },
     {
      "lang": "go",
-     "medianRss": 11.7
+     "medianRss": 11.6
     },
     {
      "lang": "rust-axum",
-     "medianRss": 17.19921875
+     "medianRss": 12.89453125
     },
     {
      "lang": "python",
      "medianRss": 17.75
     },
     {
-     "lang": "cpp-drogon",
-     "medianRss": 22.21875
+     "lang": "java",
+     "medianRss": 52.4
     }
    ],
    "lowestRss": [
@@ -4496,6 +4496,16 @@
      "rssRatio": 5.05
     },
     {
+     "name": "TechEmpower · db",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 4.87,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
      "name": "trie",
      "url": "/benchmarks/custom/dsa-string/16-trie/",
      "category": "dsa-string",
@@ -4516,14 +4526,14 @@
      "rssRatio": 4.13
     },
     {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
+     "name": "TechEmpower · plaintext",
+     "url": "/benchmarks/industry/tech-empower/plain/",
      "category": "network",
      "margin": null,
-     "deficit": 3.98,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 3.99,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
     },
     {
      "name": "union-find-objects",
@@ -4536,14 +4546,14 @@
      "rssRatio": 3.74
     },
     {
-     "name": "TechEmpower · plaintext",
-     "url": "/benchmarks/industry/tech-empower/plain/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
      "margin": null,
-     "deficit": 3.64,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
+     "deficit": 3.66,
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     },
     {
      "name": "state-hibernate-resume",
@@ -4564,16 +4574,6 @@
      "cp3Rss": 18.63,
      "minOtherRss": 5.53,
      "rssRatio": 3.37
-    },
-    {
-     "name": "TechEmpower · db",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 3.34,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
     },
     {
      "name": "dp-algorithms",
@@ -7986,9 +7986,9 @@
    "medianDeficit": 7.91,
    "rankDist": [
     2,
+    1,
     4,
-    3,
-    16
+    18
    ],
    "strongest": [
     {
@@ -8002,14 +8002,14 @@
      "rssRatio": 2.29
     },
     {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": 1.01,
+     "margin": 1.22,
      "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ],
    "weakest": [
@@ -8054,40 +8054,40 @@
      "count": 25
     },
     {
-     "lang": "go",
+     "lang": "js",
      "count": 25
     },
     {
-     "lang": "js",
-     "count": 25
+     "lang": "go",
+     "count": 24
     },
     {
      "lang": "python",
      "count": 19
     },
     {
-     "lang": "cpp-drogon",
-     "count": 6
-    },
-    {
-     "lang": "go-gin",
-     "count": 6
-    },
-    {
-     "lang": "java",
-     "count": 6
-    },
-    {
      "lang": "js-express",
-     "count": 6
-    },
-    {
-     "lang": "rust",
      "count": 6
     },
     {
      "lang": "rust-axum",
      "count": 6
+    },
+    {
+     "lang": "cpp-drogon",
+     "count": 5
+    },
+    {
+     "lang": "go-gin",
+     "count": 5
+    },
+    {
+     "lang": "java",
+     "count": 5
+    },
+    {
+     "lang": "rust",
+     "count": 5
     }
    ],
    "ramCounted": 22,
@@ -8100,12 +8100,12 @@
      "medianRss": 5.46
     },
     {
-     "lang": "go",
-     "medianRss": 7.09
+     "lang": "rust",
+     "medianRss": 5.67578125
     },
     {
-     "lang": "rust",
-     "medianRss": 7.328125
+     "lang": "go",
+     "medianRss": 7.09
     },
     {
      "lang": "cp3",
@@ -8117,48 +8117,48 @@
     },
     {
      "lang": "rust-axum",
-     "medianRss": 17.19921875
+     "medianRss": 12.89453125
     },
     {
      "lang": "cpp-drogon",
-     "medianRss": 22.21875
+     "medianRss": 14.953125
     },
     {
-     "lang": "js",
-     "medianRss": 43.04
+     "lang": "go-gin",
+     "medianRss": 24.7578125
     }
    ],
    "lowestRss": [],
    "highestRss": [
     {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
+     "name": "TechEmpower · db",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "TechEmpower · plaintext",
      "url": "/benchmarks/industry/tech-empower/plain/",
      "category": "network",
      "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
     },
     {
-     "name": "wrk2 · plain",
-     "url": "/benchmarks/industry/wrk2/plain/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": null,
-     "deficit": 1.19,
-     "cp3Rss": 18.63,
-     "minOtherRss": 5.53,
-     "rssRatio": 3.37
+     "margin": 1.22,
+     "deficit": null,
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ],
    "casesTable": [
@@ -8333,26 +8333,6 @@
      "rssRatio": 1.95
     },
     {
-     "name": "TechEmpower · fortunes",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.44,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
-     "name": "TechEmpower · plaintext",
-     "url": "/benchmarks/industry/tech-empower/plain/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
-    },
-    {
      "name": "wrk2 · plain",
      "url": "/benchmarks/industry/wrk2/plain/",
      "category": "network",
@@ -8363,34 +8343,54 @@
      "rssRatio": 3.37
     },
     {
+     "name": "TechEmpower · plaintext",
+     "url": "/benchmarks/industry/tech-empower/plain/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
+    },
+    {
+     "name": "TechEmpower · fortunes",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.14,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
+     "name": "TechEmpower · queries",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.1,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
      "name": "TechEmpower · db",
      "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.05,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "TechEmpower · updates",
      "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "Kostya's Benchmarks · base64",
@@ -8403,14 +8403,14 @@
      "rssRatio": 2.29
     },
     {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": 1.01,
+     "margin": 1.22,
      "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ]
   },
@@ -10040,24 +10040,24 @@
    "withResults": 11,
    "counted": 10,
    "firstCount": 1,
-   "medianRank": 3.5,
-   "medianDeficit": 1.36,
+   "medianRank": 4.5,
+   "medianDeficit": 1.15,
    "rankDist": [
     1,
-    3,
-    1,
-    5
+    0,
+    2,
+    7
    ],
    "strongest": [
     {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": 1.01,
+     "margin": 1.22,
      "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ],
    "weakest": [
@@ -10102,36 +10102,36 @@
      "count": 10
     },
     {
-     "lang": "go",
-     "count": 10
-    },
-    {
      "lang": "js",
      "count": 10
     },
     {
-     "lang": "cpp-drogon",
-     "count": 6
-    },
-    {
-     "lang": "go-gin",
-     "count": 6
-    },
-    {
-     "lang": "java",
-     "count": 6
+     "lang": "go",
+     "count": 9
     },
     {
      "lang": "js-express",
      "count": 6
     },
     {
-     "lang": "rust",
+     "lang": "rust-axum",
      "count": 6
     },
     {
-     "lang": "rust-axum",
-     "count": 6
+     "lang": "cpp-drogon",
+     "count": 5
+    },
+    {
+     "lang": "go-gin",
+     "count": 5
+    },
+    {
+     "lang": "java",
+     "count": 5
+    },
+    {
+     "lang": "rust",
+     "count": 5
     },
     {
      "lang": "python",
@@ -10141,19 +10141,23 @@
    "ramCounted": 7,
    "lowestRssCount": 0,
    "medianCp3Rss": 18.63,
-   "medianRssRatio": 3.34,
+   "medianRssRatio": 3.37,
    "medianRssByLang": [
     {
-     "lang": "cpp",
-     "medianRss": 7.171875
+     "lang": "rust",
+     "medianRss": 5.67578125
     },
     {
-     "lang": "rust",
-     "medianRss": 7.328125
+     "lang": "cpp",
+     "medianRss": 5.92
     },
     {
      "lang": "rust-axum",
-     "medianRss": 17.19921875
+     "medianRss": 12.89453125
+    },
+    {
+     "lang": "cpp-drogon",
+     "medianRss": 14.953125
     },
     {
      "lang": "cp3",
@@ -10164,49 +10168,45 @@
      "medianRss": 19.34
     },
     {
-     "lang": "cpp-drogon",
-     "medianRss": 22.21875
-    },
-    {
      "lang": "go",
-     "medianRss": 51.46
+     "medianRss": 20.61
     },
     {
-     "lang": "js",
-     "medianRss": 67.46
+     "lang": "go-gin",
+     "medianRss": 24.7578125
     }
    ],
    "lowestRss": [],
    "highestRss": [
     {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
+     "name": "TechEmpower · db",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "TechEmpower · plaintext",
      "url": "/benchmarks/industry/tech-empower/plain/",
      "category": "network",
      "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
     },
     {
-     "name": "wrk2 · plain",
-     "url": "/benchmarks/industry/wrk2/plain/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": null,
-     "deficit": 1.19,
-     "cp3Rss": 18.63,
-     "minOtherRss": 5.53,
-     "rssRatio": 3.37
+     "margin": 1.22,
+     "deficit": null,
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ],
    "casesTable": [
@@ -10241,26 +10241,6 @@
      "rssRatio": 2.05
     },
     {
-     "name": "TechEmpower · fortunes",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.44,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
-     "name": "TechEmpower · plaintext",
-     "url": "/benchmarks/industry/tech-empower/plain/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
-    },
-    {
      "name": "wrk2 · plain",
      "url": "/benchmarks/industry/wrk2/plain/",
      "category": "network",
@@ -10271,44 +10251,64 @@
      "rssRatio": 3.37
     },
     {
+     "name": "TechEmpower · plaintext",
+     "url": "/benchmarks/industry/tech-empower/plain/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
+    },
+    {
+     "name": "TechEmpower · fortunes",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.14,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
+     "name": "TechEmpower · queries",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.1,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
      "name": "TechEmpower · db",
      "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.05,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "TechEmpower · updates",
      "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": 1.01,
+     "margin": 1.22,
      "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ]
   },
@@ -10990,24 +10990,24 @@
    "withResults": 8,
    "counted": 8,
    "firstCount": 1,
-   "medianRank": 2.5,
-   "medianDeficit": 1.19,
+   "medianRank": 4,
+   "medianDeficit": 1.14,
    "rankDist": [
     1,
-    3,
-    1,
-    3
+    0,
+    2,
+    5
    ],
    "strongest": [
     {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": 1.01,
+     "margin": 1.22,
      "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ],
    "weakest": [
@@ -11022,24 +11022,24 @@
      "rssRatio": 2.05
     },
     {
-     "name": "TechEmpower · fortunes",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "wrk2 · plain",
+     "url": "/benchmarks/industry/wrk2/plain/",
      "category": "network",
      "margin": null,
-     "deficit": 1.44,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "deficit": 1.19,
+     "cp3Rss": 18.63,
+     "minOtherRss": 5.53,
+     "rssRatio": 3.37
     },
     {
      "name": "TechEmpower · plaintext",
      "url": "/benchmarks/industry/tech-empower/plain/",
      "category": "network",
      "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
     }
    ],
    "coverage": [
@@ -11052,36 +11052,36 @@
      "count": 8
     },
     {
-     "lang": "go",
-     "count": 8
-    },
-    {
      "lang": "js",
      "count": 8
     },
     {
-     "lang": "cpp-drogon",
-     "count": 6
-    },
-    {
-     "lang": "go-gin",
-     "count": 6
-    },
-    {
-     "lang": "java",
-     "count": 6
+     "lang": "go",
+     "count": 7
     },
     {
      "lang": "js-express",
      "count": 6
     },
     {
-     "lang": "rust",
+     "lang": "rust-axum",
      "count": 6
     },
     {
-     "lang": "rust-axum",
-     "count": 6
+     "lang": "cpp-drogon",
+     "count": 5
+    },
+    {
+     "lang": "go-gin",
+     "count": 5
+    },
+    {
+     "lang": "java",
+     "count": 5
+    },
+    {
+     "lang": "rust",
+     "count": 5
     },
     {
      "lang": "python",
@@ -11090,73 +11090,73 @@
    ],
    "ramCounted": 5,
    "lowestRssCount": 0,
-   "medianCp3Rss": 26.0859375,
-   "medianRssRatio": 3.37,
+   "medianCp3Rss": 20.921875,
+   "medianRssRatio": 3.66,
    "medianRssByLang": [
     {
-     "lang": "cpp",
-     "medianRss": 7.171875
+     "lang": "rust",
+     "medianRss": 5.67578125
     },
     {
-     "lang": "rust",
-     "medianRss": 7.328125
+     "lang": "cpp",
+     "medianRss": 5.92
     },
     {
      "lang": "rust-axum",
-     "medianRss": 17.19921875
+     "medianRss": 12.89453125
     },
     {
      "lang": "cpp-drogon",
-     "medianRss": 22.21875
-    },
-    {
-     "lang": "cp3",
-     "medianRss": 26.0859375
+     "medianRss": 14.953125
     },
     {
      "lang": "go",
-     "medianRss": 57.046875
+     "medianRss": 20.62109375
+    },
+    {
+     "lang": "cp3",
+     "medianRss": 20.921875
+    },
+    {
+     "lang": "go-gin",
+     "medianRss": 24.7578125
     },
     {
      "lang": "js-express",
-     "medianRss": 69.0390625
-    },
-    {
-     "lang": "js",
-     "medianRss": 73.609375
+     "medianRss": 70.88671875
     }
    ],
    "lowestRss": [],
    "highestRss": [
     {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
+     "name": "TechEmpower · db",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "TechEmpower · plaintext",
      "url": "/benchmarks/industry/tech-empower/plain/",
      "category": "network",
      "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
     },
     {
-     "name": "wrk2 · plain",
-     "url": "/benchmarks/industry/wrk2/plain/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": null,
-     "deficit": 1.19,
-     "cp3Rss": 18.63,
-     "minOtherRss": 5.53,
-     "rssRatio": 3.37
+     "margin": 1.22,
+     "deficit": null,
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ],
    "casesTable": [
@@ -11171,26 +11171,6 @@
      "rssRatio": 2.05
     },
     {
-     "name": "TechEmpower · fortunes",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.44,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
-     "name": "TechEmpower · plaintext",
-     "url": "/benchmarks/industry/tech-empower/plain/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.36,
-     "cp3Rss": 26.0859375,
-     "minOtherRss": 7.171875,
-     "rssRatio": 3.64
-    },
-    {
      "name": "wrk2 · plain",
      "url": "/benchmarks/industry/wrk2/plain/",
      "category": "network",
@@ -11201,44 +11181,64 @@
      "rssRatio": 3.37
     },
     {
+     "name": "TechEmpower · plaintext",
+     "url": "/benchmarks/industry/tech-empower/plain/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.15,
+     "cp3Rss": 20.921875,
+     "minOtherRss": 5.25,
+     "rssRatio": 3.99
+    },
+    {
+     "name": "TechEmpower · fortunes",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.14,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
+     "name": "TechEmpower · queries",
+     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.1,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
+    },
+    {
      "name": "TechEmpower · db",
      "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.05,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
-    },
-    {
-     "name": "TechEmpower · cached-queries",
-     "url": "/benchmarks/industry/tech-empower/cache/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 29.0078125,
-     "minOtherRss": 7.29296875,
-     "rssRatio": 3.98
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
      "name": "TechEmpower · updates",
      "url": "/benchmarks/industry/tech-empower/postgres/",
      "category": "network",
      "margin": null,
-     "deficit": 1.02,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "deficit": 1.07,
+     "cp3Rss": 28.8515625,
+     "minOtherRss": 5.9296875,
+     "rssRatio": 4.87
     },
     {
-     "name": "TechEmpower · queries",
-     "url": "/benchmarks/industry/tech-empower/postgres/",
+     "name": "TechEmpower · cached-queries",
+     "url": "/benchmarks/industry/tech-empower/cache/",
      "category": "network",
-     "margin": 1.01,
+     "margin": 1.22,
      "deficit": null,
-     "cp3Rss": 30.16796875,
-     "minOtherRss": 9.01953125,
-     "rssRatio": 3.34
+     "cp3Rss": 24.65234375,
+     "minOtherRss": 6.73046875,
+     "rssRatio": 3.66
     }
    ]
   },
@@ -15472,11 +15472,7 @@
   }
  },
  "industry": {
-  "load": {
-   "method": "k6",
-   "duration_seconds": 4,
-   "concurrency": 20
-  },
+  "load": null,
   "plain": {
    "route": "plaintext",
    "path": "/plaintext",
@@ -15484,85 +15480,85 @@
    "failed": 0,
    "rows": [
     {
-     "lang": "rust-axum",
-     "label": "Rust · Axum",
-     "rps": 53121.99329895298,
-     "requests": 212561,
-     "errors": 0
-    },
-    {
-     "lang": "go-gin",
-     "label": "Go · Gin",
-     "rps": 45755.56658692902,
-     "requests": 183064,
-     "errors": 0
-    },
-    {
-     "lang": "go",
-     "label": "Go",
-     "rps": 42704.01163963328,
-     "requests": 170886,
-     "errors": 0
-    },
-    {
-     "lang": "cp3",
-     "label": "CP3",
-     "rps": 38988.0785087215,
-     "requests": 155992,
-     "errors": 0
-    },
-    {
-     "lang": "cpp-drogon",
-     "label": "C++ · Drogon",
-     "rps": 32589.943110711058,
-     "requests": 130429,
-     "errors": 0
-    },
-    {
-     "lang": "java",
-     "label": "Java",
-     "rps": 28803.4437550332,
-     "requests": 115230,
-     "errors": 0
-    },
-    {
-     "lang": "js-express",
-     "label": "JS · Express",
-     "rps": 21377.448857983196,
-     "requests": 85550,
-     "errors": 0
-    },
-    {
-     "lang": "js",
-     "label": "JS",
-     "rps": 14508.623747406238,
-     "requests": 58051,
+     "lang": "rust",
+     "label": "Rust",
+     "rps": 48125.46309819672,
+     "requests": 1446023,
      "errors": 0
     },
     {
      "lang": "cpp",
      "label": "C++",
-     "rps": 6823.355096980534,
-     "requests": 27304,
+     "rps": 48087.75074780024,
+     "requests": 1440190,
      "errors": 0
     },
     {
-     "lang": "rust",
-     "label": "Rust",
-     "rps": 5389.183087582939,
-     "requests": 21584,
+     "lang": "cp3",
+     "label": "CP3",
+     "rps": 41992.15032275227,
+     "requests": 1299394,
+     "errors": 0
+    },
+    {
+     "lang": "go",
+     "label": "Go",
+     "rps": 41263.00965192869,
+     "requests": 1238280,
+     "errors": 0
+    },
+    {
+     "lang": "go-gin",
+     "label": "Go · Gin",
+     "rps": 39514.02922882,
+     "requests": 1147719,
+     "errors": 0
+    },
+    {
+     "lang": "rust-axum",
+     "label": "Rust · Axum",
+     "rps": 36647.86093582176,
+     "requests": 1125023,
+     "errors": 0
+    },
+    {
+     "lang": "cpp-drogon",
+     "label": "C++ · Drogon",
+     "rps": 31403.843642159525,
+     "requests": 943787,
+     "errors": 0
+    },
+    {
+     "lang": "java",
+     "label": "Java",
+     "rps": 30810.799957249936,
+     "requests": 938587,
+     "errors": 0
+    },
+    {
+     "lang": "js-express",
+     "label": "JS · Express",
+     "rps": 24748.608445770627,
+     "requests": 735929,
+     "errors": 0
+    },
+    {
+     "lang": "js",
+     "label": "JS",
+     "rps": 23581.226535769627,
+     "requests": 712940,
      "errors": 0
     }
    ],
    "winner": {
-    "lang": "rust-axum",
-    "label": "Rust · Axum",
-    "rps": 53121.99329895298,
-    "requests": 212561,
+    "lang": "rust",
+    "label": "Rust",
+    "rps": 48125.46309819672,
+    "requests": 1446023,
     "errors": 0
    },
-   "cp3Rank": 4,
-   "cp3Rps": 38988.0785087215
+   "cp3Rank": 3,
+   "cp3Rps": 41992.15032275227
   },
   "postgres": {
    "charted": 40,
@@ -15575,85 +15571,85 @@
      "failed": 0,
      "rows": [
       {
-       "lang": "cpp-drogon",
-       "label": "C++ · Drogon",
-       "rps": 11828.658699633823,
-       "requests": 47328,
-       "errors": 0
-      },
-      {
-       "lang": "cp3",
-       "label": "CP3",
-       "rps": 11275.571590857744,
-       "requests": 45118,
-       "errors": 0
-      },
-      {
-       "lang": "go",
-       "label": "Go",
-       "rps": 10575.964069262305,
-       "requests": 42319,
-       "errors": 0
-      },
-      {
-       "lang": "go-gin",
-       "label": "Go · Gin",
-       "rps": 10183.463259072065,
-       "requests": 40754,
-       "errors": 0
-      },
-      {
-       "lang": "java",
-       "label": "Java",
-       "rps": 9790.807152312327,
-       "requests": 39178,
-       "errors": 0
-      },
-      {
        "lang": "cpp",
        "label": "C++",
-       "rps": 6776.411381942407,
-       "requests": 27120,
+       "rps": 8978.672368391264,
+       "requests": 266597,
        "errors": 0
       },
       {
-       "lang": "js",
-       "label": "JS",
-       "rps": 5557.547870940643,
-       "requests": 22240,
+       "lang": "cpp-drogon",
+       "label": "C++ · Drogon",
+       "rps": 8754.501087828301,
+       "requests": 263005,
        "errors": 0
       },
       {
        "lang": "rust",
        "label": "Rust",
-       "rps": 5369.583242382737,
-       "requests": 21490,
+       "rps": 8628.53396346336,
+       "requests": 257326,
        "errors": 0
       },
       {
-       "lang": "rust-axum",
-       "label": "Rust · Axum",
-       "rps": 3803.4145955704143,
-       "requests": 15227,
+       "lang": "cp3",
+       "label": "CP3",
+       "rps": 8356.02521357434,
+       "requests": 250509,
+       "errors": 0
+      },
+      {
+       "lang": "go",
+       "label": "Go",
+       "rps": 7796.724877626442,
+       "requests": 234426,
+       "errors": 0
+      },
+      {
+       "lang": "java",
+       "label": "Java",
+       "rps": 7436.0434421558975,
+       "requests": 225201,
+       "errors": 0
+      },
+      {
+       "lang": "go-gin",
+       "label": "Go · Gin",
+       "rps": 7255.373840289102,
+       "requests": 224291,
+       "errors": 0
+      },
+      {
+       "lang": "js",
+       "label": "JS",
+       "rps": 6845.924900203845,
+       "requests": 207169,
        "errors": 0
       },
       {
        "lang": "js-express",
        "label": "JS · Express",
-       "rps": 2916.1344471417647,
-       "requests": 11670,
+       "rps": 5384.095777613698,
+       "requests": 158837,
+       "errors": 0
+      },
+      {
+       "lang": "rust-axum",
+       "label": "Rust · Axum",
+       "rps": 4576.345536824779,
+       "requests": 134263,
        "errors": 0
       }
      ],
      "winner": {
-      "lang": "cpp-drogon",
-      "label": "C++ · Drogon",
-      "rps": 11828.658699633823,
-      "requests": 47328,
+      "lang": "cpp",
+      "label": "C++",
+      "rps": 8978.672368391264,
+      "requests": 266597,
       "errors": 0
      },
-     "cp3Rank": 2,
-     "cp3Rps": 11275.571590857744
+     "cp3Rank": 4,
+     "cp3Rps": 8356.02521357434
     },
     {
      "route": "queries",
@@ -15662,85 +15658,85 @@
      "failed": 0,
      "rows": [
       {
-       "lang": "cp3",
-       "label": "CP3",
-       "rps": 855.8363125777778,
-       "requests": 3442,
-       "errors": 0
-      },
-      {
        "lang": "cpp-drogon",
        "label": "C++ · Drogon",
-       "rps": 847.8923473630623,
-       "requests": 3404,
-       "errors": 0
-      },
-      {
-       "lang": "java",
-       "label": "Java",
-       "rps": 791.6187458603952,
-       "requests": 3181,
+       "rps": 694.7535040743187,
+       "requests": 20804,
        "errors": 0
       },
       {
        "lang": "go-gin",
        "label": "Go · Gin",
-       "rps": 758.0120378783968,
-       "requests": 3045,
-       "errors": 0
-      },
-      {
-       "lang": "go",
-       "label": "Go",
-       "rps": 704.4780467712271,
-       "requests": 2834,
+       "rps": 653.8156903458564,
+       "requests": 19576,
        "errors": 0
       },
       {
        "lang": "cpp",
        "label": "C++",
-       "rps": 642.9865916027633,
-       "requests": 2600,
+       "rps": 649.3875098710848,
+       "requests": 19448,
        "errors": 0
       },
       {
-       "lang": "rust",
-       "label": "Rust",
-       "rps": 634.0843425635315,
-       "requests": 2551,
+       "lang": "java",
+       "label": "Java",
+       "rps": 635.8869354671751,
+       "requests": 18947,
+       "errors": 0
+      },
+      {
+       "lang": "cp3",
+       "label": "CP3",
+       "rps": 633.4859535807396,
+       "requests": 18913,
        "errors": 0
       },
       {
        "lang": "js",
        "label": "JS",
-       "rps": 631.5031423810265,
-       "requests": 2539,
+       "rps": 612.3211275257872,
+       "requests": 18131,
        "errors": 0
       },
       {
-       "lang": "rust-axum",
-       "label": "Rust · Axum",
-       "rps": 282.6212692105435,
-       "requests": 1142,
+       "lang": "rust",
+       "label": "Rust",
+       "rps": 598.2085486848316,
+       "requests": 18203,
+       "errors": 0
+      },
+      {
+       "lang": "go",
+       "label": "Go",
+       "rps": 588.0671574092256,
+       "requests": 17593,
        "errors": 0
       },
       {
        "lang": "js-express",
        "label": "JS · Express",
-       "rps": 170.9510610157543,
-       "requests": 695,
+       "rps": 501.1819941695829,
+       "requests": 14927,
+       "errors": 0
+      },
+      {
+       "lang": "rust-axum",
+       "label": "Rust · Axum",
+       "rps": 295.8161086547233,
+       "requests": 8576,
        "errors": 0
       }
      ],
      "winner": {
-      "lang": "cp3",
-      "label": "CP3",
-      "rps": 855.8363125777778,
-      "requests": 3442,
+      "lang": "cpp-drogon",
+      "label": "C++ · Drogon",
+      "rps": 694.7535040743187,
+      "requests": 20804,
       "errors": 0
      },
-     "cp3Rank": 1,
-     "cp3Rps": 855.8363125777778
+     "cp3Rank": 5,
+     "cp3Rps": 633.4859535807396
     },
     {
      "route": "fortunes",
@@ -15749,85 +15745,85 @@
      "failed": 0,
      "rows": [
       {
-       "lang": "java",
-       "label": "Java",
-       "rps": 11794.26866524244,
-       "requests": 47190,
+       "lang": "cpp",
+       "label": "C++",
+       "rps": 8187.626947989908,
+       "requests": 245251,
        "errors": 0
       },
       {
        "lang": "cpp-drogon",
        "label": "C++ · Drogon",
-       "rps": 10978.8827766524,
-       "requests": 43929,
-       "errors": 0
-      },
-      {
-       "lang": "go-gin",
-       "label": "Go · Gin",
-       "rps": 10221.483974786355,
-       "requests": 40911,
-       "errors": 0
-      },
-      {
-       "lang": "go",
-       "label": "Go",
-       "rps": 8203.572125805631,
-       "requests": 32831,
-       "errors": 0
-      },
-      {
-       "lang": "cp3",
-       "label": "CP3",
-       "rps": 8176.876605549737,
-       "requests": 32724,
-       "errors": 0
-      },
-      {
-       "lang": "js",
-       "label": "JS",
-       "rps": 5785.921214839598,
-       "requests": 23160,
+       "rps": 8159.023320231726,
+       "requests": 244757,
        "errors": 0
       },
       {
        "lang": "rust",
        "label": "Rust",
-       "rps": 4964.1834290510515,
-       "requests": 19870,
+       "rps": 7729.967585529277,
+       "requests": 231643,
        "errors": 0
       },
       {
-       "lang": "rust-axum",
-       "label": "Rust · Axum",
-       "rps": 4552.6576794756675,
-       "requests": 18230,
+       "lang": "java",
+       "label": "Java",
+       "rps": 7557.489081421563,
+       "requests": 219704,
+       "errors": 0
+      },
+      {
+       "lang": "cp3",
+       "label": "CP3",
+       "rps": 7161.286135550445,
+       "requests": 221567,
+       "errors": 0
+      },
+      {
+       "lang": "go-gin",
+       "label": "Go · Gin",
+       "rps": 7008.022473348667,
+       "requests": 201122,
+       "errors": 0
+      },
+      {
+       "lang": "go",
+       "label": "Go",
+       "rps": 6527.994958778915,
+       "requests": 196493,
+       "errors": 0
+      },
+      {
+       "lang": "js",
+       "label": "JS",
+       "rps": 5846.698651482828,
+       "requests": 173910,
        "errors": 0
       },
       {
        "lang": "js-express",
        "label": "JS · Express",
-       "rps": 3210.014786597328,
-       "requests": 12853,
+       "rps": 4674.511385526334,
+       "requests": 143130,
        "errors": 0
       },
       {
-       "lang": "cpp",
-       "label": "C++",
-       "rps": 2072.5439287601894,
-       "requests": 8305,
+       "lang": "rust-axum",
+       "label": "Rust · Axum",
+       "rps": 4346.949368782998,
+       "requests": 130221,
        "errors": 0
       }
      ],
      "winner": {
-      "lang": "java",
-      "label": "Java",
-      "rps": 11794.26866524244,
-      "requests": 47190,
+      "lang": "cpp",
+      "label": "C++",
+      "rps": 8187.626947989908,
+      "requests": 245251,
       "errors": 0
      },
      "cp3Rank": 5,
-     "cp3Rps": 8176.876605549737
+     "cp3Rps": 7161.286135550445
     },
     {
      "route": "updates",
@@ -15838,173 +15834,174 @@
       {
        "lang": "cpp-drogon",
        "label": "C++ · Drogon",
-       "rps": 306.104922004219,
-       "requests": 1240,
-       "errors": 0
-      },
-      {
-       "lang": "cp3",
-       "label": "CP3",
-       "rps": 300.2672526463455,
-       "requests": 1218,
-       "errors": 0
-      },
-      {
-       "lang": "js",
-       "label": "JS",
-       "rps": 273.98679216115903,
-       "requests": 1112,
-       "errors": 0
-      },
-      {
-       "lang": "go-gin",
-       "label": "Go · Gin",
-       "rps": 246.11629352811659,
-       "requests": 997,
-       "errors": 0
-      },
-      {
-       "lang": "rust",
-       "label": "Rust",
-       "rps": 242.80932855709818,
-       "requests": 986,
-       "errors": 0
-      },
-      {
-       "lang": "java",
-       "label": "Java",
-       "rps": 241.70382391202023,
-       "requests": 982,
-       "errors": 0
-      },
-      {
-       "lang": "go",
-       "label": "Go",
-       "rps": 222.01666762472308,
-       "requests": 903,
+       "rps": 210.97328409891867,
+       "requests": 6350,
        "errors": 0
       },
       {
        "lang": "cpp",
        "label": "C++",
-       "rps": 117.63258445730303,
-       "requests": 488,
+       "rps": 206.47410426222098,
+       "requests": 6191,
+       "errors": 0
+      },
+      {
+       "lang": "go-gin",
+       "label": "Go · Gin",
+       "rps": 206.2323084491781,
+       "requests": 6153,
+       "errors": 0
+      },
+      {
+       "lang": "java",
+       "label": "Java",
+       "rps": 201.90259243826034,
+       "requests": 5984,
+       "errors": 0
+      },
+      {
+       "lang": "js",
+       "label": "JS",
+       "rps": 199.87708107804943,
+       "requests": 5998,
+       "errors": 0
+      },
+      {
+       "lang": "rust",
+       "label": "Rust",
+       "rps": 198.87051322465476,
+       "requests": 5954,
+       "errors": 0
+      },
+      {
+       "lang": "cp3",
+       "label": "CP3",
+       "rps": 197.43604762229262,
+       "requests": 5940,
+       "errors": 0
+      },
+      {
+       "lang": "go",
+       "label": "Go",
+       "rps": 193.28579545578518,
+       "requests": 5789,
        "errors": 0
       },
       {
        "lang": "js-express",
        "label": "JS · Express",
-       "rps": 111.7861065804473,
-       "requests": 463,
+       "rps": 170.52173105732908,
+       "requests": 4956,
        "errors": 0
       },
       {
        "lang": "rust-axum",
        "label": "Rust · Axum",
-       "rps": 57.59184868010521,
-       "requests": 240,
+       "rps": 118.69549570989905,
+       "requests": 3495,
        "errors": 0
       }
      ],
      "winner": {
       "lang": "cpp-drogon",
       "label": "C++ · Drogon",
-      "rps": 306.104922004219,
-      "requests": 1240,
+      "rps": 210.97328409891867,
+      "requests": 6350,
       "errors": 0
      },
-     "cp3Rank": 2,
-     "cp3Rps": 300.2672526463455
+     "cp3Rank": 7,
+     "cp3Rps": 197.43604762229262
     }
    ]
   },
   "cache": {
    "route": "cached-queries",
    "path": "/cached-queries?queries=20",
-   "charted": 10,
-   "failed": 0,
+   "charted": 5,
+   "failed": 5,
    "rows": [
-    {
-     "lang": "rust-axum",
-     "label": "Rust · Axum",
-     "rps": 831.3880123708744,
-     "requests": 3339,
-     "errors": 0
-    },
     {
      "lang": "cp3",
      "label": "CP3",
-     "rps": 816.0891376346273,
-     "requests": 3280,
+     "rps": 679.6905447490888,
+     "requests": 20636,
      "errors": 0
     },
     {
      "lang": "js-express",
      "label": "JS · Express",
-     "rps": 814.1577688191437,
-     "requests": 3277,
-     "errors": 0
-    },
-    {
-     "lang": "java",
-     "label": "Java",
-     "rps": 799.1997240468983,
-     "requests": 3208,
-     "errors": 0
-    },
-    {
-     "lang": "go-gin",
-     "label": "Go · Gin",
-     "rps": 687.8175370378793,
-     "requests": 2764,
-     "errors": 0
-    },
-    {
-     "lang": "go",
-     "label": "Go",
-     "rps": 658.6696403783025,
-     "requests": 2651,
+     "rps": 555.8107464408369,
+     "requests": 16826,
      "errors": 0
     },
     {
      "lang": "cpp",
      "label": "C++",
-     "rps": 548.272045026369,
-     "requests": 2204,
+     "rps": 552.6112695225687,
+     "requests": 16253,
+     "errors": 0
+    },
+    {
+     "lang": "rust-axum",
+     "label": "Rust · Axum",
+     "rps": 545.345095075324,
+     "requests": 14925,
      "errors": 0
     },
     {
      "lang": "js",
      "label": "JS",
-     "rps": 493.4375174105932,
-     "requests": 1983,
-     "errors": 0
-    },
-    {
-     "lang": "rust",
-     "label": "Rust",
-     "rps": 258.16610263755337,
-     "requests": 1045,
-     "errors": 0
-    },
-    {
-     "lang": "cpp-drogon",
-     "label": "C++ · Drogon",
-     "rps": 89.61476692464134,
-     "requests": 379,
+     "rps": 411.45069070711037,
+     "requests": 12869,
      "errors": 0
     }
    ],
    "winner": {
-    "lang": "rust-axum",
-    "label": "Rust · Axum",
-    "rps": 831.3880123708744,
-    "requests": 3339,
+    "lang": "cp3",
+    "label": "CP3",
+    "rps": 679.6905447490888,
+    "requests": 20636,
     "errors": 0
    },
-   "cp3Rank": 2,
-   "cp3Rps": 816.0891376346273
+   "cp3Rank": 1,
+   "cp3Rps": 679.6905447490888
   },
-  "failedGroups": []
+  "failedGroups": [
+   {
+    "task": "tech-empower/cache",
+    "language": "Rust",
+    "routes": [
+     "cached-queries"
+    ]
+   },
+   {
+    "task": "tech-empower/cache",
+    "language": "Go",
+    "routes": [
+     "cached-queries"
+    ]
+   },
+   {
+    "task": "tech-empower/cache",
+    "language": "Java",
+    "routes": [
+     "cached-queries"
+    ]
+   },
+   {
+    "task": "tech-empower/cache",
+    "language": "C++ · Drogon",
+    "routes": [
+     "cached-queries"
+    ]
+   },
+   {
+    "task": "tech-empower/cache",
+    "language": "Go · Gin",
+    "routes": [
+     "cached-queries"
+    ]
+   }
+  ]
  }
 }

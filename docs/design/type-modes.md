@@ -5,7 +5,7 @@
 > no typescript mode, and the `Number` facade plus the `parseInt` /
 > `parseFloat` globals are removed in favour of `parseTo<T>`. The current
 > rules live in
-> [`docs/content/language/04-numbers/02-native-fixed-width-types.md`](/language/04-numbers/02-native-fixed-width-types)
+> [`docs/content/language/04-numbers/02-native-fixed-width-types.md`](../content/language/04-numbers/02-native-fixed-width-types.md)
 > and the [v0.4.0 release notes](../content/releases/v0.4.0.md). This file
 > is kept as the v0.3.0 design record only; statements below describing
 > either mode as available no longer hold.
