@@ -113,6 +113,11 @@ html {
   mask-image: linear-gradient(to bottom, transparent, black 20px, black calc(100% - 20px), transparent);
 }
 
+.docs-sidebar-scroll[data-benchmark-sidebar] {
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.375rem;
+}
+
 .docs-side-tree {
   display: flex;
   flex-direction: column;

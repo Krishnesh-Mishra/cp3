@@ -395,7 +395,12 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
           </button>
         )}
       </div>
-      <nav ref={scrollRef} aria-label="Documentation" className="docs-sidebar-scroll">
+      <nav
+        ref={scrollRef}
+        aria-label="Documentation"
+        className="docs-sidebar-scroll"
+        data-benchmark-sidebar={pathname.startsWith('/benchmarks/') || undefined}
+      >
         <div className="docs-side-tree">
           <SidebarTree nodes={nodes} pathname={pathname} />
         </div>
@@ -448,7 +453,11 @@ export function DocsSidebarDrawer({ tree }: { tree: Root }) {
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <nav aria-label="Documentation" className="docs-sidebar-scroll">
+        <nav
+          aria-label="Documentation"
+          className="docs-sidebar-scroll"
+          data-benchmark-sidebar={pathname.startsWith('/benchmarks/') || undefined}
+        >
           <div className="docs-side-tree">
             <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />
           </div>
