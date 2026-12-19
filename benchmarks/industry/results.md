@@ -95,236 +95,304 @@ Load: k6; duration: 4s; concurrency: 20
 
 <!-- test:benchmarks-game-small-binary-trees:start -->
 ### benchmarks-game-small-binary-trees
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:21:07._
 
-| metric | value |
-| --- | --- |
-| case | binary-trees |
-| status | pass |
-| profile | small |
-| argv | ["10"] |
-| actual_stdout_sha256 | b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb |
-| oracle_sha256 | b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["10"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 177.489 | 22.317 | 414.49 | 11.5 | 3 |  |
+| cpp | pass | 19.542 | 18.098 | 61.614 | 5.29 | 3 |  |
+| go | pass | 11.408 | 11.402 | 230.68 | 8.54 | 3 |  |
+| js | pass | 64.795 | 60.14 | 65.62 | 40.66 | 3 |  |
+| python | pass | 67.71 | 58.079 | 74.117 | 11.86 | 3 |  |
 <!-- test:benchmarks-game-small-binary-trees:end -->
 
 <!-- test:benchmarks-game-small-fannkuch-redux:start -->
 ### benchmarks-game-small-fannkuch-redux
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:21:21._
 
-| metric | value |
-| --- | --- |
-| case | fannkuch-redux |
-| status | pass |
-| profile | small |
-| argv | ["7"] |
-| actual_stdout_sha256 | 2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f |
-| oracle_sha256 | 2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["7"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 217.155 | 21.564 | 545.14 | 10.99 | 3 |  |
+| cpp | pass | 13.108 | 11.556 | 57.853 | 5.28 | 3 |  |
+| go | pass | 14.192 | 12.83 | 237.919 | 6.25 | 3 |  |
+| js | pass | 66.769 | 63.687 | 73.496 | 38.53 | 3 |  |
+| python | pass | 61.669 | 59.041 | 61.876 | 11.77 | 3 |  |
 <!-- test:benchmarks-game-small-fannkuch-redux:end -->
 
 <!-- test:benchmarks-game-small-n-body:start -->
 ### benchmarks-game-small-n-body
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:21:34._
 
-| metric | value |
-| --- | --- |
-| case | n-body |
-| status | pass |
-| profile | small |
-| argv | ["1000"] |
-| actual_stdout_sha256 | 76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7 |
-| oracle_sha256 | 76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["1000"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 202.558 | 23.195 | 371.281 | 11.04 | 3 |  |
+| cpp | pass | 12.371 | 12.175 | 51.823 | 5.27 | 3 |  |
+| go | pass | 9.291 | 8.885 | 230.431 | 6.23 | 3 |  |
+| js | pass | 58.147 | 57.636 | 73.684 | 37.63 | 3 |  |
+| python | pass | 60.115 | 57.896 | 61.405 | 11.81 | 3 |  |
 <!-- test:benchmarks-game-small-n-body:end -->
 
 <!-- test:benchmarks-game-small-spectral-norm:start -->
 ### benchmarks-game-small-spectral-norm
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:21:49._
 
-| metric | value |
-| --- | --- |
-| case | spectral-norm |
-| status | pass |
-| profile | small |
-| argv | ["100"] |
-| actual_stdout_sha256 | a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6 |
-| oracle_sha256 | a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["100"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 187.615 | 25.117 | 433.95 | 11.04 | 3 |  |
+| cpp | pass | 11.953 | 11.235 | 56.484 | 5.3 | 3 |  |
+| go | pass | 10.689 | 9.699 | 222.767 | 6.18 | 3 |  |
+| js | pass | 68.151 | 63.58 | 75.782 | 40.4 | 3 |  |
+| python | pass | 110.801 | 107.255 | 129.297 | 11.56 | 3 |  |
 <!-- test:benchmarks-game-small-spectral-norm:end -->
 
 <!-- test:benchmarks-game-small-mandelbrot:start -->
 ### benchmarks-game-small-mandelbrot
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:31:18._
 
-| metric | value |
-| --- | --- |
-| case | mandelbrot |
-| status | pass |
-| profile | small |
-| argv | ["200"] |
-| actual_stdout_sha256 | 97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5 |
-| oracle_sha256 | 97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["200"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 58.988 | 26.189 | 268.164 | 11.04 | 3 |  |
+| cpp | pass | 41.256 | 40.892 | 74.761 | 5.27 | 3 |  |
+| go | pass | 17.774 | 13.21 | 250.959 | 6.19 | 3 |  |
+| js | pass | 85.02 | 84.062 | 100.963 | 54.52 | 3 |  |
+| python | pass | 276.249 | 213.434 | 291.902 | 11.66 | 3 |  |
 <!-- test:benchmarks-game-small-mandelbrot:end -->
 
 <!-- test:benchmarks-game-small-pidigits:start -->
 ### benchmarks-game-small-pidigits
-_Updated 2026-12-19T06:01:19._
+_Updated 2026-12-19T12:24:34._
 
-| metric | value |
-| --- | --- |
-| case | pidigits |
-| status | pass |
-| profile | small |
-| argv | ["30"] |
-| actual_stdout_sha256 | dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c |
-| oracle_sha256 | dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["30"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 157.283 | 15.397 | 532.555 | 11.07 | 3 |  |
+| cpp | pass | 10.991 | 10.633 | 63.075 | 5.89 | 3 |  |
+| go | pass | 7.497 | 6.865 | 243.432 | 6.28 | 3 |  |
+| js | pass | 44.193 | 42.033 | 56.05 | 35.18 | 3 |  |
+| python | pass | 30.013 | 27.908 | 39.255 | 11.58 | 3 |  |
 <!-- test:benchmarks-game-small-pidigits:end -->
 
 <!-- test:benchmarks-game-small-fasta:start -->
 ### benchmarks-game-small-fasta
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:22:38._
 
-| metric | value |
-| --- | --- |
-| case | fasta |
-| status | pass |
-| profile | small |
-| argv | ["1000"] |
-| actual_stdout_sha256 | 62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73 |
-| oracle_sha256 | 62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `["1000"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 213.875 | 40.577 | 535.484 | 11.21 | 3 |  |
+| cpp | pass | 16.534 | 16.341 | 46.234 | 5.22 | 3 |  |
+| go | pass | 14.158 | 13.748 | 241.14 | 6.28 | 3 |  |
+| js | pass | 80.412 | 73.77 | 82.322 | 39.86 | 3 |  |
+| python | pass | 53.475 | 49.401 | 57.087 | 11.8 | 3 |  |
 <!-- test:benchmarks-game-small-fasta:end -->
 
 <!-- test:benchmarks-game-small-k-nucleotide:start -->
 ### benchmarks-game-small-k-nucleotide
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:22:57._
 
-| metric | value |
-| --- | --- |
-| case | k-nucleotide |
-| status | pass |
-| profile | small |
-| argv | [] |
-| actual_stdout_sha256 | baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500 |
-| oracle_sha256 | baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `[]`
+
+Input SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`  
+Output oracle SHA-256: `baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 224.871 | 30.906 | 516.605 | 12.18 | 3 |  |
+| cpp | pass | 17.307 | 14.995 | 53.9 | 5.4 | 3 |  |
+| go | pass | 13.713 | 12.309 | 185.434 | 7.34 | 3 |  |
+| js | pass | 95.484 | 91.62 | 97.847 | 44.99 | 3 |  |
+| python | pass | 90.944 | 82.148 | 100.573 | 12.61 | 3 |  |
 <!-- test:benchmarks-game-small-k-nucleotide:end -->
 
 <!-- test:benchmarks-game-small-reverse-complement:start -->
 ### benchmarks-game-small-reverse-complement
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:23:14._
 
-| metric | value |
-| --- | --- |
-| case | reverse-complement |
-| status | pass |
-| profile | small |
-| argv | [] |
-| actual_stdout_sha256 | 549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855 |
-| oracle_sha256 | 549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `[]`
+
+Input SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`  
+Output oracle SHA-256: `549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 236.329 | 28.358 | 480.454 | 11.68 | 3 |  |
+| cpp | pass | 24.201 | 22.826 | 76.083 | 5.27 | 3 |  |
+| go | pass | 16.334 | 8.982 | 274.813 | 6.27 | 3 |  |
+| js | pass | 106.081 | 95.375 | 118.218 | 41.08 | 3 |  |
+| python | pass | 59.777 | 55.616 | 61.854 | 11.75 | 3 |  |
 <!-- test:benchmarks-game-small-reverse-complement:end -->
 
 <!-- test:benchmarks-game-small-regex-redux:start -->
 ### benchmarks-game-small-regex-redux
-_Updated 2026-12-19T06:00:12._
+_Updated 2026-12-19T12:23:39._
 
-| metric | value |
-| --- | --- |
-| case | regex-redux |
-| status | pass |
-| profile | small |
-| argv | [] |
-| actual_stdout_sha256 | 9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1 |
-| oracle_sha256 | 9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1 |
-| detail | - |
+Host: win32; profile: small; repetitions: 3; arguments: `[]`
+
+Input SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`  
+Output oracle SHA-256: `9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 324.975 | 22.577 | 745.228 | 11.94 | 3 |  |
+| cpp | pass | 28.591 | 18.4 | 110.493 | 5.45 | 3 |  |
+| go | pass | 18.5 | 13.29 | 381.999 | 6.83 | 3 |  |
+| js | pass | 64.914 | 62.482 | 95.796 | 36.0 | 3 |  |
+| python | pass | 78.186 | 46.269 | 80.512 | 12.79 | 3 |  |
 <!-- test:benchmarks-game-small-regex-redux:end -->
 
 <!-- test:kostya-smoke-base64:start -->
 ### kostya-smoke-base64
-_Updated 2026-12-19T06:02:11._
+_Updated 2026-12-19T12:26:07._
 
-| metric | value |
-| --- | --- |
-| case | base64 |
-| inputs / bytes | 23 |
-| inputs / rounds_each | 11 |
-| binary_sha256 | ec7151a4bca98b853127cd8784ecc1b63f82a8997838c173b62a46d1f66731cd |
-| stdout_sha256 | 8523b4420b5ecd5b975b83bf360963fc3e3b75353c87036affc22a05f5b33448 |
-| oracle | PASS |
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"bytes": 23, "rounds_each": 11}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 272.423 | 19.922 | 517.054 | 11.23 | 3 |  |
+| cpp | pass | 18.391 | 16.551 | 143.303 | 5.25 | 3 |  |
+| go | pass | 13.128 | 9.665 | 427.599 | 6.45 | 3 |  |
+| js | pass | 64.44 | 63.527 | 71.67 | 35.52 | 3 |  |
+| python | pass | 45.718 | 40.293 | 53.471 | 11.59 | 3 |  |
 <!-- test:kostya-smoke-base64:end -->
 
 <!-- test:kostya-smoke-bench-b:start -->
 ### kostya-smoke-bench-b
-_Updated 2026-12-19T06:02:11._
+_Updated 2026-12-19T12:26:20._
 
-| metric | value |
-| --- | --- |
-| case | bench-b |
-| inputs / sha256 | 1fcf9ecd7532ff06039d7b44b9d9203b756b107e03cbcc183159b729d9d2e1ff |
-| binary_sha256 | f6d5f2caf0f0f4d206851ac9995f3d8cc9163f507730896f20b1d8781bfc3afc |
-| stdout_sha256 | 23ecfeaf1ce97134e1077a3773b2d3ca04059deffdb8aaa4f68194c95bba4324 |
-| oracle | PASS |
-| bf_mode | quiet |
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "1fcf9ecd7532ff06039d7b44b9d9203b756b107e03cbcc183159b729d9d2e1ff"}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 202.752 | 20.189 | 283.194 | 11.27 | 3 |  |
+| cpp | pass | 13.815 | 12.509 | 108.106 | 5.46 | 3 |  |
+| go | pass | 11.497 | 9.84 | 398.435 | 6.39 | 3 |  |
+| js | pass | 71.262 | 65.081 | 78.233 | 36.09 | 3 |  |
+| python | pass | 38.22 | 27.138 | 45.745 | 11.67 | 3 |  |
 <!-- test:kostya-smoke-bench-b:end -->
 
 <!-- test:kostya-smoke-mandel-b:start -->
 ### kostya-smoke-mandel-b
-_Updated 2026-12-19T06:02:11._
+_Updated 2026-12-19T12:26:20._
 
-| metric | value |
-| --- | --- |
-| case | mandel-b |
-| inputs / sha256 | 274db243d401cd2422d95800efa87bb13404ea376b4d24953e278319b4fa9bdb |
-| binary_sha256 | f6d5f2caf0f0f4d206851ac9995f3d8cc9163f507730896f20b1d8781bfc3afc |
-| stdout_sha256 | ace8f62c52acd13b3aa0733fe795c454acabb19f902f2526efe32eb5a3d448b8 |
-| oracle | PASS |
-| bf_mode | quiet |
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "274db243d401cd2422d95800efa87bb13404ea376b4d24953e278319b4fa9bdb"}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 21.301 | 20.795 | 21.543 | 10.42 | 3 |  |
+| cpp | pass | 15.302 | 12.853 | 17.678 | 4.97 | 3 |  |
+| go | pass | 10.864 | 10.577 | 14.06 | 6.15 | 3 |  |
+| js | pass | 52.674 | 50.663 | 58.592 | 36.18 | 3 |  |
+| python | pass | 30.526 | 28.522 | 33.554 | 11.81 | 3 |  |
 <!-- test:kostya-smoke-mandel-b:end -->
 
 <!-- test:kostya-smoke-json:start -->
 ### kostya-smoke-json
-_Updated 2026-12-19T06:02:11._
+_Updated 2026-12-19T12:27:05._
 
-| metric | value |
-| --- | --- |
-| case | json |
-| inputs / sha256 | c0106d138155040bbdce531441902e756adf5f7e794383bb3bee9589588f27b0 |
-| inputs / records | 2 |
-| binary_sha256 | 89dfa569701a01ac87db728a916c6a7232431a16213ba20466673e69b63f9a6e |
-| stdout_sha256 | f5d33f89101524b7bfa3c7ee013316bb39c16403ae8b6c5d0864584f967c0f4c |
-| oracle | PASS |
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "c0106d138155040bbdce531441902e756adf5f7e794383bb3bee9589588f27b0", "records": 2}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 247.36 | 18.757 | 434.562 | 11.43 | 3 |  |
+| cpp | pass | 14.065 | 13.173 | 115.174 | 5.51 | 3 |  |
+| go | pass | 17.291 | 13.248 | 461.555 | 6.73 | 3 |  |
+| js | pass | 54.631 | 49.379 | 58.596 | 36.2 | 3 |  |
+| python | pass | 48.976 | 45.057 | 49.968 | 13.29 | 3 |  |
 <!-- test:kostya-smoke-json:end -->
 
 <!-- test:kostya-smoke-matmul:start -->
 ### kostya-smoke-matmul
-_Updated 2026-12-19T06:02:11._
+_Updated 2026-12-19T12:27:17._
 
-| metric | value |
-| --- | --- |
-| case | matmul |
-| inputs / size | 11 |
-| inputs / effective_size | 10 |
-| binary_sha256 | 2998fa4779bec879f04032359f705e90609cacfc06b62abb5f75aa11a2b65952 |
-| stdout_sha256 | a0bd5a3ce76456af4e0f222ae4f5ea01d93c64de6d12375a69204e0283155cc5 |
-| oracle | PASS |
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"size": 11, "effective_size": 10}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 157.855 | 23.681 | 367.501 | 11.56 | 3 |  |
+| cpp | pass | 17.058 | 13.303 | 96.925 | 5.29 | 3 |  |
+| go | pass | 12.028 | 11.679 | 439.91 | 6.58 | 3 |  |
+| js | pass | 53.735 | 52.065 | 60.653 | 40.82 | 3 |  |
+| python | pass | 111.695 | 101.88 | 115.818 | 12.9 | 3 |  |
 <!-- test:kostya-smoke-matmul:end -->
 
 <!-- test:kostya-smoke-primes:start -->
 ### kostya-smoke-primes
-_Updated 2026-12-19T06:02:11._
+_Updated 2026-12-19T12:27:29._
 
-| metric | value |
-| --- | --- |
-| case | primes |
-| inputs / limit | 100 |
-| inputs / prefix | 2 |
-| binary_sha256 | a76d647a6781c963dfa4e83afc5efc5432f86dcfe32deeed3447ccbef5f154c1 |
-| stdout_sha256 | 6a06f191a4607da0a2dec6b77bd874bfe022e98590ea62d404fcee18ab59172a |
-| oracle | PASS |
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"limit": 100, "prefix": 2}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 194.684 | 33.246 | 406.295 | 11.22 | 3 |  |
+| cpp | pass | 14.324 | 13.761 | 99.911 | 5.25 | 3 |  |
+| go | pass | 11.121 | 9.075 | 381.255 | 6.29 | 3 |  |
+| js | pass | 47.964 | 45.238 | 51.215 | 35.52 | 3 |  |
+| python | pass | 28.881 | 27.835 | 32.913 | 11.86 | 3 |  |
 <!-- test:kostya-smoke-primes:end -->
 
 <!-- test:nativejson-check:start -->
@@ -451,5 +519,262 @@ _Updated 2026-12-19T06:08:54._
 | measured / p99_9_ms | 4.02 |
 | invalid_reason | - |
 <!-- test:wrk2-cp3:end -->
+
+<!-- test:benchmarks-game-performance-pidigits:start -->
+### benchmarks-game-performance-pidigits
+_Updated 2026-12-19T12:25:55._
+
+Host: win32; profile: performance; repetitions: 3; arguments: `["10000"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `bdfa7b6c756d96492f472f97aee9cc139bee954d271eacedfd7ace5d2875f06c`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 1609.527 | 1036.827 | 1941.518 | 12.45 | 3 |  |
+| cpp | pass | 1026.995 | 986.589 | 1125.271 | 6.37 | 3 |  |
+| go | pass | 2123.419 | 1875.69 | 2800.632 | 21.48 | 3 |  |
+| js | pass | 12015.138 | 11275.063 | 15851.118 | 173.83 | 3 |  |
+| python | pass | 4417.221 | 4081.377 | 4664.208 | 13.57 | 3 |  |
+<!-- test:benchmarks-game-performance-pidigits:end -->
+
+<!-- test:kostya-official-base64:start -->
+### kostya-official-base64
+_Updated 2026-12-19T12:28:21._
+
+Host: win32; profile: official; repetitions: 3; inputs: `{"bytes": 131072, "rounds_each": 8192}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 574.23 | 445.984 | 780.309 | 12.48 | 3 |  |
+| cpp | pass | 2951.445 | 2721.703 | 4455.038 | 5.46 | 3 |  |
+| go | pass | 2609.061 | 2031.54 | 3118.296 | 43.96 | 3 |  |
+| js | pass | 1481.477 | 1352.534 | 1611.227 | 114.82 | 3 |  |
+| python | pass | 5169.304 | 5022.794 | 5712.986 | 12.28 | 3 |  |
+<!-- test:kostya-official-base64:end -->
+
+<!-- test:kostya-official-primes:start -->
+### kostya-official-primes
+_Updated 2026-12-19T12:28:42._
+
+Host: win32; profile: official; repetitions: 3; inputs: `{"limit": 5000000, "prefix": 32338}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 354.546 | 119.936 | 416.75 | 70.68 | 3 |  |
+| cpp | pass | 70.026 | 55.497 | 164.462 | 51.55 | 3 |  |
+| go | pass | 124.176 | 116.288 | 565.587 | 138.27 | 3 |  |
+| js | pass | 297.035 | 296.376 | 302.131 | 220.86 | 3 |  |
+| python | pass | 1951.262 | 1877.601 | 1962.222 | 138.95 | 3 |  |
+<!-- test:kostya-official-primes:end -->
+
+<!-- test:nativejson-public-projection:start -->
+### nativejson-public-projection
+_Updated 2026-12-19T12:29:47._
+
+Host: win32; repetitions: 3; verified positions: 55563
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 212.674 | 39.479 | 483.444 | 13.38 | 3 |  |
+| cpp | pass | 26.879 | 21.349 | 137.282 | 8.36 | 3 |  |
+| go | pass | 53.359 | 51.295 | 408.166 | 20.61 | 3 |  |
+| js | pass | 109.34 | 105.225 | 117.903 | 67.12 | 3 |  |
+| python | pass | 150.735 | 147.408 | 161.405 | 24.77 | 3 |  |
+<!-- test:nativejson-public-projection:end -->
+
+<!-- test:wrk2-portable-cp3:start -->
+### wrk2-portable-cp3
+_Updated 2026-12-19T12:31:03._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | cp3 |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.663 |
+| warmup / p95_ms | 0.974 |
+| warmup / p99_ms | 1.221 |
+| warmup / p99_9_ms | 24.972 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.71 |
+| measured / p95_ms | 1.152 |
+| measured / p99_ms | 1.798 |
+| measured / p99_9_ms | 13.876 |
+| peak_rss_mb | 18.63 |
+<!-- test:wrk2-portable-cp3:end -->
+
+<!-- test:wrk2-portable-cpp:start -->
+### wrk2-portable-cpp
+_Updated 2026-12-19T12:31:17._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | cpp |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.662 |
+| warmup / p95_ms | 1.075 |
+| warmup / p99_ms | 1.403 |
+| warmup / p99_9_ms | 15.187 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.686 |
+| measured / p95_ms | 1.171 |
+| measured / p99_ms | 2.064 |
+| measured / p99_9_ms | 20.769 |
+| peak_rss_mb | 5.53 |
+<!-- test:wrk2-portable-cpp:end -->
+
+<!-- test:wrk2-portable-go:start -->
+### wrk2-portable-go
+_Updated 2026-12-19T12:31:31._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | go |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.795 |
+| warmup / p95_ms | 1.346 |
+| warmup / p99_ms | 2.116 |
+| warmup / p99_9_ms | 23.24 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.699 |
+| measured / p95_ms | 1.185 |
+| measured / p99_ms | 1.599 |
+| measured / p99_9_ms | 5.87 |
+| peak_rss_mb | 51.46 |
+<!-- test:wrk2-portable-go:end -->
+
+<!-- test:wrk2-portable-js:start -->
+### wrk2-portable-js
+_Updated 2026-12-19T12:31:46._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | js |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.729 |
+| warmup / p95_ms | 1.276 |
+| warmup / p99_ms | 1.761 |
+| warmup / p99_9_ms | 18.992 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.688 |
+| measured / p95_ms | 1.118 |
+| measured / p99_ms | 1.512 |
+| measured / p99_9_ms | 13.473 |
+| peak_rss_mb | 67.46 |
+<!-- test:wrk2-portable-js:end -->
+
+<!-- test:wrk2-portable-python:start -->
+### wrk2-portable-python
+_Updated 2026-12-19T12:32:00._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | python |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.833 |
+| warmup / p95_ms | 1.547 |
+| warmup / p99_ms | 1.992 |
+| warmup / p99_9_ms | 15.467 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.694 |
+| measured / p95_ms | 1.217 |
+| measured / p99_ms | 1.589 |
+| measured / p99_9_ms | 17.649 |
+| peak_rss_mb | 26.86 |
+<!-- test:wrk2-portable-python:end -->
+
+<!-- test:memtier-portable-pipeline-1:start -->
+### memtier-portable-pipeline-1
+_Updated 2026-12-19T12:35:28._
+
+Host: win32; driver: portable RESP2 client; pipeline: 1; repetitions: 3
+Fixture: Redis 8.12.2 Windows x64 MSYS2 build; measured clients were native Windows processes.
+
+Each sample uses an isolated Redis instance and verifies all 256 operations and final keys. Timing covers the client process; build and Redis startup are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | sets | gets | keys_verified | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 56.557 | 36.038 | 443.269 | 12.13 | 64 | 192 | 64 | 3 |  |
+| cpp | pass | 33.54 | 29.417 | 69.117 | 5.92 | 64 | 192 | 64 | 3 |  |
+| go | pass | 44.137 | 29.08 | 156.373 | 7.38 | 64 | 192 | 64 | 3 |  |
+| js | pass | 73.362 | 71.252 | 76.136 | 56.25 | 64 | 192 | 64 | 3 |  |
+| python | pass | 65.244 | 64.517 | 67.85 | 13.9 | 64 | 192 | 64 | 3 |  |
+<!-- test:memtier-portable-pipeline-1:end -->
 
 <!-- latest-by-test:end -->
