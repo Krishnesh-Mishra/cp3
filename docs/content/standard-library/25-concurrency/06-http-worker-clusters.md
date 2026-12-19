@@ -17,14 +17,14 @@ The argument selects four workers. Set the `PORT` environment variable to serve 
 | File | Runs | What belongs here |
 | --- | --- | --- |
 | `src/index.cp3` | Once | Read command-line options and choose a worker count. |
-| `src/cluster/index.cp3` | Once | Start workers, retain their handles, and handle worker errors and shutdown. |
+| `src/cluster.cp3` | Once | Start workers, retain their handles, and handle worker errors and shutdown. |
 | `src/app.cp3` | Once per worker | Create the HTTP server, register routes, and initialize the worker's clients and caches. |
 
 The cluster wrapper's `createServer({ threads: count })` is an application function. Inside the worker, the import from `std/network` supplies the single-loop `createServer()`. If you previously passed a worker count greater than one to `std/network`, move that count to the supervisor and move the server setup to the worker's entry.
 
 ## Configure and start the worker server
 
-Each worker calls `app.listen` with the same fixed address and port. If you pass a host, use the same host in every worker. A fixed nonzero port is simplest. The sample's supervisor also handles an ephemeral port by starting the first worker, receiving its resolved port, then starting siblings on that port.
+Each worker calls `app.listen` with the same fixed, nonzero port. If you pass a host, use the same host in every worker.
 
 For instance, the following app reports readiness after its listener callback runs. The worker sends its readiness message over the typed channel, and clients send HTTP requests to the common port.
 

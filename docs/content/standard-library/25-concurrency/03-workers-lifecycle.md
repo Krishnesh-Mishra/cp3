@@ -79,7 +79,7 @@ A worker handle is owning and move-only. Destroying it terminates its worker. Tw
 
 ### The sanctioned pattern: suspended frames (`spawnAndHold`)
 
-The retention mechanism the language *does* provide is the **suspended async frame**: hold each handle inside an `async` function that awaits its own continuation, so the handle lives exactly as long as the frame is suspended — for a supervisor, the process lifetime. `examples/server-multithreaded/src/cluster/index.cp3` is the reference implementation; copy its shape rather than reinventing retention:
+The retention mechanism the language *does* provide is the **suspended async frame**: hold each handle inside an `async` function that awaits its own continuation, so the handle lives exactly as long as the frame is suspended — for a supervisor, the process lifetime. `examples/server-multithreaded/src/cluster.cp3` is the reference implementation; copy its shape rather than reinventing retention:
 
 ```ts
 // The shape of the retention pattern (from examples/server-multithreaded).
@@ -115,7 +115,7 @@ For a *fixed, small* number of workers, the same principle without recursion: ho
 src/index.cp3                 supervisor (runs once)
   |  decides the worker count (argv, else os.cpus())
   v
-src/cluster/index.cp3         editable cluster wrapper
+src/cluster.cp3         editable cluster wrapper
   |  spawns N workers, retains handles (spawnAndHold),
   |  one shutdown handler, startup/error logging
   v

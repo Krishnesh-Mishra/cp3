@@ -2,58 +2,10 @@ import { createServer } from "std/network";
 import console from "std/console";
 import { env } from "std/env";
 
-// app.cp3 -- the WORKER application. This is the file application
-// developers normally edit: routes, handlers and worker-local state.
-//
-// How a worker entry differs from an ordinary entry file (actual
-// `new Worker(...)` API, spec 13 / D80 -- see the worker tests under
-// tests/cases/executions/concurrency/):
-//
-//   * `Worker` is an AMBIENT global constructor: there is no
-//     `import { Worker } from "std/worker"`.
-//   * A file worker must default-export ONE arrow whose single
-//     parameter is annotated `thread: Thread<In, Out>`. That arrow is
-//     the worker's entry point: it runs once, on the worker's own OS
-//     thread, when the supervisor creates the worker. Everything this
-//     file normally does at top level goes inside that arrow (or in
-//     module-level state like `counter` below, which the runtime
-//     re-initializes per worker -- module state is thread_local in a
-//     worker unit, so every worker gets its own copy).
-//   * The arrow must NOT be `async` (CP3914) and takes no type args.
-//
-// The channel types here are f64 in both directions. This example uses
-// the channel only for a one-value "started" ping (1) from each worker
-// to the supervisor; HTTP traffic never crosses it. See
-// src/cluster/index.cp3 for the supervisor side.
-//
-// Per-worker clients (when you add Redis/PostgreSQL here): each
-// worker creates its own client wrappers in this file. With per-worker
-// pools, total connections are workers x per-worker size.
-// Redis: concurrency: 1 is the default
-// and is usually enough, because this worker's single event loop
-// interleaves other requests while one command awaits its reply and
-// handlers normally issue sequential commands; keep the option
-// available and raise it only for handlers issuing many parallel
-// commands (Promise.all / pipelining). PostgreSQL: pool max 1 is the
-// starting point for sequential per-request queries on one loop;
-// raise it only when measured query latency or parallel queries per
-// request justify it. Example totals: 20 workers x Redis
-// concurrency 1 = 20 connections (not 320); 20 workers x pool max
-// 16 = 320 would be wasteful unless actually needed. This demo adds
-// no database code -- /counter below shows the same per-worker
-// isolation with plain module state.
-
-// Per-worker counter. It is deliberately MODULE-LEVEL state: every
-// worker executes this file independently, so each worker has its own
-// counter starting at 0. With N workers, repeated GET /counter hits
-// therefore return small per-worker counts (1, 2, 3, ... on whichever
-// worker served them), never one global increasing sequence. That is
-// the isolation this example exists to demonstrate -- shared state
-// belongs in an external service (see README.md), not here.
+// Each worker has its own counter.
 let counter: f64 = 0;
 
 export default (thread: Thread<f64, f64>) => {
-  // Each worker creates its own HTTP server on its event loop.
   const app = createServer();
 
   app.get("/", (req, res) => {
@@ -73,9 +25,6 @@ export default (thread: Thread<f64, f64>) => {
     res.status(404).json({ error: "not found", path: req.path });
   });
 
-  // The port comes from the process environment (PORT, default 8080).
-  // Workers are threads in the supervisor's process, so they read the
-  // same environment the supervisor was started with.
   let port: u16 = 8080;
   try {
     port = parseTo<u16>(env.get<string>("PORT", { default: "8080" }));

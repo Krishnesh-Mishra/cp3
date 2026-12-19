@@ -1,0 +1,44 @@
+import console from "std/console";
+import process from "std/process";
+
+interface ClusterOptions {
+  threads: usize;
+}
+
+function onShutdownSignal(): undefined {
+  console.log("supervisor: shutdown requested, terminating workers");
+  return undefined;
+}
+
+async function spawnAndHold(remaining: usize, index: usize): Promise<undefined> {
+  if (remaining > 0) {
+    const workerIndex: usize = index;
+    const worker = new Worker("./app.cp3");
+    worker.on("error", (err) => {
+      console.error(`worker ${workerIndex} error: ${err}`);
+      process.exit(1);
+    });
+    worker.on("message", (port) => {
+      console.log(`worker ${workerIndex} started on port ${port}`);
+    });
+    // This suspended frame keeps its worker handle alive.
+    await spawnAndHold(remaining - 1, index + 1);
+  } else {
+    const never: Promise<undefined> = new Promise<undefined>(() => {});
+    await never;
+  }
+  return undefined;
+}
+
+export async function createServer(options: ClusterOptions): Promise<undefined> {
+  process.on("SIGINT", () => {
+    onShutdownSignal();
+  });
+  process.on("SIGTERM", () => {
+    onShutdownSignal();
+  });
+
+  console.log(`cluster: spawning ${options.threads} worker(s)`);
+  await spawnAndHold(options.threads, 0);
+  return undefined;
+}

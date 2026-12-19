@@ -1,14 +1,13 @@
 {
   "name": "hello-world",
   "version": "1.0.0",
-  "description": "a C+++ project",
+  "description": "Print Hello, world! with CP3.",
   "type": "application",
   "main": "src/index.cp3",
   "scripts": {
-    "develop": "..\\..\\..\\build\\bin\\cp3c.exe dev src/index.cp3",
-    "compile": "..\\..\\..\\build\\bin\\cp3c.exe build src/index.cp3",
-    "start": "..\\..\\..\\build\\bin\\cp3c.exe run src/index.cp3",
-    "verify": "..\\..\\..\\build\\bin\\cp3c.exe check src/index.cp3"
+    "start": "cp3c run src/index.cp3",
+    "build": "cp3c build src/index.cp3",
+    "check": "cp3c check src/index.cp3"
   },
   "build": {
     "bundleNativeDlls": true

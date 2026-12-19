@@ -1,0 +1,4 @@
+.cp3/
+node_modules/
+/build/
+/dist/

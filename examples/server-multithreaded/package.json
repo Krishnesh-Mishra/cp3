@@ -1,15 +1,13 @@
 {
   "name": "server-multithreaded",
   "version": "1.0.0",
-  "description": "Multithreaded HTTP server: a supervisor spawns N isolated workers, each running the same single-threaded std/network app on the common port",
+  "description": "Serve HTTP on a shared port from multiple CP3 workers.",
   "type": "application",
   "main": "src/index.cp3",
-
   "scripts": {
-    "develop": "cp3c dev src/index.cp3",
-    "compile": "cp3c build src/index.cp3",
     "start": "cp3c run src/index.cp3",
-    "verify": "cp3c check src/index.cp3"
+    "build": "cp3c build src/index.cp3",
+    "check": "cp3c check src/index.cp3"
   },
   "build": {
     "bundleNativeDlls": true

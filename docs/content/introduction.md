@@ -104,7 +104,7 @@ const sum: i32 = sdk.demo_add(left, right);
 
 Publish a `.cp3pak` with a CP3 API so other developers can use the SDK through a regular import. The package can carry the binding and SDK assets. Document any libraries or drivers users need to install separately.
 
-[Native library guide](./package-management/03-native-libraries/index.md) · [Package a native binding](./package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) · [PostgreSQL application](https://github.com/Krishnesh-Mishra/cp3/blob/master/examples/postgres-registration)
+[Native library guide](./package-management/03-native-libraries/index.md) · [Package a native binding](./package-management/02-authoring-packages/01-create-a-package.md#wrap-a-native-binding)
 
 ### Batteries included
 
