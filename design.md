@@ -6,17 +6,17 @@ Every package has its own dependency scope and native bindings. The project lock
 
 ## 1. Project structure and Git tracking
 
-Consider a Redis package that uses Hiredis (a native C SDK), Logger 1.2.3 (a local CP3 package) and Kafka 2.1.0 (a public GitHub package providing an emit function).
+Consider a CP3 package named `sdk` that wraps a native C SDK with the binding name `sdk`, uses Logger 1.2.3 (a local CP3 package), and calls Kafka 2.1.0 (a public GitHub package providing an emit function). CP3 uses the author's chosen binding name and configured paths, and generates the starter filenames from that name. The name `sdk` throughout these examples is illustrative.
 
 ```text
-redis/
+sdk/
 ├── package.json
 ├── lock.json
 ├── src/
 │   └── index.cp3
 └── .cp3/
     ├── native/
-    │   └── hiredis/
+    │   └── sdk/
     │       ├── native.json
     │       ├── index.cp3
     │       ├── include/
@@ -67,11 +67,11 @@ The author works with `package.json`. CP3 generates the other manifests. Generat
 
 ```json
 {
-  "name": "redis",
+  "name": "sdk",
   "version": "1.0.0",
   "type": "package",
   "main": "src/index.cp3",
-  "native": ["hiredis"],
+  "native": ["sdk"],
   "dependencies": {
     "logger": "1.2.3",
     "kafka": "^2.1.0"
@@ -79,7 +79,7 @@ The author works with `package.json`. CP3 generates the other manifests. Generat
 }
 ```
 
-The dependency keys are import names in that project. Values are requested versions or ranges. Repository URLs and IDs, filesystem paths, selected versions and artifact integrity belong in the lock. The native binding name resolves to `.cp3/native/hiredis/native.json` relative to the owning package, with `index.cp3` as the binding entry point.
+The dependency keys are import names in that project. Values are requested versions or ranges. Repository URLs and IDs, filesystem paths, selected versions and artifact integrity belong in the lock. The native binding name resolves to `.cp3/native/sdk/native.json` relative to the owning package, with `index.cp3` as the binding entry point.
 
 When adding a dependency, the CLI accepts the source and version requirement and records the manifest entry and lock resolution together. Each requesting package has one dependency per import name. An author can explicitly assign an additional import alias when installing a second similarly named package; the lock records its actual package name and source identity.
 
@@ -116,11 +116,11 @@ To make a package self-contained, the author may set:
 
 ```json
 {
-  "name": "redis",
+  "name": "sdk",
   "version": "1.0.0",
   "type": "package",
   "main": "src/index.cp3",
-  "native": ["hiredis"],
+  "native": ["sdk"],
   "bundleDependencies": true,
   "dependencies": {
     "logger": "1.2.3",
@@ -131,7 +131,7 @@ To make a package self-contained, the author may set:
 
 The default is `false`, which follows the dependency modes in the lock. With `true`, the packer recursively materializes the entire resolved graph as package-owned embedded snapshots, including native bindings and available target variants. It converts each referenced dependency to an embedded child in the published copy. Every manifest in the resulting archive has an empty external dependency map. The packer uses verified locked artifacts and fails if a required artifact cannot be obtained.
 
-Full bundling is an explicit distribution choice. It can increase archive size and requires redistribution rights for the included material. Show the author which private, embedded and native content will be included before publication.
+Full bundling is an explicit distribution choice. It can increase archive size and requires permission to distribute the included material. Show the author which private, embedded and native content will be included before publication.
 
 
 ## 4. Package identity, storage and import resolution
@@ -147,23 +147,23 @@ Every referenced version has its own directory in the project-wide reference sto
 
 In the root lock, package paths relative to the project's `.cp3/packages/` act as readable graph keys. Referenced keys encode source, name and version. Embedded keys include the containing package's path, preserving ownership even when the contents or names match other packages. Each key points to a verified artifact or snapshot and its resolved outgoing dependency edges.
 
-### Conflicting Redis names
+### Conflicting package names
 
-Suppose an application installs Analytics, which uses Redis from author A's repository, then directly installs Redis from author B.
+Suppose an application installs Analytics, which uses `sdk` from author A's repository, then directly installs `sdk` from author B.
 
 ```text
 .cp3/packages/reference/
-├── G-123/redis/1.0.0/
-├── G-456/redis/1.0.0/
+├── G-123/sdk/1.0.0/
+├── G-456/sdk/1.0.0/
 └── G-789/analytics/2.0.0/
 ```
 
 | Importing scope | Import name | Resolved lock key |
 | --- | --- | --- |
-| Application | `redis` | `reference/G-456/redis/1.0.0` |
-| Analytics | `redis` | `reference/G-123/redis/1.0.0` |
+| Application | `sdk` | `reference/G-456/sdk/1.0.0` |
+| Analytics | `sdk` | `reference/G-123/sdk/1.0.0` |
 
-The compiler and language server look up the source file's owning package and follow its dependency edge. The application can use its declared Redis with the ordinary import name. If it wants to import both directly, it must declare a separate alias, for example `redis-alt`. Two direct dependencies with the same import name in one scope produce a diagnostic and the existing declaration is preserved.
+The compiler and language server look up the source file's owning package and follow its dependency edge. The application can use its declared `sdk` with the ordinary import name. If it wants to import both directly, it must declare a separate alias, for example `sdk-alt`. Two direct dependencies with the same import name in one scope produce a diagnostic and the existing declaration is preserved.
 
 One verified referenced artifact can be shared by any number of dependents. A per-user content-addressed cache may reuse identical verified artifacts across projects, while each checkout retains its own graph. Embedded packages retain their own scope. Physical deduplication is allowed when exact content and logical ownership are preserved.
 
@@ -173,7 +173,7 @@ Types and compiled symbols are specific to their resolved package instance. Shar
 
 The lock contains the complete resolved dependency graph. Each dependency edge is an import name mapped to a package key, and each node contains its exact resolved identity, mode, origin, integrity and edges. The root also records the project's native SDK snapshots; SDKs inside installed packages are covered by their owning artifacts.
 
-For the Redis author example:
+For the `sdk` author example:
 
 ```json
 {
@@ -184,7 +184,7 @@ For the Redis author example:
       "kafka": "reference/G-67890/kafka/2.1.0"
     },
     "native": {
-      "hiredis": {
+      "sdk": {
         "version": "1.2.0",
         "targets": [
           "x86_64-w64-mingw32",
@@ -232,16 +232,16 @@ Hash the exact downloaded archive bytes for referenced artifacts. For embedded a
 
 The packer derives portable metadata from the author's manifest and lock. The installed package has one package manifest, `cp3pak.json`. The author's `package.json` and root `lock.json` stay in the author project.
 
-Redis's published manifest contains the external Kafka requirement.
+The published SDK package manifest contains the external Kafka requirement.
 
 ```json
 {
   "formatVersion": 4,
-  "name": "redis",
+  "name": "sdk",
   "version": "1.0.0",
   "type": "package",
   "main": "src/index.cp3",
-  "native": ["hiredis"],
+  "native": ["sdk"],
   "dependencies": {
     "kafka": {
       "name": "kafka",
@@ -264,16 +264,16 @@ Redis's published manifest contains the external Kafka requirement.
 
 An exact requirement pins the tested asset and integrity. A ranged requirement keeps the author's tested artifact and allows another eligible release from the same canonical source under the resolution rules in section 2. A selected version with different bytes is an integrity error.
 
-Logger is already inside Redis. It needs no external declaration, since CP3 discovers it through the package-owned embedded directory and its own `cp3pak.json`. The installer validates the embedded children and their paths and rejects an alias that is declared both as an external reference and as an embedded dependency. Each embedded package's external references are resolved recursively. Full bundling converts those references to embedded children throughout the archive.
+Logger is already inside the SDK package. It needs no external declaration, since CP3 discovers it through the package-owned embedded directory and its own `cp3pak.json`. The installer validates the embedded children and their paths and rejects an alias that is declared both as an external reference and as an embedded dependency. Each embedded package's external references are resolved recursively. Full bundling converts those references to embedded children throughout the archive.
 
 ```text
-redis.cp3pak
+sdk.cp3pak
 ├── cp3pak.json
 ├── src/
 │   └── index.cp3
 └── .cp3/
     ├── native/
-    │   └── hiredis/
+    │   └── sdk/
     │       ├── native.json
     │       ├── index.cp3
     │       ├── include/
@@ -297,12 +297,12 @@ The application declares only the direct dependency it wants to import.
   "version": "1.0.0",
   "main": "src/index.cp3",
   "dependencies": {
-    "redis": "1.0.0"
+    "sdk": "1.0.0"
   }
 }
 ```
 
-CP3 obtains Redis, discovers its embedded Logger and installs Kafka into the shared reference store.
+CP3 obtains the SDK package, discovers its embedded Logger and installs Kafka into the shared reference store.
 
 ```text
 application/
@@ -312,12 +312,12 @@ application/
 └── .cp3/
     └── packages/
         └── reference/
-            ├── G-12345/redis/1.0.0/
+            ├── G-12345/sdk/1.0.0/
             │   ├── cp3pak.json
             │   ├── src/
             │   └── .cp3/
             │       ├── native/
-            │       │   └── hiredis/
+            │       │   └── sdk/
             │       └── packages/
             │           └── embedded/
             │               └── logger/1.2.3/
@@ -328,42 +328,42 @@ application/
                 └── src/
 ```
 
-The consumer's lock records Redis's edges to its own bundled Logger and to the shared Kafka release.
+The consumer's lock records the SDK package's edges to its own bundled Logger and to the shared Kafka release.
 
 ```json
 {
   "lockfileVersion": 2,
   "root": {
     "dependencies": {
-      "redis": "reference/G-12345/redis/1.0.0"
+      "sdk": "reference/G-12345/sdk/1.0.0"
     },
     "native": {}
   },
   "packages": {
-    "reference/G-12345/redis/1.0.0": {
-      "name": "redis",
+    "reference/G-12345/sdk/1.0.0": {
+      "name": "sdk",
       "version": "1.0.0",
       "mode": "reference",
       "origin": {
         "kind": "github-release",
         "repositoryId": "12345",
-        "repository": "https://github.com/example/redis",
+        "repository": "https://github.com/example/sdk",
         "tag": "v1.0.0",
-        "asset": "redis.cp3pak"
+        "asset": "sdk.cp3pak"
       },
       "integrity": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
       "dependencies": {
-        "logger": "reference/G-12345/redis/1.0.0/.cp3/packages/embedded/logger/1.2.3",
+        "logger": "reference/G-12345/sdk/1.0.0/.cp3/packages/embedded/logger/1.2.3",
         "kafka": "reference/G-67890/kafka/2.1.0"
       }
     },
-    "reference/G-12345/redis/1.0.0/.cp3/packages/embedded/logger/1.2.3": {
+    "reference/G-12345/sdk/1.0.0/.cp3/packages/embedded/logger/1.2.3": {
       "name": "logger",
       "version": "1.2.3",
       "mode": "embedded",
       "origin": {
         "kind": "embedded",
-        "owner": "reference/G-12345/redis/1.0.0"
+        "owner": "reference/G-12345/sdk/1.0.0"
       },
       "integrity": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
       "dependencies": {}
@@ -391,7 +391,7 @@ Logger's original local path is absent from the consumer's lock. The parent arti
 
 ## 8. Native SDK ownership and multiple platforms
 
-A native binding lives inside the package that installed it, under `.cp3/native/<binding-name>/`. An application can own native bindings directly. An installed Redis package owns its Hiredis SDK inside the Redis version's own `.cp3/native/` directory.
+A native binding lives inside the package that installed it, under `.cp3/native/<binding-name>/`. An application can own native bindings directly. The installed `sdk` package owns its native SDK inside the package version's own `.cp3/native/` directory.
 
 A multi-platform SDK exposes one consistent public CP3 interface. The author can install SDK variants for several targets in one operation or add them individually. Each variant uses the actual target's library artifacts and suitable SDK/toolchain environment.
 
@@ -410,21 +410,21 @@ The interactive initializer asks for:
 The initializer creates conventional source files and a compact native project manifest. It adds the binding name to `package.json` and its source origin and build mode to the root lock. Reject a name already occupied by another binding and preserve existing source files. Initialization records a pending source project; validated target entries and integrity are added after successful compilation or import. A non-interactive form can accept the same fields.
 
 ```text
-redis/
+sdk/
 ├── package.json
 ├── lock.json
 ├── src/
 │   └── index.cp3
 ├── native/
-│   └── redis/
+│   └── sdk/
 │       ├── native-project.json
 │       ├── include/
-│       │   └── redis.h
+│       │   └── sdk.h
 │       └── src/
-│           └── redis.cpp
+│           └── sdk.cpp
 └── .cp3/
     └── native/
-        └── redis/
+        └── sdk/
             ├── native.json
             ├── index.cp3
             ├── include/
@@ -437,17 +437,17 @@ For a simple source project, `native-project.json` can be as small as the follow
 
 ```json
 {
-  "name": "redis",
-  "description": "Native Redis client implementation",
+  "name": "sdk",
+  "description": "Example native SDK implementation",
   "buildMode": "cp3",
   "watchUnderDev": false,
   "bundleSource": true,
   "includeDirs": ["include"],
-  "headers": ["include/redis.h"],
+  "headers": ["include/sdk.h"],
   "targets": {
     "x86_64-w64-mingw32": {
-      "linkLibraries": ["lib/libredis.dll.a"],
-      "runtimeLibraries": ["runtime/redis.dll"]
+      "linkLibraries": ["lib/libsdk.dll.a"],
+      "runtimeLibraries": ["runtime/sdk.dll"]
     }
   }
 }
@@ -455,17 +455,17 @@ For a simple source project, `native-project.json` can be as small as the follow
 
 By convention, CP3 builds C and C++ implementation files under `src/` according to their extensions, using its selected native toolchain and supported language standards. The initializer supplies an ordinary public header and implementation, with C-compatible exports (including `extern "C"` guards for C++) when appropriate. CP3 generates or configures public symbol exports for the target. The default native build output is a shared library to support owner-specific loading; an author can explicitly select static linkage when appropriate. Native functions use the existing C/C++ interop support, including its supported C++ declarations and explicit adapters for unsupported API shapes. An authored source project needs no additional Python or shell script for the conventional build.
 
-For advanced CP3-managed projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and required native bindings from the same owning CP3 project (for example Hiredis). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph. Target records can configure the SDK outputs, target-specific compiler settings and system dependencies. The common public header list and exposed interface apply to all targets. Target-specific supplemental include paths and definitions may be used for native layout and configuration details.
+For advanced CP3-managed projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and required native bindings from the same owning CP3 project (for example a separate compression SDK). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph. Target records can configure the SDK outputs, target-specific compiler settings and system dependencies. The common public header list and exposed interface apply to all targets. Target-specific supplemental include paths and definitions may be used for native layout and configuration details.
 
 #### External compiler and build system
 
 An author who chooses external mode receives an additional `out/` directory in the native source project by default. They may use CMake, Ninja, Make, their own compiler invocation or another build tool. The author declares their external build command as a string in `scripts.build` in `native-project.json`, leaving room for additional script types. CP3 invokes that command when a fresh native variant is required and validates the resulting SDK. For example:
 
 ```text
-native/redis/
+native/sdk/
 ├── native-project.json
-├── include/redis.h
-├── src/redis.cpp
+├── include/sdk.h
+├── src/sdk.cpp
 └── out/
     ├── x86_64-w64-mingw32/
     │   ├── lib/
@@ -479,8 +479,8 @@ The source-project manifest for an external CMake-based library could look like 
 
 ```json
 {
-  "name": "redis",
-  "description": "Native Redis client implementation",
+  "name": "sdk",
+  "description": "Example native SDK implementation",
   "buildMode": "external",
   "scripts": {
     "build": "cmake --preset cp3-native && cmake --build --preset cp3-native"
@@ -488,16 +488,16 @@ The source-project manifest for an external CMake-based library could look like 
   "watchUnderDev": false,
   "bundleSource": true,
   "includeDirs": ["include"],
-  "headers": ["include/redis.h"],
+  "headers": ["include/sdk.h"],
   "outputDir": "out",
   "targets": {
     "x86_64-w64-mingw32": {
-      "linkLibraries": ["lib/libredis.dll.a"],
-      "runtimeLibraries": ["runtime/redis.dll"]
+      "linkLibraries": ["lib/libsdk.dll.a"],
+      "runtimeLibraries": ["runtime/sdk.dll"]
     },
     "x86_64-unknown-linux-gnu": {
-      "linkLibraries": ["lib/libredis.so"],
-      "runtimeLibraries": ["runtime/libredis.so.1"]
+      "linkLibraries": ["lib/libsdk.so"],
+      "runtimeLibraries": ["runtime/libsdk.so.1"]
     }
   }
 }
@@ -525,14 +525,14 @@ On entry to `cp3 dev`, ensure the required native variant is available. With `wa
 - Keep the native source origin, project-relative path, build mode and per-target input fingerprints and integrity in the root lock. A pending source project can have an empty validated target list. `native-project.json` records the author's source, development and build choices; the lock records the actual resolutions and validated outputs.
 - Before packing, check the common interface and the integrity of every precompiled variant to be included. Build missing or stale requested cache variants using the selected CP3-managed toolchain or external script, with a compatible target build environment. A public API change establishes a new common interface and invalidates the previously generated target bindings until rebuilt. Binary-only publication requires all advertised targets to have current verified artifacts. Source-bundled publication can defer other target builds to the consumer.
 
-For an authored binding, the following illustrates the `root.native.redis` record in the existing lock model after a successful target build. These records are generated by CP3.
+For an authored binding, the following illustrates the `root.native.sdk` record in the existing lock model after a successful target build. These records are generated by CP3.
 
 ```json
 {
   "version": "1.0.0",
   "origin": {
     "kind": "source",
-    "path": "native/redis",
+    "path": "native/sdk",
     "buildMode": "cp3"
   },
   "targets": ["x86_64-w64-mingw32"],
@@ -567,24 +567,23 @@ When an external source project has no matching binary, CP3 materializes the bun
 ### Installed SDK layout
 
 ```text
-.cp3/native/hiredis/
+.cp3/native/sdk/
 ├── native.json
 ├── index.cp3
 ├── include/
-│   └── hiredis/
-│       └── hiredis.h
+│   └── sdk.h
 └── targets/
     ├── x86_64-w64-mingw32/
     │   ├── lib/
-    │   │   └── libhiredis.dll.a
+    │   │   └── libsdk.dll.a
     │   ├── runtime/
-    │   │   └── hiredis.dll
+    │   │   └── sdk.dll
     │   └── bindings.json
     └── x86_64-unknown-linux-gnu/
         ├── lib/
-        │   └── libhiredis.so
+        │   └── libsdk.so
         ├── runtime/
-        │   └── libhiredis.so.1
+        │   └── libsdk.so.1
         └── bindings.json
 ```
 
@@ -595,19 +594,19 @@ The common SDK headers reside under `include/`. If the SDK requires target-speci
 ```json
 {
   "schema": "cp3-native-binding/2",
-  "id": "hiredis",
+  "id": "sdk",
   "version": "1.2.0",
   "abi": "c",
-  "headers": ["hiredis/hiredis.h"],
+  "headers": ["sdk.h"],
   "defines": [],
   "targets": {
     "x86_64-w64-mingw32": {
-      "linkLibraries": ["lib/libhiredis.dll.a"],
-      "runtimeLibraries": ["runtime/hiredis.dll"]
+      "linkLibraries": ["lib/libsdk.dll.a"],
+      "runtimeLibraries": ["runtime/sdk.dll"]
     },
     "x86_64-unknown-linux-gnu": {
-      "linkLibraries": ["lib/libhiredis.so"],
-      "runtimeLibraries": ["runtime/libhiredis.so.1"]
+      "linkLibraries": ["lib/libsdk.so"],
+      "runtimeLibraries": ["runtime/libsdk.so.1"]
     }
   }
 }
@@ -615,28 +614,28 @@ The common SDK headers reside under `include/`. If the SDK requires target-speci
 
 The header list is global and relative to the binding's include roots. The ABI family (`c` or the appropriate C++ family) and common definitions apply to the binding. Link and runtime paths are relative to their selected target directory. Actual library filenames come from the supplied SDK.
 
-For an authored, source-bundled Redis binding, the generated manifest also identifies the source project and the targets validated by the author. If both of the authored project's desired binary caches were prepared, an example installed manifest is:
+For an authored, source-bundled SDK binding named `sdk`, the generated manifest also identifies the source project and the targets validated by the author. If both of the authored project's desired binary caches were prepared, an example installed manifest is:
 
 ```json
 {
   "schema": "cp3-native-binding/2",
-  "id": "redis",
+  "id": "sdk",
   "version": "1.0.0",
   "abi": "c",
-  "headers": ["redis.h"],
+  "headers": ["sdk.h"],
   "source": {
-    "path": "native/redis",
+    "path": "native/sdk",
     "buildMode": "external",
     "validatedTargets": ["x86_64-w64-mingw32", "x86_64-unknown-linux-gnu"]
   },
   "targets": {
     "x86_64-w64-mingw32": {
-      "linkLibraries": ["lib/libredis.dll.a"],
-      "runtimeLibraries": ["runtime/redis.dll"]
+      "linkLibraries": ["lib/libsdk.dll.a"],
+      "runtimeLibraries": ["runtime/sdk.dll"]
     },
     "x86_64-unknown-linux-gnu": {
-      "linkLibraries": ["lib/libredis.so"],
-      "runtimeLibraries": ["runtime/libredis.so.1"]
+      "linkLibraries": ["lib/libsdk.so"],
+      "runtimeLibraries": ["runtime/libsdk.so.1"]
     }
   }
 }
@@ -669,7 +668,7 @@ For a package using binary-only native bindings, compute its effective supported
 For example:
 
 ```text
-Installed redis@1.0.0
+Installed sdk@1.0.0
 Supported platforms:
   Windows x86-64 (MinGW)
   Linux   x86-64 (GNU)
@@ -678,7 +677,7 @@ Supported platforms:
 Report targets in a stable order with full target identifiers when needed to distinguish ABI variants. A package can be installed on a host outside its compiled target set for cross-platform development. Explain the host mismatch and whether a source build is available. For source-bundled bindings, distinguish included precompiled targets from additional potentially buildable targets. An author-validated target can be identified as such even when it is packaged as source only. Other target support requires actual source compilation and validation; source availability alone cannot guarantee compatibility. The same limits apply to the package's transitive dependencies. If the package includes external-mode source, indicate that a compatible external toolchain and its declared build script are required when no matching binary is present.
 
 ```text
-Installed redis@1.0.0
+Installed sdk@1.0.0
 Precompiled targets: Windows x86-64 (MinGW)
 Native source available: additional targets build on demand
 ```
@@ -687,7 +686,7 @@ When calculating the entire application's potential targets, intersect hard bina
 
 ### Native library conflicts
 
-Suppose Kafka uses `ad.dll` to add two integers while Redis uses another `ad.dll` to concatenate two strings. Both SDKs can be stored in their own native binding directories.
+Suppose Kafka uses `ad.dll` to add two integers while the SDK package uses another `ad.dll` to concatenate two strings. Both SDKs can be stored in their own native binding directories.
 
 For independent dynamic libraries, load the exact absolute path and resolve functions through its library-specific handle (Windows uses `LoadLibraryEx` and `GetProcAddress`; Linux uses `dlopen` and `dlsym`). Cache resolved typed entry points per owning native binding. Preserve native calling conventions, C++ bridges and object lifetime requirements.
 
@@ -699,20 +698,20 @@ References: [Windows DLL search order](https://learn.microsoft.com/en-us/windows
 
 ## 9. Dependency graph, integrity and recovery
 
-A transitive dependency is one required by another dependency. An application using Redis obtains Kafka even if its own source never imports Kafka.
+A transitive dependency is one required by another dependency. An application using the SDK package obtains Kafka even if its own source never imports Kafka.
 
 Traverse the graph recursively, tracking resolved instances on the active dependency path and instances already visited. A repeated active instance is a genuine cycle. Reject it during installation or packing, show the complete cycle and keep the previous project resolution intact. A completed instance can be shared by multiple edges.
 
 Different versions represent different instances. This finite relationship is valid:
 
 ```text
-Kafka 2.0.0 → Redis 1.0.0 → Kafka 1.0.0
+Kafka 2.0.0 → SDK 1.0.0 → Kafka 1.0.0
 ```
 
 A genuine cycle is rejected:
 
 ```text
-Kafka 2.0.0 → Redis 2.0.0 → Kafka 2.0.0
+Kafka 2.0.0 → SDK 2.0.0 → Kafka 2.0.0
 ```
 
 Use the resolved identity, including canonical source and version, during this check. Preserve logical identity when traversing embedded packages so full bundling cannot recursively unfold a cyclic graph. Validate on installation, restore, pack and build.
@@ -749,7 +748,7 @@ Update the package CLI, compiler module resolver, type and symbol identities, in
 | Clean clone of author project | Native SDKs and embedded snapshots are present; references restore from the root lock. |
 | Twenty dependents use one identical release | A single referenced artifact is shared. |
 | Requests for different versions | Both versions coexist and each import follows its locked edge. |
-| Two repositories publish Redis | Both references coexist; each owner resolves its declared source. |
+| Two repositories publish `sdk` | Both references coexist; each owner resolves its declared source. |
 | Two direct imports with the same name | Clear alias-conflict diagnostic; an explicit alias permits both. |
 | Local or private embedded Logger | Consumer needs neither the original local path nor the bundled repository's credentials. |
 | Embedded package has a public dependency | Its reference resolves recursively and is shared where compatible. |
