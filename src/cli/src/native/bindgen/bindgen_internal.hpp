@@ -79,6 +79,8 @@ private:
     void collectField(ClassDecl& decl, CXCursor cursor);
     MappedType mapField(CXCursor cursor, CXType parent, std::size_t& arrayLength) const;
     void collectMethod(ClassDecl& decl, CXCursor cursor, int overloads);
+    void collectConstructor(ClassDecl& decl, CXCursor cursor);
+    bool hasDefaultArgument(CXCursor cursor) const;
     bool collectSignature(CXCursor cursor, NativeFunction& out);
     bool collectQueuedCallback(CXCursor cursor, std::string_view annotation, NativeFunction& fn);
 

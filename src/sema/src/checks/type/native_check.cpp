@@ -101,6 +101,23 @@ void Analyzer::registerNativeEnums(const NativeModule& module) {
 // Type::error() means "not a native member": the receiver is not a native
 // alias, so the caller keeps its own lowering.
 Type Analyzer::nativeMemberType(MemberExpr& m) {
+    if (m.object && m.object->kind == NodeKind::MemberExpr) {
+        const auto& owner = static_cast<const MemberExpr&>(*m.object);
+        if (owner.object && owner.object->kind == NodeKind::Identifier) {
+            const auto& id = static_cast<const Identifier&>(*owner.object);
+            Binding binding;
+            if (lookup(id.name, binding, false) && binding.isAmbient) {
+                if (const auto* module = nativeModuleFor(id.name)) {
+                    if (const auto* cls = findNativeClass(*module, owner.property)) {
+                        if (const auto* method = cls->findMethod(m.property); method && method->isStatic) {
+                            inferExpr(*m.object);
+                            return nativeFunctionType(*method, nativeCallResult(*method));
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (!m.object || m.object->kind != NodeKind::Identifier) return Type::error();
     const auto& id = static_cast<const Identifier&>(*m.object);
     Binding binding;
@@ -161,8 +178,8 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
                "native callbacks must declare exactly the number of arguments C supplies");
         return;
     }
-    if (param.kind == NativeParamKind::MutableInt32Array &&
-        site.type.kind == TypeKind::Class && site.type.name == "Int32Array") return;
+    const auto typedArray = nativeTypedArrayName(param);
+    if (!typedArray.empty() && site.type.kind == TypeKind::Class && site.type.name == typedArray) return;
     if (isNativePointerType(param.type) && isNativePointerType(site.type)) {
         const auto expected = nativeTypeCpp(param.type.name, kNativePointerTypePrefix);
         const auto actual = nativeTypeCpp(site.type.name, kNativePointerTypePrefix);
@@ -184,10 +201,12 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
 void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, std::size_t skip) {
     const std::size_t given = call.arguments.size();
     const std::size_t expected = fn.params.size() - skip;
-    if (given < expected || (!fn.variadic && given > expected)) {
+    const std::size_t required = std::max(skip, fn.requiredArgs()) - skip;
+    if (given < required || (!fn.variadic && given > expected)) {
         report(diagcode::kArityMismatch, call.span,
                "arity mismatch: native function '" + fn.name + "' expects " +
-                   (fn.variadic ? "at least " : "") + std::to_string(expected) + " argument" +
+                   (fn.variadic ? "at least " : "") + std::to_string(required) +
+                   (required < expected ? " to " + std::to_string(expected) : "") + " argument" +
                    (expected == 1 ? "" : "s") + ", got " +
                    std::to_string(given));
     }
@@ -292,6 +311,25 @@ Type Analyzer::nativeCallResult(const NativeFunction& fn) {
 
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object) return false;
+    if (m.object->kind == NodeKind::MemberExpr) {
+        const auto& owner = static_cast<const MemberExpr&>(*m.object);
+        if (owner.object && owner.object->kind == NodeKind::Identifier) {
+            const auto& id = static_cast<const Identifier&>(*owner.object);
+            Binding receiver;
+            if (lookup(id.name, receiver, false) && receiver.isAmbient) {
+                if (const auto* module = nativeModuleFor(id.name)) {
+                    if (const auto* cls = findNativeClass(*module, owner.property)) {
+                        if (const auto* method = cls->findMethod(m.property); method && method->isStatic) {
+                            inferExpr(*m.object);
+                            checkNativeCall(call, *method);
+                            out = withType(call, nativeCallResult(*method));
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (m.property == "asArray" || m.property == "isNull") {
         const Type pointer = inferExpr(*m.object);
         if (isNativePointerType(pointer)) {
@@ -353,6 +391,12 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     const NativeFunction* fn = findNativeFunction(*module, m.property);
     if (fn == nullptr) {
         const auto* cls = findNativeClass(*module, m.property);
+        if (cls && cls->constructors.size() == 1) {
+            const auto& ctor = cls->constructors.front();
+            checkNativeCall(call, ctor);
+            out = withType(call, ctor.returnType);
+            return true;
+        }
         if (cls != nullptr && cls->plainRecord) {
             const Type type = nativeRecordType(module->id, cls->cppQualified);
             if (std::any_of(cls->fields.begin(), cls->fields.end(), [](const NativeField& field) {

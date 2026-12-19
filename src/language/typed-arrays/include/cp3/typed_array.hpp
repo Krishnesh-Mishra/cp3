@@ -307,29 +307,34 @@ public:
 template <class Tag>
 using TypedArray = Ref<TypedArrayData<Tag>>;
 
-// An Int32Array stores bytes, which can also be accessed through other views.
-// Give C live int objects during the call and copy through the view's offset on
-// return. A regular i32[] already owns contiguous int32_t objects.
-class NativeInt32Array {
+// Typed-array views store bytes. Give C live objects of the exact parameter
+// type and copy writable values back through the view's original offset.
+template <class Pointer, class Tag>
+class NativeTypedArray {
+    using Native = std::remove_cv_t<std::remove_pointer_t<Pointer>>;
 public:
-    explicit NativeInt32Array(TypedArray<Int32Tag> view)
+    explicit NativeTypedArray(TypedArray<Tag> view)
         : view_(std::move(view)), values_(view_->length) {
-        for (std::size_t i = 0; i < values_.size(); ++i) values_[i] = view_->load(i);
+        for (std::size_t i = 0; i < values_.size(); ++i) values_[i] = static_cast<Native>(view_->load(i));
     }
 
-    NativeInt32Array(const NativeInt32Array&) = delete;
-    NativeInt32Array& operator=(const NativeInt32Array&) = delete;
+    NativeTypedArray(const NativeTypedArray&) = delete;
+    NativeTypedArray& operator=(const NativeTypedArray&) = delete;
 
-    ~NativeInt32Array() {
-        for (std::size_t i = 0; i < values_.size(); ++i) view_->store(i, values_[i]);
+    ~NativeTypedArray() {
+        if constexpr (!std::is_const_v<std::remove_pointer_t<Pointer>>) {
+            for (std::size_t i = 0; i < values_.size(); ++i) {
+                view_->store(i, static_cast<typename Tag::Stored>(values_[i]));
+            }
+        }
     }
 
-    int* data() { return values_.data(); }
+    Pointer data() { return values_.data(); }
     std::size_t size() const { return values_.size(); }
 
 private:
-    TypedArray<Int32Tag> view_;
-    std::vector<int> values_;
+    TypedArray<Tag> view_;
+    std::vector<Native> values_;
 };
 
 // `new Int8Array(n)`: a fresh zero-filled buffer of n elements.

@@ -1,0 +1,14 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+{
+  const first = sdk.Value();
+  const explicitValue = sdk.Value(18);
+  const second = sdk.Value.twice();
+  console.log(first.read(), explicitValue.read(), second.read());
+  const defaultIncrement = first.increment();
+  const explicitIncrement = first.increment(3);
+  console.log(defaultIncrement, explicitIncrement, sdk.add_with_default(1), sdk.add_with_default(1, 5));
+  console.log(sdk.live_values());
+}
+console.log(sdk.live_values());

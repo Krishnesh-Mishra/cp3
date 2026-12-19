@@ -37,7 +37,7 @@ std::string parameterText(const NativeModule& module, const NativeParam& param) 
     } else {
         out = cp3TypeText(module, param.type);
     }
-    if (param.kind == NativeParamKind::MutableInt32Array) out += " | Int32Array";
+    if (const auto view = nativeTypedArrayName(param); !view.empty()) out += " | " + std::string(view);
     if (param.kind == NativeParamKind::PointerArguments) out += " | null";
     for (const auto& source : param.implicitFrom) {
         if (source != param.type) out += " | " + cp3TypeText(module, source);
@@ -108,6 +108,15 @@ std::string renderIndexModule(const NativeModule& module) {
     }
     for (const NativeBoundClass& cls : module.classes) {
         out += "export class " + cls.name + " {\n";
+        if (cls.constructors.size() == 1) {
+            out += "    constructor(";
+            const auto& params = cls.constructors.front().params;
+            for (std::size_t i = 0; i < params.size(); ++i) {
+                if (i != 0) out += ", ";
+                out += params[i].name + (params[i].hasDefault ? "?: " : ": ") + parameterText(module, params[i]);
+            }
+            out += ");\n";
+        }
         for (const NativeField& field : cls.fields) {
             out += "    " + field.name + ": " + cp3TypeText(module, field.type) +
                    ";\n";
@@ -117,7 +126,7 @@ std::string renderIndexModule(const NativeModule& module) {
             line += "function " + method.name + "(";
             for (std::size_t i = 0; i < method.params.size(); ++i) {
                 if (i != 0) line += ", ";
-                line += method.params[i].name + ": " +
+                line += method.params[i].name + (method.params[i].hasDefault ? "?: " : ": ") +
                         parameterText(module, method.params[i]);
             }
             line += "): " + returnText(module, method) + ";\n";
@@ -136,7 +145,7 @@ std::string renderIndexModule(const NativeModule& module) {
         for (std::size_t i = 0; i < fn.params.size(); ++i) {
             if (i != 0) out += ", ";
             const auto& param = fn.params[i];
-            out += param.name + ": " + parameterText(module, param);
+            out += param.name + (param.hasDefault ? "?: " : ": ") + parameterText(module, param);
         }
         if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
         out += "): " + returnText(module, fn) + ";\n";

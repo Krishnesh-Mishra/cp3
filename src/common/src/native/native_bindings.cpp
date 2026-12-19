@@ -27,6 +27,12 @@ std::string cppPart(const std::string& name, const char* prefix) {
 
 }  // namespace
 
+std::size_t NativeFunction::requiredArgs() const {
+    std::size_t required = params.size();
+    while (required != 0 && params[required - 1].hasDefault) --required;
+    return required;
+}
+
 const NativeFunction* NativeBoundClass::findMethod(
     const std::string& methodName) const {
     for (const NativeFunction& method : methods) {
@@ -120,6 +126,21 @@ const NativeFunction* findNativeClassMethod(const NativeModule& module, const Ty
         break;
     }
     return nullptr;
+}
+
+std::string_view nativeTypedArrayName(const NativeParam& param) {
+    if ((param.kind != NativeParamKind::NumberArray && param.kind != NativeParamKind::MutableInt32Array) ||
+        param.type.parts.empty()) return {};
+    const Type& element = param.type.parts.front();
+    if (element.isNumber()) return "Float64Array";
+    if (element.name == "f32") return "Float32Array";
+    if (element.name == "i16") return "Int16Array";
+    if (element.name == "u16") return "Uint16Array";
+    if (element.name == "i32") return "Int32Array";
+    if (element.name == "u32") return "Uint32Array";
+    if (element.name == "i64") return "BigInt64Array";
+    if (element.name == "u64") return "BigUint64Array";
+    return {};
 }
 
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual) {

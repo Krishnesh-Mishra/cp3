@@ -178,6 +178,7 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
                    ", \"cppPointer\": " + jsonQuote(p.cppPointer) +
                    ", \"cppArgCount\": " + std::to_string(p.cppArgCount);
             if (!p.cppLength.empty()) out += ", \"cppLength\": " + jsonQuote(p.cppLength);
+            if (p.hasDefault) out += ", \"hasDefault\": true";
             if (!p.implicitFrom.empty()) {
                 out += ", \"implicitFrom\": [";
                 for (std::size_t j = 0; j < p.implicitFrom.size(); ++j) {
@@ -211,6 +212,14 @@ std::string classJson(const NativeBoundClass& cls, const std::string& indent) {
     if (!cls.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(cls.cppDeclaration) + ",\n";
     if (cls.plainRecord) out += inner + "\"plainRecord\": true,\n";
     if (cls.unionRecord) out += inner + "\"unionRecord\": true,\n";
+    if (!cls.constructors.empty()) {
+        out += inner + "\"constructors\": [\n";
+        for (std::size_t i = 0; i < cls.constructors.size(); ++i) {
+            if (i != 0) out += ",\n";
+            out += functionJson(cls.constructors[i], inner + "  ");
+        }
+        out += "\n" + inner + "],\n";
+    }
     out += inner + "\"cpp\": " + jsonQuote(cls.cppQualified) + ",\n";
     out += inner + "\"fields\": [";
     if (!cls.fields.empty()) {

@@ -9,7 +9,7 @@ inline int live_count = 0;
 
 class Value {
 public:
-    explicit Value(int contents) : contents_(contents) {
+    explicit Value(int contents = 11) : contents_(contents) {
         ++live_count;
     }
 
@@ -27,6 +27,10 @@ public:
         contents_ = contents;
     }
 
+    int increment(int amount = 2) { return contents_ += amount; }
+
+    static Value twice(int contents = 9) { return Value(contents * 2); }
+
 private:
     int contents_;
 };
@@ -38,6 +42,8 @@ inline Value make_value(int contents) {
 inline int live_values() {
     return live_count;
 }
+
+inline int add_with_default(int left, int right = 17) { return left + right; }
 
 inline int read_value(const Value& value) {
     return value.read();

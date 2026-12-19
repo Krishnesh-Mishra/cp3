@@ -303,6 +303,8 @@ void Binder::collectClassMembers(ClassDecl& decl) {
                 member->binder->lib_.clang_getCursorKind(child);
             if (kind == CXCursor_FieldDecl) {
                 member->binder->collectField(*member->decl, child);
+            } else if (kind == CXCursor_Constructor) {
+                member->binder->collectConstructor(*member->decl, child);
             } else if (kind == CXCursor_CXXMethod ||
                        kind == CXCursor_ConversionFunction) {
                 const std::string name =
@@ -313,6 +315,38 @@ void Binder::collectClassMembers(ClassDecl& decl) {
             return CXChildVisit_Continue;
         },
         &context);
+}
+
+void Binder::collectConstructor(ClassDecl& decl, CXCursor cursor) {
+    if (!decl.canOwn || decl.model.plainRecord || lib_.clang_CXXRecord_isAbstract(decl.cursor) ||
+        lib_.clang_getCXXAccessSpecifier(cursor) != CX_CXXPublic || lib_.clang_Cursor_isVariadic(cursor) ||
+        lib_.clang_CXXConstructor_isCopyConstructor(cursor) || lib_.clang_CXXConstructor_isMoveConstructor(cursor) ||
+        (lib_.clang_CXXMethod_isDeleted && lib_.clang_CXXMethod_isDeleted(cursor))) return;
+    NativeFunction constructor;
+    constructor.name = decl.model.name;
+    constructor.cppName = decl.model.cppQualified;
+    constructor.cppDeclaration = cursorDeclaration(cursor);
+    if (!collectSignature(cursor, constructor)) return;
+    if (constructor.params.size() != static_cast<std::size_t>(
+            lib_.clang_getNumArgTypes(lib_.clang_getCursorType(cursor)))) return;
+    constructor.returnType = nativeClassType(module_.id, decl.model.cppQualified);
+    decl.model.constructors.push_back(std::move(constructor));
+}
+
+bool Binder::hasDefaultArgument(CXCursor cursor) const {
+    if (lib_.clang_Cursor_isNull(cursor)) return false;
+    CXToken* tokens = nullptr;
+    unsigned count = 0;
+    lib_.clang_tokenize(translationUnit_, lib_.clang_getCursorExtent(cursor), &tokens, &count);
+    bool found = false;
+    for (unsigned i = 0; i < count && !found; ++i) {
+        const CXString spelling = lib_.clang_getTokenSpelling(translationUnit_, tokens[i]);
+        const char* text = lib_.clang_getCString(spelling);
+        found = text && text[0] == '=' && text[1] == '\0';
+        lib_.clang_disposeString(spelling);
+    }
+    if (tokens) lib_.clang_disposeTokens(translationUnit_, tokens, count);
+    return found;
 }
 
 void Binder::collectField(ClassDecl& decl, CXCursor cursor) {
@@ -385,7 +419,11 @@ void Binder::collectMethod(ClassDecl& decl, CXCursor cursor, int overloads) {
 
 bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     const CXType resultType = lib_.clang_getCursorResultType(cursor);
-    const MappedType ret = mapType(resultType, false);
+    MappedType ret = mapType(resultType, false);
+    if (lib_.clang_getCursorKind(cursor) == CXCursor_Constructor) {
+        ret.ok = true;
+        ret.type = Type::voidType();
+    }
     const std::string comment = cursorComment(cursor);
     const bool synchronous = comment.find("@cp3 synchronous_callback") != std::string::npos;
     const bool taggedUnion = comment.find("@cp3 tagged_union") != std::string::npos;
@@ -661,6 +699,12 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                      "buffer_record needs a C record with byte data and size fields and no borrowed pointer result");
         return false;
+    }
+    if (out.params.size() == static_cast<std::size_t>(count) && !out.variadic) {
+        for (int i = count - 1; i >= 0; --i) {
+            if (!hasDefaultArgument(lib_.clang_Cursor_getArgument(cursor, i))) break;
+            out.params[static_cast<std::size_t>(i)].hasDefault = true;
+        }
     }
     return true;
 }

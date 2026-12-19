@@ -1,0 +1,4 @@
+import native "cpp_values" as sdk;
+
+sdk.Value(1, 2);
+sdk.add_with_default();

@@ -71,9 +71,9 @@ Type Analyzer::inferMember(MemberExpr& m) {
     // binding's declaration model is the source of truth. The ambient std
     // namespaces (Math / path / os / process) are typed from the std tables
     // instead of the permissive ambient shape (std_check.cpp).
+    if (Type native = nativeMemberType(m); !native.isError()) return withType(m, native);
     if (m.object && m.object->kind == NodeKind::Identifier) {
         const auto& id = static_cast<Identifier&>(*m.object);
-        if (Type native = nativeMemberType(m); !native.isError()) return withType(m, native);
         Binding b;
         if (lookup(id.name, b) && b.isAmbient) {
             if (id.name == "String" && m.property == "fromCharCode") {

@@ -21,6 +21,7 @@
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_bindings.hpp"
 #include "detail/generator/cpp_writer.h"
+#include "detail/generator/family.h"
 #include "detail/generator/mangle.h"
 
 namespace cp3 {
@@ -165,36 +166,55 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     const NativeFunction* fn = nullptr;
     bool method = false;
     bool classMethod = false;
+    std::string staticOwner;
     if (module != nullptr) {
         fn = findNativeFunction(*module, m.property);
         if (fn == nullptr) {
             const auto* cls = findNativeClass(*module, m.property);
-            if (cls == nullptr || !cls->plainRecord || c.arguments.size() != 1 ||
-                c.arguments.front()->kind != NodeKind::ObjectLiteral) return {};
-            const auto& literal = static_cast<const ObjectLiteral&>(*c.arguments.front());
-            std::string body = "auto record = ::cp3::runtime::makeRef<::" +
-                               cls->cppQualified + ">(); ";
-            for (const auto& prop : literal.properties) {
-                if (!prop || !prop->value) continue;
-                const auto field = findNativeField(*module,
-                    nativeRecordType(module->id, cls->cppQualified), nativePropertyName(*prop));
-                if (!field) continue;
-                const auto saved = expected_;
-                expected_ = field->arrayLength != 0 ? Type::array(field->type.parts.front()) : field->type;
-                std::string value = expr(*prop->value);
-                expected_ = saved;
-                const std::string target = "record->" + field->cppName;
-                if (field->arrayLength != 0) {
-                    body += "::cp3::runtime::initNativeArray(" + target + ", " + value + "); ";
-                } else {
-                    if (isNativeRecordType(field->type)) value = "*(" + value + ")";
-                    if (isNativePointerType(field->type)) value = "(" + value + ").data()";
-                    body += target + " = " + value + "; ";
+            if (cls && cls->constructors.size() == 1) {
+                fn = &cls->constructors.front();
+            } else {
+                if (cls == nullptr || !cls->plainRecord || c.arguments.size() != 1 ||
+                    c.arguments.front()->kind != NodeKind::ObjectLiteral) return {};
+                const auto& literal = static_cast<const ObjectLiteral&>(*c.arguments.front());
+                std::string body = "auto record = ::cp3::runtime::makeRef<::" +
+                                   cls->cppQualified + ">(); ";
+                for (const auto& prop : literal.properties) {
+                    if (!prop || !prop->value) continue;
+                    const auto field = findNativeField(*module,
+                        nativeRecordType(module->id, cls->cppQualified), nativePropertyName(*prop));
+                    if (!field) continue;
+                    const auto saved = expected_;
+                    expected_ = field->arrayLength != 0 ? Type::array(field->type.parts.front()) : field->type;
+                    std::string value = expr(*prop->value);
+                    expected_ = saved;
+                    const std::string target = "record->" + field->cppName;
+                    if (field->arrayLength != 0) {
+                        body += "::cp3::runtime::initNativeArray(" + target + ", " + value + "); ";
+                    } else {
+                        if (isNativeRecordType(field->type)) value = "*(" + value + ")";
+                        if (isNativePointerType(field->type)) value = "(" + value + ").data()";
+                        body += target + " = " + value + "; ";
+                    }
                 }
+                return "[&]() { " + body + "return record; }()";
             }
-            return "[&]() { " + body + "return record; }()";
         }
     } else {
+        if (m.object->kind == NodeKind::MemberExpr) {
+            const auto& owner = static_cast<const MemberExpr&>(*m.object);
+            if (owner.object) {
+                if (const auto* binding = nativeModuleFor(*owner.object)) {
+                    if (const auto* cls = findNativeClass(*binding, owner.property)) {
+                        const auto* candidate = cls->findMethod(m.property);
+                        if (candidate && candidate->isStatic) {
+                            staticOwner = cls->cppQualified;
+                            fn = candidate;
+                        }
+                    }
+                }
+            }
+        }
         const Type receiver = effectiveType(*m.object);
         if (isNativePointerType(receiver)) {
             if (m.property == "asArray" && c.arguments.size() == 1 && c.arguments.front()) {
@@ -209,6 +229,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                    "; return cp3_subscription->" + m.property + "(); }()";
         }
         for (const NativeBinding& binding : options_.nativeBindings) {
+            if (fn != nullptr) break;
             fn = findNativeMethod(binding.module, receiver, m.property);
             if (fn != nullptr) {
                 method = true;
@@ -274,7 +295,10 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         const Expr* arg = (method && i == 0) ? m.object.get()
             : i - static_cast<std::size_t>(method) < c.arguments.size()
                 ? c.arguments[i - static_cast<std::size_t>(method)].get() : nullptr;
-        if (arg == nullptr) return {};
+        if (arg == nullptr) {
+            if (param.hasDefault) break;
+            return {};
+        }
         const auto saved = expected_;
         if (param.kind == NativeParamKind::PointerArguments) {
             if (arg->kind != NodeKind::ArrayLiteral) {
@@ -333,9 +357,9 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         const Type actual = effectiveType(*arg);
         const bool convertsObject = std::find(param.implicitFrom.begin(), param.implicitFrom.end(),
                                               actual) != param.implicitFrom.end();
-        const bool int32View = param.kind == NativeParamKind::MutableInt32Array &&
-                               actual.kind == TypeKind::Class && actual.name == "Int32Array";
-        expected_ = generic ? concrete : (int32View || convertsObject || isNativePointerType(actual))
+        const auto typedArray = nativeTypedArrayName(param);
+        const bool typedView = !typedArray.empty() && actual.kind == TypeKind::Class && actual.name == typedArray;
+        expected_ = generic ? concrete : (typedView || convertsObject || isNativePointerType(actual))
             ? actual : param.type;
         std::string value = expr(*arg);
         expected_ = saved;
@@ -391,30 +415,25 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 needsBuffer_ = true;
                 break;
             }
-            case NativeParamKind::NumberArray: {
+            case NativeParamKind::NumberArray:
+            case NativeParamKind::MutableInt32Array: {
                 const auto temp = nativeTempName(i) + "_view";
-                const auto element = classify(param.type.parts.front()).cpp;
-                prologue += "::cp3::runtime::NativeNumberArray<" + param.cppPointer + ", " +
-                            element + "> " + temp + "(" + value + "); ";
+                const auto pointer = param.cppPointer.empty() ? "int*" : param.cppPointer;
+                if (typedView) {
+                    const char* tag = familyTag(actual.name);
+                    if (!tag) return {};
+                    prologue += "::cp3::runtime::NativeTypedArray<" + pointer +
+                                ", ::cp3::runtime::" + tag + "> " + temp + "(" + value + "); ";
+                    needsTypedArray_ = true;
+                } else {
+                    const auto element = classify(param.type.parts.front()).cpp;
+                    prologue += "::cp3::runtime::NativeNumberArray<" + pointer + ", " +
+                                element + "> " + temp + "(" + value + "); ";
+                }
                 args.push_back(temp + ".data()");
                 value = "::cp3::runtime::nativeLength<" +
                         (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
                         ">(" + temp + ".size())";
-                break;
-            }
-            case NativeParamKind::MutableInt32Array: {
-                std::string length;
-                if (int32View) {
-                    const auto temp = nativeTempName(i) + "_view";
-                    prologue += "::cp3::runtime::NativeInt32Array " + temp + "(" + value + "); ";
-                    args.push_back(temp + ".data()");
-                    length = temp + ".size()";
-                    needsTypedArray_ = true;
-                } else {
-                    args.push_back("(" + value + ")->data()");
-                    length = "(" + value + ")->size()";
-                }
-                value = "::cp3::runtime::nativeLength<" + param.cppLength + ">(" + length + ")";
                 break;
             }
             case NativeParamKind::RecordPointer:
@@ -470,6 +489,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     }
     std::string qualified = fn->cppName;
     if (classMethod) qualified = "cp3_native_receiver->" + qualified;
+    else if (!staticOwner.empty()) qualified = "::" + staticOwner + "::" + qualified;
     else if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
     if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";

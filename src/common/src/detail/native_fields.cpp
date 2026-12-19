@@ -208,6 +208,7 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
         return false;
     }
     out.kind = paramKindFrom(kind);
+    boolFlag(node, "hasDefault", out.hasDefault);
     const JsonValue* type = node.find("type");
     if (type == nullptr || !readNativeType(*type, id, out.type, err)) {
         if (err.message.empty()) {
@@ -443,6 +444,21 @@ bool readNativeClass(const JsonValue& node, const std::string& id,
     stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "plainRecord", out.plainRecord);
     boolFlag(node, "unionRecord", out.unionRecord);
+    if (const auto* constructors = node.find("constructors")) {
+        if (!constructors->isArray()) {
+            err.message = "a native class has malformed constructors";
+            return false;
+        }
+        for (const auto& item : constructors->items) {
+            NativeFunction ctor;
+            if (!readNativeFunction(item, id, ctor, err)) return false;
+            if (ctor.returnType != nativeClassType(id, out.cppQualified) || ctor.cppName != out.cppQualified) {
+                err.message = "a native constructor must return its enclosing class";
+                return false;
+            }
+            out.constructors.push_back(std::move(ctor));
+        }
+    }
     const JsonValue* fields = node.find("fields");
     if (fields != nullptr && fields->isArray()) {
         for (const JsonValue& item : fields->items) {

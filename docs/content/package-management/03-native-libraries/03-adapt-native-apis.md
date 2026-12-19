@@ -64,6 +64,14 @@ An embedded struct or fixed array aliases the parent record. A fixed array has `
 
 ## Work with an object returned by C++
 
+If a native class exposes one supported public constructor, call the class through the import alias. Call a supported static method through the class name. A trailing C++ default can be omitted from a native call, including a constructor or method call.
+
+```ts
+const first = sdk.Value();
+const second = sdk.Value.twice(10);
+console.log(first.increment(), second.read());
+```
+
 When a binding exposes a return type from a C++ class, keep the returned value in a CP3 variable and call the methods listed in the binding. For example, these SDK declarations provide a `Value` that can be read, changed, and passed to another SDK function.
 
 ```cpp

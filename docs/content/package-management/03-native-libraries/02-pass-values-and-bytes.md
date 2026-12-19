@@ -18,6 +18,8 @@ Start with the signature in the generated binding. The same number in CP3 source
 
 On targets that support them, `__int128` and `unsigned __int128` map to `i128` and `u128`. Use `--long-double-as-f64` when the SDK takes or returns a scalar `long double` and `f64` precision is enough for your application. Exact `long double` values require an adapter. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer contracts.
 
+Numeric pointer parameters also accept the corresponding typed array where one exists. For example, pass a `Float64Array` to a `double*` parameter paired with an element count. If C writes into a typed-array subview, those writes reach the original array at the subview's offset when the call ends. The SDK may use this storage during the call. Use its explicit registration or another lifetime-aware API when it needs to save the address.
+
 ## Pass a list of strings
 
 For example, an SDK takes a list of names and a separate element count.

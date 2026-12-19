@@ -76,6 +76,7 @@ struct NativeParam {
     std::vector<NativeField> recordFields;
     // Source objects accepted by a public one-argument converting constructor.
     std::vector<Type> implicitFrom;
+    bool hasDefault = false;
 };
 
 struct NativeUnionCase {
@@ -121,6 +122,7 @@ struct NativeFunction {
     // The C spelling of a hidden length output for a borrowed pointer result.
     std::string pointerLengthType;
     std::vector<NativeOutput> outputs;
+    std::size_t requiredArgs() const;
 };
 
 struct NativeGlobal {
@@ -139,6 +141,7 @@ struct NativeBoundClass {
     std::vector<NativeFunction> methods;
     std::string cppDeclaration;
     bool unionRecord = false;
+    std::vector<NativeFunction> constructors;
 
     const NativeFunction* findMethod(const std::string& methodName) const;
 };
@@ -203,6 +206,7 @@ inline bool isNativeCallbackSubscriptionType(const Type& t) {
            nativeTypeCpp(t.name, kNativeRecordTypePrefix) == kNativeCallbackSubscriptionCppName;
 }
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual);
+std::string_view nativeTypedArrayName(const NativeParam& param);
 bool isNativeVariadicArgument(const Type& type);
 bool isNativePointerArgument(const Type& type);
 bool isNativeClassType(const Type& t);

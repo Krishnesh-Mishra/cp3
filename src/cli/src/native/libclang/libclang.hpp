@@ -64,6 +64,9 @@ namespace cp3::cli::native {
     X(clang_Cursor_isNull)                              \
     X(clang_getCXXAccessSpecifier)                      \
     X(clang_CXXConstructor_isConvertingConstructor)      \
+    X(clang_CXXConstructor_isCopyConstructor)            \
+    X(clang_CXXConstructor_isMoveConstructor)            \
+    X(clang_CXXRecord_isAbstract)                        \
     X(clang_CXXMethod_isStatic)                         \
     X(clang_CXXMethod_isConst)                          \
     X(clang_CXXMethod_isVirtual)                        \
