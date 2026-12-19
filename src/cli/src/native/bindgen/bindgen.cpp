@@ -527,6 +527,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
             bool isUnion;
             bool valid = true;
             bool hasField = false;
+            bool flexible = false;
         } check{this, lib_.clang_getCursorType(cursor), recordKind == CXCursor_UnionDecl};
         lib_.clang_visitChildren(
             cursor,
@@ -553,6 +554,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 const bool aggregate = isNativePointerType(type.type) || isNativeRecordType(type.type) ||
                                        type.type.kind == TypeKind::Function;
                 record.hasField = true;
+                record.flexible |= field.kind == CXType_IncompleteArray;
                 if (binder.cursorSpelling(child).empty() ||
                     field.kind == CXType_LongDouble ||
                     binder.lib_.clang_isConstQualifiedType(field) ||
@@ -565,6 +567,11 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
             }, &check);
         decl.model.plainRecord = check.valid && check.hasField;
         decl.model.unionRecord = decl.model.plainRecord && check.isUnion;
+        decl.model.flexibleRecord = decl.model.plainRecord && check.flexible;
+        if (decl.model.flexibleRecord) {
+            decl.canOwn = false;
+            decl.model.plainRecord = false;
+        }
     }
     if (bases > 1) {
         decl.rejected = true;

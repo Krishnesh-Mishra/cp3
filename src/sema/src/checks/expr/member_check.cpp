@@ -268,6 +268,7 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
         }
         if (prop == "isNull") return Type::function({}, Type::boolean());
         if (prop == "asArray") return Type::function({Type::native("usize")}, boundedNativePointerType(ot));
+        if (prop == "offset") return Type::function({Type::native("usize")}, ot);
     }
     if (isNativeClassType(ot)) {
         for (const auto& binding : options_.nativeBindings) {
@@ -292,7 +293,7 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                     report(diagcode::kInvalidAssignmentTarget, span, "native record field is read-only");
                     return Type::error();
                 }
-                if (assignTarget_ && field->arrayLength != 0) {
+                if (assignTarget_ && (field->arrayLength != 0 || field->cppType.ends_with("[]"))) {
                     report(diagcode::kInvalidAssignmentTarget, span, "assign to the elements of a native array field");
                     return Type::error();
                 }

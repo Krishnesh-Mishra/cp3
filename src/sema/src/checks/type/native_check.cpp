@@ -394,14 +394,14 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             }
         }
     }
-    if (m.property == "asArray" || m.property == "isNull") {
+    if (m.property == "asArray" || m.property == "isNull" || m.property == "offset") {
         const Type pointer = inferExpr(*m.object);
         if (isNativePointerType(pointer)) {
-            const bool array = m.property == "asArray";
+            const bool array = m.property != "isNull";
             if (m.optional || !call.typeArgs.empty() || call.arguments.size() != (array ? 1u : 0u) ||
                 (array && (!call.arguments.front() || call.arguments.front()->kind == NodeKind::SpreadElement))) {
                 report(diagcode::kArityMismatch, call.span,
-                       array ? "native pointer asArray expects one integer length" : "native pointer isNull expects no arguments");
+                       array ? "native pointer " + m.property + " expects one integer argument" : "native pointer isNull expects no arguments");
                 inferArgs(call);
                 out = withType(call, Type::error());
                 return true;
@@ -411,10 +411,11 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
                 if (!isNativeInteger(length) && !length.isError() &&
                     !(length.isLiteral() && length.literalBase == TypeKind::F64 &&
                       length.numberRaw.find_first_of(".eE") == std::string::npos)) {
-                    report(diagcode::kNativeArgumentType, call.span, "native pointer asArray needs an integer element count");
+                    report(diagcode::kNativeArgumentType, call.span,
+                           "native pointer " + m.property + " needs an integer element count");
                 }
             }
-            out = withType(call, array ? boundedNativePointerType(pointer) : Type::boolean());
+            out = withType(call, m.property == "offset" ? pointer : array ? boundedNativePointerType(pointer) : Type::boolean());
             return true;
         }
     }

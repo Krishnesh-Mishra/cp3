@@ -16,11 +16,6 @@ unsigned int fixture_layout_read_bits(const struct FixtureBits *value) {
     return value->mode * 10U + value->flags;
 }
 
-struct FixturePacket {
-    size_t size;
-    unsigned char bytes[];
-};
-
 struct FixturePacket *fixture_layout_make_packet(const unsigned char *data, size_t size) {
     if (size > SIZE_MAX - sizeof(struct FixturePacket)) {
         return NULL;

@@ -2,6 +2,8 @@
 #define CP3_NATIVE_INSTALL_CASES_CPP_VALUES_HPP
 
 #include <stdexcept>
+#include <array>
+#include <vector>
 
 namespace fixture {
 
@@ -51,6 +53,14 @@ inline int choose(int value) { return value + 10; }
 inline double choose(double value) { return value * 2.0; }
 inline int ambiguous(short value) { return value; }
 inline int ambiguous(unsigned short value) { return value; }
+inline std::vector<int> numbers(int first) { return {first, first + 1}; }
+inline int vector_sum(const std::vector<int>& values) {
+    int sum = 0;
+    for (int value : values) sum += value;
+    return sum;
+}
+inline std::array<double, 2> pair_values() { return {1.25, 2.5}; }
+inline double pair_sum(std::array<double, 2> values) { return values[0] + values[1]; }
 
 inline int read_value(const Value& value) {
     return value.read();

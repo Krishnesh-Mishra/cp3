@@ -10,6 +10,8 @@ console.log(raw[1]);
 
 const bounded = sdk.fixture_pointer_bounded();
 console.log(bounded.length, bounded[1]);
+const tail = bounded.offset(1);
+console.log(tail.length, tail[0], raw.offset(2)[0]);
 console.log(sdk.fixture_pointer_readonly()[2]);
 try {
   console.log(bounded[3]);

@@ -49,6 +49,7 @@ enum class NativeParamKind {
     BufferRecord,
     StringArray,
     HandleArray,
+    CppSequence,
     PointerArguments,
 };
 
@@ -144,6 +145,7 @@ struct NativeBoundClass {
     std::vector<NativeFunction> methods;
     std::string cppDeclaration;
     bool unionRecord = false;
+    bool flexibleRecord = false;
     std::vector<NativeFunction> constructors;
 
     const NativeFunction* findMethod(const std::string& methodName) const;

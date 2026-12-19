@@ -638,7 +638,9 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         param.kind = mapped.kind;
         param.type = mapped.type;
         param.cppPointer = mapped.cppPointer;
-        if (mapped.kind == NativeParamKind::CStr) param.cppType = mapped.cppType;
+        if (mapped.kind == NativeParamKind::CStr || mapped.kind == NativeParamKind::CppSequence) {
+            param.cppType = mapped.cppType;
+        }
         if (isNativeClassType(param.type) || isNativeRecordType(param.type)) {
             param.implicitFrom = convertingObjectTypes(type);
         }

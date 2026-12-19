@@ -169,6 +169,8 @@ console.log(defaults.length, defaults[0]);
 
 `data[0]` uses the C pointer directly, so the caller must ensure the index is valid. Reading `data.length` produces a compile-time error because the length is unknown. `asArray(count)` creates a zero-copy view with a checked element count. You can also use it to shorten a view whose length is already known.
 
+Use `.offset(count)` to move the view forward by an element count. If the view has a known length, the result has the remaining length and CP3 checks that the offset is within the original view.
+
 Use `@cp3 pointer_length` in the bound header when the last native parameter writes the element count. The CP3 call omits that parameter and returns a view with `.length` and checked indexing. The SDK still controls the lifetime of the storage. Use or release the pointer according to the SDK's rules, and finish with the view before any call that frees or invalidates it.
 
 ### Borrow a buffer through a C record
@@ -347,7 +349,7 @@ Use `null` for an absent list if the SDK accepts it. Use this option for an argu
 | SDK surface | Wrapper approach |
 | --- | --- |
 | Retained buffer without a compatible unregister function | Own the storage in native code until the library releases it, then expose the data through a supported interface. |
-| Flexible array members | Use the SDK's allocation and copy functions through an opaque handle. |
+| Flexible array members with unsupported element types | Use the SDK's allocation and copy functions through an opaque handle. |
 | Variadic arguments needing custom conversion | Provide a fixed function for the argument types your package uses. |
 | Other macros, globals, templates, or C++ methods | Expose the operation as a free function with supported parameter and result types. |
 

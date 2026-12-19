@@ -1,0 +1,15 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+const values = sdk.numbers(5);
+console.log(values.length, values[0], values[1], sdk.vector_sum(values));
+values[0] = 8;
+console.log(sdk.vector_sum(values));
+const pair = sdk.pair_values();
+console.log(pair.length, sdk.pair_sum(pair));
+pair.push(3.5);
+try {
+  sdk.pair_sum(pair);
+} catch (error) {
+  console.log(error.message);
+}

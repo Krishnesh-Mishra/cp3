@@ -777,6 +777,26 @@ Array<E> makeArray(Iterator begin, Iterator end) {
     return makeRef<ArrayElements<E>>(begin, end);
 }
 
+template <class Container, class E>
+Container nativeSequence(const Array<E>& source) {
+    if constexpr (requires { Container(source->begin(), source->end()); }) {
+        return Container(source->begin(), source->end());
+    } else {
+        Container result{};
+        if (source->size() != result.size()) throw RangeError("native fixed array argument has the wrong length");
+        for (std::size_t i = 0; i < result.size(); ++i) result[i] = (*source)[i];
+        return result;
+    }
+}
+
+template <class E, class Container>
+Array<E> nativeSequenceResult(const Container& result) {
+    auto copy = makeArray<E>();
+    copy->reserve(result.size());
+    for (const auto& element : result) copy->push_back(static_cast<E>(element));
+    return copy;
+}
+
 // =============================================================================
 // 2. Weak links (spec §11)
 // =============================================================================

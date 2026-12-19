@@ -82,6 +82,7 @@ namespace cp3::cli::native {
     X(clang_getPointeeType)                             \
     X(clang_getArrayElementType)                        \
     X(clang_getArraySize)                               \
+    X(clang_Type_getTemplateArgumentAsType)               \
     X(clang_getResultType)                              \
     X(clang_getNumArgTypes)                             \
     X(clang_getArgType)                                 \

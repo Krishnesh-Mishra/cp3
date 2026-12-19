@@ -444,6 +444,18 @@ public:
         return NativePointer<Native, Element, true>(data_, size).keepAlive(owner_);
     }
 
+    template <class Index>
+    NativePointer offset(Index index) const {
+        const auto count = checkedSize(index);
+        if (data_ == nullptr && count != 0) throw RangeError("cannot offset a null native pointer");
+        if constexpr (Bounded) {
+            if (count > length_) throw RangeError("native pointer offset is out of bounds");
+            return NativePointer(count == 0 ? data_ : data_ + count, length_ - count).keepAlive(owner_);
+        } else {
+            return NativePointer(count == 0 ? data_ : data_ + count).keepAlive(owner_);
+        }
+    }
+
     NativePointer keepAlive(std::shared_ptr<const void> owner) && {
         owner_ = std::move(owner);
         return std::move(*this);

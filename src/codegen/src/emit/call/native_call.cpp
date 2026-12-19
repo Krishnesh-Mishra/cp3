@@ -146,6 +146,10 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
                ">([&]() -> ::" + cpp + " { return " + call + "; })";
     }
     if (fn.returnsCStr) return "::cp3::runtime::nativeString(" + call + ")";
+    if (fn.returnType.kind == TypeKind::Array && fn.returnType.parts.size() == 1) {
+        return "::cp3::runtime::nativeSequenceResult<" + classify(fn.returnType.parts.front()).cpp +
+               ">(" + call + ")";
+    }
     if (isNativePointerType(fn.returnType) || fn.returnType.kind == TypeKind::Function) {
         return classify(fn.returnType).cpp + "(" + call + ")";
     }
@@ -225,8 +229,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
         const Type receiver = effectiveType(*m.object);
         if (isNativePointerType(receiver)) {
-            if (m.property == "asArray" && c.arguments.size() == 1 && c.arguments.front()) {
-                return "(" + expr(*m.object) + ").asArray(" + indexOperandText(*c.arguments.front()) + ")";
+            if ((m.property == "asArray" || m.property == "offset") && c.arguments.size() == 1 && c.arguments.front()) {
+                return "(" + expr(*m.object) + ")." + m.property + "(" + indexOperandText(*c.arguments.front()) + ")";
             }
             if (m.property == "isNull" && c.arguments.empty()) return "(" + expr(*m.object) + ").isNull()";
         }
@@ -424,6 +428,9 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 value = pointers + ".data()";
                 break;
             }
+            case NativeParamKind::CppSequence:
+                value = "::cp3::runtime::nativeSequence<" + param.cppType + ">(" + value + ")";
+                break;
             case NativeParamKind::ByteBuffer:
             case NativeParamKind::MutableByteBuffer: {
                 const bool writable = param.kind == NativeParamKind::MutableByteBuffer;

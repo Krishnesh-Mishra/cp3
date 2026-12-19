@@ -1,0 +1,12 @@
+import native "layout" as sdk;
+import console from "std/console";
+
+const packet = sdk.fixture_layout_make_packet(Buffer.from("ABC"));
+const bytes = packet.bytes.asArray(packet.size);
+console.log(bytes.length, bytes[0]);
+const replacement: u8 = 90;
+bytes[1] = replacement;
+const output = Buffer.alloc(3);
+sdk.fixture_layout_copy_packet(packet, output);
+console.log(output.toString());
+sdk.fixture_layout_close_packet(packet);

@@ -68,6 +68,7 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "bufferRecord") return NativeParamKind::BufferRecord;
     if (name == "stringArray") return NativeParamKind::StringArray;
     if (name == "handleArray") return NativeParamKind::HandleArray;
+    if (name == "cppSequence") return NativeParamKind::CppSequence;
     if (name == "pointerArguments") return NativeParamKind::PointerArguments;
     return NativeParamKind::Value;
 }
@@ -461,6 +462,7 @@ bool readNativeClass(const JsonValue& node, const std::string& id,
     stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "plainRecord", out.plainRecord);
     boolFlag(node, "unionRecord", out.unionRecord);
+    boolFlag(node, "flexibleRecord", out.flexibleRecord);
     if (const auto* constructors = node.find("constructors")) {
         if (!constructors->isArray()) {
             err.message = "a native class has malformed constructors";

@@ -17,10 +17,6 @@ namespace cp3::cli::native {
 
 namespace {
 
-bool containsText(const std::string& text, const char* value) {
-    return text.find(value) != std::string::npos;
-}
-
 bool isConstSpelling(const std::string& spelling) {
     return spelling.find("const") != std::string::npos;
 }
@@ -82,9 +78,11 @@ bool nativeArithmeticType(CXTypeKind kind, bool longIs64, Type& out,
 
 bool Binder::isStdString(CXType type) const {
     const std::string spelling = typeSpelling(type);
-    return containsText(spelling, "std::string") ||
-           containsText(spelling, "std::basic_string<char") ||
-           containsText(spelling, "basic_string<char");
+    const auto start = spelling.starts_with("const ") ? 6u : 0u;
+    const auto name = std::string_view(spelling).substr(start);
+    return name == "std::string" || name == "std::string &" || name == "std::string&" ||
+           name.starts_with("std::basic_string<char") || name.starts_with("basic_string<char") ||
+           name.starts_with("std::__cxx11::basic_string<char") || name.starts_with("std::__1::basic_string<char");
 }
 
 bool Binder::isIntegral(CXType type) const {
@@ -132,6 +130,26 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
         mapped.returnsCStr = false;
         mapped.cppType = parameter ? "const std::string&" : "std::string";
         return mapped;
+    }
+    auto sequence = lib_.clang_getCanonicalType(type);
+    if (sequence.kind == CXType_LValueReference) {
+        sequence = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(sequence));
+        if (!lib_.clang_isConstQualifiedType(sequence)) sequence = CXType{};
+    }
+    if (sequence.kind == CXType_Record) {
+        const auto spelling = typeSpelling(sequence);
+        const auto bare = std::string_view(spelling).substr(spelling.starts_with("const ") ? 6u : 0u);
+        if (bare.starts_with("std::vector<") || bare.starts_with("std::array<")) {
+            const auto element = mapType(lib_.clang_Type_getTemplateArgumentAsType(sequence, 0), false);
+            if (element.ok && (element.type.isNative() || element.type.isNumber() ||
+                              element.type.isString()) && !element.returnsCStr) {
+                mapped.ok = true;
+                mapped.type = Type::array(element.type);
+                mapped.kind = NativeParamKind::CppSequence;
+                mapped.cppType = std::string(bare);
+                return mapped;
+            }
+        }
     }
     if (type.kind >= CXType_FirstBuiltin && type.kind <= CXType_LastBuiltin) {
         return mapBuiltin(type);
@@ -404,6 +422,17 @@ MappedType Binder::mapField(CXCursor cursor, CXType parent, std::size_t& arrayLe
             item.cppType + (lib_.clang_isConstQualifiedType(element) ? " const" : ""), true);
         mapped.cppType = typeSpelling(field);
         arrayLength = static_cast<std::size_t>(count);
+    }
+    if (field.kind == CXType_IncompleteArray) {
+        const auto element = lib_.clang_getCanonicalType(lib_.clang_getArrayElementType(field));
+        const auto item = mapBuiltin(element);
+        if (item.ok && !item.type.isVoid() && element.kind != CXType_LongDouble &&
+            !lib_.clang_isVolatileQualifiedType(element)) {
+            mapped.ok = true;
+            mapped.type = nativePointerType(item.type,
+                item.cppType + (lib_.clang_isConstQualifiedType(element) ? " const" : ""), false);
+            mapped.cppType = typeSpelling(field);
+        }
     }
     if (arrayLength != 0 || isNativeRecordType(mapped.type)) {
         const auto alignment = lib_.clang_Type_getAlignOf(field);

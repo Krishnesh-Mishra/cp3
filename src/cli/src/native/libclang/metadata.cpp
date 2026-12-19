@@ -99,6 +99,7 @@ std::string paramKindName(NativeParamKind kind) {
         case NativeParamKind::BufferRecord: return "bufferRecord";
         case NativeParamKind::StringArray: return "stringArray";
         case NativeParamKind::HandleArray: return "handleArray";
+        case NativeParamKind::CppSequence: return "cppSequence";
         case NativeParamKind::PointerArguments: return "pointerArguments";
         default: return "value";
     }
@@ -221,6 +222,7 @@ std::string classJson(const NativeBoundClass& cls, const std::string& indent) {
     if (!cls.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(cls.cppDeclaration) + ",\n";
     if (cls.plainRecord) out += inner + "\"plainRecord\": true,\n";
     if (cls.unionRecord) out += inner + "\"unionRecord\": true,\n";
+    if (cls.flexibleRecord) out += inner + "\"flexibleRecord\": true,\n";
     if (!cls.constructors.empty()) {
         out += inner + "\"constructors\": [\n";
         for (std::size_t i = 0; i < cls.constructors.size(); ++i) {

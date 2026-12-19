@@ -1,0 +1,6 @@
+{
+  "binding": "cpp_values",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "2 5 6 11\n14\n2 3.75\nnative fixed array argument has the wrong length\n"
+}
