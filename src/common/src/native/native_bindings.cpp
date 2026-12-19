@@ -57,6 +57,30 @@ Type nativeHandleType(const std::string& id, const std::string& cpp) {
     return Type(TypeKind::Class, std::string(kNativeHandleTypePrefix) + id + ":" + cpp);
 }
 
+Type nativePointerType(Type element, const std::string& cpp, bool bounded) {
+    Type type = Type::named(TypeKind::Class, std::string(kNativePointerTypePrefix) +
+        (bounded ? "bounded:" : "unbounded:") + cpp);
+    type.parts.push_back(std::move(element));
+    return type;
+}
+
+bool isNativePointerType(const Type& type) {
+    return type.kind == TypeKind::Class && startsWith(type.name, kNativePointerTypePrefix) &&
+           type.parts.size() == 1;
+}
+
+bool nativePointerBounded(const Type& type) {
+    return type.name.starts_with("$nativePointer:bounded:");
+}
+
+bool nativePointerReadOnly(const Type& type) {
+    return type.name.ends_with(" const");
+}
+
+Type boundedNativePointerType(const Type& type) {
+    return nativePointerType(type.parts.front(), nativeTypeCpp(type.name, kNativePointerTypePrefix), true);
+}
+
 bool isNativeRecordType(const Type& t) {
     return t.kind == TypeKind::Class && startsWith(t.name, kNativeRecordTypePrefix);
 }

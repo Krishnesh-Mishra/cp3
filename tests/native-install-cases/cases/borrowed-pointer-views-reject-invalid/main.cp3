@@ -1,0 +1,8 @@
+import native "pointer_contracts" as sdk;
+import console from "std/console";
+
+const raw = sdk.fixture_pointer_values();
+console.log(raw.length);
+const readonly = sdk.fixture_pointer_readonly();
+readonly[0] = 40;
+raw.asArray(1.5);

@@ -55,6 +55,12 @@ std::string typeJson(const Type& t) {
             return "{\"kind\": \"array\", \"elem\": " + typeJson(elem) + "}";
         }
         case TypeKind::Class: {
+            if (isNativePointerType(t)) {
+                return "{\"kind\": \"pointer\", \"cpp\": " +
+                       jsonQuote(nativeTypeCpp(t.name, kNativePointerTypePrefix)) +
+                       ", \"elem\": " + typeJson(t.parts.front()) +
+                       ", \"bounded\": " + (nativePointerBounded(t) ? "true}" : "false}");
+            }
             if (isNativeHandleType(t) || isNativeRecordType(t)) {
                 const bool handle = isNativeHandleType(t);
                 const char* prefix = handle ? kNativeHandleTypePrefix : kNativeRecordTypePrefix;
@@ -130,6 +136,9 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
         out += "],\n";
     }
     if (fn.scalarOutput) out += inner + "\"scalarOutput\": true,\n";
+    if (!fn.pointerLengthType.empty()) {
+        out += inner + "\"pointerLengthType\": " + jsonQuote(fn.pointerLengthType) + ",\n";
+    }
     if (!fn.scalarOutputType.empty()) {
         out += inner + "\"scalarOutputType\": " + jsonQuote(fn.scalarOutputType) + ",\n";
     }

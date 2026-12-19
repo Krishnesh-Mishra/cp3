@@ -423,6 +423,68 @@ Length nativeLength(std::size_t length) {
     return static_cast<Length>(length);
 }
 
+// Borrowed storage remains owned by the SDK. A bounded view adds a checked
+// length without copying or extending the native allocation's lifetime.
+template <class Native, class Element, bool Bounded>
+class NativePointer {
+public:
+    NativePointer() = default;
+    explicit NativePointer(Native* data) : data_(data) {}
+    template <class Count>
+    NativePointer(Native* data, Count count) : data_(data), length_(checkedSize(count)) {
+        if (data_ == nullptr && length_ != 0) throw RangeError("null native pointer with nonzero length");
+    }
+
+    template <class Count>
+    auto asArray(Count count) const {
+        const auto size = checkedSize(count);
+        if constexpr (Bounded) {
+            if (size > length_) throw RangeError("native array view exceeds its known length");
+        }
+        return NativePointer<Native, Element, true>(data_, size);
+    }
+
+    bool isNull() const { return data_ == nullptr; }
+    Native* data() const { return data_; }
+    std::size_t size() const requires Bounded { return length_; }
+
+    template <class Index>
+    Element read(Index index) const { return static_cast<Element>(at(index)); }
+
+    template <class Index>
+    Element write(Index index, Element value) const requires (!std::is_const_v<Native>) {
+        at(index) = static_cast<Native>(value);
+        return value;
+    }
+
+private:
+    template <class Count>
+    static std::size_t checkedSize(Count count) {
+        if constexpr (std::numeric_limits<Count>::is_integer) {
+            if (static_cast<unsigned __int128>(count) <= (std::numeric_limits<std::size_t>::max)()) {
+                return static_cast<std::size_t>(count);
+            }
+        } else if (count >= 0 && count < std::ldexp(1.0, std::numeric_limits<std::size_t>::digits) &&
+                   std::trunc(count) == count) {
+            return static_cast<std::size_t>(count);
+        }
+        throw RangeError("native pointer index or length is out of range");
+    }
+
+    template <class Index>
+    Native& at(Index index) const {
+        const auto offset = checkedSize(index);
+        if (data_ == nullptr) throw RangeError("cannot index a null native pointer");
+        if constexpr (Bounded) {
+            if (offset >= length_) throw RangeError("native array index is out of bounds");
+        }
+        return data_[offset];
+    }
+
+    Native* data_ = nullptr;
+    std::size_t length_ = 0;
+};
+
 // A CP3 array and a C array may have equal-width but distinct element types
 // (for example long and int on Windows). Only alias storage for identical
 // types; otherwise use real objects of the C type and write back on return.

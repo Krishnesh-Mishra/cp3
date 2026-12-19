@@ -255,6 +255,16 @@ Type Analyzer::eventEmitterMember(const std::string& prop,
 // genuinely missing property on a fixed-shape object.
 Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                              const SourceSpan& span) {
+    if (isNativePointerType(ot)) {
+        if (prop == "length") {
+            if (nativePointerBounded(ot)) return Type::native("usize");
+            report(diagcode::kMemberNotFound, span,
+                   "native pointer has no known length; call asArray(length) with its element count");
+            return Type::error();
+        }
+        if (prop == "isNull") return Type::function({}, Type::boolean());
+        if (prop == "asArray") return Type::function({Type::native("usize")}, boundedNativePointerType(ot));
+    }
     if (isNativeClassType(ot)) {
         for (const auto& binding : options_.nativeBindings) {
             if (const auto* method = findNativeClassMethod(binding.module, ot, prop)) {
@@ -778,6 +788,16 @@ Type Analyzer::indexOf(const Type& ot, IndexExpr& ix) {
 }
 
 Type Analyzer::indexOfProbe(const Type& ot, IndexExpr& ix) {
+    if (isNativePointerType(ot)) {
+        const auto index = ix.index ? typeOfExpr(*ix.index) : Type::unknown();
+        if (!index.isError() && !index.isUnknown() && !index.isNative() && !index.isNumber() &&
+            !(index.isLiteral() && index.literalBase == TypeKind::F64)) {
+            report(diagcode::kTypeMismatch, ix.span, "native pointer index must be an integer");
+            return Type::error();
+        }
+        checkNativeIndexType(ix);
+        return ot.parts.front();
+    }
     switch (ot.kind) {
         case TypeKind::Array:
             checkNativeIndexType(ix);

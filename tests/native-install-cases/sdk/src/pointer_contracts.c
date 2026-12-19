@@ -92,3 +92,32 @@ unsigned __int128 fixture_pointer_wide_unsigned(unsigned __int128 value) {
 __int128 fixture_pointer_wide_signed(__int128 value) {
     return value - 1;
 }
+
+static int values[] = {1, 2, 3};
+
+int *fixture_pointer_values(void) { return values; }
+
+int *fixture_pointer_bounded(int *count) {
+    *count = fixture_pointer_count();
+    return values;
+}
+
+const int *fixture_pointer_readonly(int *count) {
+    return fixture_pointer_bounded(count);
+}
+
+int *fixture_pointer_null(int *count) {
+    *count = 0;
+    return NULL;
+}
+
+int *fixture_pointer_negative(int *count) {
+    *count = -1;
+    return values;
+}
+
+int fixture_pointer_count(void) {
+    return (int)(sizeof(values) / sizeof(values[0]));
+}
+
+int fixture_pointer_read_first(const int *data) { return data[0]; }

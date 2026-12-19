@@ -23,6 +23,7 @@
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_bindings.hpp"
+#include "cp3/host/native_types.hpp"
 #include "cp3/host/options.hpp"
 
 namespace cp3 {
@@ -106,6 +107,7 @@ Type Analyzer::nativeMemberType(MemberExpr& m) {
     if (!lookup(id.name, binding, false) || !binding.isAmbient) return Type::error();
     const NativeModule* module = nativeModuleFor(id.name);
     if (module == nullptr) return Type::error();
+    inferExpr(*m.object);  // Publish the alias binding for editor queries.
     return nativeMemberTypeOf(*module, m.property, m.span);
 }
 
@@ -161,6 +163,11 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
     }
     if (param.kind == NativeParamKind::MutableInt32Array &&
         site.type.kind == TypeKind::Class && site.type.name == "Int32Array") return;
+    if (isNativePointerType(param.type) && isNativePointerType(site.type)) {
+        const auto expected = nativeTypeCpp(param.type.name, kNativePointerTypePrefix);
+        const auto actual = nativeTypeCpp(site.type.name, kNativePointerTypePrefix);
+        if (expected == actual || expected == actual + " const") return;
+    }
     if (std::find(param.implicitFrom.begin(), param.implicitFrom.end(), site.type) !=
         param.implicitFrom.end()) return;
     if (wouldAccept(site.type, param.type, false)) return;
@@ -277,6 +284,30 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
 // The member-call hook: `alias.f(...)` is a call into the binding.
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object) return false;
+    if (m.property == "asArray" || m.property == "isNull") {
+        const Type pointer = inferExpr(*m.object);
+        if (isNativePointerType(pointer)) {
+            const bool array = m.property == "asArray";
+            if (m.optional || !call.typeArgs.empty() || call.arguments.size() != (array ? 1u : 0u) ||
+                (array && (!call.arguments.front() || call.arguments.front()->kind == NodeKind::SpreadElement))) {
+                report(diagcode::kArityMismatch, call.span,
+                       array ? "native pointer asArray expects one integer length" : "native pointer isNull expects no arguments");
+                inferArgs(call);
+                out = withType(call, Type::error());
+                return true;
+            }
+            if (array) {
+                const Type length = inferExpr(*call.arguments.front());
+                if (!isNativeInteger(length) && !length.isError() &&
+                    !(length.isLiteral() && length.literalBase == TypeKind::F64 &&
+                      length.numberRaw.find_first_of(".eE") == std::string::npos)) {
+                    report(diagcode::kNativeArgumentType, call.span, "native pointer asArray needs an integer element count");
+                }
+            }
+            out = withType(call, array ? boundedNativePointerType(pointer) : Type::boolean());
+            return true;
+        }
+    }
     const auto receiverType = out_.nodeTypes.find(m.object->nodeId);
     if (receiverType != out_.nodeTypes.end() && isNativeClassType(receiverType->second)) {
         for (const auto& binding : options_.nativeBindings) {

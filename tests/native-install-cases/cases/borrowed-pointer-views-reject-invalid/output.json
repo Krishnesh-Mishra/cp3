@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["native pointer has no known length", "cannot write through a read-only native pointer", "asArray needs an integer element count"] }
+}

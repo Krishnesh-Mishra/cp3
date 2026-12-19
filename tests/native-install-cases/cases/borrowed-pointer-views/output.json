@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "3 40 40\n50\n3 50\n3\nnative array index is out of bounds\nnative array view exceeds its known length\ntrue 0\nnative pointer index or length is out of range\n"
+}

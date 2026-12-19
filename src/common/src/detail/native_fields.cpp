@@ -125,6 +125,21 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
     if (kind == "void") { out = Type::voidType(); return true; }
     if (kind == "unknown") { out = Type::unknown(); return true; }
     if (kind == "buffer") { out = Type(TypeKind::Class, "Buffer"); return true; }
+    if (kind == "pointer") {
+        const auto* elem = node.find("elem");
+        std::string cpp;
+        Type element;
+        bool bounded = false;
+        if (!stringField(node, "cpp", cpp) || cpp.empty() || elem == nullptr ||
+            !readNativeType(*elem, id, element, err) ||
+            !(element.isNative() || element.isNumber() || element.isBoolean())) {
+            err.message = "a native pointer needs a C pointee and a scalar element type";
+            return false;
+        }
+        boolFlag(node, "bounded", bounded);
+        out = nativePointerType(std::move(element), cpp, bounded);
+        return true;
+    }
     if (kind == "array") {
         const JsonValue* elem = node.find("elem");
         Type element;
@@ -281,6 +296,12 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "isStatic", out.isStatic);
     boolFlag(node, "scalarOutput", out.scalarOutput);
     stringField(node, "scalarOutputType", out.scalarOutputType);
+    stringField(node, "pointerLengthType", out.pointerLengthType);
+    if ((!out.pointerLengthType.empty()) !=
+        (isNativePointerType(out.returnType) && nativePointerBounded(out.returnType))) {
+        err.message = "a bounded native pointer result needs a length output type";
+        return false;
+    }
     boolFlag(node, "scalarOutputZeroSuccess", out.scalarOutputZeroSuccess);
     boolFlag(node, "handleOutputZeroSuccess", out.handleOutputZeroSuccess);
     boolFlag(node, "handleOutputVoid", out.handleOutputVoid);

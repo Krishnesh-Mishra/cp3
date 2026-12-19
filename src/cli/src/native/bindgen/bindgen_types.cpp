@@ -244,11 +244,6 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         mapped.reason = "long double pointers require a conversion wrapper";
         return mapped;
     }
-    if (!parameter) {
-        mapped.reason = "returned pointer type '" + spelling +
-                        "' has no classified ownership shape";
-        return mapped;
-    }
     const bool byte = plainChar || canonical.kind == CXType_SChar ||
                       canonical.kind == CXType_UChar;
     const bool writableInt32 = !readOnly && canonical.kind == CXType_Int &&
@@ -262,6 +257,12 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
                              elemType, elemCpp);
     if (!mappedElem || lib_.clang_isVolatileQualifiedType(canonical)) {
         mapped.reason = "unsupported arithmetic pointer type '" + spelling + "'";
+        return mapped;
+    }
+    if (!parameter) {
+        mapped.ok = true;
+        mapped.type = nativePointerType(elemType, elemCpp + (readOnly ? " const" : ""), false);
+        mapped.cppType = spelling;
         return mapped;
     }
     mapped.ok = true;
@@ -476,6 +477,10 @@ std::string cp3TypeText(const NativeModule& module, const Type& type) {
             return cp3TypeText(module, elem) + "[]";
         }
         case TypeKind::Class: {
+            if (isNativePointerType(type)) {
+                return std::string(nativePointerBounded(type) ? "NativeArray<" : "NativePointer<") +
+                       cp3TypeText(module, type.parts.front()) + ">";
+            }
             if (isNativeClassType(type) || isNativeRecordType(type) || isNativeHandleType(type)) {
                 const char* prefix = isNativeRecordType(type) ? kNativeRecordTypePrefix
                     : isNativeHandleType(type) ? kNativeHandleTypePrefix : kNativeClassTypePrefix;

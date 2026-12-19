@@ -826,6 +826,12 @@ Type Analyzer::targetTypeOf(Expr& target) {
         case NodeKind::IndexExpr: {
             auto& ix = static_cast<IndexExpr&>(target);
             Type ot = ix.object ? inferExpr(*ix.object) : Type::unknown();
+            if (isNativePointerType(ot) && nativePointerReadOnly(ot)) {
+                if (ix.index) inferExpr(*ix.index);
+                report(diagcode::kInvalidAssignmentTarget, ix.span, "cannot write through a read-only native pointer");
+                setType(ix, Type::error());
+                return Type::error();
+            }
             Type r = indexOf(ot, ix);
             setType(ix, r);
             return r;
@@ -912,6 +918,11 @@ void Analyzer::checkAssignToTarget(Expr& target, const Type& valType,
         case NodeKind::IndexExpr: {
             auto& ix = static_cast<IndexExpr&>(target);
             Type ot = ix.object ? inferExpr(*ix.object) : Type::unknown();
+            if (isNativePointerType(ot) && nativePointerReadOnly(ot)) {
+                if (ix.index) inferExpr(*ix.index);
+                report(diagcode::kInvalidAssignmentTarget, ix.span, "cannot write through a read-only native pointer");
+                return;
+            }
             if (!isTypedArrayClass(ot) && ot.kind == TypeKind::String) {
                 // JavaScript does `s[0] = 'x'` silently (strings are
                 // immutable there too, writes are ignored). cp3 rejects it,

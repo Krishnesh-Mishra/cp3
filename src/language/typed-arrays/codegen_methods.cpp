@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "cp3/host/native_types.hpp"
+#include "cp3/host/native_bindings.hpp"
 #include "detail/generator/family.h"
 #include "detail/parallel/parallel.h"
 #include "detail/generator/type_map.h"
@@ -1006,6 +1007,9 @@ std::string Generator::indexOperandText(const Expr& index) {
 std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
     if (!ix.object || !ix.index) return std::string();
     Type ot = effectiveType(*ix.object);
+    if (isNativePointerType(ot)) {
+        return "(" + expr(*ix.object) + ").read(" + indexOperandText(*ix.index) + ")";
+    }
     if (ot.isLiteral()) ot = ot.literalBaseType();
     const std::string idxText = indexOperandText(*ix.index);
     if (isParallelRunType(ot)) {
@@ -1245,6 +1249,9 @@ std::string Generator::familyIndexWriteText(const IndexExpr& ix,
                                             const std::string& value) {
     if (!ix.object || !ix.index) return std::string();
     Type ot = effectiveType(*ix.object);
+    if (isNativePointerType(ot)) {
+        return "(" + expr(*ix.object) + ").write(" + indexOperandText(*ix.index) + ", " + value + ")";
+    }
     if (ot.isLiteral()) ot = ot.literalBaseType();
     const std::string idxText = indexOperandText(*ix.index);
     if (isParallelRunType(ot)) {

@@ -106,6 +106,33 @@ console.log(pixels.length);
 
 The library still owns the source allocation. For allocations that must be freed by the caller, use an adapter that follows the library's release rule.
 
+### View a returned numeric pointer
+
+Some libraries return an address into storage they own. CP3 can read and write the elements at that address while the library keeps the storage live. A pointer to `const` elements allows reads only.
+
+```c
+int *samples(void);
+size_t sample_count(void);
+
+/** @cp3 pointer_length */
+const int *default_samples(size_t *count);
+```
+
+```ts
+const data = sdk.samples();
+data[0] = 42;
+
+const view = data.asArray(sdk.sample_count());
+console.log(view.length, view[0]);
+
+const defaults = sdk.default_samples();
+console.log(defaults.length, defaults[0]);
+```
+
+`data[0]` uses the C pointer directly, so the caller must ensure the index is valid. Reading `data.length` produces a compile-time error because the length is unknown. `asArray(count)` creates a zero-copy view with a checked element count. You can also use it to shorten a view whose length is already known.
+
+Use `@cp3 pointer_length` in the bound header when the last native parameter writes the element count. The CP3 call omits that parameter and returns a view with `.length` and checked indexing. The SDK still controls the lifetime of the storage. Use or release the pointer according to the SDK's rules, and finish with the view before any call that frees or invalidates it.
+
 ### Borrow a buffer through a C record
 
 Use `@cp3 buffer_record` on a function that borrows a C struct pointer for the duration of the call. The struct must have a byte pointer named `data`, a `size_t size` field, and supported scalar fields. Pass an inline CP3 object literal containing a `Buffer` for `data` and values for the other fields. The binding fills the C struct and derives `size` from the supplied view.

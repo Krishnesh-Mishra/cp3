@@ -147,6 +147,7 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
             nativeTypeCpp(fn.returnType.name, kNativeRecordTypePrefix) + ">(" + call + ")";
     }
     if (fn.returnsCStr) return "::cp3::runtime::nativeString(" + call + ")";
+    if (isNativePointerType(fn.returnType)) return classify(fn.returnType).cpp + "(" + call + ")";
     if (fn.returnType.isNumber()) return "static_cast<double>(" + call + ")";
     if (fn.returnType.isNative()) {
         return "static_cast<" + classify(fn.returnType).cpp + ">(" + call + ")";
@@ -185,6 +186,12 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
     } else {
         const Type receiver = effectiveType(*m.object);
+        if (isNativePointerType(receiver)) {
+            if (m.property == "asArray" && c.arguments.size() == 1 && c.arguments.front()) {
+                return "(" + expr(*m.object) + ").asArray(" + indexOperandText(*c.arguments.front()) + ")";
+            }
+            if (m.property == "isNull" && c.arguments.empty()) return "(" + expr(*m.object) + ").isNull()";
+        }
         if (isNativeCallbackSubscriptionType(receiver) && c.arguments.empty() &&
             (m.property == "dispatch" || m.property == "close")) {
             // The listener can release aliases to its subscription while it runs.
@@ -318,7 +325,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                                               actual) != param.implicitFrom.end();
         const bool int32View = param.kind == NativeParamKind::MutableInt32Array &&
                                actual.kind == TypeKind::Class && actual.name == "Int32Array";
-        expected_ = generic ? concrete : (int32View || convertsObject) ? actual : param.type;
+        expected_ = generic ? concrete : (int32View || convertsObject || isNativePointerType(actual))
+            ? actual : param.type;
         std::string value = expr(*arg);
         expected_ = saved;
         if (fn->variadic) {
@@ -405,12 +413,15 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             default:
                 if (isNativeRecordType(param.type) || isNativeClassType(param.type)) {
                     value = "*(" + value + ")";
+                } else if (isNativePointerType(param.type)) {
+                    value = "(" + value + ").data()";
                 }
                 break;
         }
         args.push_back(std::move(value));
     }
     if (fn->scalarOutput || fn->handleOutputZeroSuccess || fn->handleOutputVoid ||
+        !fn->pointerLengthType.empty() ||
         fn->copiesByteResult || !fn->unionOutput.empty()) {
         args.push_back("&cp3_native_out");
     }
@@ -445,6 +456,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";
     if (generic) return "[&]() -> " + concreteCpp + " { " + prologue + "return " + call + "; }()";
+    if (!fn->pointerLengthType.empty()) {
+        return "[&]() { " + prologue + fn->pointerLengthType + " cp3_native_out{}; auto cp3_pointer = " +
+               call + "; " + callbackChecks + "return " + classify(fn->returnType).cpp +
+               "(cp3_pointer, cp3_native_out); }()";
+    }
     if (fn->copiesByteResult) {
         needsBuffer_ = true;
         return "[&]() { " + prologue + "std::size_t cp3_native_out{}; auto cp3_bytes = " +
@@ -519,6 +535,9 @@ std::string Generator::emitNativeMember(const MemberExpr& m) {
     if (!m.object) return std::string();
     if (const auto* global = nativeGlobalFor(m)) return "::" + global->cppName;
     const Type receiver = effectiveType(*m.object);
+    if (isNativePointerType(receiver) && nativePointerBounded(receiver) && m.property == "length") {
+        return "(" + expr(*m.object) + ").size()";
+    }
     if (isNativeRecordType(receiver)) {
         for (const NativeBinding& binding : options_.nativeBindings) {
             const auto* field = findNativeField(binding.module, receiver, m.property);

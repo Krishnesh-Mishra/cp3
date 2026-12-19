@@ -32,6 +32,7 @@ constexpr const char* kNativeClassTypePrefix = "$native:";
 constexpr const char* kNativeRecordTypePrefix = "$nativeRecord:";
 constexpr const char* kNativeHandleTypePrefix = "$nativeHandle:";
 constexpr const char* kNativeEnumTypePrefix = "$nativeEnum:";
+constexpr const char* kNativePointerTypePrefix = "$nativePointer:";
 
 // How one cp3 argument reaches the native call. Buffer/array parameters consume
 // two C++ arguments (pointer and length) and are declared as one cp3 parameter.
@@ -109,6 +110,8 @@ struct NativeFunction {
     bool isStatic = false;  // class method callable without a receiver
     // Optional source declaration excerpt for editor display.
     std::string cppDeclaration;
+    // The C spelling of a hidden length output for a borrowed pointer result.
+    std::string pointerLengthType;
 };
 
 struct NativeGlobal {
@@ -176,6 +179,11 @@ Type nativeEnumType(const std::string& id, const std::string& cppQualified);
 
 Type nativeRecordType(const std::string& id, const std::string& cpp);
 Type nativeHandleType(const std::string& id, const std::string& cpp);
+Type nativePointerType(Type element, const std::string& cpp, bool bounded);
+bool isNativePointerType(const Type& type);
+bool nativePointerBounded(const Type& type);
+bool nativePointerReadOnly(const Type& type);
+Type boundedNativePointerType(const Type& type);
 bool isNativeRecordType(const Type& t);
 bool isNativeHandleType(const Type& t);
 inline constexpr const char* kNativeCallbackSubscriptionCppName =

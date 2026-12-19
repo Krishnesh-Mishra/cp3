@@ -1,0 +1,31 @@
+import native "pointer_contracts" as sdk;
+import console from "std/console";
+
+const raw = sdk.fixture_pointer_values();
+raw[0] = 40;
+const view = raw.asArray(sdk.fixture_pointer_count());
+console.log(view.length, view[0], sdk.fixture_pointer_read_first(view));
+view[1] = 50;
+console.log(raw[1]);
+
+const bounded = sdk.fixture_pointer_bounded();
+console.log(bounded.length, bounded[1]);
+console.log(sdk.fixture_pointer_readonly()[2]);
+try {
+  console.log(bounded[3]);
+} catch (error) {
+  console.log(error.message);
+}
+try {
+  bounded.asArray(4);
+} catch (error) {
+  console.log(error.message);
+}
+
+const empty = sdk.fixture_pointer_null();
+console.log(empty.isNull(), empty.length);
+try {
+  sdk.fixture_pointer_negative();
+} catch (error) {
+  console.log(error.message);
+}

@@ -392,6 +392,7 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     const bool handleOutputVoid = comment.find("@cp3 handle_output_void") != std::string::npos;
     const bool scalarOutput = comment.find("@cp3 scalar_output_zero_success") != std::string::npos;
     const bool copyBytes = comment.find("@cp3 copy_buffer") != std::string::npos;
+    const bool pointerLength = comment.find("@cp3 pointer_length") != std::string::npos;
     const bool bufferRecord = comment.find("@cp3 buffer_record") != std::string::npos;
     const bool retainBuffer = comment.find("@cp3 retain_buffer") != std::string::npos;
     const bool releaseBuffer = comment.find("@cp3 release_buffer") != std::string::npos;
@@ -423,6 +424,20 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         const CXCursor argument = lib_.clang_Cursor_getArgument(cursor, index);
         return lib_.clang_Cursor_isNull(argument) ? std::string() : cursorSpelling(argument);
     };
+    if (pointerLength) {
+        const CXType lengthPointer = count > 0
+            ? lib_.clang_getCanonicalType(lib_.clang_getArgType(signature, count - 1)) : CXType{};
+        const CXType pointee = lib_.clang_getPointeeType(lengthPointer);
+        if (copyBytes || !isNativePointerType(out.returnType) || lengthPointer.kind != CXType_Pointer ||
+            !isIntegral(pointee) || lib_.clang_isConstQualifiedType(pointee) ||
+            lib_.clang_isVolatileQualifiedType(pointee)) {
+            rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                         "pointer_length needs an arithmetic pointer result and a final writable integer length pointer");
+            return false;
+        }
+        out.pointerLengthType = typeSpelling(pointee);
+        out.returnType = boundedNativePointerType(out.returnType);
+    }
     if (retainBuffer || releaseBuffer) {
         const auto group = annotationGroup(comment, retainBuffer ? "@cp3 retain_buffer" : "@cp3 release_buffer");
         if (group.empty() || retainBuffer == releaseBuffer || out.variadic ||
@@ -446,6 +461,7 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         return true;
     }
     for (int i = 0; i < count; ++i) {
+        if (pointerLength && i + 1 == count) continue;
         const CXType type = lib_.clang_getArgType(signature, i);
         NativeParam param;
         const std::string argName = argumentName(i);
@@ -554,10 +570,16 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                   (mapped.kind == NativeParamKind::NumberArray &&
                    !lib_.clang_isConstQualifiedType(lib_.clang_getCanonicalType(
                        lib_.clang_getPointeeType(canonical))))) && !hasNamedLength)) {
-                rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
-                             "parameter " + std::to_string(i) +
-                                 ": pointer parameter is not followed by a supported length");
-                return false;
+                const auto pointer = mapPointer(canonical, false);
+                if (!isNativePointerType(pointer.type)) {
+                    rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                                 "parameter " + std::to_string(i) +
+                                     ": pointer parameter is not followed by a supported length");
+                    return false;
+                }
+                param.type = pointer.type;
+                out.params.push_back(std::move(param));
+                continue;
             }
             const bool bytes = mapped.kind == NativeParamKind::ByteBuffer ||
                                mapped.kind == NativeParamKind::MutableByteBuffer;

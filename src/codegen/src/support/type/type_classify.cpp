@@ -409,6 +409,11 @@ CppInfo classify(const Type& raw) {
             return classifyObjectValue(t);
         }
         case TypeKind::Class:
+            if (isNativePointerType(t)) {
+                return {Shape::ClassRef, true, "::cp3::runtime::NativePointer<" +
+                    nativeTypeCpp(t.name, kNativePointerTypePrefix) + ", " +
+                    classify(t.parts.front()).cpp + (nativePointerBounded(t) ? ", true>" : ", false>"), t};
+            }
             if (isNativeClassType(t)) {
                 return {Shape::ClassRef, true, "::cp3::runtime::Ref<::" +
                     nativeTypeCpp(t.name, kNativeClassTypePrefix) + ">", t};

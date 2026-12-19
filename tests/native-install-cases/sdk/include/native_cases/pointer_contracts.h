@@ -48,6 +48,18 @@ void fixture_pointer_increment_long(long long *values, unsigned char count);
 unsigned __int128 fixture_pointer_wide_unsigned(unsigned __int128 value);
 __int128 fixture_pointer_wide_signed(__int128 value);
 
+int *fixture_pointer_values(void);
+/** @cp3 pointer_length */
+int *fixture_pointer_bounded(int *count);
+/** @cp3 pointer_length */
+const int *fixture_pointer_readonly(int *count);
+/** @cp3 pointer_length */
+int *fixture_pointer_null(int *count);
+/** @cp3 pointer_length */
+int *fixture_pointer_negative(int *count);
+int fixture_pointer_count(void);
+int fixture_pointer_read_first(const int *values);
+
 #ifdef __cplusplus
 }
 #endif
