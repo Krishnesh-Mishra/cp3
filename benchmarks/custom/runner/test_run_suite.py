@@ -12,6 +12,19 @@ from industry_results import record_tech_empower
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_invalid_flag_explains_options_in_both_launchers(self):
+        for suite in ("custom", "industry"):
+            with self.subTest(suite=suite):
+                launcher = runner.BENCHMARKS / suite / "runner" / "run_benchmark.py"
+                result = subprocess.run([sys.executable, str(launcher), "--a"],
+                                        capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("unrecognized arguments: --a", result.stderr)
+                self.assertIn("Run only these comma-separated case names", result.stderr)
+                self.assertIn("Skip these comma-separated case names", result.stderr)
+                self.assertIn("in seconds (default: 10)", " ".join(result.stderr.split()))
+                self.assertIn(f"python benchmarks/{suite}/runner/run_benchmark.py --only", result.stderr)
+
     def test_tech_empower_refreshes_one_case_without_replacing_others(self):
         with tempfile.TemporaryDirectory(dir=runner.BENCHMARKS) as folder:
             result_path = Path(folder) / "results.md"

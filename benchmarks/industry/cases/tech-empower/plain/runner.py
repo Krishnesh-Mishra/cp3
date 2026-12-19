@@ -672,11 +672,6 @@ def _session(port: int):
     return None  # caller falls back to fresh _http_get calls
 
 
-def _find_k6() -> str | None:
-    """k6 binary from $K6_PATH when set, else PATH; None when unavailable."""
-    return os.environ.get("K6_PATH") or shutil.which("k6") or None
-
-
 def _parse_k6_summary(summary, seconds: float):
     """(rps, requests, failed) from a k6 --summary-export dict, or None.
 
@@ -759,9 +754,9 @@ def _run_k6_load(port: int, seconds: float, concurrency: int):
     tripping) with a parseable summary still returns the parsed
     numbers, so its failed requests count as errors.
     """
-    k6 = _find_k6()
+    k6 = benchlib.find_k6()
     if not k6:
-        return None, 0, 0, "k6 not available"
+        return None, 0, 0, "k6 not found (set K6_PATH or put k6 on PATH)"
     script = _case_dir() / "load" / "k6.js"
     if not script.is_file():
         return None, 0, 0, f"k6 script missing: {script}"
@@ -963,7 +958,8 @@ def run_trial(language: str, case_dir: Path, args) -> dict:
         proc = subprocess.Popen(
             make_argv(port), stdout=log_handle, stderr=subprocess.STDOUT,
             env=env, cwd=str(case_dir),
-            start_new_session=(os.name != "nt"))
+            start_new_session=os.name != "nt",
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0)
         sampler_cls = getattr(benchlib, "RssSampler", None)
         if sampler_cls is not None:
             sampler = sampler_cls(proc.pid)
@@ -1104,4 +1100,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(benchlib.run_interruptible(main))

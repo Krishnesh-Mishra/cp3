@@ -939,7 +939,8 @@ def _start_postgres(case_dir: Path,
     # degrades to the build-only unavailable rows. The lifecycle
     # object (when given) records the entry probe taken inside
     # _ensure_docker_daemon, before any start attempt.
-    ensure_error = _ensure_docker_daemon(docker, lifecycle=_lifecycle)
+    with benchlib.finish_docker_start():
+        ensure_error = _ensure_docker_daemon(docker, lifecycle=_lifecycle)
     if ensure_error is not None:
         return None, None, ensure_error, False
 
@@ -988,14 +989,17 @@ def _start_postgres(case_dir: Path,
     print(f"docker: starting {name} ({CONTAINER_IMAGE}) on "
           f"127.0.0.1:{pg_port}", file=sys.stderr, flush=True)
     try:
-        run = subprocess.run(
-            [docker, "run", "-d", "--name", name,
-             "-p", f"127.0.0.1:{pg_port}:5432",
-             "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
-             "-e", f"POSTGRES_DB={DB_NAME}",
-             "-e", f"POSTGRES_USER={DB_USER}",
-             CONTAINER_IMAGE],
-            capture_output=True, text=True, timeout=180)
+        with benchlib.finish_docker_start():
+            run = subprocess.run(
+                [docker, "run", "-d", "--name", name,
+                 "-p", f"127.0.0.1:{pg_port}:5432",
+                 "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
+                 "-e", f"POSTGRES_DB={DB_NAME}",
+                 "-e", f"POSTGRES_USER={DB_USER}",
+                 CONTAINER_IMAGE],
+                capture_output=True, text=True, timeout=180,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+                start_new_session=os.name != "nt")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return name, pg_port, f"docker run failed: {exc}", True
     # From here on the name passed the collision check, so any container
@@ -1058,19 +1062,7 @@ def _stop_postgres(name: str | None, created: bool) -> None:
     if not name or not created:
         return
     docker = shutil.which("docker") or "docker"
-    print(f"docker: removing {name}", file=sys.stderr, flush=True)
-    try:
-        removed = subprocess.run([docker, "rm", "-f", name],
-                                 capture_output=True, text=True, timeout=60,
-                                 check=False)
-        if removed.returncode == 0:
-            print(f"docker: removed {name}", file=sys.stderr, flush=True)
-        else:
-            print(f"docker: removing {name} failed: "
-                  f"{_docker_diag(removed)}", file=sys.stderr, flush=True)
-    except Exception as exc:
-        print(f"docker: removing {name} failed: {exc}",
-              file=sys.stderr, flush=True)
+    benchlib.remove_benchmark_container(docker, name)
 
 
 def _remove_container(name: str | None, created: bool) -> None:
@@ -1115,11 +1107,14 @@ def _start_redis(_pending_created: list | None = None
     print(f"docker: starting {name} ({REDIS_CONTAINER_IMAGE}) on "
           f"127.0.0.1:{redis_port}", file=sys.stderr, flush=True)
     try:
-        run = subprocess.run(
-            [docker, "run", "-d", "--name", name,
-             "-p", f"127.0.0.1:{redis_port}:6379",
-             REDIS_CONTAINER_IMAGE],
-            capture_output=True, text=True, timeout=180)
+        with benchlib.finish_docker_start():
+            run = subprocess.run(
+                [docker, "run", "-d", "--name", name,
+                 "-p", f"127.0.0.1:{redis_port}:6379",
+                 REDIS_CONTAINER_IMAGE],
+                capture_output=True, text=True, timeout=180,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+                start_new_session=os.name != "nt")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return name, redis_port, f"docker run failed: {exc}", True
     if run.returncode != 0:
@@ -1390,11 +1385,6 @@ def _session(port: int):
     return None  # caller falls back to fresh _http_get calls
 
 
-def _find_k6() -> str | None:
-    """k6 binary from $K6_PATH when set, else PATH; None when unavailable."""
-    return os.environ.get("K6_PATH") or shutil.which("k6") or None
-
-
 def _parse_k6_summary(summary, seconds: float):
     """(rps, requests, failed) from a k6 --summary-export dict, or None.
 
@@ -1477,9 +1467,9 @@ def _run_k6_load(port: int, seconds: float, concurrency: int):
     tripping) with a parseable summary still returns the parsed
     numbers, so its failed requests count as errors.
     """
-    k6 = _find_k6()
+    k6 = benchlib.find_k6()
     if not k6:
-        return None, 0, 0, "k6 not available"
+        return None, 0, 0, "k6 not found (set K6_PATH or put k6 on PATH)"
     script = _case_dir() / "load" / "k6.js"
     if not script.is_file():
         return None, 0, 0, f"k6 script missing: {script}"
@@ -1703,7 +1693,8 @@ def run_trial(language: str, case_dir: Path, args,
         proc = subprocess.Popen(
             make_argv(port), stdout=log_handle, stderr=subprocess.STDOUT,
             env=env, cwd=str(case_dir),
-            start_new_session=(os.name != "nt"))
+            start_new_session=os.name != "nt",
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0)
         sampler_cls = getattr(benchlib, "RssSampler", None)
         if sampler_cls is not None:
             sampler = sampler_cls(proc.pid)
@@ -1919,4 +1910,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(benchlib.run_interruptible(main))

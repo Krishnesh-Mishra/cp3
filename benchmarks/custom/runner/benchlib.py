@@ -82,6 +82,7 @@ import textwrap
 import threading
 import time
 import urllib.request
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -1015,6 +1016,90 @@ def try_cp3_build(entry: Path) -> tuple[bool, str]:
     if executable.is_file():
         return True, str(executable)
     return False, f"build succeeded but {executable} was not found"
+
+
+def run_interruptible(run) -> int:
+    """Let finally blocks finish after the first console interrupt."""
+    report = not os.environ.get("BENCH_RUN_ID")
+    signals = [signal.SIGINT]
+    if os.name == "nt":
+        signals.append(signal.SIGBREAK)
+    previous = {sig: signal.getsignal(sig) for sig in signals}
+
+    def interrupt(_signum, _frame):
+        for sig in signals:
+            signal.signal(sig, signal.SIG_IGN)
+        if report:
+            print("[runner] Shutting down. Waiting for benchmark cleanup...", flush=True)
+        raise KeyboardInterrupt
+
+    try:
+        for sig in signals:
+            signal.signal(sig, interrupt)
+        return run()
+    except KeyboardInterrupt:
+        if report:
+            print("[runner] Benchmark cancelled.", flush=True)
+        return 130
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def find_k6() -> str | None:
+    """Resolve the explicit override, PATH, or a repository-local installation."""
+    name = "k6.exe" if os.name == "nt" else "k6"
+    configured = os.environ.get("K6_PATH") or shutil.which(name)
+    local = ROOT / "build" / "tools" / "k6" / name
+    return configured or (str(local) if local.is_file() else None)
+
+
+@contextmanager
+def finish_docker_start():
+    """Finish a Docker start request before unwinding to container cleanup."""
+    signals = [signal.SIGINT]
+    if os.name == "nt":
+        signals.append(signal.SIGBREAK)
+    previous = {sig: signal.getsignal(sig) for sig in signals}
+    pending = None
+
+    def defer(signum, _frame):
+        nonlocal pending
+        pending = signum
+
+    try:
+        for sig in signals:
+            signal.signal(sig, defer)
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+        if pending is not None:
+            handler = previous[pending]
+            if callable(handler):
+                handler(pending, None)
+            else:
+                raise KeyboardInterrupt
+
+
+def remove_benchmark_container(docker: str, name: str) -> None:
+    """Stop and remove an owned container and its anonymous volumes."""
+    print(f"docker: stopping {name}", file=sys.stderr, flush=True)
+    try:
+        subprocess.run([docker, "stop", "-t", "5", name],
+                       capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"docker: stopping {name} failed: {exc}", file=sys.stderr, flush=True)
+    try:
+        removed = subprocess.run([docker, "rm", "-f", "-v", name],
+                                 capture_output=True, text=True, timeout=30)
+        if removed.returncode == 0:
+            print(f"docker: removed {name}", file=sys.stderr, flush=True)
+        elif "No such container" not in removed.stderr:
+            print(f"docker: removing {name} failed: {removed.stderr.strip()}",
+                  file=sys.stderr, flush=True)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"docker: removing {name} failed: {exc}", file=sys.stderr, flush=True)
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:
@@ -3114,31 +3199,32 @@ def preflight_cp3c(path: Path | None) -> tuple[bool, str]:
         return False, "not found"
     if not Path(path).is_file():
         return False, f"not found at {path}"
-    import tempfile
-    tmpdir = Path(tempfile.mkdtemp(prefix="cp3-bench-preflight-"))
-    probe = tmpdir / "preflight.cp3"
     try:
-        probe.write_text(
-            'import console from "std/console";\nconsole.log("Hello World");\n',
-            encoding="utf-8")
-    except OSError as exc:
-        return False, f"could not write probe ({exc})"
-    try:
-        import subprocess
-        proc = subprocess.run(
-            [str(path), "run", str(probe)],
-            capture_output=True,
-            timeout=300,
-        )
+        with tempfile.TemporaryDirectory(prefix="cp3-bench-preflight-") as tmpdir:
+            probe = Path(tmpdir) / "preflight.cp3"
+            probe.write_text(
+                'import console from "std/console";\nconsole.log("Hello World");\n',
+                encoding="utf-8")
+            with subprocess.Popen(
+                [str(path), "run", str(probe)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+                start_new_session=os.name != "nt",
+            ) as proc:
+                try:
+                    stdout, stderr = proc.communicate(timeout=300)
+                except (KeyboardInterrupt, subprocess.TimeoutExpired):
+                    kill_process_tree(proc)
+                    raise
     except subprocess.TimeoutExpired:
         return False, "probe timed out after 300s"
     except OSError as exc:
         return False, f"probe failed to start ({exc})"
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout or b"").decode("utf-8", "replace").strip()
+        tail = (stderr or stdout or b"").decode("utf-8", "replace").strip()
         tail = tail.splitlines()[-1] if tail else "no output"
         return False, f"probe exited {proc.returncode} ({tail})"
-    out = proc.stdout.decode("utf-8", "replace")
+    out = stdout.decode("utf-8", "replace")
     if out.strip() != "Hello World":
         return False, f"probe printed {out.strip()!r} instead of 'Hello World'"
     return True, ""

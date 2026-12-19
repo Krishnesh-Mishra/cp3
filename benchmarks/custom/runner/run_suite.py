@@ -22,15 +22,17 @@ Case runner protocol:
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import os
 import platform
+import queue
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -47,7 +49,11 @@ TASK_ALIASES = {"parallel-array-sort": "array-parallel-sort"}
 ARTIFACT_DIRS = {".cp3", ".cache", "target", "__pycache__", ".bench-build"}
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}-[0-9a-f]+$")
 
-CURRENT_PROC: subprocess.Popen | None = None
+
+class SuiteArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_help(sys.stderr)
+        self.exit(2, f"\n{self.prog}: error: {message}\n")
 
 
 class Case:
@@ -171,20 +177,39 @@ def _forward_flags(args) -> list[str]:
 
 def run_case(case: Case, flags: list[str], env_extra: dict, index: int, total: int):
     """Spawn one case runner, stream its state lines, return its RESULT dict."""
-    global CURRENT_PROC
-    print(f"  [{index}/{total}] {case.relpath}", flush=True)
     env = dict(os.environ)
     env.update(env_extra)
+    env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONPATH"] = str(HERE) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     result = None
-    CURRENT_PROC = subprocess.Popen(
+    proc = subprocess.Popen(
         [sys.executable, str(case.runner), *flags],
         cwd=str(Path(env_extra["BENCH_CASE_DIR"])),
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        bufsize=1, env=env)
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+        bufsize=1, env=env,
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+        start_new_session=os.name != "nt")
+    lines = queue.Queue()
+
+    def read_output():
+        try:
+            with proc.stdout:
+                for line in proc.stdout:
+                    lines.put(line)
+        finally:
+            lines.put(None)
+
+    # A blocking pipe read on Windows can delay Ctrl+C until the child speaks.
+    threading.Thread(target=read_output, daemon=True).start()
     try:
-        assert CURRENT_PROC.stdout is not None
-        for line in CURRENT_PROC.stdout:
+        print(f"  [{index}/{total}] {case.relpath}", flush=True)
+        while True:
+            try:
+                line = lines.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if line is None:
+                break
             text = line.rstrip("\n")
             if text.startswith("RESULT "):
                 try:
@@ -201,44 +226,89 @@ def run_case(case: Case, flags: list[str], env_extra: dict, index: int, total: i
                       flush=True)
             elif text.strip():
                 print(f"  | {text}", flush=True)
-        CURRENT_PROC.wait()
-    finally:
-        CURRENT_PROC = None
+        proc.wait()
+    except KeyboardInterrupt:
+        try:
+            if proc.poll() is None:
+                proc.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT)
+        except OSError as exc:
+            print(f"[runner] Could not signal the benchmark: {exc}", flush=True)
+
+        # Docker creation and teardown both have their own bounded waits.
+        deadline = time.monotonic() + 480
+        while True:
+            if time.monotonic() >= deadline:
+                break
+            try:
+                line = lines.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if line is None:
+                break
+            if not line.startswith("RESULT "):
+                print(f"  | {line.rstrip()}", flush=True)
+        try:
+            proc.wait(timeout=max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            print("[runner] Benchmark cleanup timed out. Check for leftover resources.", flush=True)
+            bl.kill_process_tree(proc)
+        raise
     return result
 
 
 def main(root_name: str = "custom") -> int:
-    parser = argparse.ArgumentParser(
-        description=f"{root_name} benchmark comparison suite")
-    parser.add_argument("--list", action="store_true", help="list discovered cases without running them")
-    parser.add_argument("--only", default="",
-                        help="comma list of case names or paths (e.g. compute-single, compute/compute-single)")
-    parser.add_argument("--except", dest="skip", default="",
-                        help="comma list of cases to skip (same names as --only)")
-    parser.add_argument("--seconds", type=float, default=10.0, help="throughput phase seconds per server")
-    parser.add_argument("--concurrency", type=int, default=8, help="throughput phase connections")
+    return bl.run_interruptible(lambda: _run_suite(root_name))
+
+
+def _run_suite(root_name: str) -> int:
+    only, excluded = (
+        ("tech-empower/cache,tech-empower/postgres", "tech-empower/cache")
+        if root_name == "industry"
+        else ("compute/hello-world,network/health-server", "compute/hello-world")
+    )
+    command = f"python benchmarks/{root_name}/runner/run_benchmark.py"
+    suite = "TechEmpower" if root_name == "industry" else "custom"
+    parser = SuiteArgumentParser(
+        description=f"Run the {suite} benchmark suite. All its cases run by default.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+        epilog=(f"Examples (from the repository root):\n"
+                f"  {command} --list\n"
+                f"  {command} --only {only} --reps 3 --seconds 10\n"
+                f"  {command} --except {excluded}"),
+    )
+    parser.add_argument("--list", action="store_true",
+                        help="Show available cases and exit before building or running them.")
+    parser.add_argument("--only", metavar="CASES", default="",
+                        help="Run only these comma-separated case names or category/case paths. Use --list to find paths.")
+    parser.add_argument("--except", dest="skip", metavar="CASES", default="",
+                        help="Skip these comma-separated case names or paths, including any selected by --only.")
+    parser.add_argument("--seconds", type=float, default=10.0,
+                        help="How long each HTTP throughput measurement runs, in seconds (default: 10).")
+    parser.add_argument("--concurrency", type=int, default=8,
+                        help="Concurrent HTTP load (k6 virtual users or client connections, default: 8).")
     parser.add_argument("--clients", type=int, default=4,
-                        help="client OS processes for the multicore server row (default 4)")
+                        help="Load-generator processes for custom multicore HTTP cases (default: 4).")
     parser.add_argument("--single-clients", type=int, default=2,
-                        help="client OS processes for the single-core server row (default 2)")
-    parser.add_argument("--latency", type=int, default=300, help="latency phase request count")
-    parser.add_argument("--warmup", type=int, default=100, help="warmup requests before measuring")
+                        help="Load-generator processes for custom single-core HTTP cases (default: 2).")
+    parser.add_argument("--latency", type=int, default=300,
+                        help="Requests sent separately to measure HTTP latency (default: 300).")
+    parser.add_argument("--warmup", type=int, default=100,
+                        help="HTTP requests sent before the timed measurements (default: 100).")
     parser.add_argument("--reps", type=bl.positive_int, default=15,
-                        help="independent measured runs per test/language (default: 15)")
+                        help="Measured runs per case and language. The summary reports the median (default: 15).")
     parser.add_argument("--hello-reps", type=bl.positive_int, default=None,
-                        help="optional hello-world override; otherwise uses --reps")
+                        help="Override --reps for the custom Hello World case only.")
     parser.add_argument("--show-runs", action="store_true",
-                        help="also show raw repetitions, variants and build details")
+                        help="Show individual measurements, implementation variants, and build details in the summary.")
     parser.add_argument("--churn-scale", default="default",
-                        help="string-churn scale: default, stress or a positive integer")
-    parser.add_argument("--cp3c", default=None,
-                        help="path to cp3c (default: the platform's canonical build "
-                             "tree — build/windows-release/bin/cp3c.exe on Windows, "
-                             "build/linux-release/bin/cp3c elsewhere; auto-built if missing)")
+                        help="Set the custom string-churn workload to default, stress, or a positive iteration count.")
+    parser.add_argument("--cp3c", metavar="PATH", default=None,
+                        help="Use this CP3 compiler executable. By default, find or build the platform's release compiler.")
     parser.add_argument("--strict", action="store_true",
-                        help="exit 1 when the performance gate prints any WARN or BIG WARN")
-    parser.add_argument("--results", default="",
-                        help="directory to tee the raw output into (run.txt + meta.txt)")
+                        help="Exit with code 1 if the performance checks report any warning.")
+    parser.add_argument("--results", metavar="DIR", default="",
+                        help="Also save console output to run.txt and run settings to meta.txt in this directory.")
     args = parser.parse_args()
     cases = discover_cases((root_name,))
     if args.list:
@@ -412,13 +482,20 @@ def main(root_name: str = "custom") -> int:
         if results_log is not None:
             sys.stdout = original_stdout
             results_log.close()
-        # Prune run dirs older than the seed source (keep current + seed).
-        keep = {run_dir.name, seed_dir.name} if seed_dir else {run_dir.name}
-        for old in cache_root.iterdir():
-            if old.is_dir() and RUN_ID_RE.match(old.name) and old.name not in keep:
-                shutil.rmtree(old, ignore_errors=True)
+        if completed:
+            # Prune run dirs older than the seed source (keep current + seed).
+            keep = {run_dir.name, seed_dir.name} if seed_dir else {run_dir.name}
+            for old in cache_root.iterdir():
+                if old.is_dir() and RUN_ID_RE.match(old.name) and old.name not in keep:
+                    shutil.rmtree(old, ignore_errors=True)
+        else:
+            try:
+                shutil.rmtree(run_dir)
+            except OSError as exc:
+                print(f"[runner] Could not remove the cancelled run cache {run_dir}: {exc}",
+                      file=original_stdout, flush=True)
         bl.ALL_TASKS = [c.name for c in cases]
-        if root_name == "custom" and bl.TASK_SECTIONS:
+        if completed and root_name == "custom" and bl.TASK_SECTIONS:
             try:
                 bl.write_task_sections(bl.TASK_SECTIONS, sys.argv)
             except Exception as exc:
@@ -431,12 +508,4 @@ def main(root_name: str = "custom") -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except KeyboardInterrupt:
-        if CURRENT_PROC is not None:
-            try:
-                CURRENT_PROC.kill()
-            except OSError:
-                pass
-        sys.exit(130)
+    sys.exit(main())
