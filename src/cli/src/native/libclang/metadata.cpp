@@ -100,6 +100,8 @@ std::string paramKindName(NativeParamKind kind) {
         case NativeParamKind::StringArray: return "stringArray";
         case NativeParamKind::HandleArray: return "handleArray";
         case NativeParamKind::CppSequence: return "cppSequence";
+        case NativeParamKind::CppSharedPointer: return "cppSharedPointer";
+        case NativeParamKind::CppReference: return "cppReference";
         case NativeParamKind::PointerArguments: return "pointerArguments";
         default: return "value";
     }
@@ -177,6 +179,9 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
         out += inner + "\"queuedCallbackStopCpp\": " + jsonQuote(fn.queuedCallbackStopCpp) + ",\n";
     }
     out += inner + "\"isStatic\": " + (fn.isStatic ? "true" : "false") + ",\n";
+    if (fn.isConst) out += inner + "\"isConst\": true,\n";
+    if (fn.returnsReference) out += inner + "\"returnsReference\": true,\n";
+    if (fn.returnsSmartPointer) out += inner + "\"returnsSmartPointer\": true,\n";
     out += inner + "\"params\": [";
     if (!fn.params.empty()) {
         out += "\n";

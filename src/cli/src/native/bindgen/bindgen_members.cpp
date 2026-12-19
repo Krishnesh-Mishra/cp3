@@ -450,6 +450,7 @@ void Binder::collectMethod(ClassDecl& decl, CXCursor cursor) {
     fn.cppName = name;
     fn.cppDeclaration = cursorDeclaration(cursor);
     fn.isStatic = lib_.clang_CXXMethod_isStatic(cursor) != 0;
+    fn.isConst = lib_.clang_CXXMethod_isConst(cursor) != 0;
     if (!collectSignature(cursor, fn)) return;
     const auto overload = std::find_if(decl.model.methods.begin(), decl.model.methods.end(),
         [&](const NativeFunction& other) { return other.name == fn.name && other.isStatic == fn.isStatic; });
@@ -499,6 +500,8 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     } else {
         out.returnType = mappedTypeOf(ret);
         out.returnsCStr = ret.returnsCStr;
+        out.returnsReference = ret.returnsReference;
+        out.returnsSmartPointer = ret.returnsSmartPointer;
     }
 
     const CXType signature = lib_.clang_getCursorType(cursor);
@@ -713,7 +716,8 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         if (mapped.kind == NativeParamKind::CStr || mapped.kind == NativeParamKind::CppSequence) {
             param.cppType = mapped.cppType;
         }
-        if (isNativeClassType(param.type) || isNativeRecordType(param.type)) {
+        if ((param.kind == NativeParamKind::Value || param.kind == NativeParamKind::CppReference) &&
+            (isNativeClassType(param.type) || isNativeRecordType(param.type))) {
             param.implicitFrom = convertingObjectTypes(type);
         }
         out.params.push_back(std::move(param));

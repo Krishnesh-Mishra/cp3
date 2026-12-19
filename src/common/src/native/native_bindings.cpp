@@ -4,6 +4,7 @@
 // OWNERSHIP: common module. Implements cp3/native_bindings.hpp.
 // =============================================================================
 #include "cp3/host/native_bindings.hpp"
+#include <algorithm>
 #include "cp3/host/native_types.hpp"
 
 #include "cp3/core/ast.hpp"
@@ -147,11 +148,16 @@ std::string nativeTypeModule(const Type& t) {
 
 const NativeFunction* findNativeClassMethod(const NativeModule& module, const Type& receiver,
                                            const std::string& name) {
-    if (!isNativeClassType(receiver) || nativeTypeModule(receiver) != module.id) return nullptr;
-    const auto cpp = nativeTypeCpp(receiver.name, kNativeClassTypePrefix);
+    if ((!isNativeClassType(receiver) && !isNativeHandleType(receiver)) || nativeTypeModule(receiver) != module.id) return nullptr;
+    auto cpp = nativeTypeCpp(receiver.name, isNativeHandleType(receiver) ? kNativeHandleTypePrefix : kNativeClassTypePrefix);
+    const bool readOnly = cpp.ends_with(" const");
+    if (readOnly) cpp.resize(cpp.size() - 6);
     for (const auto& cls : module.classes) {
         if (cls.cppQualified != cpp) continue;
-        return cls.findMethod(name, false);
+        const auto* method = cls.findMethod(name, false);
+        if (method && (!readOnly || method->isConst ||
+            std::any_of(method->overloads.begin(), method->overloads.end(), [](const auto& candidate) { return candidate.isConst; }))) return method;
+        break;
     }
     return nullptr;
 }
@@ -172,12 +178,22 @@ std::string_view nativeTypedArrayName(const NativeParam& param) {
 }
 
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual) {
+    if ((isNativeClassType(actual) || isNativeRecordType(actual)) && isNativeHandleType(param.type) &&
+        nativeTypeModule(param.type) == nativeTypeModule(actual)) {
+        const auto cpp = nativeTypeCpp(actual.name, isNativeRecordType(actual) ? kNativeRecordTypePrefix : kNativeClassTypePrefix);
+        const auto expected = nativeTypeCpp(param.type.name, kNativeHandleTypePrefix);
+        return cpp == expected || cpp + " const" == expected;
+    }
     if (!isNativeHandleType(actual) ||
         nativeTypeModule(param.type) != nativeTypeModule(actual)) return false;
     const std::string cpp = nativeTypeCpp(actual.name, kNativeHandleTypePrefix);
     if (param.kind == NativeParamKind::RecordPointer) {
         const std::string pointee = nativeTypeCpp(param.type.name, kNativeRecordTypePrefix);
         return cpp == pointee || (cpp == pointee + " const" && param.cppPointer == cpp);
+    }
+    if (param.kind == NativeParamKind::CppReference) {
+        const auto pointee = nativeTypeCpp(param.type.name, isNativeRecordType(param.type) ? kNativeRecordTypePrefix : kNativeClassTypePrefix);
+        return cpp == pointee || (cpp == pointee + " const" && param.cppType.find("const") != std::string::npos);
     }
     if (!isNativeHandleType(param.type)) return false;
     const std::string expected = nativeTypeCpp(param.type.name, kNativeHandleTypePrefix);

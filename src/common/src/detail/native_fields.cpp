@@ -69,6 +69,8 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "stringArray") return NativeParamKind::StringArray;
     if (name == "handleArray") return NativeParamKind::HandleArray;
     if (name == "cppSequence") return NativeParamKind::CppSequence;
+    if (name == "cppSharedPointer") return NativeParamKind::CppSharedPointer;
+    if (name == "cppReference") return NativeParamKind::CppReference;
     if (name == "pointerArguments") return NativeParamKind::PointerArguments;
     return NativeParamKind::Value;
 }
@@ -307,6 +309,14 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "returnsCStr", out.returnsCStr);
     boolFlag(node, "isStatic", out.isStatic);
+    boolFlag(node, "isConst", out.isConst);
+    boolFlag(node, "returnsReference", out.returnsReference);
+    boolFlag(node, "returnsSmartPointer", out.returnsSmartPointer);
+    if ((out.returnsReference && !isNativeHandleType(out.returnType)) ||
+        (out.returnsSmartPointer && !isNativeClassType(out.returnType) && !isNativeRecordType(out.returnType))) {
+        err.message = "native reference or smart-pointer result has inconsistent metadata";
+        return false;
+    }
     boolFlag(node, "scalarOutput", out.scalarOutput);
     stringField(node, "scalarOutputType", out.scalarOutputType);
     stringField(node, "pointerLengthType", out.pointerLengthType);

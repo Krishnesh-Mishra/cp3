@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <array>
 #include <vector>
+#include <memory>
 
 namespace fixture {
 
@@ -61,6 +62,27 @@ inline int vector_sum(const std::vector<int>& values) {
 }
 inline std::array<double, 2> pair_values() { return {1.25, 2.5}; }
 inline double pair_sum(std::array<double, 2> values) { return values[0] + values[1]; }
+
+inline std::shared_ptr<Value> shared_value(int value) { return std::make_shared<Value>(value); }
+inline std::unique_ptr<Value> unique_value(int value) { return std::make_unique<Value>(value); }
+inline std::shared_ptr<Value> retained;
+inline void retain_value(const std::shared_ptr<Value>& value) { retained = value; }
+inline void release_value() { retained.reset(); }
+inline Value* borrow_value(Value& value) { return &value; }
+inline Value& reference_value(Value& value) { return value; }
+inline const Value& readonly_value(const Value& value) { return value; }
+inline int pointer_value(const Value* value) { return value->read(); }
+inline Value* null_value() { return nullptr; }
+
+class LeftBase { protected: int left_ = 3; };
+class RightBase { protected: int right_ = 5; };
+class Combined : public LeftBase, public RightBase {
+public:
+    explicit Combined(int additional) : additional_(additional) {}
+    int total() const { return left_ + right_ + additional_; }
+private:
+    int additional_;
+};
 
 inline int read_value(const Value& value) {
     return value.read();

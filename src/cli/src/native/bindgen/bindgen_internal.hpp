@@ -42,6 +42,8 @@ struct MappedType {
     bool ok = false;
     bool rawPointer = false;
     bool returnsCStr = false;
+    bool returnsReference = false;
+    bool returnsSmartPointer = false;
     Type type;
     NativeParamKind kind = NativeParamKind::Value;
     std::string cppType;

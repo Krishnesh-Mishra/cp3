@@ -1,0 +1,6 @@
+{
+  "binding": "cpp_values",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["native value has no member 'write'"] }
+}

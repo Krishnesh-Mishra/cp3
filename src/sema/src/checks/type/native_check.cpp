@@ -336,8 +336,9 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         }
     }
     const auto selectOverload = [&](const NativeFunction& first, std::span<const NativeFunction> others,
-                                    std::size_t skip = 0) -> const NativeFunction* {
-        if (others.empty()) return &first;
+                                    std::size_t skip = 0, bool classReceiver = false,
+                                    bool readOnly = false) -> const NativeFunction* {
+        if (others.empty() && (!readOnly || first.isConst)) return &first;
         struct Match {
             const NativeFunction* fn;
             std::size_t index;
@@ -351,6 +352,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         std::vector<Match> viable;
         for (std::size_t i = 0; i <= others.size(); ++i) {
             const auto& fn = i == 0 ? first : others[i - 1];
+            if (readOnly && !fn.isConst) continue;
             const auto arity = arguments.size() + skip;
             if (arity < fn.requiredArgs() || arity > fn.params.size() || fn.variadic) continue;
             Match match{&fn, i, {}};
@@ -366,7 +368,10 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
                     match.ranks.push_back(3);
                 } else break;
             }
-            if (match.ranks.size() == arguments.size()) viable.push_back(std::move(match));
+            if (match.ranks.size() == arguments.size()) {
+                if (classReceiver) match.ranks.push_back(fn.isConst && !readOnly ? 1 : 0);
+                viable.push_back(std::move(match));
+            }
         }
         const auto dominates = [](const Match& lhs, const Match& rhs) {
             bool better = false;
@@ -443,16 +448,18 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         }
     }
     const auto receiverType = out_.nodeTypes.find(m.object->nodeId);
-    if (receiverType != out_.nodeTypes.end() && isNativeClassType(receiverType->second)) {
+    if (receiverType != out_.nodeTypes.end() &&
+        (isNativeClassType(receiverType->second) || isNativeHandleType(receiverType->second))) {
+        const bool readOnly = isNativeHandleType(receiverType->second) && receiverType->second.name.ends_with(" const");
         for (const auto& binding : options_.nativeBindings) {
             const auto* method = findNativeClassMethod(binding.module, receiverType->second, m.property);
             if (!method) continue;
-            const auto* selected = selectOverload(*method, method->overloads);
+            const auto* selected = selectOverload(*method, method->overloads, 0, true, readOnly);
             if (selected) checkNativeCall(call, *selected);
             out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
             return true;
         }
-        return false;
+        if (isNativeClassType(receiverType->second)) return false;
     }
     if (m.object->kind != NodeKind::Identifier) return false;
     const auto& id = static_cast<const Identifier&>(*m.object);

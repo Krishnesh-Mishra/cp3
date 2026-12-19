@@ -305,6 +305,11 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                 }
                 return field->type;
             }
+            if (const auto* method = findNativeClassMethod(binding.module, ot, prop)) {
+                std::vector<Type> params;
+                for (const auto& param : method->params) params.push_back(param.type);
+                return Type::function(std::move(params), nativeCallResult(*method));
+            }
             if (const auto* method = findNativeMethod(binding.module, ot, prop)) {
                 std::vector<Type> params;
                 for (std::size_t i = 1; i < method->params.size(); ++i) {

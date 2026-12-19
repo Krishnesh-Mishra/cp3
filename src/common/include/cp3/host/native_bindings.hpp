@@ -50,6 +50,8 @@ enum class NativeParamKind {
     StringArray,
     HandleArray,
     CppSequence,
+    CppSharedPointer,
+    CppReference,
     PointerArguments,
 };
 
@@ -120,6 +122,9 @@ struct NativeFunction {
     std::string unionOutput;
     std::vector<NativeUnionCase> unionCases;
     bool isStatic = false;  // class method callable without a receiver
+    bool isConst = false;
+    bool returnsReference = false;
+    bool returnsSmartPointer = false;
     // Optional source declaration excerpt for editor display.
     std::string cppDeclaration;
     // The C spelling of a hidden length output for a borrowed pointer result.

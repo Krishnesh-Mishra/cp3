@@ -1,0 +1,27 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+{
+  const shared = sdk.shared_value(10);
+  const unique = sdk.unique_value(20);
+  sdk.retain_value(shared);
+  console.log(shared.read(), unique.read(), sdk.live_values());
+  const borrowed = sdk.borrow_value(unique);
+  borrowed.write(45);
+  const reference = sdk.reference_value(unique);
+  reference.increment(5);
+  const readonly = sdk.readonly_value(unique);
+  console.log(readonly.read(), sdk.read_value(readonly), sdk.pointer_value(unique));
+  const combined = sdk.Combined(9);
+  console.log(combined.total());
+  const missing = sdk.null_value();
+  console.log(missing.isNull());
+  try {
+    missing.read();
+  } catch (error) {
+    console.log(error.message);
+  }
+}
+console.log(sdk.live_values());
+sdk.release_value();
+console.log(sdk.live_values());

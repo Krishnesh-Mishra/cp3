@@ -1,0 +1,5 @@
+import native "cpp_values" as sdk;
+
+const owned = sdk.unique_value(10);
+const view = sdk.readonly_value(owned);
+view.write(3);

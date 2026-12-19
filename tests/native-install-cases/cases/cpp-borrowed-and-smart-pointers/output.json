@@ -1,0 +1,6 @@
+{
+  "binding": "cpp_values",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "10 20 2\n50 50 50\n17\ntrue\ncannot access a null native record\n1\n0\n"
+}

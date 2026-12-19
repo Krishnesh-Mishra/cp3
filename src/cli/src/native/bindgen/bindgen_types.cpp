@@ -142,6 +142,20 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
     if (sequence.kind == CXType_Record) {
         const auto spelling = typeSpelling(sequence);
         const auto bare = std::string_view(spelling).substr(spelling.starts_with("const ") ? 6u : 0u);
+        const bool shared = bare.starts_with("std::shared_ptr<");
+        const bool unique = bare.starts_with("std::unique_ptr<");
+        if (shared || (unique && !parameter && type.kind != CXType_LValueReference)) {
+            const auto pointee = lib_.clang_getCanonicalType(lib_.clang_Type_getTemplateArgumentAsType(sequence, 0));
+            if (pointee.kind == CXType_Record && !lib_.clang_isConstQualifiedType(pointee)) {
+                mapped = mapRecord(pointee);
+                if (mapped.ok) {
+                    mapped.kind = NativeParamKind::CppSharedPointer;
+                    mapped.returnsSmartPointer = !parameter;
+                    mapped.cppType = std::string(bare);
+                    return mapped;
+                }
+            }
+        }
         if (bare.starts_with("std::vector<") || bare.starts_with("std::array<")) {
             const auto element = mapType(lib_.clang_Type_getTemplateArgumentAsType(sequence, 0), false);
             if (element.ok && (element.type.isNative() || element.type.isNumber() ||
@@ -262,7 +276,7 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         const auto found = classIndex_.find(cpp);
         const auto kind = lib_.clang_getCursorKind(decl);
         if (found != classIndex_.end() && !classes_[found->second].rejected &&
-            (kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl)) {
+            (kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl || kind == CXCursor_ClassDecl)) {
             const auto& model = classes_[found->second].model;
             mapped.ok = true;
             mapped.cppType = spelling;
@@ -364,7 +378,21 @@ MappedType Binder::mapReference(CXType type, bool parameter) const {
         const auto target = lib_.clang_getCanonicalType(pointee);
         if (parameter && type.kind == CXType_LValueReference && target.kind == CXType_Record &&
             !lib_.clang_isVolatileQualifiedType(target)) {
-            return mapRecord(target);
+            mapped = mapRecord(target);
+            if (mapped.ok) mapped.kind = NativeParamKind::CppReference;
+            return mapped;
+        }
+        if (!parameter && type.kind == CXType_LValueReference && target.kind == CXType_Record &&
+            !lib_.clang_isVolatileQualifiedType(target)) {
+            const auto cpp = qualifiedName(lib_.clang_getTypeDeclaration(target));
+            const auto found = classIndex_.find(cpp);
+            if (found != classIndex_.end() && !classes_[found->second].rejected) {
+                mapped.ok = true;
+                mapped.returnsReference = true;
+                mapped.type = nativeHandleType(module_.id, cpp + (lib_.clang_isConstQualifiedType(target) ? " const" : ""));
+                mapped.cppType = spelling;
+                return mapped;
+            }
         }
         mapped.reason = "reference type '" + spelling +
                         "' has no supported native lifetime";

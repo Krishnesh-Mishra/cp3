@@ -74,6 +74,10 @@ console.log(first.increment(), second.read());
 
 When a C++ function, constructor, or method has multiple signatures, CP3 selects a supported signature from the argument count and types. Use explicitly typed arguments if a literal fits several signatures.
 
+An SDK can return a class through `std::shared_ptr<T>` or `std::unique_ptr<T>`. CP3 retains the returned ownership, and the object's lifetime then follows the aliases and any shared ownership retained by the SDK. You can pass an owned object to a compatible shared-pointer parameter.
+
+An SDK can also return a class pointer or a C++ lvalue reference. CP3 exposes the borrowed object and its supported methods. A const reference or pointer only exposes const methods. The SDK controls the borrowed object's lifetime, so keep its owner alive for as long as the borrowed value is in use.
+
 When a binding exposes a return type from a C++ class, keep the returned value in a CP3 variable and call the methods listed in the binding. For example, these SDK declarations provide a `Value` that can be read, changed, and passed to another SDK function.
 
 ```cpp

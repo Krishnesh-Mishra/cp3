@@ -472,31 +472,6 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
         (!lib_.clang_isCursorDefinition(cursor) ||
          lib_.clang_isCursorDefinition(classes_[existing->second].cursor))) return;
 
-    int bases = 0;
-    bool virtualBase = false;
-    struct BaseState {
-        Binder* self;
-        int count;
-        bool virtualBase;
-    } state{this, 0, false};
-    lib_.clang_visitChildren(
-        cursor,
-        [](CXCursor child, CXCursor, CXClientData data) {
-            auto* s = static_cast<BaseState*>(data);
-            if (s->self->lib_.clang_getCursorKind(child) !=
-                CXCursor_CXXBaseSpecifier) {
-                return CXChildVisit_Continue;
-            }
-            ++s->count;
-            if (s->self->lib_.clang_isVirtualBase(child)) s->virtualBase = true;
-            return CXChildVisit_Continue;
-        },
-        &state);
-    bases = state.count;
-    virtualBase = state.virtualBase;
-    (void)bases;
-    (void)virtualBase;
-
     ClassDecl decl;
     decl.cursor = cursor;
     decl.model.name = existing == classIndex_.end() ? uniqueName(cp3SafeIdent(name), "class")
@@ -571,15 +546,6 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
             decl.canOwn = false;
             decl.model.plainRecord = false;
         }
-    }
-    if (bases > 1) {
-        decl.rejected = true;
-        rejectCursor(cursor, "class '" + cpp + "'",
-                     "multiple inheritance is not supported");
-    } else if (virtualBase) {
-        decl.rejected = true;
-        rejectCursor(cursor, "class '" + cpp + "'",
-                     "virtual bases are not supported");
     }
     if (existing != classIndex_.end()) {
         classes_[existing->second] = std::move(decl);
