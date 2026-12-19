@@ -457,6 +457,23 @@ Cross-compiling or parsing a Windows or Linux SDK from a different host requires
 
 The package archive carries one portable set of validated SDK targets. The compiler selects the requested build target and stages its required runtime files, verifying ABI compatibility with the actual toolchain. If the selected target is missing from any required binding, report its owning package, binding and required target. Initial releases use a single multi-target package artifact. A later extension may support separately pinned and verified target-specific assets, without changing the package identity model.
 
+### Platform information on installation
+
+For a successful package installation, CP3 examines that package's complete resolved dependency graph, including its embedded packages and transitive references. A pure CP3 package with no native dependencies can use the ordinary success message. When a package or any of its dependencies owns a required native binding, the success message also lists the supported build targets.
+
+For a native-backed package, compute its effective supported targets as the intersection of the validated target sets of all required native bindings in its resolved closure. Each entry identifies the operating system, processor architecture and relevant ABI/toolchain environment. Listing each available SDK's targets independently could advertise a combination that cannot build the entire package.
+
+For example:
+
+```text
+Installed redis@1.0.0
+Supported platforms:
+  Windows x86-64 (MinGW)
+  Linux   x86-64 (GNU)
+```
+
+Report the targets in a stable order, using their full target identifiers when needed to distinguish ABI variants. A package can be installed on a host outside its target set for cross-platform development. In this case, explain that the host is outside the supported targets; builds still require a compatible selected target and toolchain. If the resolved closure has no common supported target, fail the installation with the conflicting bindings and target sets. When adding a dependency narrows the application's effective supported target set, also show the resulting application targets. Advertised support is based on validated SDK metadata and does not imply runtime tests have been executed on every target by the current host.
+
 ### Native library conflicts
 
 Suppose Kafka uses `ad.dll` to add two integers while Redis uses another `ad.dll` to concatenate two strings. Both SDKs can be stored in their own native binding directories.
@@ -532,6 +549,8 @@ Update the package CLI, compiler module resolver, type and symbol identities, in
 | Finite cross-version relationship and genuine cycle | Finite chain succeeds; cycle is rejected during resolution. |
 | Interrupted installation | Recover a consistent prior or completed project resolution. |
 | Multi-target SDK | One CP3 interface builds and runs with the appropriate target library. |
+| Install native-backed or pure CP3 packages | Report the native-backed package's effective supported OS/architecture/ABI targets, including transitive dependencies. Pure CP3 packages retain the ordinary success message. |
+| Native target sets differ between dependencies | Advertise only their intersection, explain any host mismatch, and reject a graph with no common target. |
 | Target SDK exposes incompatible API | Adding it fails without replacing the existing binding. |
 | Conflicting native library names | Correct independent loads in supported cases, clear build failure for unresolved conflicts. |
 | Legacy lock, archive and SDK | Supported packages migrate or load with documented compatibility behavior. |
