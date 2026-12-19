@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run local CP3 ports against SHA-pinned official fixtures (correctness only)."""
+"""Run matched language ports against pinned Benchmarks Game fixtures."""
 import argparse
 import hashlib
 import json
@@ -9,13 +9,16 @@ import re
 import shutil
 import signal
 import subprocess
+import statistics
+import threading
 import sys
 import time
 import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner"))
-from industry_results import record_receipt
+from industry_results import record_section, table
+from peer import available_languages, build_peer, gmp_flags
 
 HERE = Path(__file__).resolve().parent
 OFFICIAL = "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/"
@@ -78,32 +81,57 @@ def terminate(p, grace):
     p.wait()
 
 
-def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop):
+def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop, rss_file=None):
     if stop is not None and stop.exists():
         raise RuntimeError("paused before command by stop file")
     argv = [str(v) for v in argv]
+    measure_rss = rss_file is not None and shutil.which("time")
+    if measure_rss:
+        argv = [str(measure_rss), "-f", "%M", "-o", str(rss_file), *argv]
     with stdout.open("wb") as out, stderr.open("wb") as err:
         incoming = stdin.open("rb") if stdin else open(os.devnull, "rb")
         with incoming:
+            begin = time.perf_counter()
             p = subprocess.Popen(argv, cwd=cwd, env=env, stdin=incoming, stdout=out, stderr=err,
                                  start_new_session=True)
             try:
-                while True:
-                    status = p.poll()
-                    wait = deadline - time.monotonic()
-                    if wait <= 0:
+                if stop is None:
+                    timed_out = threading.Event()
+                    def expire():
+                        timed_out.set()
+                        try:
+                            if os.name == "posix":
+                                os.killpg(p.pid, signal.SIGKILL)
+                            else:
+                                p.kill()
+                        except ProcessLookupError:
+                            pass
+                    timer = threading.Timer(max(0.0, deadline - time.monotonic()), expire)
+                    timer.start()
+                    try:
+                        p.wait()
+                    finally:
+                        timer.cancel()
+                    if timed_out.is_set():
                         raise RuntimeError("case timeout; partial stdout is not a result")
-                    if status is not None:
-                        break
-                    if stop is not None and stop.exists():
-                        raise RuntimeError("paused while command active")
-                    time.sleep(min(0.2, wait))
+                else:
+                    while p.poll() is None:
+                        if stop.exists() or time.monotonic() >= deadline:
+                            raise RuntimeError("case stopped or timed out")
+                        try:
+                            p.wait(timeout=.025)
+                        except subprocess.TimeoutExpired:
+                            pass
             except BaseException:
                 terminate(p, max(0, min(2, deadline - time.monotonic())))
                 raise
     if p.returncode != 0:
         raise RuntimeError(f"exit {p.returncode}; see {stderr}")
-    return argv
+    elapsed = (time.perf_counter() - begin) * 1000
+    rss = None
+    if measure_rss and rss_file.is_file():
+        rss = int(rss_file.read_text().strip()) / 1024
+    return elapsed, rss
 
 
 def output_matches(row, received, oracle):
@@ -136,6 +164,8 @@ def main():
     p.add_argument("--list", action="store_true")
     p.add_argument("--case", action="append", help="task id; repeat for multiple small cases")
     p.add_argument("--all-small", action="store_true")
+    p.add_argument("--language", action="append", choices=["cp3", "cpp", "go", "rust", "js", "python", "java"], help="repeat to select peers; defaults to every available implementation")
+    p.add_argument("--reps", type=int, default=None, help="measured repetitions; defaults to 1 small or 3 performance")
     p.add_argument("--profile", choices=["small", "performance"], default="small")
     p.add_argument("--cp3c", help="existing matching compiler (never builds the compiler)")
     p.add_argument("--cp3-root", type=Path, help="matching runtime/source root")
@@ -153,10 +183,16 @@ def main():
     cases = {row["id"]: row for row in rows}
     if args.list:
         for row in rows:
-            print(f"{row['id']}: {row['status']} [{row['stdout']}]")
+            case_dir = HERE / row["id"]
+            print(f"{row['id']}: {row['status']} [{row['stdout']}] — " + ", ".join(["cp3", *available_languages(case_dir)]))
         return 0
-    if not (args.cp3c and args.cp3_root and args.work):
-        p.error("--cp3c, --cp3-root and --work are required for builds")
+    if not args.work:
+        p.error("--work is required")
+    if (args.language is None or "cp3" in args.language) and not (args.cp3c and args.cp3_root):
+        p.error("--cp3c and --cp3-root are required when selecting CP3")
+    reps = args.reps if args.reps is not None else (3 if args.profile == "performance" else 1)
+    if not 1 <= reps <= 30:
+        p.error("--reps must be in 1..30")
     if not 1 <= args.timeout <= 600:
         p.error("--timeout must be in 1..600 seconds")
     if bool(args.case) == args.all_small:
@@ -174,13 +210,10 @@ def main():
             p.error("--all-small cannot be used for performance-size input")
     elif args.expected or args.expected_sha256 or args.input or args.input_sha256:
         p.error("the small profile uses official manifest fixtures, not custom oracles")
-    c = shutil.which(args.cp3c)
-    if not c:
-        p.error("existing compiler executable not found")
-    compiler = Path(c).resolve()
-    cp3_root = args.cp3_root.resolve()
-    if not (cp3_root / "src").is_dir():
-        p.error("wrong --cp3-root")
+    compiler = Path(shutil.which(args.cp3c) or args.cp3c).resolve() if args.cp3c else None
+    cp3_root = args.cp3_root.resolve() if args.cp3_root else None
+    if compiler and (not compiler.is_file() or not (cp3_root / "src").is_dir()):
+        p.error("wrong compiler or --cp3-root")
     work.mkdir(parents=True)
     cache = (args.fixtures or work / "fixtures").resolve()
     if cache == HERE or HERE in cache.parents:
@@ -191,79 +224,106 @@ def main():
         raise KeyboardInterrupt("stopped")
     signal.signal(signal.SIGTERM, stopped)
     results = {}
+    env = {**os.environ, "LC_ALL": "C"}
+    if cp3_root:
+        env["CP3_ROOT"] = str(cp3_root)
     for name in ids:
         row = cases[name]
-        src = HERE / "cases" / name
-        if row["status"] not in STATUSES or not (src / "main.cp3").is_file():
-            results[name] = {"status": "blocked", "detail": row["status"]}
-            print(f"{name}: blocked ({row['status']})", flush=True)
-            continue
-        project = work / name
-        (project / "src").mkdir(parents=True)
-        shutil.copytree(src, project / "src", dirs_exist_ok=True)
-        manifest = src / "package.json"
-        if manifest.is_file():
-            shutil.copyfile(manifest, project / "package.json")
+        case = HERE / name
+        case_work = work / name
+        case_work.mkdir()
+        if args.profile == "small":
+            small = row["small"]
+            oracle = fixture(small["oracle"], cache, args.fetch_small)
+            incoming = fixture(small["stdin"], cache, args.fetch_small) if small["stdin"] else None
+            cli = small["argv"]
         else:
-            record(project / "package.json", {"name": name, "type": "application",
-                   "version": "0.1.0", "main": "src/main.cp3"})
-        env = {**os.environ, "CP3_ROOT": str(cp3_root), "LC_ALL": "C"}
-        deadline = time.monotonic() + args.timeout
-        result = {"status": "running", "compiler_sha256": digest(compiler),
-                  "source_sha256": digest(src / "main.cp3"), "source_files_sha256": source_hashes(src),
-                  "profile": args.profile}
-        results[name] = result
-        try:
-            if args.profile == "small":
-                small = row["small"]
-                oracle = fixture(small["oracle"], cache, args.fetch_small)
-                incoming = fixture(small["stdin"], cache, args.fetch_small) if small["stdin"] else None
-                cli = small["argv"]
-            else:
-                oracle = checked_file(args.expected, args.expected_sha256)
-                perf = row["performance"]
-                if perf.get("stdin_fasta_n") and (not args.input or not args.input_sha256):
-                    raise RuntimeError("supply matching canonical FASTA input and independent SHA")
-                incoming = checked_file(args.input, args.input_sha256) if perf.get("stdin_fasta_n") else None
-                cli = perf["argv"]
-            result.update(oracle_sha256=digest(oracle), stdin_sha256=digest(incoming) if incoming else None,
-                          argv=cli, spec=row["spec"], comparison=row["validation"])
-            setup = src / "prepare.py"
-            if setup.exists():
-                supervised([sys.executable, setup, "--project", project, "--cp3c", compiler],
-                           project, env, project / "setup.stdout", project / "setup.stderr", None,
-                           deadline, args.stop_file)
-            result["build"] = supervised([compiler, "build", "src/main.cp3", "--release"], project,
-                env, project / "build.stdout", project / "build.stderr", None, deadline, args.stop_file)
-            program = project / ".cp3/out/main"
-            if not program.is_file():
-                program = program.with_suffix(".exe")
-            if not program.is_file():
-                raise RuntimeError("CP3 build did not produce the expected standalone executable")
-            result["run"] = supervised([program, *cli], project, env, project / "actual.stdout",
-                project / "actual.stderr", incoming, deadline, args.stop_file)
-            if (project / "actual.stderr").stat().st_size or not output_matches(row, project / "actual.stdout", oracle):
-                raise RuntimeError("canonical stdout oracle or empty-stderr check failed")
-            result.update(status="pass", binary_sha256=digest(program),
-                          actual_stdout_sha256=digest(project / "actual.stdout"))
-        except (OSError,ValueError,RuntimeError) as exc:
-            result.update(status="failed", detail=str(exc))
-        except KeyboardInterrupt:
-            result.update(status="paused")
-            record(work / "verification.json", results)
-            return 130
+            oracle = checked_file(args.expected, args.expected_sha256)
+            perf = row["performance"]
+            if perf.get("stdin_fasta_n") and (not args.input or not args.input_sha256):
+                raise ValueError("supply matching canonical FASTA input and independent SHA")
+            incoming = checked_file(args.input, args.input_sha256) if perf.get("stdin_fasta_n") else None
+            cli = perf["argv"]
+        languages = args.language or ["cp3", *available_languages(case)]
+        measured = []
+        results[name] = measured
+        # Build every selected implementation before running any measurements.
+        commands = {}
+        for language in dict.fromkeys(languages):
+            project = case_work / language
+            result = {"language": language, "status": "failed", "median_ms": None, "best_ms": None,
+                      "p95_ms": None, "peak_rss_mb": None, "runs": 0, "note": ""}
+            measured.append(result)
+            try:
+                deadline = time.monotonic() + args.timeout
+                if language == "cp3":
+                    source = case / "cp3"
+                    shutil.copytree(source, project, ignore=shutil.ignore_patterns(".cp3"))
+                    setup = project / "prepare.py"
+                    if setup.exists():
+                        supervised([sys.executable, setup, "--project", project, "--cp3c", compiler],
+                                   project, env, project / "setup.stdout", project / "setup.stderr", None,
+                                   deadline, args.stop_file)
+                    supervised([compiler, "build", "src/main.cp3", "--release"], project, env,
+                               project / "build.stdout", project / "build.stderr", None, deadline, args.stop_file)
+                    program = project / ".cp3/out/main"
+                    if os.name == "nt":
+                        program = program.with_suffix(".exe")
+                    commands[language] = [str(program)]
+                elif language in available_languages(case):
+                    def invoke(argv):
+                        supervised(argv, project, env, project / "build.stdout",
+                                   project / "build.stderr", None, deadline, args.stop_file)
+                    flags = gmp_flags() if name == "pidigits" and language == "cpp" else ()
+                    commands[language] = build_peer(language, case / language, project, invoke, cpp_flags=flags)
+                else:
+                    result["note"] = "no implementation for this workload"
+                    continue
+                result["status"] = "built"
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                result["note"] = str(exc)
+        # Rotate the order of peers each round to reduce systematic warm-machine bias.
+        candidates = [result for result in measured if result["status"] == "built"]
+        samples = {result["language"]: [] for result in candidates}
+        memory = {result["language"]: [] for result in candidates}
+        for repetition in range(reps):
+            order = candidates[repetition % len(candidates):] + candidates[:repetition % len(candidates)] if candidates else []
+            for result in order:
+                if result["status"] == "failed":
+                    continue
+                language = result["language"]
+                project = case_work / language
+                stdout, stderr = project / f"actual-{repetition}.stdout", project / f"actual-{repetition}.stderr"
+                try:
+                    elapsed, rss = supervised([*commands[language], *cli], project, env, stdout, stderr,
+                                         incoming, time.monotonic() + args.timeout, args.stop_file,
+                                         project / f"actual-{repetition}.rss")
+                    if stderr.stat().st_size or not output_matches(row, stdout, oracle):
+                        raise RuntimeError("canonical stdout oracle or empty-stderr check failed")
+                    samples[language].append(elapsed)
+                    if rss is not None:
+                        memory[language].append(rss)
+                except (OSError, ValueError, RuntimeError) as exc:
+                    result.update(status="failed", note=str(exc))
+        for result in candidates:
+            times = samples[result["language"]]
+            result["runs"] = len(times)
+            if len(times) == reps and result["status"] != "failed":
+                result.update(status="pass", median_ms=round(statistics.median(times), 3),
+                              best_ms=round(min(times), 3),
+                              peak_rss_mb=round(max(memory[result["language"]]), 2) if memory[result["language"]] else None,
+                              p95_ms=round(sorted(times)[max(0, (95 * len(times) + 99) // 100 - 1)], 3))
+            print(f"{name}/{result['language']}: {result['status']} {result['median_ms'] or ''}", flush=True)
         record(work / "verification.json", results)
-        record_receipt("benchmarks-game-" + args.profile + "-" + name, {
-            "case": name, "status": result["status"], "profile": args.profile,
-            **{key: result.get(key) for key in ("argv", "compiler_sha256", "source_sha256",
-                "actual_stdout_sha256", "oracle_sha256", "detail")},
-        })
-        print(f"{name}: {result['status']}" + (f" ({result['detail']})" if "detail" in result else ""),
-              flush=True)
-        if args.stop_file is not None and args.stop_file.exists():
+        heading = (f"Profile: {args.profile}; repetitions: {reps}; arguments: `{json.dumps(cli)}`\n\n"
+                   f"Input SHA-256: `{digest(incoming) if incoming else 'none'}`  \n"
+                   f"Output oracle SHA-256: `{digest(oracle)}`\n\n"
+                   "Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.\n\n")
+        record_section(f"benchmarks-game-{args.profile}-{name}", heading + table(measured, (
+            "language", "status", "median_ms", "best_ms", "p95_ms", "peak_rss_mb", "runs", "note")))
+        if args.stop_file and args.stop_file.exists():
             return 130
-    record(work / "verification.json", results)
-    return 0 if all(r["status"] == "pass" for r in results.values()) else 1
+    return 0 if all(result["status"] == "pass" for group in results.values() for result in group) else 1
 
 
 if __name__ == "__main__":

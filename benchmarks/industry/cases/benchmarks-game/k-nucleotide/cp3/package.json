@@ -1,0 +1,6 @@
+{
+  "name": "k-nucleotide",
+  "version": "1.0.0",
+  "type": "application",
+  "main": "src/main.cp3"
+}
