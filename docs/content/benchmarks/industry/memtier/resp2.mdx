@@ -1,0 +1,78 @@
+---
+title: "RESP2"
+description: "Redis memtier workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Send 64 SET and 192 GET commands sequentially. Check all responses, Redis command totals and the final 64 keys.
+
+## Pipeline 1
+
+<IndustryMetricResults title={"Verified Redis operations"} metrics={[{"key":"set","label":"SET"},{"key":"get","label":"GET"},{"key":"keys","label":"Keys verified"}]} rows={[{"language":"memtier","status":"verified","values":{"set":64,"get":192,"keys":64}},{"language":"cp3","status":"verified","values":{"set":64,"get":192,"keys":64}}]} />
+
+
+_Updated 2026-12-19T06:10:42._
+
+| metric | value |
+| --- | --- |
+| status | verified |
+| scope | standalone smoke, not a language ranking |
+| pipeline | 1 |
+| request_budget | 256 |
+| redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
+| memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
+| redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
+| trace_sha256 | 61cc95b651c80b9ee40a778578813e51f112f2c4fe6b3001e471934918fe71d8 |
+| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
+| rows / memtier / commands / set | 64 |
+| rows / memtier / commands / get | 192 |
+| rows / memtier / keys_verified | 64 |
+| rows / memtier / spawn_to_exit_ms_smoke_only | 1022.577 |
+| rows / cp3 / commands / set | 64 |
+| rows / cp3 / commands / get | 192 |
+| rows / cp3 / keys_verified | 64 |
+| rows / cp3 / spawn_to_exit_ms_smoke_only | 16.197 |
+
+## Pipeline 8
+
+<IndustryMetricResults title={"Verified Redis operations"} metrics={[{"key":"set","label":"SET"},{"key":"get","label":"GET"},{"key":"keys","label":"Keys verified"}]} rows={[{"language":"memtier","status":"verified","values":{"set":64,"get":192,"keys":64}}]} />
+
+
+_Updated 2026-12-19T06:08:03._
+
+| metric | value |
+| --- | --- |
+| status | verified |
+| scope | standalone smoke, not a language ranking |
+| pipeline | 8 |
+| request_budget | 256 |
+| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
+| redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
+| memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
+| redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
+| rows / memtier / commands / set | 64 |
+| rows / memtier / commands / get | 192 |
+| rows / memtier / keys_verified | 64 |
+| rows / memtier / spawn_to_exit_ms_smoke_only | 1020.471 |
+
+## Portable Pipeline 1
+
+<CaseResults data={[{"lang":"cpp","status":"pass","kind":"faster","x":1.69,"medianMs":33.54,"bestMs":29.417,"p95Ms":69.117,"rss":5.92},{"lang":"go","status":"pass","kind":"faster","x":1.28,"medianMs":44.137,"bestMs":29.08,"p95Ms":156.373,"rss":7.38},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":56.557,"bestMs":36.038,"p95Ms":443.269,"rss":12.13},{"lang":"python","status":"pass","kind":"slower","x":1.15,"medianMs":65.244,"bestMs":64.517,"p95Ms":67.85,"rss":13.9},{"lang":"js","status":"pass","kind":"slower","x":1.3,"medianMs":73.362,"bestMs":71.252,"p95Ms":76.136,"rss":56.25}]} />
+
+
+_Updated 2026-12-19T12:35:28._
+
+Host: win32; driver: portable RESP2 client; pipeline: 1; repetitions: 3
+Fixture: Redis 8.12.2 Windows x64 MSYS2 build; measured clients were native Windows processes.
+
+Each sample uses an isolated Redis instance and verifies all 256 operations and final keys. Timing covers the client process; build and Redis startup are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | sets | gets | keys_verified | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 56.557 | 36.038 | 443.269 | 12.13 | 64 | 192 | 64 | 3 |  |
+| cpp | pass | 33.54 | 29.417 | 69.117 | 5.92 | 64 | 192 | 64 | 3 |  |
+| go | pass | 44.137 | 29.08 | 156.373 | 7.38 | 64 | 192 | 64 | 3 |  |
+| js | pass | 73.362 | 71.252 | 76.136 | 56.25 | 64 | 192 | 64 | 3 |  |
+| python | pass | 65.244 | 64.517 | 67.85 | 13.9 | 64 | 192 | 64 | 3 |  |
+

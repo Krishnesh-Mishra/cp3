@@ -1,8 +1,7 @@
 ---
 title: "wrk2"
-description: "wrk2 benchmark"
+description: "wrk2 benchmark suite"
 ---
-
 This is a repeatable local HTTP test using [upstream wrk2][upstream], not a
 maximum-throughput or public ranking result. It uses the real CP3 network
 standard-library server and, as peers, Go `net/http` and Node `node:http`.
@@ -22,9 +21,17 @@ counts the checks against wrk2's total. Startup, route/404 checks, and a
 post-run health check are separate. The same oracle is applied to all
 peers. The Go server is limited to one execution thread (`GOMAXPROCS=1`);
 the CP3 server uses its standard single event loop; Node runs one process.
-No C++, Rust, Java or Python peer is included in this fixture yet.
+## Portable fixed-rate comparison
 
-## Reproduce on Linux
+Run the local Python driver on Windows or Linux with CP3, C++, Go, Node and Python installed.
+
+```sh
+python benchmarks/industry/cases/wrk2/run.py --portable --cp3c path/to/cp3c --cp3-root . --out build/wrk-portable
+```
+
+This profile runs the five implementations in `plain/` and checks every response. It measures scheduling-to-response latency for a fixed offered load and records the results separately from upstream wrk2.
+
+## Run upstream wrk2 on Linux
 
 Prerequisites: shell, C compiler, GNU make/coreutils, OpenSSL development
 headers, curl, Python 3.12+, the CP3 compiler, and optionally Go and Node.
@@ -37,9 +44,9 @@ mkdir "$OUT"
 bash "$CASE/build-wrk2.sh" "$OUT/wrk2-build"
 WRK="$OUT/wrk2-build/wrk2-44a94c17d8e6a0bac8559b53da76848e430cb7a7/wrk"
 WRK_SHA=$(sha256sum "$WRK" | cut -d' ' -f1)
-cp -R "$CASE/cp3" "$OUT/cp3"
+cp -R "$CASE/plain/cp3" "$OUT/cp3"
 (cd "$OUT/cp3" && cp3c build src/index.cp3 --release)
-GO111MODULE=off go build -o "$OUT/go-server" "$CASE/go/main.go"
+GO111MODULE=off go build -o "$OUT/go-server" "$CASE/plain/go/main.go"
 
 python3 "$CASE/run.py" --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
   --server cp3 --program "$OUT/cp3/.cp3/out/index" --out "$OUT/run-cp3"
@@ -88,24 +95,6 @@ and relinks, without patching wrk2 or its measurement logic.
 [license]: https://github.com/giltene/wrk2/blob/44a94c17d8e6a0bac8559b53da76848e430cb7a7/LICENSE
 [notice]: https://github.com/giltene/wrk2/blob/44a94c17d8e6a0bac8559b53da76848e430cb7a7/NOTICE
 
-## Latest results
+## Cases
 
-### wrk2-cp3
-_Updated 2026-12-19T06:08:54._
-
-| metric | value |
-| --- | --- |
-| server | cp3 |
-| status | complete |
-| offered_rps | 500 |
-| duration_s | 35 |
-| connections | 16 |
-| measured / completed | 17498 |
-| measured / checked | 17498 |
-| measured / bad | 0 |
-| measured / achieved_rps | 499.99 |
-| measured / observed_duration_s | 35.0 |
-| measured / corrected_histogram_count | 12478 |
-| measured / p99_ms | 2.13 |
-| measured / p99_9_ms | 4.02 |
-| invalid_reason | - |
+- [Plain](./plain.mdx)

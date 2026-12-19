@@ -1,0 +1,9 @@
+{
+  "title": "Native JSON Benchmark",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "dom",
+    "public-projection"
+  ]
+}

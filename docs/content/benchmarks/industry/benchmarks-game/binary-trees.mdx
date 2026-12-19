@@ -1,0 +1,37 @@
+---
+title: "Binary Trees"
+description: "Computer Language Benchmarks Game workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+## Common workload
+
+Build full binary trees recursively, count every allocated node recursively, release temporary trees after checking, and keep one maximum-depth tree alive.
+
+Small CLI arguments: `['10']`. The suite manifest pins the same official input/output fixtures for every entry. The performance profile uses the published larger arguments and an independently supplied output oracle.
+
+Each language implements the workload in its own source folder. The runner compiles before measurement and verifies the exact output of every run using the common oracle.
+
+## Small Binary Trees
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":15.56,"medianMs":11.408,"bestMs":11.402,"p95Ms":230.68,"rss":8.54},{"lang":"cpp","status":"pass","kind":"faster","x":9.08,"medianMs":19.542,"bestMs":18.098,"p95Ms":61.614,"rss":5.29},{"lang":"js","status":"pass","kind":"faster","x":2.74,"medianMs":64.795,"bestMs":60.14,"p95Ms":65.62,"rss":40.66},{"lang":"python","status":"pass","kind":"faster","x":2.62,"medianMs":67.71,"bestMs":58.079,"p95Ms":74.117,"rss":11.86},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":177.489,"bestMs":22.317,"p95Ms":414.49,"rss":11.5}]} />
+
+
+_Updated 2026-12-19T12:21:07._
+
+Host: win32; profile: small; repetitions: 3; arguments: `["10"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 177.489 | 22.317 | 414.49 | 11.5 | 3 |  |
+| cpp | pass | 19.542 | 18.098 | 61.614 | 5.29 | 3 |  |
+| go | pass | 11.408 | 11.402 | 230.68 | 8.54 | 3 |  |
+| js | pass | 64.795 | 60.14 | 65.62 | 40.66 | 3 |  |
+| python | pass | 67.71 | 58.079 | 74.117 | 11.86 | 3 |  |
+

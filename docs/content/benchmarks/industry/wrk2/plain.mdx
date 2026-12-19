@@ -1,0 +1,203 @@
+---
+title: "Plain"
+description: "wrk2 workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Serve the same plaintext response over HTTP/1.1 keep-alive. The portable driver checks status, media type and response bytes at a fixed offered load.
+
+<IndustryMetricResults title={"Fixed-rate HTTP loopback"} metrics={[{"key":"p99","label":"P99","unit":"ms","lowerIsBetter":true},{"key":"p999","label":"P99.9","unit":"ms","lowerIsBetter":true},{"key":"rps","label":"Achieved throughput","unit":"req/s"},{"key":"rss","label":"Peak memory","unit":"MiB","lowerIsBetter":true}]} rows={[{"language":"python","status":"pass","values":{"p99":1.589,"p999":17.649,"rps":500,"rss":26.86}},{"language":"js","status":"pass","values":{"p99":1.512,"p999":13.473,"rps":500,"rss":67.46}},{"language":"go","status":"pass","values":{"p99":1.599,"p999":5.87,"rps":500,"rss":51.46}},{"language":"cpp","status":"pass","values":{"p99":2.064,"p999":20.769,"rps":500,"rss":5.53}},{"language":"cp3","status":"pass","values":{"p99":1.798,"p999":13.876,"rps":500,"rss":18.63}}]} />
+
+## Cp3
+
+
+_Updated 2026-12-19T06:08:54._
+
+| metric | value |
+| --- | --- |
+| server | cp3 |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 35 |
+| connections | 16 |
+| measured / completed | 17498 |
+| measured / checked | 17498 |
+| measured / bad | 0 |
+| measured / achieved_rps | 499.99 |
+| measured / observed_duration_s | 35.0 |
+| measured / corrected_histogram_count | 12478 |
+| measured / p99_ms | 2.13 |
+| measured / p99_9_ms | 4.02 |
+| invalid_reason | - |
+
+## Portable Cp3
+
+
+_Updated 2026-12-19T12:31:03._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | cp3 |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.663 |
+| warmup / p95_ms | 0.974 |
+| warmup / p99_ms | 1.221 |
+| warmup / p99_9_ms | 24.972 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.71 |
+| measured / p95_ms | 1.152 |
+| measured / p99_ms | 1.798 |
+| measured / p99_9_ms | 13.876 |
+| peak_rss_mb | 18.63 |
+
+## Portable Cpp
+
+
+_Updated 2026-12-19T12:31:17._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | cpp |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.662 |
+| warmup / p95_ms | 1.075 |
+| warmup / p99_ms | 1.403 |
+| warmup / p99_9_ms | 15.187 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.686 |
+| measured / p95_ms | 1.171 |
+| measured / p99_ms | 2.064 |
+| measured / p99_9_ms | 20.769 |
+| peak_rss_mb | 5.53 |
+
+## Portable Go
+
+
+_Updated 2026-12-19T12:31:31._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | go |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.795 |
+| warmup / p95_ms | 1.346 |
+| warmup / p99_ms | 2.116 |
+| warmup / p99_9_ms | 23.24 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.699 |
+| measured / p95_ms | 1.185 |
+| measured / p99_ms | 1.599 |
+| measured / p99_9_ms | 5.87 |
+| peak_rss_mb | 51.46 |
+
+## Portable Js
+
+
+_Updated 2026-12-19T12:31:46._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | js |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.729 |
+| warmup / p95_ms | 1.276 |
+| warmup / p99_ms | 1.761 |
+| warmup / p99_9_ms | 18.992 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.688 |
+| measured / p95_ms | 1.118 |
+| measured / p99_ms | 1.512 |
+| measured / p99_9_ms | 13.473 |
+| peak_rss_mb | 67.46 |
+
+## Portable Python
+
+
+_Updated 2026-12-19T12:32:00._
+
+| metric | value |
+| --- | --- |
+| driver | portable-open-loop |
+| host | win32 |
+| server | python |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 10 |
+| connections | 16 |
+| warmup / completed | 2000 |
+| warmup / checked | 2000 |
+| warmup / bad | 0 |
+| warmup / achieved_rps | 500.0 |
+| warmup / observed_duration_s | 4 |
+| warmup / p50_ms | 0.833 |
+| warmup / p95_ms | 1.547 |
+| warmup / p99_ms | 1.992 |
+| warmup / p99_9_ms | 15.467 |
+| measured / completed | 5000 |
+| measured / checked | 5000 |
+| measured / bad | 0 |
+| measured / achieved_rps | 500.0 |
+| measured / observed_duration_s | 10 |
+| measured / p50_ms | 0.694 |
+| measured / p95_ms | 1.217 |
+| measured / p99_ms | 1.589 |
+| measured / p99_9_ms | 17.649 |
+| peak_rss_mb | 26.86 |
+

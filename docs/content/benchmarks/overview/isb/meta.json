@@ -1,0 +1,5 @@
+{
+  "title": "ISB",
+  "defaultOpen": false,
+  "pages": ["../industry-compute", "../industry-dsa", "../industry-standard-library"]
+}

@@ -1,0 +1,47 @@
+---
+title: "Base64"
+description: "Kostya's Benchmarks workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Encode and decode the same byte buffer for the selected repetition count. The oracle checks the decoded content and the total byte counts.
+
+## Smoke Base64
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":20.75,"medianMs":13.128,"bestMs":9.665,"p95Ms":427.599,"rss":6.45},{"lang":"cpp","status":"pass","kind":"faster","x":14.81,"medianMs":18.391,"bestMs":16.551,"p95Ms":143.303,"rss":5.25},{"lang":"python","status":"pass","kind":"faster","x":5.96,"medianMs":45.718,"bestMs":40.293,"p95Ms":53.471,"rss":11.59},{"lang":"js","status":"pass","kind":"faster","x":4.23,"medianMs":64.44,"bestMs":63.527,"p95Ms":71.67,"rss":35.52},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":272.423,"bestMs":19.922,"p95Ms":517.054,"rss":11.23}]} />
+
+
+_Updated 2026-12-19T12:26:07._
+
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"bytes": 23, "rounds_each": 11}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 272.423 | 19.922 | 517.054 | 11.23 | 3 |  |
+| cpp | pass | 18.391 | 16.551 | 143.303 | 5.25 | 3 |  |
+| go | pass | 13.128 | 9.665 | 427.599 | 6.45 | 3 |  |
+| js | pass | 64.44 | 63.527 | 71.67 | 35.52 | 3 |  |
+| python | pass | 45.718 | 40.293 | 53.471 | 11.59 | 3 |  |
+
+## Official Base64
+
+<CaseResults data={[{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":574.23,"bestMs":445.984,"p95Ms":780.309,"rss":12.48},{"lang":"js","status":"pass","kind":"slower","x":2.58,"medianMs":1481.477,"bestMs":1352.534,"p95Ms":1611.227,"rss":114.82},{"lang":"go","status":"pass","kind":"slower","x":4.54,"medianMs":2609.061,"bestMs":2031.54,"p95Ms":3118.296,"rss":43.96},{"lang":"cpp","status":"pass","kind":"slower","x":5.14,"medianMs":2951.445,"bestMs":2721.703,"p95Ms":4455.038,"rss":5.46},{"lang":"python","status":"pass","kind":"slower","x":9,"medianMs":5169.304,"bestMs":5022.794,"p95Ms":5712.986,"rss":12.28}]} />
+
+
+_Updated 2026-12-19T12:28:21._
+
+Host: win32; profile: official; repetitions: 3; inputs: `{"bytes": 131072, "rounds_each": 8192}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 574.23 | 445.984 | 780.309 | 12.48 | 3 |  |
+| cpp | pass | 2951.445 | 2721.703 | 4455.038 | 5.46 | 3 |  |
+| go | pass | 2609.061 | 2031.54 | 3118.296 | 43.96 | 3 |  |
+| js | pass | 1481.477 | 1352.534 | 1611.227 | 114.82 | 3 |  |
+| python | pass | 5169.304 | 5022.794 | 5712.986 | 12.28 | 3 |  |
+

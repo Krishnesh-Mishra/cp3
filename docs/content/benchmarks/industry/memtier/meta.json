@@ -1,0 +1,8 @@
+{
+  "title": "Redis memtier",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "resp2"
+  ]
+}

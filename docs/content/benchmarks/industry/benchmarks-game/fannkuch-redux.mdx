@@ -1,0 +1,37 @@
+---
+title: "Fannkuch Redux"
+description: "Computer Language Benchmarks Game workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+## Common workload
+
+Enumerate permutations by prefix rotation, copy each permutation, flip its prefix repeatedly until the first element is one, and accumulate alternating-sign checksum and maximum flips.
+
+Small CLI arguments: `['7']`. The suite manifest pins the same official input/output fixtures for every entry. The performance profile uses the published larger arguments and an independently supplied output oracle.
+
+Each language implements the workload in its own source folder. The runner compiles before measurement and verifies the exact output of every run using the common oracle.
+
+## Small Fannkuch Redux
+
+<CaseResults data={[{"lang":"cpp","status":"pass","kind":"faster","x":16.57,"medianMs":13.108,"bestMs":11.556,"p95Ms":57.853,"rss":5.28},{"lang":"go","status":"pass","kind":"faster","x":15.3,"medianMs":14.192,"bestMs":12.83,"p95Ms":237.919,"rss":6.25},{"lang":"python","status":"pass","kind":"faster","x":3.52,"medianMs":61.669,"bestMs":59.041,"p95Ms":61.876,"rss":11.77},{"lang":"js","status":"pass","kind":"faster","x":3.25,"medianMs":66.769,"bestMs":63.687,"p95Ms":73.496,"rss":38.53},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":217.155,"bestMs":21.564,"p95Ms":545.14,"rss":10.99}]} />
+
+
+_Updated 2026-12-19T12:21:21._
+
+Host: win32; profile: small; repetitions: 3; arguments: `["7"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 217.155 | 21.564 | 545.14 | 10.99 | 3 |  |
+| cpp | pass | 13.108 | 11.556 | 57.853 | 5.28 | 3 |  |
+| go | pass | 14.192 | 12.83 | 237.919 | 6.25 | 3 |  |
+| js | pass | 66.769 | 63.687 | 73.496 | 38.53 | 3 |  |
+| python | pass | 61.669 | 59.041 | 61.876 | 11.77 | 3 |  |
+

@@ -7,8 +7,8 @@
     "tech-empower",
     "benchmarks-game",
     "kostya",
-    "memtier",
     "nativejson",
+    "memtier",
     "wrk2"
   ]
 }

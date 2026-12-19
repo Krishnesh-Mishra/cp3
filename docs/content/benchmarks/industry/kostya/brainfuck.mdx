@@ -1,0 +1,47 @@
+---
+title: "Brainfuck"
+description: "Kostya's Benchmarks workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Run either pinned program using a byte tape and bracket jumps. The verifier compares stdout bytes in verbose mode or the upstream checksum in quiet mode.
+
+## Smoke Bench B
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":17.64,"medianMs":11.497,"bestMs":9.84,"p95Ms":398.435,"rss":6.39},{"lang":"cpp","status":"pass","kind":"faster","x":14.68,"medianMs":13.815,"bestMs":12.509,"p95Ms":108.106,"rss":5.46},{"lang":"python","status":"pass","kind":"faster","x":5.3,"medianMs":38.22,"bestMs":27.138,"p95Ms":45.745,"rss":11.67},{"lang":"js","status":"pass","kind":"faster","x":2.85,"medianMs":71.262,"bestMs":65.081,"p95Ms":78.233,"rss":36.09},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":202.752,"bestMs":20.189,"p95Ms":283.194,"rss":11.27}]} />
+
+
+_Updated 2026-12-19T12:26:20._
+
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "1fcf9ecd7532ff06039d7b44b9d9203b756b107e03cbcc183159b729d9d2e1ff"}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 202.752 | 20.189 | 283.194 | 11.27 | 3 |  |
+| cpp | pass | 13.815 | 12.509 | 108.106 | 5.46 | 3 |  |
+| go | pass | 11.497 | 9.84 | 398.435 | 6.39 | 3 |  |
+| js | pass | 71.262 | 65.081 | 78.233 | 36.09 | 3 |  |
+| python | pass | 38.22 | 27.138 | 45.745 | 11.67 | 3 |  |
+
+## Smoke Mandel B
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":1.96,"medianMs":10.864,"bestMs":10.577,"p95Ms":14.06,"rss":6.15},{"lang":"cpp","status":"pass","kind":"faster","x":1.39,"medianMs":15.302,"bestMs":12.853,"p95Ms":17.678,"rss":4.97},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":21.301,"bestMs":20.795,"p95Ms":21.543,"rss":10.42},{"lang":"python","status":"pass","kind":"slower","x":1.43,"medianMs":30.526,"bestMs":28.522,"p95Ms":33.554,"rss":11.81},{"lang":"js","status":"pass","kind":"slower","x":2.47,"medianMs":52.674,"bestMs":50.663,"p95Ms":58.592,"rss":36.18}]} />
+
+
+_Updated 2026-12-19T12:26:20._
+
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "274db243d401cd2422d95800efa87bb13404ea376b4d24953e278319b4fa9bdb"}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 21.301 | 20.795 | 21.543 | 10.42 | 3 |  |
+| cpp | pass | 15.302 | 12.853 | 17.678 | 4.97 | 3 |  |
+| go | pass | 10.864 | 10.577 | 14.06 | 6.15 | 3 |  |
+| js | pass | 52.674 | 50.663 | 58.592 | 36.18 | 3 |  |
+| python | pass | 30.526 | 28.522 | 33.554 | 11.81 | 3 |  |
+

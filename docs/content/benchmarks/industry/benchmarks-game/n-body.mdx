@@ -1,0 +1,37 @@
+---
+title: "N-body"
+description: "Computer Language Benchmarks Game workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+## Common workload
+
+Initialize the five published bodies, offset total momentum, perform symplectic Euler pairwise velocity and position updates, and print energies before and after the steps.
+
+Small CLI arguments: `['1000']`. The suite manifest pins the same official input/output fixtures for every entry. The performance profile uses the published larger arguments and an independently supplied output oracle.
+
+Each language implements the workload in its own source folder. The runner compiles before measurement and verifies the exact output of every run using the common oracle.
+
+## Small N Body
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":21.8,"medianMs":9.291,"bestMs":8.885,"p95Ms":230.431,"rss":6.23},{"lang":"cpp","status":"pass","kind":"faster","x":16.37,"medianMs":12.371,"bestMs":12.175,"p95Ms":51.823,"rss":5.27},{"lang":"js","status":"pass","kind":"faster","x":3.48,"medianMs":58.147,"bestMs":57.636,"p95Ms":73.684,"rss":37.63},{"lang":"python","status":"pass","kind":"faster","x":3.37,"medianMs":60.115,"bestMs":57.896,"p95Ms":61.405,"rss":11.81},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":202.558,"bestMs":23.195,"p95Ms":371.281,"rss":11.04}]} />
+
+
+_Updated 2026-12-19T12:21:34._
+
+Host: win32; profile: small; repetitions: 3; arguments: `["1000"]`
+
+Input SHA-256: `none`  
+Output oracle SHA-256: `76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 202.558 | 23.195 | 371.281 | 11.04 | 3 |  |
+| cpp | pass | 12.371 | 12.175 | 51.823 | 5.27 | 3 |  |
+| go | pass | 9.291 | 8.885 | 230.431 | 6.23 | 3 |  |
+| js | pass | 58.147 | 57.636 | 73.684 | 37.63 | 3 |  |
+| python | pass | 60.115 | 57.896 | 61.405 | 11.81 | 3 |  |
+

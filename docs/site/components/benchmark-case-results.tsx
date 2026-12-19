@@ -219,15 +219,10 @@ function TimingChart({ rows, delay }: { rows: CaseRow[]; delay: number }) {
       }
       return o;
     });
-  // best on top: sort by each language's average across its timing metrics
-  const avgOf = (r: CaseRow): number => {
-    const vals = series.map((s) => r[s.key]).filter((v) => v != null) as number[];
-    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : Infinity;
-  };
-  chartData.sort((a, b) => avgOf(a) - avgOf(b));
+  const primary: TimingKey = (['medianMs', 'p50Ms', 'bestMs', 'p95Ms'] as TimingKey[]).find((key) => series.some((s) => s.key === key)) ?? 'medianMs';
+  chartData.sort((a,b) => (a[primary] ?? Infinity) - (b[primary] ?? Infinity));
   if (!chartData.length) return null;
   const drawn = series.filter((s) => chartData.some((r) => r[s.key] != null));
-  const primary: TimingKey = (['medianMs', 'p50Ms', 'bestMs', 'p95Ms'] as TimingKey[]).find((k) => series.some((s) => s.key === k)) ?? 'medianMs';
   const height = Math.max(210, chartData.length * (drawn.length * 12 + 26));
   return (
     <Card title="Timing" subtitle="milliseconds · lower is better" headline={headlineFor(rows, primary, 'ms')} delay={delay}>

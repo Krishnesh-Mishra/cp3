@@ -1,0 +1,28 @@
+---
+title: "Json"
+description: "Kostya's Benchmarks workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Read the coordinate fixture and compute the mean of each of its three fields. A separate Python oracle checks the means from the same input.
+
+## Smoke Json
+
+<CaseResults data={[{"lang":"cpp","status":"pass","kind":"faster","x":17.59,"medianMs":14.065,"bestMs":13.173,"p95Ms":115.174,"rss":5.51},{"lang":"go","status":"pass","kind":"faster","x":14.31,"medianMs":17.291,"bestMs":13.248,"p95Ms":461.555,"rss":6.73},{"lang":"python","status":"pass","kind":"faster","x":5.05,"medianMs":48.976,"bestMs":45.057,"p95Ms":49.968,"rss":13.29},{"lang":"js","status":"pass","kind":"faster","x":4.53,"medianMs":54.631,"bestMs":49.379,"p95Ms":58.596,"rss":36.2},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":247.36,"bestMs":18.757,"p95Ms":434.562,"rss":11.43}]} />
+
+
+_Updated 2026-12-19T12:27:05._
+
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "c0106d138155040bbdce531441902e756adf5f7e794383bb3bee9589588f27b0", "records": 2}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 247.36 | 18.757 | 434.562 | 11.43 | 3 |  |
+| cpp | pass | 14.065 | 13.173 | 115.174 | 5.51 | 3 |  |
+| go | pass | 17.291 | 13.248 | 461.555 | 6.73 | 3 |  |
+| js | pass | 54.631 | 49.379 | 58.596 | 36.2 | 3 |  |
+| python | pass | 48.976 | 45.057 | 49.968 | 13.29 | 3 |  |
+

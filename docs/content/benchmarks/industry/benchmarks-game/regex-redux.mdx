@@ -1,0 +1,37 @@
+---
+title: "Regex Redux"
+description: "Computer Language Benchmarks Game workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+## Common workload
+
+Strip FASTA headers and line breaks, count each of the nine non-overlapping regex patterns independently, apply the five ordered substitutions, and print the three lengths.
+
+Small CLI arguments: `[]`. The suite manifest pins the same official input/output fixtures for every entry. The performance profile uses the published larger arguments and an independently supplied output oracle.
+
+Each language implements the workload in its own source folder. The runner compiles before measurement and verifies the exact output of every run using the common oracle.
+
+## Small Regex Redux
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":17.57,"medianMs":18.5,"bestMs":13.29,"p95Ms":381.999,"rss":6.83},{"lang":"cpp","status":"pass","kind":"faster","x":11.37,"medianMs":28.591,"bestMs":18.4,"p95Ms":110.493,"rss":5.45},{"lang":"js","status":"pass","kind":"faster","x":5.01,"medianMs":64.914,"bestMs":62.482,"p95Ms":95.796,"rss":36},{"lang":"python","status":"pass","kind":"faster","x":4.16,"medianMs":78.186,"bestMs":46.269,"p95Ms":80.512,"rss":12.79},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":324.975,"bestMs":22.577,"p95Ms":745.228,"rss":11.94}]} />
+
+
+_Updated 2026-12-19T12:23:39._
+
+Host: win32; profile: small; repetitions: 3; arguments: `[]`
+
+Input SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`  
+Output oracle SHA-256: `9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 324.975 | 22.577 | 745.228 | 11.94 | 3 |  |
+| cpp | pass | 28.591 | 18.4 | 110.493 | 5.45 | 3 |  |
+| go | pass | 18.5 | 13.29 | 381.999 | 6.83 | 3 |  |
+| js | pass | 64.914 | 62.482 | 95.796 | 36.0 | 3 |  |
+| python | pass | 78.186 | 46.269 | 80.512 | 12.79 | 3 |  |
+

@@ -1,0 +1,5 @@
+{
+  "title": "Custom",
+  "defaultOpen": false,
+  "pages": ["../custom-compute", "../custom-dsa", "../custom-standard-library"]
+}

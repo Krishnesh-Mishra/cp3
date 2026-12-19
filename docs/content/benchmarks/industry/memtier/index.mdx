@@ -1,14 +1,23 @@
 ---
 title: "Redis memtier"
-description: "Redis memtier benchmark"
+description: "Redis memtier benchmark suite"
 ---
-
 [memtier_benchmark](https://github.com/redis/memtier_benchmark) is Redis's
 standalone C++ load generator, not a CP3 program. This case checks its
 [2.6.2 release](https://github.com/redis/memtier_benchmark/releases/tag/2.6.2)
 (commit `ffcaed71e557d033b7c798577198025cbffd3ae5`) on Redis-compatible
 RESP2 over loopback. The upstream tool is GPL-2.0-only; this folder does not
 vendor or distribute its source or binary.
+
+## Portable RESP2 comparison
+
+Run the same sequential workload on Windows or Linux with a local Redis executable. Use an existing CP3 Redis package artifact built for the compiler under test.
+
+```sh
+python benchmarks/industry/cases/memtier/run.py --portable --cp3c path/to/cp3c --cp3-root . --redis-package path/to/redis.cp3pak --redis-server-bin path/to/redis-server --out build/redis-portable
+```
+
+The implementations in `resp2/` run with a fresh loopback fixture for every sample. The results record process elapsed time and, when available, peak resident memory. The upstream CLI profiles below have their own result sections.
 
 ## Fixed workload
 
@@ -78,45 +87,6 @@ to memtier's internal latency statistics.
 
 The pinned memtier 2.6.2 source build passed both pipeline profiles against Redis 8.0.5 on Linux. The optimized CP3 client using redis-cp3 v0.3.0 also passed the pipeline-1 oracle. Each client executed 64 SET and 192 GET commands, verified all 64 final keys, and completed cleanup. The CP3 client checked every GET reply. The latest verification results are recorded in the industry results file.
 
-## Latest results
+## Cases
 
-### memtier-pipeline-1
-_Updated 2026-12-19T06:10:42._
-
-| metric | value |
-| --- | --- |
-| status | verified |
-| scope | standalone smoke, not a language ranking |
-| pipeline | 1 |
-| request_budget | 256 |
-| redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
-| memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
-| redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
-| trace_sha256 | 61cc95b651c80b9ee40a778578813e51f112f2c4fe6b3001e471934918fe71d8 |
-| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
-| rows / memtier / commands / set | 64 |
-| rows / memtier / commands / get | 192 |
-| rows / memtier / keys_verified | 64 |
-| rows / memtier / spawn_to_exit_ms_smoke_only | 1022.577 |
-| rows / cp3 / commands / set | 64 |
-| rows / cp3 / commands / get | 192 |
-| rows / cp3 / keys_verified | 64 |
-| rows / cp3 / spawn_to_exit_ms_smoke_only | 16.197 |
-
-### memtier-pipeline-8
-_Updated 2026-12-19T06:08:03._
-
-| metric | value |
-| --- | --- |
-| status | verified |
-| scope | standalone smoke, not a language ranking |
-| pipeline | 8 |
-| request_budget | 256 |
-| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
-| redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
-| memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
-| redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
-| rows / memtier / commands / set | 64 |
-| rows / memtier / commands / get | 192 |
-| rows / memtier / keys_verified | 64 |
-| rows / memtier / spawn_to_exit_ms_smoke_only | 1020.471 |
+- [RESP2](./resp2.mdx)

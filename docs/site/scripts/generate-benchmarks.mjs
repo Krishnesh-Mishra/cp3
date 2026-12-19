@@ -242,6 +242,14 @@ function median(nums) {
   return s.length % 2 ? s[mid] : Math.round(((s[mid - 1] + s[mid]) / 2) * 100) / 100;
 }
 
+function uniqueMemoryCases(cases) {
+  const seen = new Set();
+  return cases.filter(c => {
+    if (!c.url.includes('/tech-empower/postgres/')) return true;
+    if (seen.has(c.url)) return false;
+    seen.add(c.url); return true;
+  });
+}
 function aggregate(list) {
   const counted = list.filter((c) => c.rank != null);
   const rankDist = [0, 0, 0, 0];
@@ -252,9 +260,9 @@ function aggregate(list) {
     name: c.name, url: c.url, category: c.category, margin: c.margin, deficit: c.deficit,
     cp3Rss: c.cp3Rss, minOtherRss: c.minOtherRss, rssRatio: c.rssRatio,
   });
-  const ramCases = counted.filter((c) => c.rssRatio != null);
+  const ramCases = uniqueMemoryCases(counted.filter((c) => c.rssRatio != null));
   const rssByLang = new Map();
-  for (const c of counted) {
+  for (const c of ramCases) {
     for (const r of c.rows) {
       if (r.rss == null) continue;
       if (!rssByLang.has(r.lang)) rssByLang.set(r.lang, []);
@@ -280,11 +288,11 @@ function aggregate(list) {
     weakest: counted.filter((c) => c.deficit != null).sort((a, b) => b.deficit - a.deficit).slice(0, 3).map(brief),
     coverage: [...coverage.entries()].map(([lang, count]) => ({ lang, count })).sort((a, b) => b.count - a.count || a.lang.localeCompare(b.lang)),
     ramCounted: ramCases.length,
-    lowestRssCount: counted.filter((c) => c.cp3IsLowestRss).length,
-    medianCp3Rss: median(counted.filter((c) => c.cp3Rss != null).map((c) => c.cp3Rss)),
+    lowestRssCount: ramCases.filter((c) => c.cp3IsLowestRss).length,
+    medianCp3Rss: median(ramCases.map((c) => c.cp3Rss)),
     medianRssRatio: median(ramCases.map((c) => c.rssRatio)),
     medianRssByLang,
-    lowestRss: counted.filter((c) => c.cp3IsLowestRss && c.minOtherRss != null && c.cp3Rss != null)
+    lowestRss: ramCases.filter((c) => c.cp3IsLowestRss && c.minOtherRss != null && c.cp3Rss != null)
       .sort((a, b) => b.minOtherRss / b.cp3Rss - a.minOtherRss / a.cp3Rss).slice(0, 3).map(brief),
     highestRss: ramCases.filter((c) => c.rssRatio > 1).sort((a, b) => b.rssRatio - a.rssRatio).slice(0, 3).map(brief),
     casesTable: [...counted].sort(tableSort).map(brief),
@@ -346,6 +354,144 @@ function parseIndustryResults() {
   const load = loads.length && loads.every(l => JSON.stringify(l) === JSON.stringify(loads[0]))
     ? loads[0] : null;
   return Object.keys(cases).length ? { cases, load } : null;
+}
+
+// All comparison ranks use verified measurements in the same case. Raw
+// milliseconds, requests/sec, and RSS are never averaged across unlike workloads.
+function measuredValue(row, memory = false) {
+  if (row.kind === 'failed' || row.kind === 'none' || row.status === 'failed' || (row.errors ?? 0) > 0) return null;
+  const value = memory ? row.rss : row.reqPerSec != null ? 1 / row.reqPerSec : row.medianMs;
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+function comparableCase({ name, category, url, rows, hasSection, suite }, memory = false) {
+  const ranked = rows.map(row => ({ row, value: measuredValue(row, memory) }))
+    .filter(entry => entry.value != null).sort((a,b) => a.value - b.value);
+  const cp3 = ranked.find(entry => entry.row.lang === 'cp3');
+  const others = ranked.filter(entry => entry.row.lang !== 'cp3');
+  const rank = cp3 && others.length ? 1 + others.filter(entry => entry.value < cp3.value).length : null;
+  const rssRows = rows.filter(row => measuredValue(row, true) != null);
+  const cp3Rss = rssRows.find(row => row.lang === 'cp3')?.rss ?? null;
+  const otherRss = rssRows.filter(row => row.lang !== 'cp3').map(row => row.rss);
+  const minOtherRss = otherRss.length ? Math.min(...otherRss) : null;
+  const ratio = (a,b) => Math.round(a/b*100)/100;
+  return {
+    name, category, url, suite, hasSection, rows: memory ? rssRows : rows,
+    langs: ranked.map(entry => entry.row.lang),
+    rank, margin: rank === 1 ? ratio(others[0].value, cp3.value) : null,
+    deficit: rank > 1 ? ratio(cp3.value, others[0].value) : null,
+    cp3Rss, minOtherRss,
+    cp3IsLowestRss: cp3Rss != null && minOtherRss != null && cp3Rss <= minOtherRss,
+    rssRatio: cp3Rss != null && minOtherRss != null ? ratio(cp3Rss, minOtherRss) : null,
+  };
+}
+function markdownTable(section) {
+  if (!section) return [];
+  const lines = section.split(/\r?\n/).filter(line => line.startsWith('|'));
+  if (lines.length < 3) return [];
+  const split = line => line.slice(1,-1).split('|').map(cell => cell.trim());
+  const fields = split(lines[0]);
+  return lines.slice(2).map(line => Object.fromEntries(split(line).map((cell,i) => [fields[i], cell])));
+}
+const numberCell = value => value == null || value === '-' || value === '—' || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+function timingRows(section) {
+  const rows = markdownTable(section).filter(row => row.language && row.status);
+  const baseline = rows.find(row => row.language === 'cp3' && row.status === 'pass');
+  const base = numberCell(baseline?.median_ms);
+  return rows.map(row => {
+    const valid = row.status === 'pass';
+    const medianMs = valid ? numberCell(row.median_ms) : null;
+    const ratio = base && medianMs ? Math.round(Math.max(base / medianMs, medianMs / base) * 100) / 100 : null;
+    return { lang: row.language, status: row.status, kind: !valid ? 'failed' : row.language === 'cp3' ? 'baseline' : ratio == null ? 'none' : medianMs < base ? 'faster' : 'slower',
+      x: ratio, medianMs, bestMs: valid ? numberCell(row.best_ms) : null,
+      p95Ms: valid ? numberCell(row.p95_ms) : null, rss: valid ? numberCell(row.peak_rss_mb) : null,
+      ...(row.note && row.note !== '-' ? {note: row.note} : {}) };
+  }).sort((a,b) => (a.medianMs ?? Infinity) - (b.medianMs ?? Infinity));
+}
+function receiptMetrics(section) {
+  return Object.fromEntries(markdownTable(section).filter(row => row.metric).map(row => [row.metric, row.value]));
+}
+function matchingHttpReceipts(keys, sections) {
+  const receipts = keys.filter(key => key.startsWith('wrk2-portable-')).map(key => {
+    const section = sections.get(key);
+    return { ...receiptMetrics(section), updated: section?.match(/_Updated ([^.]+)\._/)?.[1] ?? '' };
+  }).sort((a, b) => b.updated.localeCompare(a.updated));
+  const latest = receipts[0];
+  return receipts.filter(row => row.driver === latest.driver && row.host === latest.host
+    && row.offered_rps === latest.offered_rps && row.duration_s === latest.duration_s
+    && row.connections === latest.connections && row['warmup / observed_duration_s'] === latest['warmup / observed_duration_s']);
+}
+const SUITE_TITLES = {
+  'tech-empower': 'TechEmpower', 'benchmarks-game': 'Computer Language Benchmarks Game',
+  kostya: "Kostya's Benchmarks", memtier: 'Redis memtier', nativejson: 'Native JSON Benchmark', wrk2: 'wrk2',
+};
+function workloadTitle(name) {
+  return ({ 'n-body': 'N-body', 'k-nucleotide': 'K-nucleotide', fasta: 'FASTA', pidigits: 'Pi digits', resp2: 'RESP2', dom: 'DOM', 'public-projection': 'Public projection' })[name]
+    ?? name.split('-').map(part => part[0]?.toUpperCase() + part.slice(1)).join(' ');
+}
+function industryCatalog(sections) {
+  if (!fs.existsSync(INDUSTRY_SRC)) return [];
+  return fs.readdirSync(INDUSTRY_SRC, {withFileTypes:true}).filter(entry => entry.isDirectory())
+    .map(entry => {
+      const name=entry.name, directory=path.join(INDUSTRY_SRC,name), readme=findReadme(directory);
+      if (!readme && name!=='tech-empower') return null;
+      const raw=readme?fs.readFileSync(readme,'utf8'):'# TechEmpower';
+      const title=SUITE_TITLES[name] ?? raw.match(/^# (.+)$/m)?.[1] ?? name;
+      const workloads=fs.readdirSync(directory,{withFileTypes:true}).filter(entry=>entry.isDirectory() && !IGNORED.has(entry.name))
+        .map(entry=>{
+          const id=entry.name;
+          const keys=[...sections.keys()].filter(key=>{
+            if(name==='tech-empower') return key===`tech-empower-${id}`;
+            if(name==='benchmarks-game') return key.startsWith('benchmarks-game-')&&key.endsWith('-'+id);
+            if(name==='kostya') return key.startsWith('kostya-')&&(id==='brainfuck'? /-(bench-b|mandel-b)$/.test(key):key.endsWith('-'+id));
+            if(name==='nativejson') return id==='dom'?key.startsWith('nativejson-')&&!key.includes('public'):key.startsWith('nativejson-public');
+            if(name==='memtier'||name==='wrk2') return key.startsWith(name+'-');
+            return key.startsWith(name+'-')&&key.endsWith('-'+id);
+          });
+          const file=findReadme(path.join(directory,id));
+          return { id, title: workloadTitle(id), url:`/benchmarks/industry/${name}/${id}/`, keys,
+            body:file?sanitize(dropFirstH1(fs.readFileSync(file,'utf8'))).trim():'' };
+        }).sort((a,b)=>a.id.localeCompare(b.id));
+      return {name,title,raw,workloads};
+    }).filter(Boolean).sort((a,b)=>a.name==='tech-empower'?-1:b.name==='tech-empower'?1:a.name.localeCompare(b.name));
+}
+function industryCategory(suite, workload) {
+  if (['tech-empower','wrk2','memtier'].includes(suite)) return 'network';
+  if (suite==='nativejson'||workload==='json') return 'stdlib';
+  if (['binary-trees','primes'].includes(workload)) return 'dsa-object';
+  if (workload==='fannkuch-redux') return 'dsa-array';
+  if (workload==='k-nucleotide') return 'dsa-map';
+  if (['base64','fasta','regex-redux','reverse-complement'].includes(workload)) return 'dsa-string';
+  return 'compute';
+}
+function industryComparisons(catalog, sections, industry) {
+  const cases=[];
+  for(const suite of catalog) for(const workload of suite.workloads) {
+    if(suite.name==='tech-empower') {
+      const rows=industry?.cases[workload.id]?.rows ?? [];
+      const routes=[...new Set(rows.map(row=>row.route))];
+      for(const route of routes.length?routes:[workload.id]) {
+        const data=rows.filter(row=>row.route===route).map(row=>({
+          lang:row.language, status:row.status, reqPerSec:row.rps, errors:row.errors, rss:row.peak_rss_mb
+        }));
+        cases.push(comparableCase({name:`TechEmpower · ${route}`,category:'network',suite:'industry',url:workload.url,rows:data,hasSection:rows.length>0}));
+      }
+      continue;
+    }
+    const variants=suite.name==='kostya'&&workload.id==='brainfuck'?['bench-b','mandel-b']:[workload.id];
+    for(const variant of variants) {
+      const keys=workload.keys.filter(key=>variants.length===1||key.endsWith('-'+variant));
+      const chosen=keys.find(key=>key.includes('-performance-')||key.includes('-official-'))
+        ?? keys.find(key=>key.includes('-small-')||key.includes('-smoke-')) ?? keys.find(key=>timingRows(sections.get(key)).length) ?? keys[0];
+      let data=timingRows(sections.get(chosen));
+      // wrk2 uses a fixed offered load; compare corrected P99 at matching load, never its fixed RPS.
+      if(suite.name==='wrk2') {
+        data=matchingHttpReceipts(keys, sections).filter(row=>row.status==='complete')
+          .map(row=>({lang:row.server,status:'pass',medianMs:numberCell(row['measured / p99_ms']),rss:numberCell(row.peak_rss_mb)}));
+      }
+      cases.push(comparableCase({name:`${suite.title} · ${variant}`,category:industryCategory(suite.name,workload.id),suite:'industry',url:workload.url,rows:data,hasSection:keys.length>0}));
+    }
+  }
+  return cases;
 }
 
 function industryRowForPage(r) {
@@ -477,27 +623,11 @@ export function generateBenchmarks() {
       }
       if (sections.has(caseName)) withResults++; else noResults.push(caseName);
       const rows = parseCaseRows(sections.get(caseName));
-      const cp3Idx = rows.findIndex((r) => r.lang === 'cp3');
-      const rank = cp3Idx >= 0 ? cp3Idx + 1 : null;
-      const cp3Row = cp3Idx >= 0 ? rows[cp3Idx] : null;
-      const otherRss = rows.filter((r) => r.lang !== 'cp3' && r.rss != null).map((r) => r.rss);
-      const minOtherRss = otherRss.length ? Math.min(...otherRss) : null;
-      const cp3Rss = cp3Row && cp3Row.rss != null ? cp3Row.rss : null;
-      catCases.push({
-        name: caseName,
-        category: cat,
+      catCases.push(comparableCase({
+        name: caseName, category: cat, suite: 'custom',
         url: `/benchmarks/custom/${cat}/${fname.replace(/\.mdx$/, '')}/`,
-        hasSection: sections.has(caseName),
-        rank,
-        margin: rank === 1 && rows[1] && rows[1].kind === 'slower' ? rows[1].x : null,
-        deficit: rank != null && rank > 1 && rows[0] && rows[0].kind === 'faster' ? rows[0].x : null,
-        langs: rows.map((r) => r.lang),
-        rows,
-        cp3Rss,
-        minOtherRss,
-        cp3IsLowestRss: cp3Rss != null && minOtherRss != null && cp3Rss <= minOtherRss,
-        rssRatio: cp3Rss != null && minOtherRss != null && minOtherRss > 0 ? Math.round((cp3Rss / minOtherRss) * 100) / 100 : null,
-      });
+        hasSection: sections.has(caseName), rows,
+      }));
       const displayRows = rows.map((r) => {
         const o = { lang: r.lang, kind: r.kind, x: r.x };
         for (const k of ['note', 'medianMs', 'bestMs', 'p50Ms', 'p95Ms', 'bootMs', 'okRun', 'reqPerSec', 'cv', 'rpsCv', 'errors', 'rss', 'binKiB']) {
@@ -533,13 +663,32 @@ export function generateBenchmarks() {
   const featuredRows = parseCaseRows(sections.get('health-server-multi'))
     .filter((r) => r.reqPerSec != null)
     .map((r) => ({ lang: r.lang, reqPerSec: r.reqPerSec, rss: r.rss }));
+  const industrySections = parseResults(INDUSTRY_RESULTS_FILE);
+  const catalog = industryCatalog(industrySections);
+  const industryCases = industryComparisons(catalog, industrySections, industry);
+  const combined = [...allCases, ...industryCases];
+  const memoryCases = cases => uniqueMemoryCases(cases.map(c => comparableCase(c, true)).filter(c => c.rank != null));
+  const computeCases = cases => cases.filter(c => c.category === 'compute');
+  const reports = {
+    home: aggregate(combined), compute: aggregate(computeCases(combined)), memory: aggregate(memoryCases(combined)),
+    customHome: aggregate(allCases), customCompute: aggregate(computeCases(allCases)),
+    industryHome: aggregate(industryCases), industryCompute: aggregate(computeCases(industryCases)),
+    customDsa: aggregate(allCases.filter(c=>c.category.startsWith('dsa-'))),
+    customStandardLibrary: aggregate(allCases.filter(c=>['network','stdlib'].includes(c.category))),
+    industryDsa: aggregate(industryCases.filter(c=>c.category.startsWith('dsa-'))),
+    industryStandardLibrary: aggregate(industryCases.filter(c=>['network','stdlib'].includes(c.category))),
+    ...Object.fromEntries(Object.keys(CAT_TITLES).map(category=>[
+      'industry-'+category,aggregate(industryCases.filter(c=>c.category===category))
+    ])),
+  };
   const benchData = {
     featured: {
       case: 'health-server-multi',
       url: '/benchmarks/custom/network/02-health-server-multi/',
       rows: featuredRows,
     },
-    totals: aggregate(allCases),
+    totals: reports.home, reports,
+    suites: catalog.map(suite=>({name:suite.name,title:suite.title,workloads:suite.workloads.map(workload=>({name:workload.title,url:workload.url,recorded:workload.keys.length>0}))})),
     categories: byCat,
     groups: {
       dsa: aggregate(dsaCases),
@@ -575,9 +724,6 @@ export function generateBenchmarks() {
     fs.renameSync(tmp, homeHttpFile);
   }
 
-  const customReadme = findReadme(SRC);
-  let customBody = '';
-  if (customReadme) customBody = sanitize(dropFirstH1(fs.readFileSync(customReadme, 'utf8'))).trim();
   const catListing = cats.map((cat) => {
     const n = fs.readdirSync(path.join(SRC, cat), { withFileTypes: true })
       .filter((e) => e.isDirectory() && !EXCLUDED_CASES.has(e.name)).length;
@@ -585,10 +731,10 @@ export function generateBenchmarks() {
   });
   put(path.join('custom', 'index.md'),
     frontmatter('Custom Benchmarks', 'Custom benchmark cases grouped by category, with the latest recorded result for each case.')
-    + (customBody ? customBody + '\n\n' : '') + '## Categories\n\n' + catListing.join('\n') + '\n');
+    + '## Categories\n\n' + catListing.join('\n') + '\n');
   put(path.join('custom', 'meta.json'), JSON.stringify({
     title: 'Custom Benchmarks', description: 'Custom benchmark cases grouped by category',
-    root: true, defaultOpen: false, pagesIndex: 'index', pages: [...cats],
+    root: true, defaultOpen: false, pagesIndex: 'index', pages: cats,
   }, null, 2) + '\n');
 
   put('00-overview.md', frontmatter('Benchmarks', 'Benchmark cases and recorded results for CP3 and comparison languages.')
@@ -648,14 +794,6 @@ export function generateBenchmarks() {
       + 'Detailed per-case results: [Plain](./plain.mdx), [PostgreSQL](./postgres.mdx), and [Cache](./cache.mdx).\n\n'
       + 'Custom benchmark cases are available under [Custom Benchmarks](../../custom/index.md).\n';
     put(path.join('industry', 'tech-empower', 'index.mdx'), teBody);
-    const landing = teBody.replace('title: "TechEmpower"', 'title: "Industry Standard Benchmarks"')
-      .replaceAll('./plain.mdx', './tech-empower/plain.mdx')
-      .replaceAll('./postgres.mdx', './tech-empower/postgres.mdx')
-      .replaceAll('./cache.mdx', './tech-empower/cache.mdx')
-      .replaceAll('../../custom/index.md', '../custom/index.md');
-    put(path.join('industry', 'index.mdx'), landing);
-
-
     // Plain detail page: full metrics for every recorded plain entry.
     const plainBody = frontmatter('Plain', 'TechEmpower Plain case: full recorded metrics per entry.')
       + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
@@ -708,41 +846,66 @@ export function generateBenchmarks() {
     }, null, 2) + '\n');
   }
 
-  const extraSuites = {
-    'benchmarks-game': 'Computer Language Benchmarks Game',
-    kostya: "Kostya's Benchmarks",
-    memtier: 'Redis memtier',
-    nativejson: 'Native JSON Benchmark',
-    wrk2: 'wrk2',
-  };
-  const industrySections = parseResults(INDUSTRY_RESULTS_FILE);
-  const extraPages = [];
-  const suiteDirs = fs.existsSync(INDUSTRY_SRC)
-    ? fs.readdirSync(INDUSTRY_SRC, { withFileTypes: true })
-      .filter(e => e.isDirectory() && e.name !== 'tech-empower').map(e => e.name).sort()
-    : [];
-  for (const name of suiteDirs) {
-    const readme = findReadme(path.join(INDUSTRY_SRC, name));
-    if (!readme) continue;
-    const raw = fs.readFileSync(readme, 'utf8');
-    const title = extraSuites[name] ?? raw.match(/^# (.+)$/m)?.[1] ?? name;
-    extraSuites[name] = title;
-    const entries = [...industrySections].filter(([key]) => key === name || key.startsWith(name + '-'));
-    const result = entries.length ? entries.map(([, body]) => sanitize(body.trim())).join('\n\n')
-      : 'No result has been recorded in `benchmarks/industry/results.md` yet.';
-    put(path.join('industry', name + '.mdx'), frontmatter(title, title + ' benchmark')
-      + sanitize(dropFirstH1(raw)) + '\n\n## Latest results\n\n' + result + '\n');
-    extraPages.push(name);
+  const metricComponent = (title, metrics, rows) => rows.length
+    ? `<IndustryMetricResults title={${JSON.stringify(title)}} metrics={${JSON.stringify(metrics)}} rows={${JSON.stringify(rows)}} />\n\n` : '';
+  for (const suite of catalog.filter(suite=>suite.name!=='tech-empower')) {
+    const entries=[];
+    for (const workload of suite.workloads) {
+      let result='';
+      for (const key of workload.keys) {
+        const section=industrySections.get(key);
+        const rows=timingRows(section);
+        result+=`## ${workloadTitle(key.replace(suite.name+'-',''))}\n\n`;
+        if(rows.length) result+=`<CaseResults data={${JSON.stringify(rows)}} />\n\n`;
+        const fields=receiptMetrics(section);
+        if(suite.name==='memtier') {
+          const clients=[...new Set(Object.keys(fields).filter(k=>k.startsWith('rows / ')).map(k=>k.split(' / ')[1]))];
+          result+=metricComponent('Verified Redis operations', [{key:'set',label:'SET'}, {key:'get',label:'GET'}, {key:'keys',label:'Keys verified'}],
+            clients.map(language=>({language,status:fields.status,values:{set:numberCell(fields[`rows / ${language} / commands / set`]),get:numberCell(fields[`rows / ${language} / commands / get`]),keys:numberCell(fields[`rows / ${language} / keys_verified`])}})));
+        } else if(suite.name==='nativejson'&&workload.id==='dom') {
+          const cp=Object.entries(fields).filter(([k])=>k.startsWith('conformance / ')&&k.endsWith(' / passed'));
+          const groups=cp.map(([k])=>k.split(' / ')[1]);
+          result+=metricComponent('Conformance cases passed',groups.map((group,i)=>({key:String(i),label:group.replace(/^\d+\. /,'')})),
+            groups.length?['cp3','rapidjson'].map(language=>({language,values:Object.fromEntries(groups.map((group,i)=>[String(i),numberCell(fields[`${language==='cp3'?'conformance':'reference_conformance'} / ${group} / passed`])]))})):[]);
+        }
+        // Every chart is paired with the actual recorded table and provenance.
+        result+=sanitize(section.trim().replace(/^### .*$/m,''))+'\n\n';
+      }
+      if(suite.name==='wrk2') {
+        const rows=matchingHttpReceipts(workload.keys, industrySections);
+        if(rows.length) {
+          result=metricComponent('Fixed-rate HTTP loopback',[{key:'p99',label:'P99',unit:'ms',lowerIsBetter:true},{key:'p999',label:'P99.9',unit:'ms',lowerIsBetter:true},{key:'rps',label:'Achieved throughput',unit:'req/s'},{key:'rss',label:'Peak memory',unit:'MiB',lowerIsBetter:true}],
+            rows.map(row=>({language:row.server,status:row.status==='complete'?'pass':'failed',values:{p99:numberCell(row['measured / p99_ms']),p999:numberCell(row['measured / p99_9_ms']),rps:numberCell(row['measured / achieved_rps']),rss:numberCell(row.peak_rss_mb)}})))+result;
+        }
+      }
+      const imports='import { CaseResults } from "@/components/benchmark-case-results";\nimport { IndustryMetricResults } from "@/components/benchmark-industry-metrics";\n\n';
+      put(path.join('industry',suite.name,workload.id+'.mdx'),frontmatter(workload.title,suite.title+' workload')
+        + imports + (workload.body? workload.body+'\n\n':'') + (result||'No recorded result for this workload yet.\n'));
+      entries.push(workload.id);
+    }
+    put(path.join('industry',suite.name,'index.mdx'),frontmatter(suite.title,suite.title+' benchmark suite')
+      + sanitize(dropFirstH1(suite.raw))+'\n\n## Cases\n\n'
+      + suite.workloads.map(workload=>`- [${workload.title}](./${workload.id}.mdx)${workload.keys.length?'':' — awaiting results'}`).join('\n')+'\n');
+    put(path.join('industry',suite.name,'meta.json'),JSON.stringify({
+      title:suite.title,defaultOpen:false,pagesIndex:'index',pages:entries,
+    },null,2)+'\n');
   }
-  put(path.join('industry', 'meta.json'), JSON.stringify({
-    title: 'Industry Standard Benchmarks', root: true, defaultOpen: false,
-    pagesIndex: 'index', pages: [...(industry?.cases ? ['tech-empower'] : []), ...extraPages],
-  }, null, 2) + '\n');
-  const rootPage = path.join(OUT, 'industry', 'index.mdx');
-  const existingLanding = files.get(rootPage) ?? frontmatter('Industry Standard Benchmarks', 'Industry benchmarks');
-  put(path.join('industry', 'index.mdx'), existingLanding
-    + '\n## Other industry benchmarks\n\n'
-    + extraPages.map(name => `- [${extraSuites[name]}](./${name}.mdx)`).join('\n') + '\n');
+  put(path.join('industry','index.mdx'),frontmatter('Industry Standard Benchmarks','Industry benchmark suites')
+    + 'import { IndustrySuiteIndex } from "@/components/benchmark-overview";\n\n<IndustrySuiteIndex />\n');
+  put(path.join('industry','meta.json'),JSON.stringify({
+    title:'Industry Standard Benchmarks',root:true,defaultOpen:false,pagesIndex:'index',
+    pages:['tech-empower','benchmarks-game','kostya','nativejson','memtier','wrk2',
+      ...catalog.filter(suite=>!Object.keys(SUITE_TITLES).includes(suite.name)).map(suite=>suite.name)],
+  },null,2)+'\n');
+  for (const [collection, title] of [['custom','Custom'], ['industry','Industry standard']]) {
+    for (const [slug, suffix, metric] of [
+      ['compute','Compute','Compute'], ['dsa','Dsa','DSA'], ['standard-library','StandardLibrary','Standard Library'],
+    ]) {
+      put(path.join('overview',`${collection}-${slug}.mdx`),frontmatter(metric, `${title} benchmark analytics`)
+        + 'import { BenchmarkReport } from "@/components/benchmark-overview";\n\n'
+        + `<BenchmarkReport scope="${collection}${suffix}" />\n`);
+    }
+  }
 
   // write only changed files; delete stale generated files
   let written = 0;
@@ -769,6 +932,10 @@ export function generateBenchmarks() {
   // Remove stale generated pages for the TechEmpower chapter.
   const techEmpowerOut = path.join(OUT, 'industry', 'tech-empower');
   if (fs.existsSync(techEmpowerOut)) walkGenerated(techEmpowerOut);
+  for(const suite of catalog.filter(suite=>suite.name!=='tech-empower')) {
+    const flat=path.join(OUT,'industry',suite.name+'.mdx');
+    if(fs.existsSync(flat)&&!files.has(flat)){fs.unlinkSync(flat);removed++;}
+  }
   return { cases: caseCount, withResults, noResults, written, removed };
 }
 

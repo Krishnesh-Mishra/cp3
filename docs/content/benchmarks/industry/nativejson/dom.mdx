@@ -1,0 +1,56 @@
+---
+title: "DOM"
+description: "Native JSON Benchmark workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Run the original Native JSON harness against the CP3 C++ JSON runtime and the pinned RapidJSON reference. The harness compares parsing, round-trip output and DOM statistics.
+
+## Check
+
+<IndustryMetricResults title={"Conformance cases passed"} metrics={[{"key":"0","label":"Parse Validation"},{"key":"1","label":"Parse Double"},{"key":"2","label":"Parse String"},{"key":"3","label":"Roundtrip"}]} rows={[{"language":"cp3","values":{"0":31,"1":66,"2":9,"3":20}},{"language":"rapidjson","values":{"0":34,"1":47,"2":9,"3":27}}]} />
+
+
+_Updated 2026-12-19T06:02:56._
+
+| metric | value |
+| --- | --- |
+| benchmark | CP3 runtime (C++) |
+| integer_precision / canada.json / tokens | 46 |
+| integer_precision / canada.json / not_exact_in_binary64 | 0 |
+| integer_precision / citm_catalog.json / tokens | 14392 |
+| integer_precision / citm_catalog.json / not_exact_in_binary64 | 0 |
+| integer_precision / twitter.json / tokens | 2108 |
+| integer_precision / twitter.json / not_exact_in_binary64 | 172 |
+| upstream | 478d5727c2a4048e835a29c65adecc7d795360d5 |
+| oracle | f54b0e47a08782a6131cc3d60f94d038fa6e0a51 |
+| host | Linux-6.6.114.1-microsoft-standard-WSL2-x86_64-with-glibc2.43 |
+| oracle_compatibility | deleted unused ill-formed GenericStringRef assignment in scratch include |
+| not_measured | ["SAX round-trip", "SAX UTF-8/UTF-16 statistics", "standalone jsonstat code size", "allocation counts", "RSS"] |
+| verification | pass |
+| conformance / 1. Parse Validation / passed | 31 |
+| conformance / 1. Parse Validation / total | 34 |
+| conformance / 1. Parse Validation / failures | ["fail13", "fail25", "fail27"] |
+| conformance / 2. Parse Double / passed | 66 |
+| conformance / 2. Parse Double / total | 66 |
+| conformance / 2. Parse Double / failures | [] |
+| conformance / 3. Parse String / passed | 9 |
+| conformance / 3. Parse String / total | 9 |
+| conformance / 3. Parse String / failures | [] |
+| conformance / 4. Roundtrip / passed | 20 |
+| conformance / 4. Roundtrip / total | 27 |
+| conformance / 4. Roundtrip / failures | ["roundtrip13", "roundtrip14", "roundtrip18", "roundtrip19", "roundtrip20", "roundtrip21", "roundtrip27"] |
+| reference_conformance / 1. Parse Validation / passed | 34 |
+| reference_conformance / 1. Parse Validation / total | 34 |
+| reference_conformance / 1. Parse Validation / failures | [] |
+| reference_conformance / 2. Parse Double / passed | 47 |
+| reference_conformance / 2. Parse Double / total | 66 |
+| reference_conformance / 2. Parse Double / failures | ["double19", "double21", "double29", "double32", "double37", "double40", "double44", "double45", "double48", "double55", "double56", "double57", "double59", "double60", "double61", "double62", "double63", "double64", "double65"] |
+| reference_conformance / 3. Parse String / passed | 9 |
+| reference_conformance / 3. Parse String / total | 9 |
+| reference_conformance / 3. Parse String / failures | [] |
+| reference_conformance / 4. Roundtrip / passed | 27 |
+| reference_conformance / 4. Roundtrip / total | 27 |
+| reference_conformance / 4. Roundtrip / failures | [] |
+

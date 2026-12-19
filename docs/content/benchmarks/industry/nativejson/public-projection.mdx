@@ -1,0 +1,39 @@
+---
+title: "Public projection"
+description: "Native JSON Benchmark workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Project coordinate pairs from the pinned Canada corpus and verify the position count and both fixed-point coordinate sums.
+
+## Public Cp3
+
+
+_Updated 2026-12-19T06:03:30._
+
+| metric | value |
+| --- | --- |
+| status | pass |
+| positions | 55563 |
+| longitude_sum | -49576383293 |
+| latitude_sum | 36921072423 |
+| timings | not measured |
+
+## Public projection
+
+<CaseResults data={[{"lang":"cpp","status":"pass","kind":"faster","x":7.91,"medianMs":26.879,"bestMs":21.349,"p95Ms":137.282,"rss":8.36},{"lang":"go","status":"pass","kind":"faster","x":3.99,"medianMs":53.359,"bestMs":51.295,"p95Ms":408.166,"rss":20.61},{"lang":"js","status":"pass","kind":"faster","x":1.95,"medianMs":109.34,"bestMs":105.225,"p95Ms":117.903,"rss":67.12},{"lang":"python","status":"pass","kind":"faster","x":1.41,"medianMs":150.735,"bestMs":147.408,"p95Ms":161.405,"rss":24.77},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":212.674,"bestMs":39.479,"p95Ms":483.444,"rss":13.38}]} />
+
+
+_Updated 2026-12-19T12:29:47._
+
+Host: win32; repetitions: 3; verified positions: 55563
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 212.674 | 39.479 | 483.444 | 13.38 | 3 |  |
+| cpp | pass | 26.879 | 21.349 | 137.282 | 8.36 | 3 |  |
+| go | pass | 53.359 | 51.295 | 408.166 | 20.61 | 3 |  |
+| js | pass | 109.34 | 105.225 | 117.903 | 67.12 | 3 |  |
+| python | pass | 150.735 | 147.408 | 161.405 | 24.77 | 3 |  |
+

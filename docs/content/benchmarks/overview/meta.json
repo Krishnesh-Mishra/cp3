@@ -2,13 +2,5 @@
   "title": "Overview",
   "root": true,
   "defaultOpen": false,
-  "pagesIndex": "index",
-  "pages": [
-    "index",
-    "compute",
-    "memory",
-    "dsa",
-    "standard-library",
-    "industry"
-  ]
+  "pages": ["combined", "custom", "isb"]
 }

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import styles from './benchmark-case-results.module.css';
+import { IndustryMetricResults } from './benchmark-industry-metrics';
 
 // TechEmpower industry-benchmark charts/tables, injected into the generated
 // industry pages (see scripts/generate-benchmarks.mjs). Rows are inlined from
@@ -253,6 +254,15 @@ export function IndustryDetailResults({ data }: { data: IndustryRow[] }) {
   return (
     <div className={`${styles.root} not-prose`}>
       <IndustryChart charted={charted} />
+      <IndustryMetricResults title="Latency and peak memory" showTable={false}
+        metrics={[
+          {key:'p50',label:'P50 latency',unit:'ms',lowerIsBetter:true},
+          {key:'p95',label:'P95 latency',unit:'ms',lowerIsBetter:true},
+          {key:'rss',label:'Peak RSS',unit:'MiB',lowerIsBetter:true},
+        ].filter(metric => charted.some(row => metric.key==='p50'?row.p50Ms!=null:metric.key==='p95'?row.p95Ms!=null:row.rssMb!=null))}
+        rows={charted.map(row=>({language:row.language,label:langLabel(row.language),
+          values:{p50:row.p50Ms,p95:row.p95Ms,rss:row.rssMb}}))} />
+
       <figure className={styles.card} style={{ animationDelay: '90ms' }}>
         <div className={styles.headRow}>
           <figcaption>

@@ -1,0 +1,28 @@
+---
+title: "Matmul"
+description: "Kostya's Benchmarks workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+Construct both matrices, transpose the right-hand matrix and compute the whole product using the same loop order. The oracle independently calculates the center cell.
+
+## Smoke Matmul
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":13.12,"medianMs":12.028,"bestMs":11.679,"p95Ms":439.91,"rss":6.58},{"lang":"cpp","status":"pass","kind":"faster","x":9.25,"medianMs":17.058,"bestMs":13.303,"p95Ms":96.925,"rss":5.29},{"lang":"js","status":"pass","kind":"faster","x":2.94,"medianMs":53.735,"bestMs":52.065,"p95Ms":60.653,"rss":40.82},{"lang":"python","status":"pass","kind":"faster","x":1.41,"medianMs":111.695,"bestMs":101.88,"p95Ms":115.818,"rss":12.9},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":157.855,"bestMs":23.681,"p95Ms":367.501,"rss":11.56}]} />
+
+
+_Updated 2026-12-19T12:27:17._
+
+Host: win32; profile: smoke; repetitions: 3; inputs: `{"size": 11, "effective_size": 10}`
+
+Wall time includes program startup and output; build and oracle validation are excluded.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 157.855 | 23.681 | 367.501 | 11.56 | 3 |  |
+| cpp | pass | 17.058 | 13.303 | 96.925 | 5.29 | 3 |  |
+| go | pass | 12.028 | 11.679 | 439.91 | 6.58 | 3 |  |
+| js | pass | 53.735 | 52.065 | 60.653 | 40.82 | 3 |  |
+| python | pass | 111.695 | 101.88 | 115.818 | 12.9 | 3 |  |
+

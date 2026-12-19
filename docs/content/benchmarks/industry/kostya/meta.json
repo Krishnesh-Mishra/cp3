@@ -1,0 +1,12 @@
+{
+  "title": "Kostya's Benchmarks",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "base64",
+    "brainfuck",
+    "json",
+    "matmul",
+    "primes"
+  ]
+}

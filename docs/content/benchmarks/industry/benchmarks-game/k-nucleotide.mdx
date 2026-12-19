@@ -1,0 +1,37 @@
+---
+title: "K-nucleotide"
+description: "Computer Language Benchmarks Game workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+## Common workload
+
+Extract record THREE, enumerate every overlapping window using base-four encoding and hash maps for each requested length, sort frequency rows by descending count and ascending key, then print fragment counts.
+
+Small CLI arguments: `[]`. The suite manifest pins the same official input/output fixtures for every entry. The performance profile uses the published larger arguments and an independently supplied output oracle.
+
+Each language implements the workload in its own source folder. The runner compiles before measurement and verifies the exact output of every run using the common oracle.
+
+## Small K Nucleotide
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":16.4,"medianMs":13.713,"bestMs":12.309,"p95Ms":185.434,"rss":7.34},{"lang":"cpp","status":"pass","kind":"faster","x":12.99,"medianMs":17.307,"bestMs":14.995,"p95Ms":53.9,"rss":5.4},{"lang":"python","status":"pass","kind":"faster","x":2.47,"medianMs":90.944,"bestMs":82.148,"p95Ms":100.573,"rss":12.61},{"lang":"js","status":"pass","kind":"faster","x":2.36,"medianMs":95.484,"bestMs":91.62,"p95Ms":97.847,"rss":44.99},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":224.871,"bestMs":30.906,"p95Ms":516.605,"rss":12.18}]} />
+
+
+_Updated 2026-12-19T12:22:57._
+
+Host: win32; profile: small; repetitions: 3; arguments: `[]`
+
+Input SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`  
+Output oracle SHA-256: `baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 224.871 | 30.906 | 516.605 | 12.18 | 3 |  |
+| cpp | pass | 17.307 | 14.995 | 53.9 | 5.4 | 3 |  |
+| go | pass | 13.713 | 12.309 | 185.434 | 7.34 | 3 |  |
+| js | pass | 95.484 | 91.62 | 97.847 | 44.99 | 3 |  |
+| python | pass | 90.944 | 82.148 | 100.573 | 12.61 | 3 |  |
+

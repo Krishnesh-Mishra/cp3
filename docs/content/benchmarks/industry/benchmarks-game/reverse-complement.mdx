@@ -1,0 +1,37 @@
+---
+title: "Reverse Complement"
+description: "Computer Language Benchmarks Game workload"
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+import { IndustryMetricResults } from "@/components/benchmark-industry-metrics";
+
+## Common workload
+
+Read one FASTA record at a time, translate every nucleotide with the same complement table, reverse the record, and emit lines of 60 bytes.
+
+Small CLI arguments: `[]`. The suite manifest pins the same official input/output fixtures for every entry. The performance profile uses the published larger arguments and an independently supplied output oracle.
+
+Each language implements the workload in its own source folder. The runner compiles before measurement and verifies the exact output of every run using the common oracle.
+
+## Small Reverse Complement
+
+<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":14.47,"medianMs":16.334,"bestMs":8.982,"p95Ms":274.813,"rss":6.27},{"lang":"cpp","status":"pass","kind":"faster","x":9.77,"medianMs":24.201,"bestMs":22.826,"p95Ms":76.083,"rss":5.27},{"lang":"python","status":"pass","kind":"faster","x":3.95,"medianMs":59.777,"bestMs":55.616,"p95Ms":61.854,"rss":11.75},{"lang":"js","status":"pass","kind":"faster","x":2.23,"medianMs":106.081,"bestMs":95.375,"p95Ms":118.218,"rss":41.08},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":236.329,"bestMs":28.358,"p95Ms":480.454,"rss":11.68}]} />
+
+
+_Updated 2026-12-19T12:23:14._
+
+Host: win32; profile: small; repetitions: 3; arguments: `[]`
+
+Input SHA-256: `62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73`  
+Output oracle SHA-256: `549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855`
+
+Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.
+
+| language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 236.329 | 28.358 | 480.454 | 11.68 | 3 |  |
+| cpp | pass | 24.201 | 22.826 | 76.083 | 5.27 | 3 |  |
+| go | pass | 16.334 | 8.982 | 274.813 | 6.27 | 3 |  |
+| js | pass | 106.081 | 95.375 | 118.218 | 41.08 | 3 |  |
+| python | pass | 59.777 | 55.616 | 61.854 | 11.75 | 3 |  |
+
