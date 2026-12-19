@@ -3,6 +3,8 @@ title: Optimization inventory
 ---
 This chapter is the single home for CP3's optimization mechanisms: what is implemented, the proof that permits it, what falls back when the proof fails, and where the measurements are recorded. Consult it before proposing a compiler, runtime, or toolchain optimization — if a mechanism is already listed here, extend its proof rather than re-deriving it; if a design was rejected, the reason is recorded in the [decision log](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md#rejected-optimization-proposals). The implementation detail lives on the area pages below; [escape analysis](./01-escape-analysis.md), [ownership and garbage collection](./03-ownership-and-garbage-collection.md), and [runtime libraries](../05-runtime-libraries.md) describe their mechanisms in full. **Optimization** means making the finished program faster or smaller *without changing program behaviour*, and CP3 applies it in two places: during CP3-to-C++ translation (this chapter), and inside Clang's processing of the generated C++ under the build profiles ([Build profiles and PGO](/cli-and-compiler/11-build-profiles-and-pgo)).
 
+See [Optimization decisions](./decisions.md) for the reviewed analyses and transformations, their source evidence, and why broader forms are not applied.
+
 ## The rules every optimization here obeys
 
 1. **Proof-gated and fail-closed.** CP3 optimizes only what it can prove, and retains the ordinary checked path when it cannot. If a proof fails, the safe version runs, without speedup. Source code is unchanged in either case, which is why generated C++ is the sole evidence of the selected form.

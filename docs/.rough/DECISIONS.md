@@ -5,6 +5,8 @@ Milestone 1. These are **the contract**: agents implement against them and do no
 re-litigate them. Anything marked *(revisitable)* may be overridden later, but not
 unilaterally by an agent.
 
+The scoped review of optimization proposals is in the [optimization decisions ledger](../content/internal-engineering/06-optimization-inventory/decisions.md).
+
 Owner: lead. Status: active as of Milestone 1.
 
 ---

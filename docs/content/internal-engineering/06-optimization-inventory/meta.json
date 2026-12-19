@@ -8,6 +8,7 @@
     "02-async-and-promises",
     "03-ownership-and-garbage-collection",
     "04-numeric-fast-paths",
-    "05-collections-and-text"
+    "05-collections-and-text",
+    "decisions"
   ]
 }

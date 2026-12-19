@@ -6,6 +6,7 @@ title: Collection and text performance
 | Implemented | Eligibility and behavior |
 | --- | --- |
 | Inline numeric array storage | The first four elements of eligible arrays fit in the managed storage object. Larger arrays spill into a growable contiguous buffer. |
+| Scalar Array.copyWithin | Ordinary arithmetic and enum arrays move contiguous live elements overlap-safely without a temporary snapshot. Boolean and nontrivial elements retain their existing path. |
 | Raw backing for typed arrays | `Uint8Array`, `Float64Array`, and other typed views use a contiguous `ArrayBuffer`. Element loads and stores use fixed-width copies, including views whose byte offset requires unaligned access. |
 | Capacity and representation proofs | Counted pushes can reserve a bounded capacity. Proven local arrays of eligible classes store values directly, with read-only specializations for some small closed interface sets. See [Escape analysis](./01-escape-analysis.md). |
 | Sparse counted pushes | A native integer loop that pushes only when its counter is divisible by a literal reserves for those indices. The count widens both endpoints and handles signed counters, inclusive or exclusive bounds, and empty ranges. Other eligible loops keep the ordinary upper-bound reservation. |

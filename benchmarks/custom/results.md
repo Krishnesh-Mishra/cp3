@@ -2899,3 +2899,203 @@ gate: BIG WARN (fix this): subprocess-streaming: cp3 2819 ms is 1.06x java (2666
 ```
 <!-- test:subprocess-streaming:end -->
 <!-- latest-by-test:end -->
+
+## Linux live-master checkpoint (2026-12-19, candidate held)
+
+<!-- linux-live-20261219-g1-held:start -->
+
+Build passed, with exact output and silent stderr for Hello World and three
+focused regression fixtures. This **performance candidate was not accepted**.
+The matched Map case ran slower in 6/8 pairs despite lower peak RAM; the JSON
+roundtrip runtime result was inconclusive. Do not infer rank, universal wins, or
+attribution from guards or the unchanged AVL A/A control. No full suite ran.
+
+- Baseline code `71ad6bd029b24f13e5469d3c12121b6ec62144f7`; candidate code
+  `2cd324bfaadef3f1891379a4a9681563798ebc5e` (not this docs revision).
+- Baseline and candidate compiler SHA-256: `0d65f0625a10a177033ae9e04e8faf047a3ee247b744d2286a898995d3498ad1`,
+  `5236dae391d67506a2dd59801ce4398c713ab63f3818fcb12fa7a613a6c818e9`.
+- One quiet Linux host, 9 allowed logical CPUs, 08:50:01–08:56:02 UTC. Same boot
+  and CPU affinity at both endpoints; global CPU pressure and throttling were
+  not visible in the sandbox. Each entry ran in a fresh process and CWD.
+- Same explicit Clang 19 Release app compilation/link command after normalizing
+  SDK/directory roots, exact output oracle and silent stderr required, one
+  warmup and 8 paired alternating repetitions. All 540 row outputs (including
+  warmups) passed. Native helper used monotonic wall time and Linux wait4 maximum
+  process RSS. Whole-process latency includes startup, not compiler build time.
+- C++20 GCC 14 `-O3`; Rust 1.85.1 `-C opt-level=3`; Go 1.24.4 default
+  build opt level; Node and Python use their native interpreters; JDK21 normal
+  JVM launch. Existing JSON stock peers omit C++ and Rust by design. Goose
+  executable was not available on this Linux host. Do not combine these values
+  with other-machine or Windows rows.
+- Sealed manifest SHA-256 `562aac6cc8bc2a6df345552a4a23637e0882e80b1ec0fa2c73ae0acf868a4385`;
+  complete group `47bfc0bcf05909b544df5af796c208052eec2e146fac8a34347eb7f67bac6d53`;
+  independent residency observations `7a7e59a08c2d9a5f453d5d6decff35cc322b7467091c095d2fe9289183e765f5`.
+
+```text
+dsa-array/rolling-rank-window complete
+  cp3-old      11.751 ms 2.035 MiB
+  cp3-new      9.731 ms 1.910 MiB
+  cpp          5.723 ms 1.500 MiB
+  rust         4.593 ms 1.082 MiB
+  go           9.528 ms 1.734 MiB
+  js           868.163 ms 40.820 MiB
+  python       294.489 ms 5.875 MiB
+  java         163.560 ms 37.172 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 11.751 to 9.731 (-17.19%); paired delta -0.733 (-12.092 to +10.357), lower/tied/higher 5/0/3
+  peak_KiB: 2084.000 to 1956.000 (-6.14%); paired delta -128.000 (-156.000 to -112.000), lower/tied/higher 8/0/0
+stdlib/json-parse-large complete
+  cp3-old      39.879 ms 8.654 MiB
+  cp3-new      36.978 ms 7.537 MiB
+  go           253.036 ms 7.230 MiB
+  js           215.401 ms 53.945 MiB
+  python       172.102 ms 11.154 MiB
+  java         484.176 ms 116.381 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 39.879 to 36.978 (-7.27%); paired delta -5.122 (-27.631 to +25.739), lower/tied/higher 5/0/3
+  peak_KiB: 8862.000 to 7718.000 (-12.91%); paired delta -1144.000 (-1280.000 to -1024.000), lower/tied/higher 8/0/0
+stdlib/json-roundtrip complete
+  cp3-old      99.271 ms 2.234 MiB
+  cp3-new      102.020 ms 2.230 MiB
+  go           440.277 ms 7.492 MiB
+  js           292.110 ms 44.361 MiB
+  python       516.653 ms 7.125 MiB
+  java         746.031 ms 166.801 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 99.271 to 102.020 (+2.77%); paired delta +20.619 (-38.550 to +64.737), lower/tied/higher 3/0/5
+  peak_KiB: 2288.000 to 2284.000 (-0.17%); paired delta +28.000 (-128.000 to +120.000), lower/tied/higher 4/0/4
+stdlib/state-hibernate-resume complete
+  cp3-old      608.847 ms 95.494 MiB
+  cp3-new      573.718 ms 95.367 MiB
+  cpp          368.212 ms 39.078 MiB
+  rust         355.813 ms 36.275 MiB
+  go           2428.256 ms 59.623 MiB
+  js           1141.558 ms 200.539 MiB
+  python       2918.691 ms 68.783 MiB
+  java         968.534 ms 153.033 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 608.847 to 573.718 (-5.77%); paired delta -14.645 (-718.059 to +329.524), lower/tied/higher 5/0/3
+  peak_KiB: 97786.000 to 97656.000 (-0.13%); paired delta -140.000 (-208.000 to +176.000), lower/tied/higher 7/0/1
+  Omissions: {'goose': 'real toolchain not confirmed'}
+dsa-map/ordered-map-churn complete
+  cp3-old      143.703 ms 35.633 MiB
+  cp3-new      176.307 ms 34.309 MiB
+  cpp          483.420 ms 40.279 MiB
+  rust         378.171 ms 28.273 MiB
+  go           418.306 ms 51.801 MiB
+  js           912.134 ms 101.654 MiB
+  python       413.025 ms 33.594 MiB
+  java         518.776 ms 119.576 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 143.703 to 176.307 (+22.69%); paired delta +53.380 (-61.075 to +387.727), lower/tied/higher 2/0/6
+  peak_KiB: 36488.000 to 35132.000 (-3.72%); paired delta -1298.000 (-1396.000 to -1124.000), lower/tied/higher 8/0/0
+  Omissions: {'goose': 'real toolchain not confirmed'}
+dsa-map/ordered-set-churn complete
+  cp3-old      13.475 ms 5.125 MiB
+  cp3-new      12.166 ms 5.123 MiB
+  cpp          15.348 ms 5.250 MiB
+  rust         15.123 ms 2.660 MiB
+  go           13.273 ms 5.887 MiB
+  js           146.078 ms 46.936 MiB
+  python       37.279 ms 7.846 MiB
+  java         197.929 ms 51.113 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 13.475 to 12.166 (-9.71%); paired delta -0.848 (-6.797 to +4.622), lower/tied/higher 4/0/4
+  peak_KiB: 5248.000 to 5246.000 (-0.04%); paired delta +2.000 (-64.000 to +64.000), lower/tied/higher 2/2/4
+  Omissions: {'goose': 'real toolchain not confirmed'}
+dsa-map/graph-big-traversal complete
+  cp3-old      1003.699 ms 58.047 MiB
+  cp3-new      820.034 ms 58.045 MiB
+  cpp          453.759 ms 24.656 MiB
+  rust         428.505 ms 37.326 MiB
+  go           686.795 ms 65.480 MiB
+  js           1536.078 ms 128.336 MiB
+  python       3637.180 ms 85.250 MiB
+  java         1609.058 ms 139.922 MiB
+  CP3 Before/after executables byte-identical: False
+  wall_ms: 1003.699 to 820.034 (-18.30%); paired delta -183.797 (-510.292 to +248.325), lower/tied/higher 5/0/3
+  peak_KiB: 59440.000 to 59438.000 (-0.00%); paired delta +0.000 (-128.000 to +128.000), lower/tied/higher 3/3/2
+  Omissions: {'goose': 'real toolchain not confirmed'}
+dsa-object/avl-tree complete
+  cp3-old      249.516 ms 12.535 MiB
+  cp3-new      236.534 ms 12.521 MiB
+  cpp          59.548 ms 6.125 MiB
+  rust         80.702 ms 5.578 MiB
+  go           56.193 ms 4.984 MiB
+  js           250.181 ms 50.256 MiB
+  python       2350.090 ms 18.312 MiB
+  java         179.926 ms 43.938 MiB
+  CP3 Before/after executables byte-identical: True
+  wall_ms: 249.516 to 236.534 (-5.20%); paired delta +7.031 (-183.069 to +213.203), lower/tied/higher 3/0/5
+  peak_KiB: 12836.000 to 12822.000 (-0.11%); paired delta -8.000 (-144.000 to +236.000), lower/tied/higher 5/2/1
+  Omissions: {'goose': 'real toolchain not confirmed'}
+```
+
+### Separate CP3 end-of-main residency (KiB)
+Median of 4 probes for each variant, same executable bytes per row with the
+same measurement shim, read Linux smaps_rollup after main returned and before
+process exit. Not live heap, whole-process peak, elapsed time, or a long-lived
+server's steady memory.
+
+| Case | Before total RSS | Before anonymous | After total RSS | After anonymous |
+| --- | ---: | ---: | ---: | ---: |
+| dsa-array/rolling-rank-window | 2200 | 528 | 2044 | 372 |
+| stdlib/json-parse-large | 9066 | 7130 | 7862 | 5950 |
+| stdlib/json-roundtrip | 2352 | 460 | 2350 | 464 |
+| stdlib/state-hibernate-resume | 97870 | 95794 | 97796 | 95696 |
+| dsa-map/ordered-map-churn | 36570 | 34584 | 35356 | 33406 |
+| dsa-map/ordered-set-churn | 5446 | 3436 | 5416 | 3428 |
+| dsa-map/graph-big-traversal | 59572 | 57876 | 59568 | 57876 |
+| dsa-object/avl-tree | 12954 | 11278 | 12952 | 11276 |
+
+The two industry targets were **functional-only controls**. Benchmarks Game,
+Binary Trees official depth 10: CP3, C++, Go, JavaScript and Python passed both
+profiles' exact prerecorded oracle. Kostya typed streaming JSON smoke: CP3,
+Go, JavaScript and Python passed both; candidate-window C++ peer compilation
+timed out within preparation, not a CP3 failure. The smoke data were not part of
+the quiet matrix and do not constitute industry timings or upstream ranks.
+The existing custom Buffer slice program's stale `std/data` import could
+not resolve on the baseline; the executable AVL control replaced that slot.
+
+<!-- linux-live-20261219-g1-held:end -->
+
+<!-- live-g1-secondary-diagnostic:start -->
+
+### G1 controlled ablation: not a replacement performance acceptance
+
+The original quiet primary G1 report and HOLD remain immutable (full table
+`bc2ae8d031455bf07b46f65cc879c3f6ec88c3d7d3f5131159594526b4585e8b`; separate docs-only
+primary receipt). The later secondary
+diagnostic presealed three cases, 16 counterordered blocks per case, 128 checked
+outputs, hard 600s per case and 1800s combined, no peers, native application-only
+builds. Shared exact compile+link recipes after SDK/project normalization,
+matching ELF interpreter/dependency SHA sets and unchanged workload oracles.
+Stock reference is context only. Each isolated treatment vs ablated pair used
+the same grouped `5236dae391d67506a2dd59801ce4398c713ab63f3818fcb12fa7a613a6c818e9`
+cp3c compiler and only the named production SDK toggle.
+
+- Map no-Map `6af7162f` → full `2cd324bf`: wall 211.059→171.001 ms,
+  median paired difference −37.408 ms, 12/16 lower, range −340.339 to +160.208 ms.
+  Peak 36,400→35,200 KiB, 16/16 lower, median paired change −1,270 KiB.
+  Separate stock context 188.218 ms, 36,462 KiB. This does not replicate the
+  primary Map slowdown, but does not erase the observed primary slowdown or
+  establish a broad wall-time win.
+- JSON Array-only `a2330571` → no-Map `6af7162f`: wall 94.319→96.195 ms,
+  median paired difference +6.376 ms, 11/16 higher, range −42.414 to +82.285 ms.
+  Peak 2,288→2,284 KiB with median paired difference 0, 7 lower/2 ties/7 higher.
+  Stock context 94.371 ms, 2,288 KiB. No validated Roundtrip timing win.
+- Exact AVL ELF SHA prefix `48e79a2e8853`: A/A old→candidate median wall
+  234.860→273.539ms, yet median paired change −11.194ms, 10/16 lower.
+  The range −1083.458 to +180.077 ms demonstrates substantial host variance.
+  Identical ELF and dependency bytes make this explicitly a noise control.
+
+Verdict: no finished performance approval for the combined snapshot. Map peak
+reduction reproduces, but its primary vs diagnostic timing directions conflict.
+Roundtrip shows an adverse timing tendency in both windows without isolation
+of host noise sufficient for causal certainty; do not label it resolved.
+Do not combine paired or group statistics across windows. No public ranking.
+
+Manifest e59a98673b55294e71466863b940aac2f0f316f98f6cc572f52815736fbb2cad.
+Group f93e46e1865b1b9e0c0154b50f6eadb3ec745aca87e8e2b4b03fcebf810ce11a.
+
+<!-- live-g1-secondary-diagnostic:end -->
