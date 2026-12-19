@@ -1,0 +1,539 @@
+# CP3 package management and native SDK design
+
+**Status:** Agreed architecture and proposed manifest formats. Implementation and migration remain to be completed. Repository IDs, package versions, file names and hashes in the examples are illustrative.
+
+Every package has its own dependency scope and native bindings. The project lock records which exact package each import resolves to. A project can combine local and private embedded packages, shared references from GitHub or a future CP3 registry, and native SDKs for several platforms.
+
+## 1. Project structure and Git tracking
+
+Consider a Redis package that uses Hiredis (a native C SDK), Logger 1.2.3 (a local CP3 package) and Kafka 2.1.0 (a public GitHub package providing an emit function).
+
+```text
+redis/
+├── package.json
+├── lock.json
+├── src/
+│   └── index.cp3
+└── .cp3/
+    ├── native/
+    │   └── hiredis/
+    │       ├── native.json
+    │       ├── index.cp3
+    │       ├── include/
+    │       └── targets/
+    ├── packages/
+    │   ├── embedded/
+    │   │   └── logger/1.2.3/
+    │   │       ├── cp3pak.json
+    │   │       └── src/
+    │   └── reference/
+    │       └── G-67890/kafka/2.1.0/
+    │           ├── cp3pak.json
+    │           └── src/
+    ├── build/
+    ├── cache/
+    └── tmp/
+```
+
+| Project path | Git tracking | Purpose |
+| --- | --- | --- |
+| `package.json` | Tracked | Author's configuration and requirements. |
+| `lock.json` | Tracked | Exact resolved graph, sources and integrity. |
+| `src/` | Tracked | Author's source code. |
+| `.cp3/native/` | Tracked | Installed native SDK and generated bindings for every supported target. |
+| `.cp3/packages/embedded/` | Tracked | Local or private dependency snapshots needed to restore the project. |
+| `.cp3/packages/reference/` | Ignored | Downloadable packages restored from the lock. |
+| `.cp3/build/`, `.cp3/cache/`, `.cp3/tmp/`, `.cp3/out/` | Ignored | Generated and temporary output. |
+
+Project templates must allow Git to traverse the parent `.cp3/` and `.cp3/packages/` directories, and include native and embedded files even when broader rules ignore native binaries or archives. Recursively exclude generated outputs and reference installations from embedded snapshots.
+
+After cloning, a project install verifies the committed SDKs and embedded snapshots, then restores the referenced packages from the lock. An author's original local dependency path is optional when its tracked snapshot is present. An explicit refresh can update that snapshot from the original source. A private referenced package still requires access to its repository or a verified cached artifact.
+
+## 2. Manifest responsibilities
+
+| File | Written by | Records |
+| --- | --- | --- |
+| `package.json` | Author / CLI | Project name, version, entry point, import names and version requirements, native binding names and optional full bundling. |
+| `lock.json` | Installer | Resolved package graph, exact versions, installation modes, source identity, integrity and native SDK snapshots. |
+| `cp3pak.json` | Packer | Published package metadata, native binding names and dependencies that must be obtained externally. |
+| `native.json` | Native SDK installer | Common native interface configuration and available target SDKs. |
+
+The author works with `package.json`. CP3 generates the other manifests. Generated schema revision fields allow CP3 to recognize and migrate previous formats. The revision numbers used here are proposed successors to the existing formats.
+
+### Author's package.json
+
+```json
+{
+  "name": "redis",
+  "version": "1.0.0",
+  "type": "package",
+  "main": "src/index.cp3",
+  "native": ["hiredis"],
+  "dependencies": {
+    "logger": "1.2.3",
+    "kafka": "^2.1.0"
+  }
+}
+```
+
+The dependency keys are import names in that project. Values are requested versions or ranges. Repository URLs and IDs, filesystem paths, selected versions and artifact integrity belong in the lock. The native binding name resolves to `.cp3/native/hiredis/native.json` relative to the owning package, with `index.cp3` as the binding entry point.
+
+When adding a dependency, the CLI accepts the source and version requirement and records the manifest entry and lock resolution together. Each requesting package has one dependency per import name. An author can explicitly assign an additional import alias when installing a second similarly named package; the lock records its actual package name and source identity.
+
+### Version selection
+
+| Requirement | Meaning |
+| --- | --- |
+| `1.2.3` or `=1.2.3` | Exactly 1.2.3. |
+| `>=1.2.3` | 1.2.3 or a higher eligible version. |
+| `^1.2.3` | Semantic-version-compatible range, here 1.2.3 through versions below 2.0.0. |
+
+Use semantic-version precedence and ordinary caret behavior for versions below 1.0.0. A full bare version is exact. Partial versions such as `1.2` follow the existing range convention and cover its patch series. Reject malformed or unsupported requirements. The current engine-warning matcher accepts some unrecognized syntax, so package resolution requires strict validation.
+
+Restore a valid existing lock without selecting newer releases. For a fresh resolution, share a compatible resolved artifact from the same source when available, otherwise choose an eligible release deterministically. A published reference also records the author's tested artifact; prefer that verified selection for a new edge when there is no compatible shared selection. Explicit updates may select newer versions allowed by the requirement. Incompatible requirements and distinct exact versions can coexist. Every resolution records exact versions and integrity in the root lock.
+
+## 3. Installation source and distribution mode
+
+| Installation source | Publication mode | Consumer requirement |
+| --- | --- | --- |
+| Local package folder | Embedded | Parent artifact and external references retained by the embedded package. |
+| Public GitHub repository | Reference by default | Public release asset or its verified cached copy. |
+| Private GitHub repository, author chooses Reference | Reference | Access to the release asset or its verified cached copy. |
+| Private GitHub repository, author chooses Embed | Embedded | Parent artifact and external references retained by the embedded package. |
+
+On a fresh GitHub resolution, CP3 queries repository metadata, obtains its repository ID and determines visibility. Public metadata may be accessible anonymously. Use existing GitHub authentication for private repositories. If CP3 cannot determine identity, visibility or access, report that failure and abort the dependency installation. A 404 may mean the repository is missing or inaccessible. Verify the specified release asset independently. A verified locked asset can be reused from cache. [GitHub repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository) and [GitHub's 404 behavior](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#404-not-found-for-an-existing-resource) describe the API.
+
+Prompt the author at private dependency installation to select Reference or Embed. Persist the choice in the lock. Non-interactive installations must supply a choice when one is needed. Credentials stay in the user's authentication store. A public package may be bundled by choosing full bundling as described below.
+
+Local and embedded dependencies are portable snapshots containing their package manifest, sources, relevant assets, native bindings and embedded children. The author's lock may preserve the original refresh source. The published artifact contains the snapshot and omits developer paths, private bundled repository origins and credentials. Remote references of embedded packages are still resolved recursively.
+
+### Bundle all dependencies
+
+To make a package self-contained, the author may set:
+
+```json
+{
+  "name": "redis",
+  "version": "1.0.0",
+  "type": "package",
+  "main": "src/index.cp3",
+  "native": ["hiredis"],
+  "bundleDependencies": true,
+  "dependencies": {
+    "logger": "1.2.3",
+    "kafka": "^2.1.0"
+  }
+}
+```
+
+The default is `false`, which follows the dependency modes in the lock. With `true`, the packer recursively materializes the entire resolved graph as package-owned embedded snapshots, including native bindings and available target variants. It converts each referenced dependency to an embedded child in the published copy. Every manifest in the resulting archive has an empty external dependency map. The packer uses verified locked artifacts and fails if a required artifact cannot be obtained.
+
+Full bundling is an explicit distribution choice. It can increase archive size and requires redistribution rights for the included material. Show the author which private, embedded and native content will be included before publication.
+
+
+## 4. Package identity, storage and import resolution
+
+A referenced package's identity contains its canonical source, package name, exact version and artifact integrity. A GitHub source namespace is `G-<repository-id>`, using the repository ID as a string. This distinguishes separate repositories owned by the same author. A future CP3 registry can assign package identifiers under `R-<registry-package-id>` without changing the import or resolution model for existing projects.
+
+```text
+.cp3/packages/reference/G-<repository-id>/<package-name>/<version>/
+<owning-package>/.cp3/packages/embedded/<import-name>/<version>/
+```
+
+Every referenced version has its own directory in the project-wide reference store. Multiple versions of the same package from the same source can coexist. Normally, an embedded package's import name and package name are equal. An explicit alias uses the alias as its embedded directory name while retaining the actual package name in its own `cp3pak.json`. Each owner has one embedded version per import name.
+
+In the root lock, package paths relative to the project's `.cp3/packages/` act as readable graph keys. Referenced keys encode source, name and version. Embedded keys include the containing package's path, preserving ownership even when the contents or names match other packages. Each key points to a verified artifact or snapshot and its resolved outgoing dependency edges.
+
+### Conflicting Redis names
+
+Suppose an application installs Analytics, which uses Redis from author A's repository, then directly installs Redis from author B.
+
+```text
+.cp3/packages/reference/
+├── G-123/redis/1.0.0/
+├── G-456/redis/1.0.0/
+└── G-789/analytics/2.0.0/
+```
+
+| Importing scope | Import name | Resolved lock key |
+| --- | --- | --- |
+| Application | `redis` | `reference/G-456/redis/1.0.0` |
+| Analytics | `redis` | `reference/G-123/redis/1.0.0` |
+
+The compiler and language server look up the source file's owning package and follow its dependency edge. The application can use its declared Redis with the ordinary import name. If it wants to import both directly, it must declare a separate alias, for example `redis-alt`. Two direct dependencies with the same import name in one scope produce a diagnostic and the existing declaration is preserved.
+
+One verified referenced artifact can be shared by any number of dependents. A per-user content-addressed cache may reuse identical verified artifacts across projects, while each checkout retains its own graph. Embedded packages retain their own scope. Physical deduplication is allowed when exact content and logical ownership are preserved.
+
+Types and compiled symbols are specific to their resolved package instance. Shared instances have shared type identities. Distinct packages' types and native handles cannot silently convert simply because their names match. Module resolution, code generation, incremental build/cache identities and the LSP must use the same scoped graph. Validate all package names and paths, including Windows case-insensitive collisions, reserved names and traversal.
+
+## 5. Author's root lock.json
+
+The lock contains the complete resolved dependency graph. Each dependency edge is an import name mapped to a package key, and each node contains its exact resolved identity, mode, origin, integrity and edges. The root also records the project's native SDK snapshots; SDKs inside installed packages are covered by their owning artifacts.
+
+For the Redis author example:
+
+```json
+{
+  "lockfileVersion": 2,
+  "root": {
+    "dependencies": {
+      "logger": "embedded/logger/1.2.3",
+      "kafka": "reference/G-67890/kafka/2.1.0"
+    },
+    "native": {
+      "hiredis": {
+        "version": "1.2.0",
+        "targets": [
+          "x86_64-w64-mingw32",
+          "x86_64-unknown-linux-gnu"
+        ],
+        "integrity": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    }
+  },
+  "packages": {
+    "embedded/logger/1.2.3": {
+      "name": "logger",
+      "version": "1.2.3",
+      "mode": "embedded",
+      "origin": {
+        "kind": "local",
+        "path": "../logger"
+      },
+      "integrity": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "dependencies": {}
+    },
+    "reference/G-67890/kafka/2.1.0": {
+      "name": "kafka",
+      "version": "2.1.0",
+      "mode": "reference",
+      "origin": {
+        "kind": "github-release",
+        "repositoryId": "67890",
+        "repository": "https://github.com/example/kafka",
+        "tag": "v2.1.0",
+        "asset": "kafka.cp3pak"
+      },
+      "integrity": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "dependencies": {}
+    }
+  }
+}
+```
+
+The local path is useful for explicitly refreshing the snapshot. Restoring the project uses its committed embedded content, so a different machine need not have that path. The same applies to a native SDK installed from a local directory or a private source. Record useful refresh provenance when available and verify the committed snapshot on restore.
+
+Hash the exact downloaded archive bytes for referenced artifacts. For embedded and native snapshots, use a deterministic content hash over canonical relative names, file contents, supported executable modes and symlink targets. Avoid timestamps and machine-specific absolute paths. A published package's artifact integrity also covers the native and embedded content inside it.
+
+## 6. Publishing a package
+
+The packer derives portable metadata from the author's manifest and lock. The installed package has one package manifest, `cp3pak.json`. The author's `package.json` and root `lock.json` stay in the author project.
+
+Redis's published manifest contains the external Kafka requirement.
+
+```json
+{
+  "formatVersion": 4,
+  "name": "redis",
+  "version": "1.0.0",
+  "type": "package",
+  "main": "src/index.cp3",
+  "native": ["hiredis"],
+  "dependencies": {
+    "kafka": {
+      "name": "kafka",
+      "requirement": "^2.1.0",
+      "source": {
+        "kind": "github-release",
+        "repositoryId": "67890",
+        "repository": "https://github.com/example/kafka"
+      },
+      "tested": {
+        "version": "2.1.0",
+        "tag": "v2.1.0",
+        "asset": "kafka.cp3pak",
+        "integrity": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    }
+  }
+}
+```
+
+An exact requirement pins the tested asset and integrity. A ranged requirement keeps the author's tested artifact and allows another eligible release from the same canonical source under the resolution rules in section 2. A selected version with different bytes is an integrity error.
+
+Logger is already inside Redis. It needs no external declaration, since CP3 discovers it through the package-owned embedded directory and its own `cp3pak.json`. The installer validates the embedded children and their paths and rejects an alias that is declared both as an external reference and as an embedded dependency. Each embedded package's external references are resolved recursively. Full bundling converts those references to embedded children throughout the archive.
+
+```text
+redis.cp3pak
+├── cp3pak.json
+├── src/
+│   └── index.cp3
+└── .cp3/
+    ├── native/
+    │   └── hiredis/
+    │       ├── native.json
+    │       ├── index.cp3
+    │       ├── include/
+    │       └── targets/
+    └── packages/
+        └── embedded/
+            └── logger/1.2.3/
+                ├── cp3pak.json
+                └── src/
+```
+
+Package the declared source, required assets, native bindings and embedded snapshots. Exclude the reference store, generated outputs, caches, temporary files and author-specific metadata or credentials. Validate the package entry point and paths before publication.
+
+## 7. Consumer project
+
+The application declares only the direct dependency it wants to import.
+
+```json
+{
+  "name": "application",
+  "version": "1.0.0",
+  "main": "src/index.cp3",
+  "dependencies": {
+    "redis": "1.0.0"
+  }
+}
+```
+
+CP3 obtains Redis, discovers its embedded Logger and installs Kafka into the shared reference store.
+
+```text
+application/
+├── package.json
+├── lock.json
+├── src/
+└── .cp3/
+    └── packages/
+        └── reference/
+            ├── G-12345/redis/1.0.0/
+            │   ├── cp3pak.json
+            │   ├── src/
+            │   └── .cp3/
+            │       ├── native/
+            │       │   └── hiredis/
+            │       └── packages/
+            │           └── embedded/
+            │               └── logger/1.2.3/
+            │                   ├── cp3pak.json
+            │                   └── src/
+            └── G-67890/kafka/2.1.0/
+                ├── cp3pak.json
+                └── src/
+```
+
+The consumer's lock records Redis's edges to its own bundled Logger and to the shared Kafka release.
+
+```json
+{
+  "lockfileVersion": 2,
+  "root": {
+    "dependencies": {
+      "redis": "reference/G-12345/redis/1.0.0"
+    },
+    "native": {}
+  },
+  "packages": {
+    "reference/G-12345/redis/1.0.0": {
+      "name": "redis",
+      "version": "1.0.0",
+      "mode": "reference",
+      "origin": {
+        "kind": "github-release",
+        "repositoryId": "12345",
+        "repository": "https://github.com/example/redis",
+        "tag": "v1.0.0",
+        "asset": "redis.cp3pak"
+      },
+      "integrity": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "dependencies": {
+        "logger": "reference/G-12345/redis/1.0.0/.cp3/packages/embedded/logger/1.2.3",
+        "kafka": "reference/G-67890/kafka/2.1.0"
+      }
+    },
+    "reference/G-12345/redis/1.0.0/.cp3/packages/embedded/logger/1.2.3": {
+      "name": "logger",
+      "version": "1.2.3",
+      "mode": "embedded",
+      "origin": {
+        "kind": "embedded",
+        "owner": "reference/G-12345/redis/1.0.0"
+      },
+      "integrity": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "dependencies": {}
+    },
+    "reference/G-67890/kafka/2.1.0": {
+      "name": "kafka",
+      "version": "2.1.0",
+      "mode": "reference",
+      "origin": {
+        "kind": "github-release",
+        "repositoryId": "67890",
+        "repository": "https://github.com/example/kafka",
+        "tag": "v2.1.0",
+        "asset": "kafka.cp3pak"
+      },
+      "integrity": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "dependencies": {}
+    }
+  }
+}
+```
+
+Logger's original local path is absent from the consumer's lock. The parent artifact contains it, and its scoped identity preserves the dependency relationship. Kafka can be shared with any other package resolving the same release.
+
+
+## 8. Native SDK ownership and multiple platforms
+
+A native binding lives inside the package that installed it, under `.cp3/native/<binding-name>/`. An application can own native bindings directly. An installed Redis package owns its Hiredis SDK inside the Redis version's own `.cp3/native/` directory.
+
+A multi-platform SDK exposes one consistent public CP3 interface. The author can install SDK variants for several targets in one operation or add them individually. Each variant uses the actual target's library artifacts and suitable SDK/toolchain environment.
+
+```text
+.cp3/native/hiredis/
+├── native.json
+├── index.cp3
+├── include/
+│   └── hiredis/
+│       └── hiredis.h
+└── targets/
+    ├── x86_64-w64-mingw32/
+    │   ├── lib/
+    │   │   └── libhiredis.dll.a
+    │   ├── runtime/
+    │   │   └── hiredis.dll
+    │   └── bindings.json
+    └── x86_64-unknown-linux-gnu/
+        ├── lib/
+        │   └── libhiredis.so
+        ├── runtime/
+        │   └── libhiredis.so.1
+        └── bindings.json
+```
+
+The common SDK headers reside under `include/`. If the SDK requires target-specific configuration headers, a target directory may have an additional `include/` directory, provided it produces the agreed public CP3 interface. Exact target triples distinguish operating system, architecture and toolchain environments.
+
+### Proposed native.json
+
+```json
+{
+  "schema": "cp3-native-binding/2",
+  "id": "hiredis",
+  "version": "1.2.0",
+  "abi": "c",
+  "headers": ["hiredis/hiredis.h"],
+  "defines": [],
+  "targets": {
+    "x86_64-w64-mingw32": {
+      "linkLibraries": ["lib/libhiredis.dll.a"],
+      "runtimeLibraries": ["runtime/hiredis.dll"]
+    },
+    "x86_64-unknown-linux-gnu": {
+      "linkLibraries": ["lib/libhiredis.so"],
+      "runtimeLibraries": ["runtime/libhiredis.so.1"]
+    }
+  }
+}
+```
+
+The header list is global and relative to the binding's include roots. The ABI family (`c` or the appropriate C++ family) and common definitions apply to the binding. Link and runtime paths are relative to their selected target directory. Actual library filenames come from the supplied SDK.
+
+The CP3 entry point, `index.cp3`, is common across targets. Each target's generated `bindings.json` contains the actual native signatures, calling conventions, type representations, layouts, ABI and toolchain metadata required by the compiler. Even identical headers may describe platform-dependent native type representations, so the implementation validates each target independently while keeping a consistent CP3 API.
+
+### Cross-platform validation
+
+When adding an SDK target:
+
+1. Parse the declared headers with the selected target triple, definitions, SDK include roots and any required target configuration headers.
+2. Generate the target's CP3-visible functions, classes, enums, types and signatures. Compare this interface with the binding's existing common interface.
+3. Reject incompatible public interfaces. Allow the author to choose a common exposed subset when generating the binding.
+4. Validate the SDK's library architecture, available symbols, relevant native layout and ABI metadata. Generate the target binding data and compile/link the native bridge with the supported toolchain.
+5. Install and update the SDK integrity only after validation succeeds. Preserve other validated compatible targets.
+
+Cross-compiling or parsing a Windows or Linux SDK from a different host requires the target's SDK and toolchain environment. The target-specific runtime integration tests must also execute using the appropriate OS and architecture. [Clang cross-compilation guidance](https://clang.llvm.org/docs/CrossCompilation.html) describes target selection.
+
+The package archive carries one portable set of validated SDK targets. The compiler selects the requested build target and stages its required runtime files, verifying ABI compatibility with the actual toolchain. If the selected target is missing from any required binding, report its owning package, binding and required target. Initial releases use a single multi-target package artifact. A later extension may support separately pinned and verified target-specific assets, without changing the package identity model.
+
+### Native library conflicts
+
+Suppose Kafka uses `ad.dll` to add two integers while Redis uses another `ad.dll` to concatenate two strings. Both SDKs can be stored in their own native binding directories.
+
+For independent dynamic libraries, load the exact absolute path and resolve functions through its library-specific handle (Windows uses `LoadLibraryEx` and `GetProcAddress`; Linux uses `dlopen` and `dlsym`). Cache resolved typed entry points per owning native binding. Preserve native calling conventions, C++ bridges and object lifetime requirements.
+
+Native libraries can themselves import other native libraries by name. Windows may resolve a dependency to an already loaded DLL of the same name. Linux shared objects and statically linked libraries also have dependency and symbol resolution constraints. Renaming a file alone leaves dependent binaries' recorded imports intact. Where a supported toolchain permits safe rebuilding, relinking or a validated import/dependency-name transformation, assign unique staged binary names and consistently update every affected dependency reference. Preserve installed and published artifacts intact.
+
+If CP3 cannot guarantee the intended native binding, fail the build with both package owners, target, conflicting filenames or symbols and their dependency chains. The first implementation must support independent handle-based loads where possible, and diagnose unresolved cases. Arbitrary precompiled native library isolation requires platform-specific verification.
+
+References: [Windows DLL search order](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order), [Windows export lookup](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress), [Linux dynamic loading](https://man7.org/linux/man-pages/man3/dlopen.3.html).
+
+## 9. Dependency graph, integrity and recovery
+
+A transitive dependency is one required by another dependency. An application using Redis obtains Kafka even if its own source never imports Kafka.
+
+Traverse the graph recursively, tracking resolved instances on the active dependency path and instances already visited. A repeated active instance is a genuine cycle. Reject it during installation or packing, show the complete cycle and keep the previous project resolution intact. A completed instance can be shared by multiple edges.
+
+Different versions represent different instances. This finite relationship is valid:
+
+```text
+Kafka 2.0.0 → Redis 1.0.0 → Kafka 1.0.0
+```
+
+A genuine cycle is rejected:
+
+```text
+Kafka 2.0.0 → Redis 2.0.0 → Kafka 2.0.0
+```
+
+Use the resolved identity, including canonical source and version, during this check. Preserve logical identity when traversing embedded packages so full bundling cannot recursively unfold a cyclic graph. Validate on installation, restore, pack and build.
+
+### Immutable versions
+
+Once a release's source, package name, version and integrity are recorded, downloads for that version must match the recorded artifact. A modified release asset produces an integrity failure with the expected and actual hash. The publisher must restore the original bytes or release a different version. Neither an install nor an update silently replaces the old integrity with a new hash for the same release.
+
+On first resolution, the artifact hash is recorded in the lock and published dependency pins. Detecting a historical replacement on a completely new installation requires trusted previously published integrity information. A future CP3 registry should enforce immutable version publication and expose its authoritative integrity records.
+
+### Installation and recovery
+
+- Resolve and validate the new dependency graph and stage missing files, checking names, sources, versions and integrity before committing project changes.
+- Update manifest, lock and required snapshots as a recoverable operation. A failed or interrupted installation leaves the previous resolution usable.
+- A locked install validates the declared requirements and graph; it verifies tracked native and embedded snapshots and restores absent references. A modified or missing committed snapshot requires the original verified content or an explicit author refresh.
+- An explicit update can select eligible versions and update the corresponding dependency edges. Changes of source or import alias require an explicit dependency change.
+- Removing a dependency removes the edge and allows cleanup of unreachable installed versions. Retain references used by other dependents and keep embedded content attached to its owner.
+- Validate archives and canonical source identity before installing. Reject path traversal, unsafe archive links and conflicting paths. Surface which dependency chain requested a failed package.
+
+Provide a dependency-tree view exposing the same graph, including shared versions, embedded dependencies and external references. An application can use a verified artifact cache across projects while retaining its independent lock and import resolution.
+
+## 10. Implementation and migration
+
+The current CLI uses a flat `.cp3/lock.json`, GitHub release assets, and a package archive format that also carries the author manifest. Its native metadata describes a single target. See the [current lockfile](src/cli/src/pkg/remote/lockfile.cpp), [packer](src/cli/src/commands/pkg/pack.cpp), [GitHub installer](src/cli/src/pkg/remote/github_install.cpp), [version matcher](src/cli/src/pkg/manifest/semver.cpp) and [native bundling](src/cli/src/pkg/remote/native_pack.cpp).
+
+Keep a reader for supported legacy manifests, lockfiles and archives. Migrate the hidden flat lock to the root graph format, reconstructing package edges from declarations and artifacts if legacy information is insufficient. Move old installations and single-target native bindings to the new owner-specific layout after validation. Legacy packages retain their supported import semantics. New archives use the single generated `cp3pak.json` format. Unsupported schema revisions must produce a clear compatibility diagnostic.
+
+Update the package CLI, compiler module resolver, type and symbol identities, incremental build, native SDK installer and LSP consistently. Project templates and package-management documentation should teach the new tracking and restore/update workflow. The first remote provider remains GitHub releases; a registry provider can be added using the same resolution and naming model. Building dependencies directly from Git source checkouts would require its own explicitly supported source and build descriptor.
+
+### Verification scenarios
+
+| Scenario | Required result |
+| --- | --- |
+| Clean clone of author project | Native SDKs and embedded snapshots are present; references restore from the root lock. |
+| Twenty dependents use one identical release | A single referenced artifact is shared. |
+| Requests for different versions | Both versions coexist and each import follows its locked edge. |
+| Two repositories publish Redis | Both references coexist; each owner resolves its declared source. |
+| Two direct imports with the same name | Clear alias-conflict diagnostic; an explicit alias permits both. |
+| Local or private embedded Logger | Consumer needs neither the original local path nor the bundled repository's credentials. |
+| Embedded package has a public dependency | Its reference resolves recursively and is shared where compatible. |
+| Full bundling | The dependency graph is self-contained and each embedded import resolves correctly. |
+| Private reference without access | Installation fails with the dependency chain and the previous graph remains usable. |
+| Locked range and explicit update | Restore preserves the selected version; update selects an eligible version. |
+| Published release bytes change | Reject the integrity mismatch and retain the previous lock. |
+| Finite cross-version relationship and genuine cycle | Finite chain succeeds; cycle is rejected during resolution. |
+| Interrupted installation | Recover a consistent prior or completed project resolution. |
+| Multi-target SDK | One CP3 interface builds and runs with the appropriate target library. |
+| Target SDK exposes incompatible API | Adding it fails without replacing the existing binding. |
+| Conflicting native library names | Correct independent loads in supported cases, clear build failure for unresolved conflicts. |
+| Legacy lock, archive and SDK | Supported packages migrate or load with documented compatibility behavior. |
+
+The architecture establishes package ownership, scoped resolution, reproducibility and multi-target SDK distribution. Native linker/loader integration, migration details and the supported platform matrix require implementation and verification against the actual compiler and real SDKs before release.
