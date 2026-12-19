@@ -93,4 +93,296 @@ Load: k6; duration: 4s; concurrency: 20
 | js-express | express | cached-queries | /cached-queries?queries=20 | ok | 814.1577688191437 | 3277 | 0 | 1.5423000004375353 | 4.405399988172576 | 3040.672499977518 | 103.0 | - | 3612.8067999961786 | 1 | 1 |
 <!-- test:tech-empower-cache:end -->
 
+<!-- test:benchmarks-game-small-binary-trees:start -->
+### benchmarks-game-small-binary-trees
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | binary-trees |
+| status | pass |
+| profile | small |
+| argv | ["10"] |
+| actual_stdout_sha256 | b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb |
+| oracle_sha256 | b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb |
+| detail | - |
+<!-- test:benchmarks-game-small-binary-trees:end -->
+
+<!-- test:benchmarks-game-small-fannkuch-redux:start -->
+### benchmarks-game-small-fannkuch-redux
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | fannkuch-redux |
+| status | pass |
+| profile | small |
+| argv | ["7"] |
+| actual_stdout_sha256 | 2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f |
+| oracle_sha256 | 2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f |
+| detail | - |
+<!-- test:benchmarks-game-small-fannkuch-redux:end -->
+
+<!-- test:benchmarks-game-small-n-body:start -->
+### benchmarks-game-small-n-body
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | n-body |
+| status | pass |
+| profile | small |
+| argv | ["1000"] |
+| actual_stdout_sha256 | 76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7 |
+| oracle_sha256 | 76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7 |
+| detail | - |
+<!-- test:benchmarks-game-small-n-body:end -->
+
+<!-- test:benchmarks-game-small-spectral-norm:start -->
+### benchmarks-game-small-spectral-norm
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | spectral-norm |
+| status | pass |
+| profile | small |
+| argv | ["100"] |
+| actual_stdout_sha256 | a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6 |
+| oracle_sha256 | a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6 |
+| detail | - |
+<!-- test:benchmarks-game-small-spectral-norm:end -->
+
+<!-- test:benchmarks-game-small-mandelbrot:start -->
+### benchmarks-game-small-mandelbrot
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | mandelbrot |
+| status | pass |
+| profile | small |
+| argv | ["200"] |
+| actual_stdout_sha256 | 97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5 |
+| oracle_sha256 | 97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5 |
+| detail | - |
+<!-- test:benchmarks-game-small-mandelbrot:end -->
+
+<!-- test:benchmarks-game-small-pidigits:start -->
+### benchmarks-game-small-pidigits
+_Updated 2026-12-19T06:01:19._
+
+| metric | value |
+| --- | --- |
+| case | pidigits |
+| status | pass |
+| profile | small |
+| argv | ["30"] |
+| actual_stdout_sha256 | dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c |
+| oracle_sha256 | dbf95cc20ad23ff1a385d30436f0c63b5ae7f41bb1003cf204f5e4888b74a39c |
+| detail | - |
+<!-- test:benchmarks-game-small-pidigits:end -->
+
+<!-- test:benchmarks-game-small-fasta:start -->
+### benchmarks-game-small-fasta
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | fasta |
+| status | pass |
+| profile | small |
+| argv | ["1000"] |
+| actual_stdout_sha256 | 62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73 |
+| oracle_sha256 | 62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73 |
+| detail | - |
+<!-- test:benchmarks-game-small-fasta:end -->
+
+<!-- test:benchmarks-game-small-k-nucleotide:start -->
+### benchmarks-game-small-k-nucleotide
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | k-nucleotide |
+| status | pass |
+| profile | small |
+| argv | [] |
+| actual_stdout_sha256 | baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500 |
+| oracle_sha256 | baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500 |
+| detail | - |
+<!-- test:benchmarks-game-small-k-nucleotide:end -->
+
+<!-- test:benchmarks-game-small-reverse-complement:start -->
+### benchmarks-game-small-reverse-complement
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | reverse-complement |
+| status | pass |
+| profile | small |
+| argv | [] |
+| actual_stdout_sha256 | 549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855 |
+| oracle_sha256 | 549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855 |
+| detail | - |
+<!-- test:benchmarks-game-small-reverse-complement:end -->
+
+<!-- test:benchmarks-game-small-regex-redux:start -->
+### benchmarks-game-small-regex-redux
+_Updated 2026-12-19T06:00:12._
+
+| metric | value |
+| --- | --- |
+| case | regex-redux |
+| status | pass |
+| profile | small |
+| argv | [] |
+| actual_stdout_sha256 | 9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1 |
+| oracle_sha256 | 9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1 |
+| detail | - |
+<!-- test:benchmarks-game-small-regex-redux:end -->
+
+<!-- test:kostya-smoke-base64:start -->
+### kostya-smoke-base64
+_Updated 2026-12-19T06:02:11._
+
+| metric | value |
+| --- | --- |
+| case | base64 |
+| inputs / bytes | 23 |
+| inputs / rounds_each | 11 |
+| binary_sha256 | ec7151a4bca98b853127cd8784ecc1b63f82a8997838c173b62a46d1f66731cd |
+| stdout_sha256 | 8523b4420b5ecd5b975b83bf360963fc3e3b75353c87036affc22a05f5b33448 |
+| oracle | PASS |
+<!-- test:kostya-smoke-base64:end -->
+
+<!-- test:kostya-smoke-bench-b:start -->
+### kostya-smoke-bench-b
+_Updated 2026-12-19T06:02:11._
+
+| metric | value |
+| --- | --- |
+| case | bench-b |
+| inputs / sha256 | 1fcf9ecd7532ff06039d7b44b9d9203b756b107e03cbcc183159b729d9d2e1ff |
+| binary_sha256 | f6d5f2caf0f0f4d206851ac9995f3d8cc9163f507730896f20b1d8781bfc3afc |
+| stdout_sha256 | 23ecfeaf1ce97134e1077a3773b2d3ca04059deffdb8aaa4f68194c95bba4324 |
+| oracle | PASS |
+| bf_mode | quiet |
+<!-- test:kostya-smoke-bench-b:end -->
+
+<!-- test:kostya-smoke-mandel-b:start -->
+### kostya-smoke-mandel-b
+_Updated 2026-12-19T06:02:11._
+
+| metric | value |
+| --- | --- |
+| case | mandel-b |
+| inputs / sha256 | 274db243d401cd2422d95800efa87bb13404ea376b4d24953e278319b4fa9bdb |
+| binary_sha256 | f6d5f2caf0f0f4d206851ac9995f3d8cc9163f507730896f20b1d8781bfc3afc |
+| stdout_sha256 | ace8f62c52acd13b3aa0733fe795c454acabb19f902f2526efe32eb5a3d448b8 |
+| oracle | PASS |
+| bf_mode | quiet |
+<!-- test:kostya-smoke-mandel-b:end -->
+
+<!-- test:kostya-smoke-json:start -->
+### kostya-smoke-json
+_Updated 2026-12-19T06:02:11._
+
+| metric | value |
+| --- | --- |
+| case | json |
+| inputs / sha256 | c0106d138155040bbdce531441902e756adf5f7e794383bb3bee9589588f27b0 |
+| inputs / records | 2 |
+| binary_sha256 | 89dfa569701a01ac87db728a916c6a7232431a16213ba20466673e69b63f9a6e |
+| stdout_sha256 | f5d33f89101524b7bfa3c7ee013316bb39c16403ae8b6c5d0864584f967c0f4c |
+| oracle | PASS |
+<!-- test:kostya-smoke-json:end -->
+
+<!-- test:kostya-smoke-matmul:start -->
+### kostya-smoke-matmul
+_Updated 2026-12-19T06:02:11._
+
+| metric | value |
+| --- | --- |
+| case | matmul |
+| inputs / size | 11 |
+| inputs / effective_size | 10 |
+| binary_sha256 | 2998fa4779bec879f04032359f705e90609cacfc06b62abb5f75aa11a2b65952 |
+| stdout_sha256 | a0bd5a3ce76456af4e0f222ae4f5ea01d93c64de6d12375a69204e0283155cc5 |
+| oracle | PASS |
+<!-- test:kostya-smoke-matmul:end -->
+
+<!-- test:kostya-smoke-primes:start -->
+### kostya-smoke-primes
+_Updated 2026-12-19T06:02:11._
+
+| metric | value |
+| --- | --- |
+| case | primes |
+| inputs / limit | 100 |
+| inputs / prefix | 2 |
+| binary_sha256 | a76d647a6781c963dfa4e83afc5efc5432f86dcfe32deeed3447ccbef5f154c1 |
+| stdout_sha256 | 6a06f191a4607da0a2dec6b77bd874bfe022e98590ea62d404fcee18ab59172a |
+| oracle | PASS |
+<!-- test:kostya-smoke-primes:end -->
+
+<!-- test:nativejson-check:start -->
+### nativejson-check
+_Updated 2026-12-19T06:02:56._
+
+| metric | value |
+| --- | --- |
+| benchmark | CP3 runtime (C++) |
+| integer_precision / canada.json / tokens | 46 |
+| integer_precision / canada.json / not_exact_in_binary64 | 0 |
+| integer_precision / citm_catalog.json / tokens | 14392 |
+| integer_precision / citm_catalog.json / not_exact_in_binary64 | 0 |
+| integer_precision / twitter.json / tokens | 2108 |
+| integer_precision / twitter.json / not_exact_in_binary64 | 172 |
+| upstream | 478d5727c2a4048e835a29c65adecc7d795360d5 |
+| oracle | f54b0e47a08782a6131cc3d60f94d038fa6e0a51 |
+| host | Linux-6.6.114.1-microsoft-standard-WSL2-x86_64-with-glibc2.43 |
+| oracle_compatibility | deleted unused ill-formed GenericStringRef assignment in scratch include |
+| not_measured | ["SAX round-trip", "SAX UTF-8/UTF-16 statistics", "standalone jsonstat code size", "allocation counts", "RSS"] |
+| verification | pass |
+| conformance / 1. Parse Validation / passed | 31 |
+| conformance / 1. Parse Validation / total | 34 |
+| conformance / 1. Parse Validation / failures | ["fail13", "fail25", "fail27"] |
+| conformance / 2. Parse Double / passed | 66 |
+| conformance / 2. Parse Double / total | 66 |
+| conformance / 2. Parse Double / failures | [] |
+| conformance / 3. Parse String / passed | 9 |
+| conformance / 3. Parse String / total | 9 |
+| conformance / 3. Parse String / failures | [] |
+| conformance / 4. Roundtrip / passed | 20 |
+| conformance / 4. Roundtrip / total | 27 |
+| conformance / 4. Roundtrip / failures | ["roundtrip13", "roundtrip14", "roundtrip18", "roundtrip19", "roundtrip20", "roundtrip21", "roundtrip27"] |
+| reference_conformance / 1. Parse Validation / passed | 34 |
+| reference_conformance / 1. Parse Validation / total | 34 |
+| reference_conformance / 1. Parse Validation / failures | [] |
+| reference_conformance / 2. Parse Double / passed | 47 |
+| reference_conformance / 2. Parse Double / total | 66 |
+| reference_conformance / 2. Parse Double / failures | ["double19", "double21", "double29", "double32", "double37", "double40", "double44", "double45", "double48", "double55", "double56", "double57", "double59", "double60", "double61", "double62", "double63", "double64", "double65"] |
+| reference_conformance / 3. Parse String / passed | 9 |
+| reference_conformance / 3. Parse String / total | 9 |
+| reference_conformance / 3. Parse String / failures | [] |
+| reference_conformance / 4. Roundtrip / passed | 27 |
+| reference_conformance / 4. Roundtrip / total | 27 |
+| reference_conformance / 4. Roundtrip / failures | [] |
+<!-- test:nativejson-check:end -->
+
+<!-- test:nativejson-public-cp3:start -->
+### nativejson-public-cp3
+_Updated 2026-12-19T06:03:30._
+
+| metric | value |
+| --- | --- |
+| status | pass |
+| positions | 55563 |
+| longitude_sum | -49576383293 |
+| latitude_sum | 36921072423 |
+| timings | not measured |
+<!-- test:nativejson-public-cp3:end -->
+
 <!-- latest-by-test:end -->

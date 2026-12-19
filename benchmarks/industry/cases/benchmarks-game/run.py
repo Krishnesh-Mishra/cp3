@@ -253,16 +253,16 @@ def main():
             record(work / "verification.json", results)
             return 130
         record(work / "verification.json", results)
+        record_receipt("benchmarks-game-" + args.profile + "-" + name, {
+            "case": name, "status": result["status"], "profile": args.profile,
+            **{key: result.get(key) for key in ("argv", "compiler_sha256", "source_sha256",
+                "actual_stdout_sha256", "oracle_sha256", "detail")},
+        })
         print(f"{name}: {result['status']}" + (f" ({result['detail']})" if "detail" in result else ""),
               flush=True)
         if args.stop_file is not None and args.stop_file.exists():
             return 130
     record(work / "verification.json", results)
-    for case, result in results.items():
-        record_receipt("benchmarks-game-" + args.profile + "-" + case, {
-            "case": case, "status": result["status"], "profile": args.profile,
-            "argv": result.get("argv"), "actual_stdout_sha256": result.get("actual_stdout_sha256"),
-            "oracle_sha256": result.get("oracle_sha256"), "detail": result.get("detail")})
     return 0 if all(r["status"] == "pass" for r in results.values()) else 1
 
 

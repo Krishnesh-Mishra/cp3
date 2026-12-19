@@ -12,7 +12,7 @@ node_modules/
 docs/local-docs-viewer/node_modules/
 
 # ---- benchmark framework dependencies / build trees ----
-benchmarks/runner/.cache/
+benchmarks/**/runner/.cache/
 benchmarks/**/target/
 benchmarks/**/build/
 benchmarks/**/node_modules/

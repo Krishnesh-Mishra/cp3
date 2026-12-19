@@ -63,6 +63,9 @@ def main():
         run.bounded([str(project/".cp3/out/index"), str(corpus)], project, work/"cp3.stdout", cfg.timeout)
         if expected != (work/"cp3.stdout").read_bytes():
             raise ValueError(f"public typed projection differs from reference; inspect {work}")
+        positions, longitude, latitude = map(int, expected.decode("ascii").splitlines())
+        run.record_receipt("nativejson-public-cp3", {"status": "pass", "positions": positions,
+            "longitude_sum": longitude, "latitude_sum": latitude, "timings": "not measured"})
         print(expected.decode("ascii"), end="")
         print("Public typed projection matches the reference; no performance timing.")
         return 0
