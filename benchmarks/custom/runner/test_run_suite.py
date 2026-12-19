@@ -1,7 +1,9 @@
+import io
 import sys
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +14,20 @@ from industry_results import record_tech_empower
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_server_table_accepts_framework_variants(self):
+        rows = [
+            {"language": language, "variant": language.partition("-")[2],
+             "boot_ms": 5, "rps": 1000, "p50": 0.1, "p95": 0.2,
+             "build_ms": None, "binary_kb": None, "peak_rss_mb": None,
+             "errors": 0, "note": ""}
+            for language in ("go-gin", "js-express", "rust-axum", "cpp-drogon", "new-framework")
+        ]
+        with redirect_stdout(io.StringIO()) as output:
+            runner.print_server_table("cache", rows)
+
+        for row in rows:
+            self.assertIn(row["language"], output.getvalue())
+
     def test_invalid_flag_explains_options_in_both_launchers(self):
         for suite in ("custom", "industry"):
             with self.subTest(suite=suite):

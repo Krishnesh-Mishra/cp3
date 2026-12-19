@@ -2686,8 +2686,12 @@ def build_cell(row: dict, cached: bool):
     return cell("-", "dim")
 
 
+def language_style(language: str) -> str:
+    return LANG_STYLE.get(language, LANG_STYLE.get(language.partition("-")[0], "white"))
+
+
 def lang_cell(language: str):
-    return cell(language, LANG_STYLE[language], "bold")
+    return cell(language, language_style(language), "bold")
 
 
 PROBLEM_PREFIXES = ("not runnable", "build failed", "run failed", "never became ready")
@@ -2737,8 +2741,8 @@ def announce_run(task: str, language: str, index: int, total: int, reps: int) ->
         if position < current:
             parts.append(paint(g("ok"), "green") + " " + paint(name, "dim"))
         elif position == current:
-            parts.append(paint(g("cur"), LANG_STYLE[name]) + " "
-                         + paint(name, LANG_STYLE[name], "bold"))
+            style = language_style(name)
+            parts.append(paint(g("cur"), style) + " " + paint(name, style, "bold"))
         else:
             parts.append(paint(g("pend"), "dim") + " " + paint(name, "dim"))
     live_status(f"  {paint(g('run'), 'cyan')} {paint(f'{index}/{total}', 'dim')}  "
@@ -2776,7 +2780,7 @@ def print_header(cpu_text: str, probes: list, reps: int) -> None:
         mark = paint(g("ok"), "green") if good else paint(g("bad"), "red", "bold")
         text = shorten(version, 28)
         text = paint(text, "dim") if good else paint(text, "red")
-        entries.append(f"{mark}{paint(name, LANG_STYLE.get(name, 'white'))} {text}")
+        entries.append(f"{mark}{paint(name, language_style(name))} {text}")
     per_line = max(1, min(3, (UI.width - 4) // 42))
     for start in range(0, len(entries), per_line):
         print("  " + paint(" | ", "dim").join(entries[start:start + per_line]))
