@@ -108,6 +108,7 @@ std::string fieldJson(const NativeField& field) {
            ", \"cppName\": " + jsonQuote(field.cppName) +
            ", \"type\": " + typeJson(field.type) +
            ", \"cppType\": " + jsonQuote(field.cppType) +
+           (field.arrayLength == 0 ? "" : ", \"arrayLength\": " + std::to_string(field.arrayLength)) +
            (field.cppDeclaration.empty() ? "" : ", \"cppDeclaration\": " + jsonQuote(field.cppDeclaration)) + "}";
 }
 
@@ -198,6 +199,7 @@ std::string classJson(const NativeBoundClass& cls, const std::string& indent) {
     out += inner + "\"name\": " + jsonQuote(cls.name) + ",\n";
     if (!cls.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(cls.cppDeclaration) + ",\n";
     if (cls.plainRecord) out += inner + "\"plainRecord\": true,\n";
+    if (cls.unionRecord) out += inner + "\"unionRecord\": true,\n";
     out += inner + "\"cpp\": " + jsonQuote(cls.cppQualified) + ",\n";
     out += inner + "\"fields\": [";
     if (!cls.fields.empty()) {

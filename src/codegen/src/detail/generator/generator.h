@@ -484,7 +484,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     const NativeModule* nativeModuleFor(const Expr& receiver) const;
     // `dm.Color` / `dm.Color.Red` -> the enum's C++ name / member.
     const NativeGlobal* nativeGlobalFor(const MemberExpr& m) const;
-    std::string emitNativeMember(const MemberExpr& m);
+    std::string emitNativeMember(const MemberExpr& m, bool asTarget = false);
 
     // --- generic functions + tuples (support/generic.cpp) ---------------------
     // Real C++ function templates: the `template <typename T, ...>` prefix

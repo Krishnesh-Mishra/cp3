@@ -517,13 +517,16 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
         }, &check);
         decl.canOwn = check.accessible;
     }
-    if (lib_.clang_getCursorKind(cursor) == CXCursor_StructDecl &&
+    const auto recordKind = lib_.clang_getCursorKind(cursor);
+    if ((recordKind == CXCursor_StructDecl || recordKind == CXCursor_UnionDecl) &&
         lib_.clang_isCursorDefinition(cursor)) {
         struct RecordCheck {
             Binder* binder;
+            CXType type;
+            bool isUnion;
             bool valid = true;
             bool hasField = false;
-        } check{this};
+        } check{this, lib_.clang_getCursorType(cursor), recordKind == CXCursor_UnionDecl};
         lib_.clang_visitChildren(
             cursor,
             [](CXCursor child, CXCursor, CXClientData data) {
@@ -542,19 +545,24 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 const auto field = binder.lib_.clang_getCanonicalType(
                     binder.lib_.clang_getCursorType(child));
                 const auto access = binder.lib_.clang_getCXXAccessSpecifier(child);
-                const auto type = binder.mapType(field, false);
+                std::size_t arrayLength = 0;
+                const auto type = binder.mapField(child, record.type, arrayLength);
+                const bool scalar = type.type.isNative() || type.type.isNumber() ||
+                                    type.type.isBoolean() || isNativeEnumType(type.type);
+                const bool aggregate = isNativePointerType(type.type) || isNativeRecordType(type.type);
                 record.hasField = true;
                 if (binder.cursorSpelling(child).empty() ||
                     field.kind == CXType_LongDouble ||
                     binder.lib_.clang_isConstQualifiedType(field) ||
+                    binder.lib_.clang_isVolatileQualifiedType(field) ||
                     (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) ||
-                    !type.ok || !(type.type.isNative() || type.type.isNumber() ||
-                                  type.type.kind == TypeKind::Boolean)) {
+                    !type.ok || !(scalar || (!record.isUnion && aggregate))) {
                     record.valid = false;
                 }
                 return CXChildVisit_Continue;
             }, &check);
         decl.model.plainRecord = check.valid && check.hasField;
+        decl.model.unionRecord = decl.model.plainRecord && check.isUnion;
     }
     if (bases > 1) {
         decl.rejected = true;
@@ -688,7 +696,7 @@ std::string Binder::cursorDeclaration(CXCursor cursor) const {
     while (!result.empty() && std::isspace(static_cast<unsigned char>(result.back()))) {
         result.pop_back();
     }
-    if (end - begin > limit) result += "\n…";
+    if (end - begin > limit) result += "\n...";
     if (lib_.clang_getCursorKind(cursor) == CXCursor_MacroDefinition) result.insert(0, "#define ");
     return result;
 }

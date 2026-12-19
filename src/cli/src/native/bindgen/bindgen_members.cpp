@@ -320,7 +320,8 @@ void Binder::collectField(ClassDecl& decl, CXCursor cursor) {
         lib_.clang_getCXXAccessSpecifier(cursor);
     if (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) return;
     const std::string name = cursorSpelling(cursor);
-    const MappedType mapped = mapType(lib_.clang_getCursorType(cursor), false);
+    std::size_t arrayLength = 0;
+    const MappedType mapped = mapField(cursor, lib_.clang_getCursorType(decl.cursor), arrayLength);
     if (!mapped.ok || mapped.rawPointer) {
         rejectCursor(cursor, "field '" + decl.model.cppQualified + "::" + name + "'",
                      mapped.ok ? "raw pointer fields are not supported"
@@ -333,6 +334,7 @@ void Binder::collectField(ClassDecl& decl, CXCursor cursor) {
     field.type = mapped.type;
     field.cppType = mapped.cppType;
     field.cppDeclaration = cursorDeclaration(cursor);
+    field.arrayLength = arrayLength;
     decl.model.fields.push_back(std::move(field));
 }
 

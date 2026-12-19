@@ -34,6 +34,21 @@ const x = point.x;
 
 CP3 stores a real C `Point`. If `move` receives a `Point*`, it works on the same storage that CP3 reads. A call taking `Point` by value receives a separate C value. Keep the CP3 owner alive for as long as C uses its address. When the header is usable from C++, supported records can also have packed scalar fields and named scalar bit-fields. The native compiler applies the layout from the header.
 
+### Read embedded fields
+
+A supported C struct can contain another named struct, a fixed-size array of scalars, or a numeric pointer. The imported object lets you reach those fields by name.
+
+```ts
+const image = sdk.load_image();
+console.log(image.width, image.height);
+
+const pixels = image.data.asArray(image.size);
+const first: u8 = 255;
+pixels[0] = first;
+```
+
+An embedded struct or fixed array aliases the parent record. A fixed array has `.length`, and CP3 checks its indexes. Supply a normal CP3 array with exactly the declared number of elements when constructing a record that contains a fixed array. A numeric pointer field follows the same length rules as a returned native pointer. If the SDK allocates the pointed-to pixels separately, they remain subject to the SDK's lifetime rules.
+
 ## Work with an object returned by C++
 
 When a binding exposes a return type from a C++ class, keep the returned value in a CP3 variable and call the methods listed in the binding. For example, these SDK declarations provide a `Value` that can be read, changed, and passed to another SDK function.
@@ -227,6 +242,19 @@ const value: i32 | f64 = sdk.read_value();
 
 CP3 supplies the output slot, checks the enum returned by C, then reads only the selected field. A tag outside the binding's known cases raises an error. `typeof` reports the exact alternative name — `"i32"` or `"f64"` here — so callers branch on the width with `typeof value === "i32"`.
 
+### Access an untagged C union
+
+For an untagged union with supported scalar fields, use the field named by the SDK's contract. Writing a field sets the active member. The fields share storage, so after writing `decimal`, read `decimal` until the SDK or your code sets another member. Initialize a new union with exactly one field.
+
+```ts
+const value = sdk.get_value();
+console.log(value.integer); // The SDK returned the integer member.
+value.decimal = 1.5;
+console.log(value.decimal);
+
+const other = sdk.Value({ decimal: 2.5 });
+```
+
 ## Use globals, macros, and templates
 
 An externally linked scalar such as `extern int debug_level;` is exposed as a live property. For a const declaration, the compiler rejects writes.
@@ -282,7 +310,7 @@ Use `null` for an absent list if the SDK accepts it. Use this option for an argu
 | SDK surface | Wrapper approach |
 | --- | --- |
 | Retained buffer without a compatible unregister function | Own the storage in native code until the library releases it, then expose the data through a supported interface. |
-| Untagged unions and flexible array members | Use the SDK's rules to select the union field. For a flexible array, use the SDK's allocation and copy functions through an opaque handle. |
+| Flexible array members | Use the SDK's allocation and copy functions through an opaque handle. |
 | Variadic arguments needing custom conversion | Provide a fixed function for the argument types your package uses. |
 | Other macros, globals, templates, or C++ methods | Expose the operation as a free function with supported parameter and result types. |
 

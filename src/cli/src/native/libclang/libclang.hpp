@@ -74,6 +74,8 @@ namespace cp3::cli::native {
     X(clang_getEnumConstantDeclValue)                   \
     X(clang_getCanonicalType)                           \
     X(clang_Type_getSizeOf)                             \
+    X(clang_Type_getAlignOf)                            \
+    X(clang_Cursor_getOffsetOfField)                    \
     X(clang_getPointeeType)                             \
     X(clang_getArrayElementType)                        \
     X(clang_getArraySize)                               \

@@ -369,13 +369,28 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
                     if (property->value) inferExpr(*property->value);
                     continue;
                 }
+                const Type expected = field->arrayLength != 0 ? Type::array(field->type.parts.front()) : field->type;
+                if (field->arrayLength != 0 && property->value->kind == NodeKind::ArrayLiteral) {
+                    auto& array = static_cast<ArrayLiteral&>(*property->value);
+                    checkArrayLiteral(array, expected);
+                    if (std::none_of(array.elements.begin(), array.elements.end(), [](const auto& item) {
+                            return item && item->kind == NodeKind::SpreadElement;
+                        }) && array.elements.size() != field->arrayLength) {
+                        report(diagcode::kTypeMismatch, array.span, "native array field initializer has the wrong length");
+                    }
+                    continue;
+                }
                 const Type value = inferExpr(*property->value);
-                if (!wouldAccept(value, field->type, false)) {
+                if (!wouldAccept(value, expected, false)) {
                     report(diagcode::kTypeMismatch, property->span,
-                           "native field '" + name + "' expects '" + pretty(field->type) + "'");
+                           "native field '" + name + "' expects '" + pretty(expected) + "'");
                 }
             }
+            if (cls->unionRecord && seen.size() != 1) {
+                report(diagcode::kTypeMismatch, call.span, "a native union initializer needs exactly one field");
+            }
             for (const auto& field : cls->fields) {
+                if (cls->unionRecord) break;
                 if (!seen.contains(field.name)) {
                     report(diagcode::kTypeMismatch, call.span,
                            "missing native field '" + field.name + "'");

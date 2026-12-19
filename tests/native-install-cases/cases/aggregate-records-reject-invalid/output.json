@@ -1,0 +1,6 @@
+{
+  "binding": "layout",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["assign to the elements of a native array field", "native array field initializer has the wrong length", "native union initializer needs exactly one field"] }
+}

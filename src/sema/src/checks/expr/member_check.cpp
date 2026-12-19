@@ -257,6 +257,10 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                              const SourceSpan& span) {
     if (isNativePointerType(ot)) {
         if (prop == "length") {
+            if (assignTarget_) {
+                report(diagcode::kInvalidAssignmentTarget, span, "a native pointer's length is read-only");
+                return Type::error();
+            }
             if (nativePointerBounded(ot)) return Type::native("usize");
             report(diagcode::kMemberNotFound, span,
                    "native pointer has no known length; call asArray(length) with its element count");
@@ -282,7 +286,13 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
     }
     if (isNativeHandleType(ot) || isNativeRecordType(ot)) {
         for (const NativeBinding& binding : options_.nativeBindings) {
-            if (const auto* field = findNativeField(binding.module, ot, prop)) return field->type;
+            if (const auto* field = findNativeField(binding.module, ot, prop)) {
+                if (assignTarget_ && field->arrayLength != 0) {
+                    report(diagcode::kInvalidAssignmentTarget, span, "assign to the elements of a native array field");
+                    return Type::error();
+                }
+                return field->type;
+            }
             if (const auto* method = findNativeMethod(binding.module, ot, prop)) {
                 std::vector<Type> params;
                 for (std::size_t i = 1; i < method->params.size(); ++i) {

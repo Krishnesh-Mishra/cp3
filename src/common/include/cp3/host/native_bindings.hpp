@@ -56,6 +56,7 @@ struct NativeField {
     Type type;
     std::string cppType;
     std::string cppDeclaration;
+    std::size_t arrayLength = 0;
 };
 
 struct NativeParam {
@@ -129,6 +130,7 @@ struct NativeBoundClass {
     std::vector<NativeField> fields;
     std::vector<NativeFunction> methods;
     std::string cppDeclaration;
+    bool unionRecord = false;
 
     const NativeFunction* findMethod(const std::string& methodName) const;
 };

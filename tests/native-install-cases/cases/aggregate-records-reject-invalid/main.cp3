@@ -1,0 +1,6 @@
+import native "layout" as sdk;
+
+const window = sdk.fixture_layout_window();
+window.samples = window.samples;
+sdk.FixtureWindow({origin: window.origin, samples: [1, 2], pixels: window.pixels, size: window.size});
+sdk.FixtureRawValue({integer: 1, decimal: 2.0});

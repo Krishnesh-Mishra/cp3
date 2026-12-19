@@ -180,6 +180,15 @@ bool readNativeField(const JsonValue& node, const std::string& id,
     }
     stringField(node, "cppType", out.cppType);
     stringField(node, "cppDeclaration", out.cppDeclaration);
+    double count = 0;
+    if (numberField(node, "arrayLength", count)) {
+        if (!isNativePointerType(out.type) || !nativePointerBounded(out.type) || count < 1 ||
+            count > 9007199254740991.0 || static_cast<double>(static_cast<std::size_t>(count)) != count) {
+            err.message = "a native array field has an invalid length";
+            return false;
+        }
+        out.arrayLength = static_cast<std::size_t>(count);
+    }
     return true;
 }
 
@@ -396,6 +405,7 @@ bool readNativeClass(const JsonValue& node, const std::string& id,
     }
     stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "plainRecord", out.plainRecord);
+    boolFlag(node, "unionRecord", out.unionRecord);
     const JsonValue* fields = node.find("fields");
     if (fields != nullptr && fields->isArray()) {
         for (const JsonValue& item : fields->items) {

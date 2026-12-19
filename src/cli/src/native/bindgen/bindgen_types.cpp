@@ -220,8 +220,9 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         const CXCursor decl = lib_.clang_getTypeDeclaration(canonical);
         const std::string cpp = qualifiedName(decl);
         const auto found = classIndex_.find(cpp);
+        const auto kind = lib_.clang_getCursorKind(decl);
         if (found != classIndex_.end() && !classes_[found->second].rejected &&
-            lib_.clang_getCursorKind(decl) == CXCursor_StructDecl) {
+            (kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl)) {
             const auto& model = classes_[found->second].model;
             mapped.ok = true;
             mapped.cppType = spelling;
@@ -367,6 +368,33 @@ MappedType Binder::mapRecord(CXType type) const {
     mapped.reason = "type '" + spelling +
                     "' is outside the beta-one native map (beta one supports "
                     "simple classes, enums and primitives)";
+    return mapped;
+}
+
+MappedType Binder::mapField(CXCursor cursor, CXType parent, std::size_t& arrayLength) const {
+    const auto field = lib_.clang_getCanonicalType(lib_.clang_getCursorType(cursor));
+    MappedType mapped = mapType(field, false);
+    if (field.kind == CXType_ConstantArray) {
+        const auto count = lib_.clang_getArraySize(field);
+        const auto element = lib_.clang_getCanonicalType(lib_.clang_getArrayElementType(field));
+        const auto item = mapBuiltin(element);
+        if (count <= 0 || !item.ok || item.type.isVoid() ||
+            element.kind == CXType_LongDouble || lib_.clang_isVolatileQualifiedType(element)) return mapped;
+        mapped.ok = true;
+        mapped.type = nativePointerType(item.type,
+            item.cppType + (lib_.clang_isConstQualifiedType(element) ? " const" : ""), true);
+        mapped.cppType = typeSpelling(field);
+        arrayLength = static_cast<std::size_t>(count);
+    }
+    if (arrayLength != 0 || isNativeRecordType(mapped.type)) {
+        const auto alignment = lib_.clang_Type_getAlignOf(field);
+        const auto offset = lib_.clang_Cursor_getOffsetOfField(cursor);
+        if (alignment <= 0 || offset < 0 || offset % (alignment * 8) != 0 ||
+            lib_.clang_Type_getAlignOf(parent) < alignment) {
+            mapped.ok = false;
+            mapped.reason = "embedded field cannot be borrowed at its native alignment";
+        }
+    }
     return mapped;
 }
 

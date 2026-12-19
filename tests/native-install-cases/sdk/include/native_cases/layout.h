@@ -33,6 +33,20 @@ void fixture_layout_close_packet(struct FixturePacket *packet);
 
 long double fixture_layout_extended(long double input);
 
+struct FixtureCoordinates { int x; int y; };
+struct FixtureWindow {
+    struct FixtureCoordinates origin;
+    int samples[3];
+    unsigned char *pixels;
+    size_t size;
+};
+
+union FixtureRawValue { int integer; double decimal; };
+struct FixtureWindow fixture_layout_window(void);
+int fixture_layout_window_sum(const struct FixtureWindow *window);
+union FixtureRawValue fixture_layout_value(int integer);
+double fixture_layout_decimal(union FixtureRawValue value);
+
 #ifdef __cplusplus
 }
 #endif

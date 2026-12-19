@@ -154,9 +154,12 @@ const NativeFunction* findNativeMethod(const NativeModule& module, const Type& r
 
 const NativeField* findNativeField(const NativeModule& module, const Type& receiver,
                                    const std::string& name) {
-    if (!isNativeRecordType(receiver) || nativeTypeModule(receiver) != module.id) return nullptr;
+    if ((!isNativeRecordType(receiver) && !isNativeHandleType(receiver)) ||
+        nativeTypeModule(receiver) != module.id) return nullptr;
+    const auto cpp = nativeTypeCpp(receiver.name,
+        isNativeRecordType(receiver) ? kNativeRecordTypePrefix : kNativeHandleTypePrefix);
     for (const NativeBoundClass& cls : module.classes) {
-        if (!cls.plainRecord || nativeRecordType(module.id, cls.cppQualified).name != receiver.name) continue;
+        if (!cls.plainRecord || cls.cppQualified != cpp) continue;
         for (const NativeField& field : cls.fields) {
             if (field.name == name) return &field;
         }

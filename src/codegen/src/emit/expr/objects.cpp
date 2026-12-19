@@ -215,8 +215,8 @@ std::string Generator::emitMemberAssign(const AssignmentExpr& a,
     if (const auto* global = nativeGlobalFor(m)) {
         target = "::" + global->cppName;
         fieldType = global->type;
-    } else if (isNativeRecordType(effectiveType(*m.object))) {
-        target = emitNativeMember(m);
+    } else if (isNativeRecordType(effectiveType(*m.object)) || isNativeHandleType(effectiveType(*m.object))) {
+        target = emitNativeMember(m, true);
         if (target.empty()) return {};
         fieldType = effectiveType(m);
     } else {
@@ -237,8 +237,16 @@ std::string Generator::emitMemberAssign(const AssignmentExpr& a,
     }
     const std::optional<Type> savedExpected = expected_;
     if (!fieldType.isUnknown() && !fieldType.isError()) expected_ = fieldType;
-    const std::string value = expr(*a.value);
+    std::string value = expr(*a.value);
     expected_ = savedExpected;
+    const bool nativeReceiver = isNativeRecordType(effectiveType(*m.object)) ||
+                                isNativeHandleType(effectiveType(*m.object));
+    if (nativeReceiver && a.op == AssignOp::Assign &&
+        (isNativeRecordType(fieldType) || isNativePointerType(fieldType))) {
+        const auto rhs = isNativeRecordType(fieldType) ? "*cp3_field_value" : "cp3_field_value.data()";
+        return "[&]() { auto cp3_field_value = " + value + "; " + target + " = " + rhs +
+               "; return cp3_field_value; }()";
+    }
     switch (a.op) {
         case AssignOp::Assign:
             // A nullish-literal store into either optional spelling folds to

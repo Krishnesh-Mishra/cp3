@@ -54,3 +54,20 @@ void fixture_layout_close_packet(struct FixturePacket *packet) {
 long double fixture_layout_extended(long double input) {
     return input * 2.0L + 0.125L;
 }
+
+struct FixtureWindow fixture_layout_window(void) {
+    static unsigned char pixels[] = {65, 66, 67};
+    struct FixtureWindow window = {{3, 4}, {16, 32, 64}, pixels, sizeof(pixels)};
+    return window;
+}
+
+int fixture_layout_window_sum(const struct FixtureWindow *window) {
+    return window->origin.x + window->samples[0] + window->pixels[0];
+}
+
+union FixtureRawValue fixture_layout_value(int integer) {
+    union FixtureRawValue value = {.integer = integer};
+    return value;
+}
+
+double fixture_layout_decimal(union FixtureRawValue value) { return value.decimal; }

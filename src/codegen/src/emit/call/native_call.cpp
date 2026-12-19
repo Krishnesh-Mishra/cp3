@@ -178,9 +178,17 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                     nativeRecordType(module->id, cls->cppQualified), nativePropertyName(*prop));
                 if (!field) continue;
                 const auto saved = expected_;
-                expected_ = field->type;
-                body += "record->" + field->cppName + " = " + expr(*prop->value) + "; ";
+                expected_ = field->arrayLength != 0 ? Type::array(field->type.parts.front()) : field->type;
+                std::string value = expr(*prop->value);
                 expected_ = saved;
+                const std::string target = "record->" + field->cppName;
+                if (field->arrayLength != 0) {
+                    body += "::cp3::runtime::initNativeArray(" + target + ", " + value + "); ";
+                } else {
+                    if (isNativeRecordType(field->type)) value = "*(" + value + ")";
+                    if (isNativePointerType(field->type)) value = "(" + value + ").data()";
+                    body += target + " = " + value + "; ";
+                }
             }
             return "[&]() { " + body + "return record; }()";
         }
@@ -531,19 +539,37 @@ const NativeGlobal* Generator::nativeGlobalFor(const MemberExpr& m) const {
     return module ? findNativeGlobal(*module, m.property) : nullptr;
 }
 
-std::string Generator::emitNativeMember(const MemberExpr& m) {
+std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
     if (!m.object) return std::string();
     if (const auto* global = nativeGlobalFor(m)) return "::" + global->cppName;
     const Type receiver = effectiveType(*m.object);
     if (isNativePointerType(receiver) && nativePointerBounded(receiver) && m.property == "length") {
         return "(" + expr(*m.object) + ").size()";
     }
-    if (isNativeRecordType(receiver)) {
+    const bool record = isNativeRecordType(receiver);
+    if (record || isNativeHandleType(receiver)) {
         for (const NativeBinding& binding : options_.nativeBindings) {
             const auto* field = findNativeField(binding.module, receiver, m.property);
-            if (field != nullptr) return "(" + expr(*m.object) + ")->" + field->cppName;
+            if (!field) continue;
+            const auto object = expr(*m.object);
+            const auto source = record ? "(" + object + ")" : "::cp3::runtime::requireNativeRecord(" + object + ")";
+            if (asTarget) return source + "->" + field->cppName;
+            if (isNativePointerType(field->type) || isNativeRecordType(field->type)) {
+                const auto prefix = "[&]() { auto cp3_parent = " + source + "; return ";
+                const auto member = "cp3_parent->" + field->cppName;
+                const auto cpp = classify(field->type).cpp;
+                if (isNativeRecordType(field->type)) {
+                    const auto owner = record ? "cp3_parent" : "std::shared_ptr<const void>{}";
+                    return prefix + cpp + "(" + owner + ", std::addressof(" + member + ")); }()";
+                }
+                const auto length = field->arrayLength == 0 ? std::string() : ", " + std::to_string(field->arrayLength);
+                const auto owner = record ? ".keepAlive(cp3_parent)" : "";
+                return prefix + cpp + "(" + member + length + ")" + owner + "; }()";
+            }
+            // Packed scalar fields and bit-fields cannot bind to forwarding references.
+            return "static_cast<" + classify(field->type).cpp + ">(" + source + "->" + field->cppName + ")";
         }
-        return {};
+        if (record) return {};
     }
     if (isNativeEnumType(receiver)) {
         return nativeEnumMemberText(options_.nativeBindings, receiver, m.property);

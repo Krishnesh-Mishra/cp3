@@ -441,7 +441,12 @@ public:
         if constexpr (Bounded) {
             if (size > length_) throw RangeError("native array view exceeds its known length");
         }
-        return NativePointer<Native, Element, true>(data_, size);
+        return NativePointer<Native, Element, true>(data_, size).keepAlive(owner_);
+    }
+
+    NativePointer keepAlive(std::shared_ptr<const void> owner) && {
+        owner_ = std::move(owner);
+        return std::move(*this);
     }
 
     bool isNull() const { return data_ == nullptr; }
@@ -483,7 +488,20 @@ private:
 
     Native* data_ = nullptr;
     std::size_t length_ = 0;
+    std::shared_ptr<const void> owner_;
 };
+
+template <class T>
+T* requireNativeRecord(T* pointer) {
+    if (pointer == nullptr) throw TypeError("cannot access a null native record");
+    return pointer;
+}
+
+template <class Native, std::size_t Size, class E>
+void initNativeArray(Native (&target)[Size], const Array<E>& source) {
+    if (source->size() != Size) throw RangeError("native array field initializer has the wrong length");
+    for (std::size_t i = 0; i < Size; ++i) target[i] = static_cast<Native>((*source)[i]);
+}
 
 // A CP3 array and a C array may have equal-width but distinct element types
 // (for example long and int on Windows). Only alias storage for identical
