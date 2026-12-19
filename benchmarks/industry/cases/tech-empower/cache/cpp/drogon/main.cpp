@@ -545,6 +545,9 @@ int main(int argc, char *argv[]) {
 
     auto &app = drogon::app();
     app.addListener("127.0.0.1", static_cast<uint16_t>(port))
+            // A blocking Redis call stalls its I/O thread. Match the other
+            // Cache servers' ability to serve multiple requests concurrently.
+            .setThreadNum(0)
             .setLogLevel(trantor::Logger::kWarn)
             .registerHandler(
                     "/cached-queries",
