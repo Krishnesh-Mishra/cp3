@@ -1,0 +1,6 @@
+use std::ffi::c_char;
+#[link(name="words")] extern "C" {fn words_hash(a:*const *const c_char,n:usize)->u32;}
+fn main(){
+{ let owned = ["","café","green","head\0tail"].map(|s|{let mut b=s.as_bytes().to_vec(); b.push(0); b}); let a=owned.each_ref().map(|b|b.as_ptr().cast::<c_char>()); let mut out=0; for i in 0..4096 { out=(out*31+unsafe{words_hash(a.as_ptr(),4)}+i)%1000003 }; println!("short {out}"); }
+{ let owned = ["","éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","woodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwood","head\0tailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtail"].map(|s|{let mut b=s.as_bytes().to_vec(); b.push(0); b}); let a=owned.each_ref().map(|b|b.as_ptr().cast::<c_char>()); let mut out=0; for i in 0..4096 { out=(out*31+unsafe{words_hash(a.as_ptr(),4)}+i)%1000003 }; println!("long {out}"); }
+}

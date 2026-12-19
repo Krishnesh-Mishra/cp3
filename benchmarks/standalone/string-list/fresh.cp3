@@ -1,0 +1,22 @@
+import native "words" as words;
+import console from "std/console";
+{
+  const embedded = "head" + String.fromCharCode(0) + "tail";
+  if (embedded.length != 9 || embedded.charCodeAt(4) != 0) console.log("bad embedded input");
+  let out: i64 = 0;
+  for (let i: i64 = 0; i < 4096; i += 1) {
+    const v = words.words_hash(["", "café", "green", embedded], 4);
+    out = (out * 31 + parseTo<i64>(v) + i) % 1000003;
+  }
+  console.log("short", out);
+}
+{
+  const embedded = "head" + String.fromCharCode(0) + "tailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtail";
+  if (embedded.length != 261 || embedded.charCodeAt(4) != 0) console.log("bad embedded input");
+  let out: i64 = 0;
+  for (let i: i64 = 0; i < 4096; i += 1) {
+    const v = words.words_hash(["", "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé", "woodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwoodwood", embedded], 4);
+    out = (out * 31 + parseTo<i64>(v) + i) % 1000003;
+  }
+  console.log("long", out);
+}

@@ -1,0 +1,29 @@
+import console from "std/console";
+import native "pcm" as pcm;
+function run(): undefined {
+    const buf = new Int32Array(1026);
+    let clipped: i64 = 0;
+    let digest: i64 = 0;
+    let samples: i64 = 0;
+    for (let r: i64 = 0; r < 2048; r += 1) {
+        let n: i64 = 64;
+        if (r % 3 == 1) n = 257;
+        if (r % 3 == 2) n = 1024;
+        buf[0] = -919191;
+        buf[n + 1] = 818181;
+        for (let i: i64 = 0; i < n; i += 1) {
+            buf[i + 1] = parseTo<f64>(((r * 71 + i * 311) % 65536) - 32768);
+        }
+        clipped += pcm.pcm_gain(buf.subarray(1, parseTo<isize>(n + 1)), 385, -911) as i64;
+        if (buf[0] != -919191 || buf[n + 1] != 818181) {
+            console.log("sentinel corruption");
+            return;
+        }
+        for (let i: i64 = 0; i < n; i += 1) {
+            digest = (digest * 131 + parseTo<i64>(buf[i + 1]!) + 32768) % 1000003;
+        }
+        samples += n;
+    }
+    console.log(samples, clipped, digest);
+}
+run();
