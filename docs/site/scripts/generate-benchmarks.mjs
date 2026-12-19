@@ -444,11 +444,23 @@ export function generateBenchmarks() {
       .filter((e) => e.isDirectory()).map((e) => e.name).sort();
     const caseFiles = [];
     const listing = [];
-    caseDirs.forEach((caseName, idx) => {
+    // Keep published case URLs stable when new benchmarks are added.
+    const outputDir = path.join(OUT, 'custom', cat);
+    const existingPages = new Map();
+    let nextNumber = 1;
+    if (fs.existsSync(outputDir)) {
+      for (const file of fs.readdirSync(outputDir)) {
+        const match = file.match(/^(\d+)-(.+)\.mdx$/);
+        if (!match) continue;
+        existingPages.set(match[2], file);
+        nextNumber = Math.max(nextNumber, Number(match[1]) + 1);
+      }
+    }
+    caseDirs.forEach((caseName) => {
       if (EXCLUDED_CASES.has(caseName)) return;
       // case pages are .mdx (not .md) so the injected <CaseResults> component
       // and its import are compiled as MDX; plain .md would render them as text
-      const fname = `${String(idx + 1).padStart(2, '0')}-${caseName}.mdx`;
+      const fname = existingPages.get(caseName) ?? `${String(nextNumber++).padStart(2, '0')}-${caseName}.mdx`;
       caseFiles.push(fname);
       listing.push(`- [${caseName}](./${fname})`);
       caseCount++;

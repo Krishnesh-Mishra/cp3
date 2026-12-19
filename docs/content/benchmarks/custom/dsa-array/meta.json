@@ -8,12 +8,12 @@
     "03-array-sort.mdx",
     "04-blur.mdx",
     "05-buffer-copy.mdx",
-    "06-buffer-move.mdx",
-    "07-file-big.mdx",
-    "08-small-array-churn.mdx",
-    "09-sort-big.mdx",
-    "10-sparse-array-growth.mdx",
-    "11-sum-array.mdx",
-    "12-typed-array-sum.mdx"
+    "12-buffer-move.mdx",
+    "06-file-big.mdx",
+    "07-small-array-churn.mdx",
+    "08-sort-big.mdx",
+    "09-sparse-array-growth.mdx",
+    "10-sum-array.mdx",
+    "11-typed-array-sum.mdx"
   ]
 }

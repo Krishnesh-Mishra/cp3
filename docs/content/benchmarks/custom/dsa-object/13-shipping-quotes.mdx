@@ -17,25 +17,25 @@ Run `python benchmarks/custom/runner/run_benchmark.py --only shipping-quotes` fr
 
 ## Results
 
-<CaseResults data={[{"lang":"rust","kind":"faster","x":6.08,"medianMs":24.57,"bestMs":20.94,"p95Ms":200.6,"cv":125.2,"rss":5.2,"binKiB":858},{"lang":"go","kind":"faster","x":4.52,"medianMs":33.05,"bestMs":31.32,"p95Ms":279.5,"cv":124.6,"rss":6.7,"binKiB":1751},{"lang":"cpp","kind":"faster","x":4.03,"medianMs":37.08,"bestMs":33.23,"p95Ms":103.1,"cv":67.9,"rss":5.2,"binKiB":20},{"lang":"goose","kind":"faster","x":3.68,"medianMs":40.53,"bestMs":32.81,"p95Ms":104.3,"cv":66.3,"rss":4.9,"binKiB":57},{"lang":"cp3","kind":"baseline","x":null,"medianMs":149.3,"bestMs":49.72,"p95Ms":301.2,"cv":76,"rss":6.8,"binKiB":515},{"lang":"java","kind":"slower","x":1.2,"medianMs":179.7,"bestMs":160,"p95Ms":191.2,"cv":8.9,"rss":39.7,"binKiB":1},{"lang":"js","kind":"slower","x":1.23,"medianMs":184.1,"bestMs":176.5,"p95Ms":211.6,"cv":9.7,"rss":43},{"lang":"python","kind":"slower","x":12.19,"medianMs":1820.5,"bestMs":1779.6,"p95Ms":1895.4,"cv":3.2,"rss":14}]} />
+<CaseResults data={[{"lang":"cpp","kind":"faster","x":1.98,"medianMs":14.82,"bestMs":13.32,"p95Ms":71.64,"cv":92.6,"rss":4.6,"binKiB":20},{"lang":"goose","kind":"faster","x":1.88,"medianMs":15.6,"bestMs":14.64,"p95Ms":54.8,"cv":69.5,"rss":4.8,"binKiB":57},{"lang":"rust","kind":"faster","x":1.62,"medianMs":18.07,"bestMs":17.19,"p95Ms":142.9,"cv":132,"rss":4.8,"binKiB":858},{"lang":"go","kind":"faster","x":1.57,"medianMs":18.67,"bestMs":15.9,"p95Ms":209.5,"cv":159.1,"rss":6.3,"binKiB":1751},{"lang":"cp3","kind":"baseline","x":null,"medianMs":29.35,"bestMs":25.42,"p95Ms":223.3,"cv":111,"rss":6.9,"binKiB":515},{"lang":"js","kind":"slower","x":2.87,"medianMs":84.25,"bestMs":72.69,"p95Ms":95.93,"cv":8.6,"rss":42.3},{"lang":"java","kind":"slower","x":3.19,"medianMs":93.61,"bestMs":79.56,"p95Ms":118.1,"cv":13.3,"rss":40.1,"binKiB":1},{"lang":"python","kind":"slower","x":23.31,"medianMs":684.3,"bestMs":653.3,"p95Ms":883.8,"cv":13.4,"rss":14.3}]} />
 
-_Updated 2026-12-19T11:25:23 by `python benchmarks/custom/runner/run_benchmark.py --only buffer-move,shipping-quotes --reps 3 --cp3c build/windows-041-final/bin/cp3c.exe --results build/benchmarks-patch-verification`._
+_Updated 2026-12-19T11:43:22 by `python benchmarks/custom/runner/run_benchmark.py --only buffer-move,shipping-quotes --reps 7 --cp3c build/windows-041-final/bin/cp3c.exe --results build/benchmarks-patch-verification-clean`._
 
 ```text
   * shipping-quotes  expected = 4919964972 | cross-language checksum | median/best/p95 ms; CV = variation %
   lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
   --------------------------------------------------------------------------
-  rust        24.57    20.94   200.6  125.2   6.08x faster      5.2      858
-  go          33.05    31.32   279.5  124.6   4.52x faster      6.7     1751
-  cpp         37.08    33.23   103.1   67.9   4.03x faster      5.2       20
-  goose       40.53    32.81   104.3   66.3   3.68x faster      4.9       57
-  cp3         149.3    49.72   301.2   76.0       baseline      6.8      515
-  java        179.7    160.0   191.2    8.9   1.20x slower     39.7        1
-  js          184.1    176.5   211.6    9.7   1.23x slower     43.0        -
-  python     1820.5   1779.6  1895.4    3.2  12.19x slower     14.0        -
+  cpp         14.82    13.32   71.64   92.6   1.98x faster      4.6       20
+  goose       15.60    14.64   54.80   69.5   1.88x faster      4.8       57
+  rust        18.07    17.19   142.9  132.0   1.62x faster      4.8      858
+  go          18.67    15.90   209.5  159.1   1.57x faster      6.3     1751
+  cp3         29.35    25.42   223.3  111.0       baseline      6.9      515
+  js          84.25    72.69   95.93    8.6   2.87x slower     42.3        -
+  java        93.61    79.56   118.1   13.3   3.19x slower     40.1        1
+  python      684.3    653.3   883.8   13.4  23.31x slower     14.3        -
     +  output verified: 8/8 match oracle '4919964972'
 
-gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 4.03x cpp (37 ms), tripwire 1.20x
-gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 6.08x rust (25 ms), tripwire 1.20x
-gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 4.52x go (33 ms), tripwire 1.00x
+gate: BIG WARN (fix this): shipping-quotes: cp3 29 ms is 1.98x cpp (15 ms), tripwire 1.20x
+gate: BIG WARN (fix this): shipping-quotes: cp3 29 ms is 1.62x rust (18 ms), tripwire 1.20x
+gate: BIG WARN (fix this): shipping-quotes: cp3 29 ms is 1.57x go (19 ms), tripwire 1.00x
 ```

@@ -107,14 +107,14 @@
     "rssRatio": 3.42
    },
    {
-    "name": "shipping-quotes",
-    "url": "/benchmarks/custom/dsa-object/12-shipping-quotes/",
-    "category": "dsa-object",
+    "name": "megamorphic-calls",
+    "url": "/benchmarks/custom/compute/32-megamorphic-calls/",
+    "category": "compute",
     "margin": null,
-    "deficit": 6.08,
-    "cp3Rss": 6.8,
-    "minOtherRss": 4.9,
-    "rssRatio": 1.39
+    "deficit": 5.34,
+    "cp3Rss": 36.3,
+    "minOtherRss": 2.6,
+    "rssRatio": 13.96
    }
   ],
   "coverage": [
@@ -283,16 +283,6 @@
     "rssRatio": 3.42
    },
    {
-    "name": "shipping-quotes",
-    "url": "/benchmarks/custom/dsa-object/12-shipping-quotes/",
-    "category": "dsa-object",
-    "margin": null,
-    "deficit": 6.08,
-    "cp3Rss": 6.8,
-    "minOtherRss": 4.9,
-    "rssRatio": 1.39
-   },
-   {
     "name": "megamorphic-calls",
     "url": "/benchmarks/custom/compute/32-megamorphic-calls/",
     "category": "compute",
@@ -413,16 +403,6 @@
     "rssRatio": 2.77
    },
    {
-    "name": "buffer-move",
-    "url": "/benchmarks/custom/dsa-array/06-buffer-move/",
-    "category": "dsa-array",
-    "margin": null,
-    "deficit": 2.53,
-    "cp3Rss": 13.6,
-    "minOtherRss": 12.7,
-    "rssRatio": 1.07
-   },
-   {
     "name": "cyclic-object-graph",
     "url": "/benchmarks/custom/memory/04-cyclic-object-graph/",
     "category": "memory",
@@ -454,7 +434,7 @@
    },
    {
     "name": "small-array-churn",
-    "url": "/benchmarks/custom/dsa-array/08-small-array-churn/",
+    "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
     "category": "dsa-array",
     "margin": null,
     "deficit": 2.41,
@@ -523,6 +503,16 @@
     "rssRatio": null
    },
    {
+    "name": "buffer-move",
+    "url": "/benchmarks/custom/dsa-array/12-buffer-move/",
+    "category": "dsa-array",
+    "margin": null,
+    "deficit": 2.2,
+    "cp3Rss": 13.6,
+    "minOtherRss": 12.4,
+    "rssRatio": 1.1
+   },
+   {
     "name": "parse-numbers",
     "url": "/benchmarks/custom/dsa-string/04-parse-numbers/",
     "category": "dsa-string",
@@ -534,7 +524,7 @@
    },
    {
     "name": "typed-array-sum",
-    "url": "/benchmarks/custom/dsa-array/12-typed-array-sum/",
+    "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
     "category": "dsa-array",
     "margin": null,
     "deficit": 2.17,
@@ -574,7 +564,7 @@
    },
    {
     "name": "tree-walk",
-    "url": "/benchmarks/custom/dsa-object/13-tree-walk/",
+    "url": "/benchmarks/custom/dsa-object/12-tree-walk/",
     "category": "dsa-object",
     "margin": null,
     "deficit": 2.12,
@@ -604,7 +594,7 @@
    },
    {
     "name": "sum-array",
-    "url": "/benchmarks/custom/dsa-array/11-sum-array/",
+    "url": "/benchmarks/custom/dsa-array/10-sum-array/",
     "category": "dsa-array",
     "margin": null,
     "deficit": 2.05,
@@ -621,6 +611,16 @@
     "cp3Rss": 18,
     "minOtherRss": 12.1,
     "rssRatio": 1.49
+   },
+   {
+    "name": "shipping-quotes",
+    "url": "/benchmarks/custom/dsa-object/13-shipping-quotes/",
+    "category": "dsa-object",
+    "margin": null,
+    "deficit": 1.98,
+    "cp3Rss": 6.9,
+    "minOtherRss": 4.6,
+    "rssRatio": 1.5
    },
    {
     "name": "interface-dispatch",
@@ -1014,7 +1014,7 @@
    },
    {
     "name": "sort-big",
-    "url": "/benchmarks/custom/dsa-array/09-sort-big/",
+    "url": "/benchmarks/custom/dsa-array/08-sort-big/",
     "category": "dsa-array",
     "margin": null,
     "deficit": 1.36,
@@ -1144,7 +1144,7 @@
    },
    {
     "name": "file-big",
-    "url": "/benchmarks/custom/dsa-array/07-file-big/",
+    "url": "/benchmarks/custom/dsa-array/06-file-big/",
     "category": "dsa-array",
     "margin": null,
     "deficit": 1.13,
@@ -2168,18 +2168,8 @@
    ],
    "weakest": [
     {
-     "name": "buffer-move",
-     "url": "/benchmarks/custom/dsa-array/06-buffer-move/",
-     "category": "dsa-array",
-     "margin": null,
-     "deficit": 2.53,
-     "cp3Rss": 13.6,
-     "minOtherRss": 12.7,
-     "rssRatio": 1.07
-    },
-    {
      "name": "small-array-churn",
-     "url": "/benchmarks/custom/dsa-array/08-small-array-churn/",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.41,
@@ -2188,8 +2178,18 @@
      "rssRatio": 3.05
     },
     {
+     "name": "buffer-move",
+     "url": "/benchmarks/custom/dsa-array/12-buffer-move/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.2,
+     "cp3Rss": 13.6,
+     "minOtherRss": 12.4,
+     "rssRatio": 1.1
+    },
+    {
      "name": "typed-array-sum",
-     "url": "/benchmarks/custom/dsa-array/12-typed-array-sum/",
+     "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.17,
@@ -2242,11 +2242,11 @@
      "medianRss": 8.7
     },
     {
-     "lang": "rust",
-     "medianRss": 12.7
+     "lang": "cpp",
+     "medianRss": 12.8
     },
     {
-     "lang": "cpp",
+     "lang": "rust",
      "medianRss": 12.8
     },
     {
@@ -2285,7 +2285,7 @@
    "highestRss": [
     {
      "name": "small-array-churn",
-     "url": "/benchmarks/custom/dsa-array/08-small-array-churn/",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.41,
@@ -2305,7 +2305,7 @@
     },
     {
      "name": "sort-big",
-     "url": "/benchmarks/custom/dsa-array/09-sort-big/",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 1.36,
@@ -2316,18 +2316,8 @@
    ],
    "casesTable": [
     {
-     "name": "buffer-move",
-     "url": "/benchmarks/custom/dsa-array/06-buffer-move/",
-     "category": "dsa-array",
-     "margin": null,
-     "deficit": 2.53,
-     "cp3Rss": 13.6,
-     "minOtherRss": 12.7,
-     "rssRatio": 1.07
-    },
-    {
      "name": "small-array-churn",
-     "url": "/benchmarks/custom/dsa-array/08-small-array-churn/",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.41,
@@ -2336,8 +2326,18 @@
      "rssRatio": 3.05
     },
     {
+     "name": "buffer-move",
+     "url": "/benchmarks/custom/dsa-array/12-buffer-move/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.2,
+     "cp3Rss": 13.6,
+     "minOtherRss": 12.4,
+     "rssRatio": 1.1
+    },
+    {
      "name": "typed-array-sum",
-     "url": "/benchmarks/custom/dsa-array/12-typed-array-sum/",
+     "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.17,
@@ -2347,7 +2347,7 @@
     },
     {
      "name": "sum-array",
-     "url": "/benchmarks/custom/dsa-array/11-sum-array/",
+     "url": "/benchmarks/custom/dsa-array/10-sum-array/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.05,
@@ -2377,7 +2377,7 @@
     },
     {
      "name": "sort-big",
-     "url": "/benchmarks/custom/dsa-array/09-sort-big/",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 1.36,
@@ -2407,7 +2407,7 @@
     },
     {
      "name": "file-big",
-     "url": "/benchmarks/custom/dsa-array/07-file-big/",
+     "url": "/benchmarks/custom/dsa-array/06-file-big/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 1.13,
@@ -2728,7 +2728,7 @@
    "counted": 12,
    "firstCount": 1,
    "medianRank": 4,
-   "medianDeficit": 2.16,
+   "medianDeficit": 2.12,
    "rankDist": [
     1,
     1,
@@ -2749,16 +2749,6 @@
    ],
    "weakest": [
     {
-     "name": "shipping-quotes",
-     "url": "/benchmarks/custom/dsa-object/12-shipping-quotes/",
-     "category": "dsa-object",
-     "margin": null,
-     "deficit": 6.08,
-     "cp3Rss": 6.8,
-     "minOtherRss": 4.9,
-     "rssRatio": 1.39
-    },
-    {
      "name": "avl-tree",
      "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
      "category": "dsa-object",
@@ -2777,6 +2767,16 @@
      "cp3Rss": 61.1,
      "minOtherRss": 10.1,
      "rssRatio": 6.05
+    },
+    {
+     "name": "bst-ops",
+     "url": "/benchmarks/custom/dsa-object/05-bst-ops/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 2.55,
+     "cp3Rss": 18,
+     "minOtherRss": 6.5,
+     "rssRatio": 2.77
     }
    ],
    "coverage": [
@@ -2840,7 +2840,7 @@
     },
     {
      "lang": "python",
-     "medianRss": 15.6
+     "medianRss": 15.75
     },
     {
      "lang": "java",
@@ -2897,16 +2897,6 @@
    ],
    "casesTable": [
     {
-     "name": "shipping-quotes",
-     "url": "/benchmarks/custom/dsa-object/12-shipping-quotes/",
-     "category": "dsa-object",
-     "margin": null,
-     "deficit": 6.08,
-     "cp3Rss": 6.8,
-     "minOtherRss": 4.9,
-     "rssRatio": 1.39
-    },
-    {
      "name": "avl-tree",
      "url": "/benchmarks/custom/dsa-object/02-avl-tree/",
      "category": "dsa-object",
@@ -2958,13 +2948,23 @@
     },
     {
      "name": "tree-walk",
-     "url": "/benchmarks/custom/dsa-object/13-tree-walk/",
+     "url": "/benchmarks/custom/dsa-object/12-tree-walk/",
      "category": "dsa-object",
      "margin": null,
      "deficit": 2.12,
      "cp3Rss": 8.5,
      "minOtherRss": 3.8,
      "rssRatio": 2.24
+    },
+    {
+     "name": "shipping-quotes",
+     "url": "/benchmarks/custom/dsa-object/13-shipping-quotes/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 1.98,
+     "cp3Rss": 6.9,
+     "minOtherRss": 4.6,
+     "rssRatio": 1.5
     },
     {
      "name": "records",
@@ -4355,16 +4355,6 @@
    ],
    "weakest": [
     {
-     "name": "shipping-quotes",
-     "url": "/benchmarks/custom/dsa-object/12-shipping-quotes/",
-     "category": "dsa-object",
-     "margin": null,
-     "deficit": 6.08,
-     "cp3Rss": 6.8,
-     "minOtherRss": 4.9,
-     "rssRatio": 1.39
-    },
-    {
      "name": "graph-big-traversal",
      "url": "/benchmarks/custom/dsa-map/03-graph-big-traversal/",
      "category": "dsa-map",
@@ -4383,6 +4373,16 @@
      "cp3Rss": 18.9,
      "minOtherRss": 7.4,
      "rssRatio": 2.55
+    },
+    {
+     "name": "union-find-objects",
+     "url": "/benchmarks/custom/dsa-map/12-union-find-objects/",
+     "category": "dsa-map",
+     "margin": null,
+     "deficit": 3.44,
+     "cp3Rss": 33.7,
+     "minOtherRss": 9,
+     "rssRatio": 3.74
     }
    ],
    "coverage": [
@@ -4523,16 +4523,6 @@
    ],
    "casesTable": [
     {
-     "name": "shipping-quotes",
-     "url": "/benchmarks/custom/dsa-object/12-shipping-quotes/",
-     "category": "dsa-object",
-     "margin": null,
-     "deficit": 6.08,
-     "cp3Rss": 6.8,
-     "minOtherRss": 4.9,
-     "rssRatio": 1.39
-    },
-    {
      "name": "graph-big-traversal",
      "url": "/benchmarks/custom/dsa-map/03-graph-big-traversal/",
      "category": "dsa-map",
@@ -4583,16 +4573,6 @@
      "rssRatio": 2.77
     },
     {
-     "name": "buffer-move",
-     "url": "/benchmarks/custom/dsa-array/06-buffer-move/",
-     "category": "dsa-array",
-     "margin": null,
-     "deficit": 2.53,
-     "cp3Rss": 13.6,
-     "minOtherRss": 12.7,
-     "rssRatio": 1.07
-    },
-    {
      "name": "parent-tree",
      "url": "/benchmarks/custom/dsa-object/09-parent-tree/",
      "category": "dsa-object",
@@ -4604,7 +4584,7 @@
     },
     {
      "name": "small-array-churn",
-     "url": "/benchmarks/custom/dsa-array/08-small-array-churn/",
+     "url": "/benchmarks/custom/dsa-array/07-small-array-churn/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.41,
@@ -4633,6 +4613,16 @@
      "rssRatio": 1.88
     },
     {
+     "name": "buffer-move",
+     "url": "/benchmarks/custom/dsa-array/12-buffer-move/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 2.2,
+     "cp3Rss": 13.6,
+     "minOtherRss": 12.4,
+     "rssRatio": 1.1
+    },
+    {
      "name": "parse-numbers",
      "url": "/benchmarks/custom/dsa-string/04-parse-numbers/",
      "category": "dsa-string",
@@ -4644,7 +4634,7 @@
     },
     {
      "name": "typed-array-sum",
-     "url": "/benchmarks/custom/dsa-array/12-typed-array-sum/",
+     "url": "/benchmarks/custom/dsa-array/11-typed-array-sum/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.17,
@@ -4674,7 +4664,7 @@
     },
     {
      "name": "tree-walk",
-     "url": "/benchmarks/custom/dsa-object/13-tree-walk/",
+     "url": "/benchmarks/custom/dsa-object/12-tree-walk/",
      "category": "dsa-object",
      "margin": null,
      "deficit": 2.12,
@@ -4694,7 +4684,7 @@
     },
     {
      "name": "sum-array",
-     "url": "/benchmarks/custom/dsa-array/11-sum-array/",
+     "url": "/benchmarks/custom/dsa-array/10-sum-array/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 2.05,
@@ -4711,6 +4701,16 @@
      "cp3Rss": 18,
      "minOtherRss": 12.1,
      "rssRatio": 1.49
+    },
+    {
+     "name": "shipping-quotes",
+     "url": "/benchmarks/custom/dsa-object/13-shipping-quotes/",
+     "category": "dsa-object",
+     "margin": null,
+     "deficit": 1.98,
+     "cp3Rss": 6.9,
+     "minOtherRss": 4.6,
+     "rssRatio": 1.5
     },
     {
      "name": "string-builder",
@@ -4864,7 +4864,7 @@
     },
     {
      "name": "sort-big",
-     "url": "/benchmarks/custom/dsa-array/09-sort-big/",
+     "url": "/benchmarks/custom/dsa-array/08-sort-big/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 1.36,
@@ -4934,7 +4934,7 @@
     },
     {
      "name": "file-big",
-     "url": "/benchmarks/custom/dsa-array/07-file-big/",
+     "url": "/benchmarks/custom/dsa-array/06-file-big/",
      "category": "dsa-array",
      "margin": null,
      "deficit": 1.13,
