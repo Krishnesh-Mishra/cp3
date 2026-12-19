@@ -13,10 +13,12 @@ import signal
 import subprocess
 import tempfile
 import time
+import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner"))
-from industry_results import record_receipt
+from industry_results import record_section, table
+from peer import available_languages, build_peer, kill_process_tree, windows_peak_rss, normalized_text
 
 ROOT = Path(__file__).resolve().parent
 PIN = json.loads((ROOT / "upstream.json").read_text())
@@ -45,7 +47,7 @@ def fletcher(data):
     return (second << 8) | first
 
 
-def run(argv, cwd, env, seconds):
+def run(argv, cwd, env, seconds, memory=None):
     """No shell and no network. Kill and reap the local process group on timeout."""
     with subprocess.Popen(
         [str(x) for x in argv], cwd=cwd, env=env, stdout=subprocess.PIPE,
@@ -55,11 +57,14 @@ def run(argv, cwd, env, seconds):
             out, err = p.communicate(timeout=seconds)
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(p.pid, signal.SIGKILL)
+                kill_process_tree(p)
             except ProcessLookupError:
                 pass
             p.communicate()
             raise RuntimeError(f"timed out ({seconds:g}s): {argv[0]}") from None
+        if memory is not None:
+            rss=windows_peak_rss(p)
+            if rss is not None: memory.append(rss)
         if p.returncode:
             detail = err[-2000:].decode("utf-8", errors="replace").strip()
             raise RuntimeError(f"exit {p.returncode}: {argv[0]}: {detail}")
@@ -167,8 +172,8 @@ def verify(args):
         raise ValueError("official fixture cases require --upstream")
     if args.mode == "official" and "json" in cases and args.json_file is None:
         raise ValueError("official JSON requires --json-file from the audited upstream generator")
-    if args.bin_dir is None and args.cp3c is None:
-        raise ValueError("pass --cp3c or --bin-dir")
+    if (args.language is None or "cp3" in args.language) and args.bin_dir is None and args.cp3c is None:
+        raise ValueError("pass --cp3c or --bin-dir when selecting CP3")
     runner_env = os.environ.copy()
     if args.cp3_root:
         runner_env["CP3_ROOT"] = str(args.cp3_root.resolve())
@@ -180,58 +185,94 @@ def verify(args):
         execution_left = args.group_seconds
         for case in cases:
             source = "brainfuck" if case in SMOKE_BF else case
-            print(f"verifying {case} ({args.mode})", flush=True)
-            if source not in compiled:
-                if args.bin_dir:
-                    compiled[source] = args.bin_dir.resolve() / source
-                else:
-                    project = work / source
-                    shutil.copytree(ROOT / source / "cp3", project, ignore=shutil.ignore_patterns(".cp3"))
-                    run([args.cp3c.resolve(), "build", "src/index.cp3", "--release"],
-                        project, runner_env, args.build_seconds)
-                    compiled[source] = project / ".cp3" / "out" / "index"
-            exe = compiled[source]
+            case_dir = ROOT / source
             params, inputs, want = case_parameters(case, args.mode, args.upstream, args.json_file, work)
-            env = runner_env.copy()
-            env.pop("QUIET", None)
-            if case in SMOKE_BF and not args.bf_verbose:
-                env["QUIET"] = "1"
-            if execution_left <= 0:
-                raise RuntimeError("combined execution budget exhausted before next case")
-            before = time.monotonic()
-            out, err = run([exe, *params], work, env, min(args.max_seconds, execution_left))
-            execution_left -= time.monotonic() - before
-            if err != MARKERS:
-                raise RuntimeError(f"{case}: missing phase markers or unexpected stderr: {err[-2000:]!r}")
-            if isinstance(want, list):
-                matched = floats(out, want)
-            elif case not in SMOKE_BF:
-                matched = out == want
-            elif args.bf_verbose:
-                matched = (out == want if isinstance(want, bytes)
-                           else hashlib.sha256(out).hexdigest() == want["verbose_sha256"])
-            else:
-                checksum = fletcher(want) if isinstance(want, bytes) else want["fletcher16"]
-                matched = out == f"Output checksum: {checksum}\n".encode()
-            if not matched:
-                raise RuntimeError(f"{case}: oracle mismatch: {out[:250]!r}")
-            row = {"case": case, "inputs": inputs, "binary_sha256": sha(exe),
-                   "stdout_sha256": hashlib.sha256(out).hexdigest(), "oracle": "PASS"}
-            if case in SMOKE_BF:
-                row["bf_mode"] = "verbose" if args.bf_verbose else "quiet"
-            out_rows.append(row)
-        return {
-            "suite": PIN["commit"], "profile": args.mode, "timings": "not measured",
-            "compiler_sha256": sha(args.cp3c.resolve()) if args.cp3c else None,
-            "utc": datetime.now(timezone.utc).isoformat(), "cases": out_rows,
-        }
+            languages = args.language or ["cp3", *available_languages(case_dir)]
+            rows = []
+            for language in dict.fromkeys(languages):
+                project = work / source / language
+                result = {"language": language, "status": "failed", "median_ms": None, "best_ms": None,
+                          "p95_ms": None, "peak_rss_mb": None, "runs": 0, "note": ""}
+                rows.append(result)
+                try:
+                    key = (source, language)
+                    if key not in compiled:
+                        if language == "cp3":
+                            if args.bin_dir:
+                                compiled[key] = [str(args.bin_dir.resolve() / source)]
+                            else:
+                                shutil.copytree(case_dir / "cp3", project, ignore=shutil.ignore_patterns(".cp3"))
+                                run([args.cp3c.resolve(), "build", "src/index.cp3", "--release"],
+                                    project, runner_env, args.build_seconds)
+                                compiled[key] = [str(project / ".cp3" / "out" / ("index.exe" if os.name=="nt" else "index"))]
+                        elif language in available_languages(case_dir):
+                            def invoke(argv):
+                                run(argv, project, runner_env, args.build_seconds)
+                            flags = []
+                            if language == "cpp" and source == "json":
+                                vendor = ROOT.parents[3] / "vendor/third_party/simdjson"
+                                flags = ["-I" + str(vendor / "include"), str(vendor / "src/simdjson.cpp")]
+                            compiled[key] = build_peer(language, case_dir / language, project, invoke, cpp_flags=flags)
+                        else:
+                            raise ValueError("no implementation for this workload")
+                    env = runner_env.copy()
+                    env.pop("QUIET", None)
+                    if case in SMOKE_BF and not args.bf_verbose:
+                        env["QUIET"] = "1"
+                    times, memory = [], []
+                    for repetition in range(args.reps):
+                        if execution_left <= 0:
+                            raise RuntimeError("combined execution budget exhausted")
+                        before = time.perf_counter()
+                        command = [*compiled[key], *params]
+                        rss_file = work / f"{case}-{language}-{repetition}.rss"
+                        timer = shutil.which("time") if os.name == "posix" else None
+                        if timer:
+                            command = [timer, "-f", "%M", "-o", str(rss_file), *command]
+                        out, err = run(command, work, env, min(args.max_seconds, execution_left), memory)
+                        elapsed = time.perf_counter() - before
+                        execution_left -= elapsed
+                        if normalized_text(err) != MARKERS:
+                            raise RuntimeError("missing phase markers or unexpected stderr")
+                        if case not in SMOKE_BF or not args.bf_verbose:
+                            out=normalized_text(out)
+                        if isinstance(want, list):
+                            matched = floats(out, want)
+                        elif case not in SMOKE_BF:
+                            matched = out == want
+                        elif args.bf_verbose:
+                            matched = (out == want if isinstance(want, bytes)
+                                       else hashlib.sha256(out).hexdigest() == want["verbose_sha256"])
+                        else:
+                            checksum = fletcher(want) if isinstance(want, bytes) else want["fletcher16"]
+                            matched = out == f"Output checksum: {checksum}\n".encode()
+                        if not matched:
+                            raise RuntimeError(f"output oracle mismatch: {out[:100]!r}")
+                        times.append(elapsed * 1000)
+                        if timer and rss_file.is_file():
+                            memory.append(int(rss_file.read_text().strip()) / 1024)
+                    result.update(status="pass", median_ms=round(statistics.median(times),3),
+                                  best_ms=round(min(times),3), peak_rss_mb=round(max(memory),2) if memory else None, p95_ms=round(sorted(times)[max(0,(95*len(times)+99)//100-1)],3),
+                                  runs=len(times))
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                    result["note"] = str(exc)
+                print(f"{case}/{language}: {result['status']} {result['note']}", flush=True)
+            out_rows.append({"case": case, "inputs": inputs, "rows": rows})
+            header = (f"Host: {sys.platform}; profile: {args.mode}; repetitions: {args.reps}; inputs: `{json.dumps(inputs)}`\n\n"
+                      "Wall time includes program startup and output; build and oracle validation are excluded.\n\n")
+            record_section("kostya-" + args.mode + "-" + case, header + table(rows,
+                ("language", "status", "median_ms", "best_ms", "p95_ms", "peak_rss_mb", "runs", "note")))
+        return {"suite": PIN["commit"], "profile": args.mode, "cases": out_rows}
+
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", choices=("smoke", "official"), default="smoke")
     p.add_argument("--case", choices=CASES, action="append")
-    g = p.add_mutually_exclusive_group(required=True)
+    p.add_argument("--language", action="append", choices=("cp3", "cpp", "go", "rust", "js", "python", "java"))
+    p.add_argument("--reps", type=int, default=3)
+    g = p.add_mutually_exclusive_group()
     g.add_argument("--cp3c", type=Path, help="pinned compiler; builds isolated app copies")
     g.add_argument("--bin-dir", type=Path, help="ready releases named base64, brainfuck, json, matmul, primes")
     p.add_argument("--cp3-root", type=Path)
@@ -243,6 +284,8 @@ def main():
     p.add_argument("--group-seconds", type=float, default=1800, help="hard combined app execution budget")
     p.add_argument("--report", type=Path, help="optional separate raw JSON receipt")
     args = p.parse_args()
+    if not 1 <= args.reps <= 30:
+        p.error("--reps must be in 1..30")
     if args.report and args.report.exists():
         p.error("refusing to overwrite a prior report")
     try:
@@ -253,10 +296,9 @@ def main():
     if args.report:
         with args.report.open("x") as stream:
             stream.write(output)
-    for case in r["cases"]:
-        record_receipt("kostya-" + args.mode + "-" + case["case"], case)
     print(output, end="")
+    return 0 if all(row["status"] == "pass" for case in r["cases"] for row in case["rows"]) else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

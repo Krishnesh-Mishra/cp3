@@ -1,0 +1,10 @@
+const n=Number(process.argv[2]),k=Number(process.argv[3]);
+if(Buffer.from("hello").toString("base64")!=="aGVsbG8="||Buffer.from("d29ybGQ=","base64").toString()!=="world")throw Error("self-test");
+const input=Buffer.alloc(n,97),encoded=input.toString("base64"),decoded=Buffer.from(encoded,"base64");
+const phase=process.env.CP3_KOSTYA_PHASE;
+if(phase)console.error("@@kostya:start");let enc=0,dec=0;
+for(let i=0;i<k;i++)enc+=input.toString("base64").length;
+for(let i=0;i<k;i++)dec+=Buffer.from(encoded,"base64").length;
+if(phase)console.error("@@kostya:stop");
+console.log("encode",input.toString("ascii",0,4),encoded.slice(0,4),enc);
+console.log("decode",encoded.slice(0,4),decoded.toString("ascii",0,4),dec);

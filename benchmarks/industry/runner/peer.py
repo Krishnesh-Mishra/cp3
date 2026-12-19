@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import shlex
+import signal
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,47 @@ def build_peer(lang, source, project, invoke, *, cpp_flags=()):
 
 
 def gmp_flags():
+    if os.environ.get("GMP_ROOT"):
+        root = Path(os.environ["GMP_ROOT"]).resolve()
+        return ["-I" + str(root / "include"), "-DGMP_STATICLIB", str(root / "lib" / "libgmp.a")] if os.name == "nt" else ["-I" + str(root / "include"), "-L" + str(root / "lib"), "-lgmp"]
     return shlex.split(subprocess.check_output(
         [*shlex.split(os.environ.get("PKG_CONFIG", "pkg-config")),
          "--cflags", "--libs", "gmp"], text=True))
+
+
+def kill_process_tree(process):
+    """Terminate only the child process group created by a benchmark."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if process.poll() is None:
+            process.kill()
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def windows_peak_rss(process):
+    """Read the kernel peak from the existing process handle, including fast exits."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD),
+                    *[(name, ctypes.c_size_t) for name in (
+                        "peak", "working", "quota_peak_paged", "quota_paged",
+                        "quota_peak_nonpaged", "quota_nonpaged", "pagefile", "peak_pagefile")]]
+    counters = Counters()
+    counters.cb = ctypes.sizeof(counters)
+    get_info = ctypes.windll.psapi.GetProcessMemoryInfo
+    get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    if get_info(wintypes.HANDLE(int(process._handle)), ctypes.byref(counters), counters.cb):
+        return counters.peak / 1048576
+    return None
+
+
+def normalized_text(data):
+    return data.replace(b"\r\n", b"\n") if os.name == "nt" else data
