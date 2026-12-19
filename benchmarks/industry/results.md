@@ -385,4 +385,66 @@ _Updated 2026-12-19T06:03:30._
 | timings | not measured |
 <!-- test:nativejson-public-cp3:end -->
 
+<!-- test:memtier-pipeline-1:start -->
+### memtier-pipeline-1
+_Updated 2026-12-19T06:08:01._
+
+| metric | value |
+| --- | --- |
+| status | verified |
+| scope | standalone smoke, not a language ranking |
+| pipeline | 1 |
+| request_budget | 256 |
+| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
+| redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
+| memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
+| redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
+| rows / memtier / commands / set | 64 |
+| rows / memtier / commands / get | 192 |
+| rows / memtier / keys_verified | 64 |
+| rows / memtier / spawn_to_exit_ms_smoke_only | 1017.424 |
+<!-- test:memtier-pipeline-1:end -->
+
+<!-- test:memtier-pipeline-8:start -->
+### memtier-pipeline-8
+_Updated 2026-12-19T06:08:03._
+
+| metric | value |
+| --- | --- |
+| status | verified |
+| scope | standalone smoke, not a language ranking |
+| pipeline | 8 |
+| request_budget | 256 |
+| memtier_version | memtier_benchmark v=2.6.2 sha=ffcaed71:0 bits=64 libevent=2.1.12-stable openssl=OpenSSL 3.5.5 27 Jan 2026 prometheus=yes |
+| redis_version | Redis server v=8.0.5 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d47fc40702b1fad8 |
+| memtier_sha256 | 8c2e131bf9d596149755f5c27cddc470030e8c185cb1643303b6a71abb96ada8 |
+| redis_sha256 | 0f3f5d696b7dabd9af484c2d8844dbb0c9bc7722ddf794f63b911a9795509293 |
+| rows / memtier / commands / set | 64 |
+| rows / memtier / commands / get | 192 |
+| rows / memtier / keys_verified | 64 |
+| rows / memtier / spawn_to_exit_ms_smoke_only | 1020.471 |
+<!-- test:memtier-pipeline-8:end -->
+
+<!-- test:wrk2-cp3:start -->
+### wrk2-cp3
+_Updated 2026-12-19T06:08:54._
+
+| metric | value |
+| --- | --- |
+| server | cp3 |
+| status | complete |
+| offered_rps | 500 |
+| duration_s | 35 |
+| connections | 16 |
+| measured / completed | 17498 |
+| measured / checked | 17498 |
+| measured / bad | 0 |
+| measured / achieved_rps | 499.99 |
+| measured / observed_duration_s | 35.0 |
+| measured / corrected_histogram_count | 12478 |
+| measured / p99_ms | 2.13 |
+| measured / p99_9_ms | 4.02 |
+| invalid_reason | - |
+<!-- test:wrk2-cp3:end -->
+
 <!-- latest-by-test:end -->

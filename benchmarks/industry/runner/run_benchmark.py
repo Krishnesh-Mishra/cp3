@@ -7,8 +7,13 @@ import sys
 HERE = Path(__file__).resolve().parent
 CASES = HERE.parent / "cases"
 SHARED = HERE.parents[1] / "custom" / "runner"
-LAUNCHERS = {"benchmarks-game": "run.py", "kostya": "verify.py", "memtier": "run.py",
-             "nativejson": "run.py", "wrk2": "run.py"}
+LAUNCHERS = {}
+for case in sorted(CASES.iterdir()):
+    if case.is_dir():
+        for name in ("run.py", "verify.py"):
+            if (case / name).is_file():
+                LAUNCHERS[case.name] = name
+                break
 
 
 def main():

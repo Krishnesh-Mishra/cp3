@@ -213,8 +213,10 @@ def main():
                             server.wait(timeout=3)
         result["status"] = "verified"
         write_json(status_file, result)
-        record_receipt(f"memtier-pipeline-{args.pipeline}", {
-            "status": result["status"], "pipeline": args.pipeline,
+        record_receipt(f"memtier-pipeline-{a.pipeline}", {
+            **{key: result[key] for key in ("status", "scope", "pipeline", "request_budget",
+                "redis_version", "memtier_sha256", "redis_sha256", "trace_sha256")},
+            "memtier_version": result["memtier_version"].splitlines()[0],
             "rows": {name: {key: value for key, value in row.items() if key != "argv"}
                      for name, row in result["rows"].items()}})
         print(json.dumps(result, indent=2))
