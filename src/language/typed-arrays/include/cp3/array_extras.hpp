@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <iterator>
 #include <limits>
@@ -1397,10 +1398,17 @@ Array<E> arrayCopyWithin(const Array<E>& a, double target, double start,
     if (to >= a->size() || from >= bound) return a;
     const std::size_t count =
         std::min(bound - from, a->size() - to);
-    const std::vector<E> snapshot(a->begin() + static_cast<std::ptrdiff_t>(from),
-                                  a->begin() +
-                                      static_cast<std::ptrdiff_t>(from + count));
-    for (std::size_t i = 0; i < count; ++i) (*a)[to + i] = snapshot[i];
+    // Ordinary scalar arrays have contiguous, live elements. memmove
+    // preserves snapshot semantics even when the ranges overlap.
+    if constexpr ((std::is_arithmetic_v<E> || std::is_enum_v<E>) &&
+                  !std::is_same_v<E, bool>) {
+        std::memmove(a->data() + to, a->data() + from, count * sizeof(E));
+    } else {
+        const std::vector<E> snapshot(a->begin() + static_cast<std::ptrdiff_t>(from),
+                                      a->begin() +
+                                          static_cast<std::ptrdiff_t>(from + count));
+        for (std::size_t i = 0; i < count; ++i) (*a)[to + i] = snapshot[i];
+    }
     return a;
 }
 

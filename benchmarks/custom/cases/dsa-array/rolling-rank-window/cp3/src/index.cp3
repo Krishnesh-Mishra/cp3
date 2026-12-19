@@ -1,0 +1,32 @@
+import console from "std/console";
+const a: i32[] = [];
+let i: i64 = 0;
+while(i < 4096) {
+    a.push(parseTo<i32>(i * 97 % 1009 - 504));
+    i = i + 1;
+}
+let trace: i64 = 0;
+let k: i64 = 0;
+while(k < 60000) {
+    const p: i64 = 1 + k * 187 % 3711;
+    const n: i64 = 3 + k * 67 % 257;
+    if(k % 2 == 0) {
+        const saved = a[p];
+        a.copyWithin(parseTo<f64>(p), parseTo<f64>(p + 1), parseTo<f64>(p + n));
+        a[p + n - 1] = saved;
+    } else {
+        const saved = a[p + n - 1];
+        a.copyWithin(parseTo<f64>(p + 1), parseTo<f64>(p), parseTo<f64>(p + n - 1));
+        a[p] = saved;
+    }
+    trace = trace + (1 + k % 17) * parseTo<i64>(a[p + k % n]);
+    k = k + 1;
+}
+let folded: i64 = 0;
+i = 0;
+while(i < 4096) {
+    folded = folded + (1 + i % 251) * parseTo<i64>(a[i]);
+    i = i + 1;
+}
+console.log(trace);
+console.log(folded);
