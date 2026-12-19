@@ -140,6 +140,17 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     if (!fn.pointerLengthType.empty()) {
         out += inner + "\"pointerLengthType\": " + jsonQuote(fn.pointerLengthType) + ",\n";
     }
+    if (!fn.outputs.empty()) {
+        out += inner + "\"outputs\": [";
+        for (std::size_t i = 0; i < fn.outputs.size(); ++i) {
+            const auto& slot = fn.outputs[i];
+            if (i != 0) out += ", ";
+            out += "{\"name\": " + jsonQuote(slot.name) + ", \"type\": " + typeJson(slot.type) +
+                   ", \"cppType\": " + jsonQuote(slot.cppType) + ", \"cppIndex\": " +
+                   std::to_string(slot.cppIndex) + "}";
+        }
+        out += "],\n";
+    }
     if (!fn.scalarOutputType.empty()) {
         out += inner + "\"scalarOutputType\": " + jsonQuote(fn.scalarOutputType) + ",\n";
     }

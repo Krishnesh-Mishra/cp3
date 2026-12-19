@@ -183,6 +183,17 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     const CXType canonical = lib_.clang_getCanonicalType(pointee);
     const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
+    if (!parameter && canonical.kind == CXType_FunctionProto) {
+        mapped = mapCallback(type);
+        if (mapped.ok) {
+            mapped.kind = NativeParamKind::Value;
+            mapped.cppType = spelling;
+            if (mapped.type.parts.back().isUndefined()) mapped.type.parts.back() = Type::voidType();
+            return mapped;
+        }
+        mapped.reason = "unsupported native function pointer signature";
+        return mapped;
+    }
     if (parameter && canonical.kind == CXType_Pointer && readOnly &&
         !lib_.clang_isVolatileQualifiedType(canonical)) {
         const auto character = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(canonical));

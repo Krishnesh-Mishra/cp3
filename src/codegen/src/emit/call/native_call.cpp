@@ -147,7 +147,9 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
             nativeTypeCpp(fn.returnType.name, kNativeRecordTypePrefix) + ">(" + call + ")";
     }
     if (fn.returnsCStr) return "::cp3::runtime::nativeString(" + call + ")";
-    if (isNativePointerType(fn.returnType)) return classify(fn.returnType).cpp + "(" + call + ")";
+    if (isNativePointerType(fn.returnType) || fn.returnType.kind == TypeKind::Function) {
+        return classify(fn.returnType).cpp + "(" + call + ")";
+    }
     if (fn.returnType.isNumber()) return "static_cast<double>(" + call + ")";
     if (fn.returnType.isNative()) {
         return "static_cast<" + classify(fn.returnType).cpp + ">(" + call + ")";
@@ -458,12 +460,43 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             }
         }
     }
+    std::vector<std::string> outputSlots;
+    for (const auto& output : fn->outputs) {
+        if (output.cppIndex > args.size()) return {};
+        const auto slot = "cp3_native_out" + std::to_string(outputSlots.size());
+        prologue += output.cppType + " " + slot + "{}; ";
+        args.insert(args.begin() + static_cast<std::ptrdiff_t>(output.cppIndex), "&" + slot);
+        outputSlots.push_back(slot);
+    }
     std::string qualified = fn->cppName;
     if (classMethod) qualified = "cp3_native_receiver->" + qualified;
     else if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
     if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";
     if (generic) return "[&]() -> " + concreteCpp + " { " + prologue + "return " + call + "; }()";
+    if (!fn->outputs.empty()) {
+        std::string result;
+        std::vector<ObjectField> fields;
+        if (!objectShapeOf(effectiveType(c), result, fields)) return {};
+        std::vector<std::string> values;
+        for (const auto& field : fields) {
+            const auto slot = std::find_if(fn->outputs.begin(), fn->outputs.end(),
+                [&](const NativeOutput& output) { return output.name == field.name; });
+            if (slot == fn->outputs.end()) return {};
+            const auto index = static_cast<std::size_t>(slot - fn->outputs.begin());
+            values.push_back("static_cast<" + field.cpp + ">(" + outputSlots[index] + ")");
+        }
+        std::string body = prologue;
+        if (fn->scalarOutputZeroSuccess) body += "const int cp3_status = ";
+        body += call + "; " + callbackChecks;
+        if (fn->scalarOutputZeroSuccess) {
+            body += "if (cp3_status != 0) throw ::cp3::TypeError("
+                    "std::string(\"native scalar output call failed with status \") + "
+                    "std::to_string(cp3_status)); ";
+        }
+        return "[&]() { " + body + "return ::cp3::runtime::makeRef<" + result + ">(" + result +
+               "{" + joinStrings(values, ", ") + "}); }()";
+    }
     if (!fn->pointerLengthType.empty()) {
         return "[&]() { " + prologue + fn->pointerLengthType + " cp3_native_out{}; auto cp3_pointer = " +
                call + "; " + callbackChecks + "return " + classify(fn->returnType).cpp +

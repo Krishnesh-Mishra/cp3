@@ -32,7 +32,8 @@ def main():
                   'const x = point.x;\n'
                   'const value = layout.fixture_layout_value(1);\n'
                   'const window = layout.fixture_layout_window();\n'
-                  'const samples = window.samples;\n')
+                  'const samples = window.samples;\n'
+                  'const measured = layout.fixture_layout_measure(3);\n')
         path = work / "main.cp3"
         path.write_text(source, encoding="utf-8")
         uri = path.as_uri()
@@ -50,6 +51,7 @@ def main():
                 ("point.x", 6, ("x: f64", "double x")),
                 ("const value", 6, ("FixtureRawValue", "union FixtureRawValue")),
                 ("window.samples", 7, ("NativeArray<i32>", "int samples[3]")),
+                ("layout.fixture_layout_measure", 7, ("low: i32", "high: f64", "double *out_high")),
             ):
                 result = session.request("textDocument/hover", {
                     "textDocument": {"uri": uri}, "position": position(source, token, offset),

@@ -22,6 +22,19 @@ const count: i32 = jobs.job_count();
 
 For example, `void measure(double *out_value)` becomes a call returning an `f64`. For a function that writes multiple outputs, provide an adapter for the result your package needs.
 
+If a `void` function writes several numeric or boolean outputs through writable parameters named `out_*`, the binding returns an object. The fields use the names after `out_`. The remaining inputs keep their C declaration order.
+
+```c
+void measure(int input, int *out_low, double *out_high);
+```
+
+```ts
+const range = sdk.measure(10);
+console.log(range.low, range.high);
+```
+
+The same object form works with `@cp3 scalar_output_zero_success` on an `int`-returning function. A nonzero status throws before any outputs reach CP3.
+
 ## Pass a plain struct
 
 For a named C struct with public scalar fields, create a value from a literal using the generated name.
@@ -223,6 +236,20 @@ subscription.close();
 Native threads enqueue values, and `dispatch()` runs the listener on the CP3 thread that registered it. It returns the number of calls delivered. Call it whenever your application is ready to process events, then call `close()` on that same thread. The queue holds up to 1,024 pending events. Dispatch reports overflow or a listener error, and close discards pending events. A library that needs a synchronous decision from a foreign thread needs a native adapter.
 
 If the library exposes a socket and progress API, a CP3 loop can wait with [std/io](./04-async-native-io/index.md). If reading events blocks, put the blocking read on a [worker](./05-blocking-libraries-and-workers.md). Callbacks passed to `io.pollUntilDone()` or `thread.on()` are invoked by the CP3 runtime.
+
+### Call a function pointer supplied by the SDK
+
+When a native function returns a supported function pointer, or an SDK record exposes one as a field, call it with normal function syntax. A null function pointer throws if called. Function-pointer fields are read-only in CP3.
+
+```ts
+const operations = sdk.get_operations();
+console.log(operations.increment(10));
+
+const increment = sdk.get_increment();
+console.log(increment(10));
+```
+
+These signatures can take supported scalars and return a scalar or `void`. The SDK is responsible for keeping the native function callable during use. The original C or C++ declaration is available from editor hover when the binding includes it.
 
 ## Return a tagged C union
 

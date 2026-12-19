@@ -426,6 +426,34 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         const CXCursor argument = lib_.clang_Cursor_getArgument(cursor, index);
         return lib_.clang_Cursor_isNull(argument) ? std::string() : cursorSpelling(argument);
     };
+    if (!pointerLength && !taggedUnion && !bufferRecord && !retainBuffer && !releaseBuffer &&
+        !copyBytes && !handleOutput && !handleOutputVoid && !out.variadic &&
+        (ret.type.isVoid() || (scalarOutput && intStatus))) {
+        std::vector<NativeOutput> outputs;
+        std::unordered_set<std::string> names;
+        for (int i = 0; i < count; ++i) {
+            const auto name = argumentName(i);
+            if (name != "out" && !name.starts_with("out_")) continue;
+            const auto arg = lib_.clang_getCanonicalType(lib_.clang_getArgType(signature, i));
+            if (arg.kind != CXType_Pointer) continue;
+            const auto pointee = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(arg));
+            if (lib_.clang_isConstQualifiedType(pointee) || lib_.clang_isVolatileQualifiedType(pointee)) continue;
+            if (i + 1 < count && isLengthName(argumentName(i + 1)) &&
+                isIntegral(lib_.clang_getArgType(signature, i + 1))) continue;
+            const auto value = mapType(pointee, false);
+            if (!value.ok || !(value.type.isNative() || value.type.isNumber() || value.type.isBoolean())) continue;
+            auto field = name.size() > 4 ? cp3SafeIdent(name.substr(4)) : name;
+            if (!names.insert(field).second) {
+                rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'", "native outputs need distinct field names");
+                return false;
+            }
+            outputs.push_back({std::move(field), value.type, value.cppType, static_cast<std::size_t>(i)});
+        }
+        if (outputs.size() > 1) {
+            out.outputs = std::move(outputs);
+            out.scalarOutputZeroSuccess = scalarOutput && intStatus;
+        }
+    }
     if (pointerLength) {
         const CXType lengthPointer = count > 0
             ? lib_.clang_getCanonicalType(lib_.clang_getArgType(signature, count - 1)) : CXType{};
@@ -464,6 +492,9 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     }
     for (int i = 0; i < count; ++i) {
         if (pointerLength && i + 1 == count) continue;
+        if (std::any_of(out.outputs.begin(), out.outputs.end(), [&](const NativeOutput& output) {
+                return output.cppIndex == static_cast<std::size_t>(i);
+            })) continue;
         const CXType type = lib_.clang_getArgType(signature, i);
         NativeParam param;
         const std::string argName = argumentName(i);

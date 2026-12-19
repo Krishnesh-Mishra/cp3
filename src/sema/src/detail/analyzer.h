@@ -796,6 +796,7 @@ private:
                             const SourceSpan& span);
     // The call check of a native call: the arity, then every argument.
     void checkNativeCall(const CallExpr& call, const NativeFunction& fn, std::size_t skip = 0);
+    Type nativeCallResult(const NativeFunction& fn);
     void checkNativeArgument(const NativeFunction& fn, const NativeArgSite& site);
     // The member-call hook: `alias.f(...)` is a call into the binding.
     bool tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out);

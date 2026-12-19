@@ -274,7 +274,7 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
             if (const auto* method = findNativeClassMethod(binding.module, ot, prop)) {
                 std::vector<Type> params;
                 for (const auto& param : method->params) params.push_back(param.type);
-                return Type::function(std::move(params), method->returnType);
+                return Type::function(std::move(params), nativeCallResult(*method));
             }
         }
         report(diagcode::kMemberNotFound, span, "native object has no method '" + prop + "'");
@@ -287,6 +287,11 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
     if (isNativeHandleType(ot) || isNativeRecordType(ot)) {
         for (const NativeBinding& binding : options_.nativeBindings) {
             if (const auto* field = findNativeField(binding.module, ot, prop)) {
+                if (assignTarget_ && (field->type.kind == TypeKind::Function ||
+                    (isNativeHandleType(ot) && ot.name.ends_with(" const")))) {
+                    report(diagcode::kInvalidAssignmentTarget, span, "native record field is read-only");
+                    return Type::error();
+                }
                 if (assignTarget_ && field->arrayLength != 0) {
                     report(diagcode::kInvalidAssignmentTarget, span, "assign to the elements of a native array field");
                     return Type::error();
@@ -298,7 +303,7 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
                 for (std::size_t i = 1; i < method->params.size(); ++i) {
                     params.push_back(method->params[i].type);
                 }
-                return Type::function(std::move(params), method->returnType);
+                return Type::function(std::move(params), nativeCallResult(*method));
             }
         }
         if (isNativeHandleType(ot) && prop == "isNull") {

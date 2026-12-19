@@ -84,6 +84,13 @@ struct NativeUnionCase {
     Type type;
 };
 
+struct NativeOutput {
+    std::string name;
+    Type type;
+    std::string cppType;
+    std::size_t cppIndex = 0;
+};
+
 struct NativeFunction {
     std::string name;       // cp3 name
     std::string cppName;    // qualified free function, or method name
@@ -113,6 +120,7 @@ struct NativeFunction {
     std::string cppDeclaration;
     // The C spelling of a hidden length output for a borrowed pointer result.
     std::string pointerLengthType;
+    std::vector<NativeOutput> outputs;
 };
 
 struct NativeGlobal {

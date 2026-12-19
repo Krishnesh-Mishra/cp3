@@ -2064,6 +2064,13 @@ std::string nativeFunctionLabel(const AnalyzedDocument& document, const NativeFu
         label += p.name + ": " + nativeHoverTypeText(document, p.type);
     }
     if (fn.variadic) label += fn.params.size() == skip ? "...args: unknown[]" : ", ...args: unknown[]";
+    if (!fn.outputs.empty()) {
+        label += "): { ";
+        for (const auto& output : fn.outputs) {
+            label += output.name + ": " + nativeHoverTypeText(document, output.type) + "; ";
+        }
+        return label + "}";
+    }
     return label + "): " + nativeHoverTypeText(document, fn.returnType);
 }
 

@@ -549,7 +549,8 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 const auto type = binder.mapField(child, record.type, arrayLength);
                 const bool scalar = type.type.isNative() || type.type.isNumber() ||
                                     type.type.isBoolean() || isNativeEnumType(type.type);
-                const bool aggregate = isNativePointerType(type.type) || isNativeRecordType(type.type);
+                const bool aggregate = isNativePointerType(type.type) || isNativeRecordType(type.type) ||
+                                       type.type.kind == TypeKind::Function;
                 record.hasField = true;
                 if (binder.cursorSpelling(child).empty() ||
                     field.kind == CXType_LongDouble ||

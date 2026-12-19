@@ -319,12 +319,41 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "releasesBuffer", out.releasesBuffer);
     boolFlag(node, "variadic", out.variadic);
     stringField(node, "queuedCallbackStopCpp", out.queuedCallbackStopCpp);
+    if (const auto* outputs = node.find("outputs")) {
+        if (!outputs->isArray() || outputs->items.size() < 2 || out.variadic || out.scalarOutput ||
+            !out.pointerLengthType.empty() || out.copiesByteResult || out.returnsCStr ||
+            out.handleOutputZeroSuccess || out.handleOutputVoid || !out.queuedCallbackStopCpp.empty() ||
+            !(out.returnType.isVoid() || (out.scalarOutputZeroSuccess && out.returnType == Type::native("i32")))) {
+            err.message = "a native function has inconsistent multiple-output metadata";
+            return false;
+        }
+        for (const auto& item : outputs->items) {
+            NativeOutput output;
+            double index = 0;
+            const auto* type = item.find("type");
+            if (!stringField(item, "name", output.name) || output.name.empty() ||
+                !stringField(item, "cppType", output.cppType) || output.cppType.empty() ||
+                !numberField(item, "cppIndex", index) || index < 0 || index > 65535 ||
+                static_cast<double>(static_cast<std::size_t>(index)) != index || !type ||
+                !readNativeType(*type, id, output.type, err) ||
+                !(output.type.isNative() || output.type.isNumber() || output.type.isBoolean())) {
+                err.message = "a native function has a malformed output slot";
+                return false;
+            }
+            output.cppIndex = static_cast<std::size_t>(index);
+            if (!out.outputs.empty() && output.cppIndex <= out.outputs.back().cppIndex) {
+                err.message = "native output slots must be listed in C parameter order";
+                return false;
+            }
+            out.outputs.push_back(std::move(output));
+        }
+    }
     if ((out.handleOutputZeroSuccess || out.handleOutputVoid) &&
         (out.scalarOutput || out.returnsCStr || !isNativeHandleType(out.returnType))) {
         err.message = "a native handle output has inconsistent return metadata";
         return false;
     }
-    if ((out.scalarOutputZeroSuccess && (!out.scalarOutput || out.scalarOutputType.empty())) ||
+    if ((out.scalarOutputZeroSuccess && out.outputs.empty() && (!out.scalarOutput || out.scalarOutputType.empty())) ||
         (out.handleOutputZeroSuccess && out.handleOutputVoid) ||
         (out.copiesByteResult && (out.scalarOutput || out.handleOutputZeroSuccess ||
                                   out.handleOutputVoid || out.returnsCStr ||
@@ -375,6 +404,14 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
          (out.releasesBuffer == !out.params.front().cppLength.empty()))) {
         err.message = "a native Buffer retention binding has inconsistent parameters";
         return false;
+    }
+    if (!out.outputs.empty()) {
+        std::size_t count = out.outputs.size();
+        for (const auto& param : out.params) count += param.cppArgCount;
+        if (out.outputs.back().cppIndex >= count) {
+            err.message = "a native output slot is outside the C parameter list";
+            return false;
+        }
     }
     if (isNativeCallbackSubscriptionType(out.returnType) != !out.queuedCallbackStopCpp.empty() ||
         (!out.queuedCallbackStopCpp.empty() &&

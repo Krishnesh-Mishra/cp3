@@ -47,6 +47,19 @@ int fixture_layout_window_sum(const struct FixtureWindow *window);
 union FixtureRawValue fixture_layout_value(int integer);
 double fixture_layout_decimal(union FixtureRawValue value);
 
+typedef int (*FixtureOperation)(int value);
+struct FixtureOperationTable {
+    FixtureOperation increment;
+    void (*reset)(void);
+};
+const struct FixtureOperationTable *fixture_layout_operations(void);
+FixtureOperation fixture_layout_operation(void);
+FixtureOperation fixture_layout_no_operation(void);
+
+void fixture_layout_measure(int *out_low, int seed, double *out_high);
+/** @cp3 scalar_output_zero_success */
+int fixture_layout_describe(int status, int *out_count, unsigned long long *out_total);
+
 #ifdef __cplusplus
 }
 #endif

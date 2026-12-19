@@ -208,6 +208,7 @@ bool parseObjectLabel(const std::string& label, std::vector<ObjectField>& out) {
         if (!ci.representable) return false;
         switch (ci.shape) {
             case Shape::Number:
+            case Shape::Native:
             case Shape::String:
             case Shape::Bool:
             case Shape::Array:

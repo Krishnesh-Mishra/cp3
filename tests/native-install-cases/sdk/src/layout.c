@@ -71,3 +71,27 @@ union FixtureRawValue fixture_layout_value(int integer) {
 }
 
 double fixture_layout_decimal(union FixtureRawValue value) { return value.decimal; }
+
+static int operation_calls;
+static int increment(int value) { return value + ++operation_calls; }
+static void reset(void) { operation_calls = 0; }
+
+const struct FixtureOperationTable *fixture_layout_operations(void) {
+    static const struct FixtureOperationTable table = {increment, reset};
+    return &table;
+}
+
+FixtureOperation fixture_layout_operation(void) { return increment; }
+FixtureOperation fixture_layout_no_operation(void) { return NULL; }
+
+void fixture_layout_measure(int *out_low, int seed, double *out_high) {
+    *out_low = seed - 1;
+    *out_high = seed + 0.5;
+}
+
+int fixture_layout_describe(int status, int *out_count, unsigned long long *out_total) {
+    if (status != 0) return status;
+    *out_count = 4;
+    *out_total = 9007199254740993ULL;
+    return 0;
+}

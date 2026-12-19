@@ -156,12 +156,15 @@ const NativeField* findNativeField(const NativeModule& module, const Type& recei
                                    const std::string& name) {
     if ((!isNativeRecordType(receiver) && !isNativeHandleType(receiver)) ||
         nativeTypeModule(receiver) != module.id) return nullptr;
-    const auto cpp = nativeTypeCpp(receiver.name,
+    auto cpp = nativeTypeCpp(receiver.name,
         isNativeRecordType(receiver) ? kNativeRecordTypePrefix : kNativeHandleTypePrefix);
+    const bool readOnly = isNativeHandleType(receiver) && cpp.ends_with(" const");
+    if (readOnly) cpp.resize(cpp.size() - 6);
     for (const NativeBoundClass& cls : module.classes) {
         if (!cls.plainRecord || cls.cppQualified != cpp) continue;
         for (const NativeField& field : cls.fields) {
-            if (field.name == name) return &field;
+            if (field.name == name && (!readOnly ||
+                    (field.arrayLength == 0 && !isNativeRecordType(field.type)))) return &field;
         }
     }
     return nullptr;

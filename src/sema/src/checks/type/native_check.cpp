@@ -31,11 +31,11 @@ namespace cp3 {
 namespace {
 
 // The cp3 type of a native function: its parameters and its return type.
-Type nativeFunctionType(const NativeFunction& fn) {
+Type nativeFunctionType(const NativeFunction& fn, Type result) {
     std::vector<Type> params;
     params.reserve(fn.params.size());
     for (const NativeParam& param : fn.params) params.push_back(param.type);
-    return Type::function(params, fn.returnType);
+    return Type::function(params, std::move(result));
 }
 
 // The hint a wrong argument carries: what the C++ parameter really is.
@@ -125,7 +125,7 @@ Type Analyzer::nativeMemberTypeOf(const NativeModule& module,
                                   const std::string& name, const SourceSpan& span) {
     if (const auto* global = findNativeGlobal(module, name)) return global->type;
     if (const NativeFunction* fn = findNativeFunction(module, name)) {
-        return nativeFunctionType(*fn);
+        return nativeFunctionType(*fn, nativeCallResult(*fn));
     }
     if (const NativeBoundClass* cls = findNativeClass(module, name)) {
         return nativeClassType(module.id, cls->cppQualified);
@@ -282,6 +282,14 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
 }
 
 // The member-call hook: `alias.f(...)` is a call into the binding.
+Type Analyzer::nativeCallResult(const NativeFunction& fn) {
+    if (fn.outputs.empty()) return fn.returnType;
+    std::vector<Field> fields;
+    fields.reserve(fn.outputs.size());
+    for (const auto& output : fn.outputs) fields.push_back({output.name, output.type});
+    return makeObjectType(std::move(fields), false, false, {});
+}
+
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object) return false;
     if (m.property == "asArray" || m.property == "isNull") {
@@ -314,7 +322,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             const auto* method = findNativeClassMethod(binding.module, receiverType->second, m.property);
             if (!method) continue;
             checkNativeCall(call, *method);
-            out = withType(call, method->returnType);
+            out = withType(call, nativeCallResult(*method));
             return true;
         }
         return false;
@@ -331,7 +339,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             if (!method) continue;
             inferExpr(*m.object);
             checkNativeCall(call, *method, 1);
-            out = withType(call, method->returnType);
+            out = withType(call, nativeCallResult(*method));
             return true;
         }
         if (m.property == "isNull" && call.arguments.empty()) {
@@ -347,6 +355,15 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         const auto* cls = findNativeClass(*module, m.property);
         if (cls != nullptr && cls->plainRecord) {
             const Type type = nativeRecordType(module->id, cls->cppQualified);
+            if (std::any_of(cls->fields.begin(), cls->fields.end(), [](const NativeField& field) {
+                    return field.type.kind == TypeKind::Function;
+                })) {
+                report(diagcode::kTypeMismatch, call.span,
+                       "a native record containing function pointers must be obtained from the SDK");
+                inferArgs(call);
+                out = withType(call, Type::error());
+                return true;
+            }
             if (call.arguments.size() != 1 ||
                 call.arguments.front()->kind != NodeKind::ObjectLiteral) {
                 report(diagcode::kTypeMismatch, call.span,
@@ -460,7 +477,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         return true;
     }
     checkNativeCall(call, *fn);
-    out = withType(call, fn->returnType);
+    out = withType(call, nativeCallResult(*fn));
     return true;
 }
 

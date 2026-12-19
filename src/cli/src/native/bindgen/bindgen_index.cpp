@@ -45,6 +45,15 @@ std::string parameterText(const NativeModule& module, const NativeParam& param) 
     return out;
 }
 
+std::string returnText(const NativeModule& module, const NativeFunction& fn) {
+    if (fn.outputs.empty()) return cp3TypeText(module, fn.returnType);
+    std::string out = "{ ";
+    for (const auto& output : fn.outputs) {
+        out += output.name + ": " + cp3TypeText(module, output.type) + "; ";
+    }
+    return out + "}";
+}
+
 }  // namespace
 
 std::string renderIndexModule(const NativeModule& module) {
@@ -111,7 +120,7 @@ std::string renderIndexModule(const NativeModule& module) {
                 line += method.params[i].name + ": " +
                         parameterText(module, method.params[i]);
             }
-            line += "): " + cp3TypeText(module, method.returnType) + ";\n";
+            line += "): " + returnText(module, method) + ";\n";
             out += line;
         }
         out += "}\n\n";
@@ -130,7 +139,7 @@ std::string renderIndexModule(const NativeModule& module) {
             out += param.name + ": " + parameterText(module, param);
         }
         if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
-        out += "): " + cp3TypeText(module, fn.returnType) + ";\n";
+        out += "): " + returnText(module, fn) + ";\n";
     }
     if (!module.functions.empty()) out += "\n";
     return out;

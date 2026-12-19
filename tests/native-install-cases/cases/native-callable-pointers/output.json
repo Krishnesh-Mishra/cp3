@@ -1,0 +1,6 @@
+{
+  "binding": "layout",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "6\n7\n6\nempty operation\n"
+}
