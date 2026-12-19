@@ -1051,9 +1051,9 @@ public:
         std::size_t count = to - from;
         if (count > target.length_ - at) count = target.length_ - at;
         if (count == 0 || !target.owner_) return 0.0;
-        // Stage through a copy so an overlapping self-copy is well defined.
-        const std::string staged(view().substr(from, count));
-        std::memcpy(target.mutableData() + at, staged.data(), count);
+        // Views can overlap even when the two Buffer handles differ. Their
+        // owners remain live, and copying never changes either allocation.
+        std::memmove(target.mutableData() + at, data() + from, count);
         return static_cast<double>(count);
     }
 
@@ -1680,21 +1680,27 @@ inline Buffer allocUnsafe(double size) {
 inline Buffer allocUnsafe(std::uint64_t size) { return alloc(size); }
 
 /// `Buffer.from(input)`: the UTF-8 bytes of `input` (the default encoding).
-inline Buffer from(const std::string& input) { return Buffer(input); }
+inline Buffer from(const std::string& input) {
+    return Buffer(detail::BufferString(input.data(), input.size()));
+}
 
-/// The rvalue overload moves the bytes into the shared owner. A temporary
-/// string from a fused concatenation therefore reaches the Buffer without an
-/// extra copy.
+/// The temporary moves into the constructor; that constructor copies its
+/// bytes once into storage with the Buffer payload allocator.
 inline Buffer from(std::string&& input) { return Buffer(std::move(input)); }
 
 /// `Buffer.from(buffer)`: a COPY — later mutations of either buffer do not
 /// affect the other (the explicit-copy counterpart of aliasing assignment).
-inline Buffer from(const Buffer& input) { return Buffer(input.bytes()); }
+inline Buffer from(const Buffer& input) {
+    return Buffer(detail::BufferString(input.view()));
+}
 
-/// `Buffer.from(bytes)`: one byte per array element,
-/// `(uint8)(int64)trunc(v)` (Node's `& 0xFF` coercion).
-inline Buffer from(const std::vector<double>& input) {
-    detail::BufferString out;
+namespace detail {
+
+// Read either native vector storage or the CP3 array directly. No user code
+// runs during the conversion, and the result still owns an independent copy.
+template <class Numbers>
+Buffer fromNumberRange(const Numbers& input) {
+    BufferString out;
     out.reserve(input.size());
     for (double v : input) {
         const auto b = std::isnan(v)
@@ -1705,17 +1711,22 @@ inline Buffer from(const std::vector<double>& input) {
     return Buffer(std::move(out));
 }
 
+}  // namespace detail
+
+/// `Buffer.from(bytes)`: one byte per array element,
+/// `(uint8)(int64)trunc(v)` (Node's `& 0xFF` coercion).
+inline Buffer from(const std::vector<double>& input) {
+    return detail::fromNumberRange(input);
+}
+
 /// `Buffer.from(array)` where the array is a cp3 `Array<number>` handle.
 inline Buffer from(const Array<double>& input) {
     if (!input) return Buffer();
-    std::vector<double> values;
-    values.reserve((*input).size());
-    for (double v : *input) values.push_back(v);
-    return from(values);
+    return detail::fromNumberRange(*input);
 }
 
 /// `Buffer.from(blob)`: a copy of the blob's bytes (File converts to Blob).
-inline Buffer from(const Blob& input) { return Buffer(input.rawBytes()); }
+inline Buffer from(const Blob& input) { return from(input.rawBytes()); }
 
 namespace detail {
 

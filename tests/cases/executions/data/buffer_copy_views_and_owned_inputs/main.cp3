@@ -1,0 +1,32 @@
+import console from "std/console";
+
+// Distinct handles can still refer to overlapping ranges of one owner.
+const bytes = Buffer.from("abcdef");
+const left = bytes.subarray(0, 5);
+const right = bytes.subarray(1);
+console.log(left.copy(right));
+console.log(bytes.toString());
+console.log(right.copy(left));
+console.log(bytes.toString());
+console.log(right.copy(right));
+console.log(bytes.toString());
+
+// Clamp to destination room, and allow an empty source or target.
+const small = Buffer.from("xyz");
+console.log(right.copy(small, 2, 1));
+console.log(small.toString());
+console.log(right.copy(small, 3));
+console.log(Buffer.alloc(0).copy(small));
+console.log(small.copy(Buffer.alloc(0)));
+
+// Buffer.from copies just the source view, including NUL and high bytes.
+// Mutations through either the original array or the Buffer must not leak.
+const values: f64[] = [97, 0, -1, 258.5, 98];
+const original = Buffer.from(values);
+const copy = Buffer.from(original.subarray(1, 4));
+values[2] = 0;
+original[1] = 77;
+copy[2] = 66;
+console.log(original.toString("hex"));
+console.log(copy.toString("hex"));
+console.log(Buffer.from(Buffer.alloc(0)).length);

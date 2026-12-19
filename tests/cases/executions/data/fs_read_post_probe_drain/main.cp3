@@ -1,0 +1,29 @@
+import console from "std/console";
+import fs from "std/fs";
+
+const file = "__cp3_fs_post_probe__.bin";
+fs.writeFileSync(file, Buffer.from([255, 0, 65]).toString());
+const regular = fs.openSync(file, "r");
+const exactly = await regular.read(1);
+const remaining = await regular.read(50);
+const atEnd = await regular.readFile();
+console.log(exactly.toString("hex"));
+console.log(remaining.toString("hex"));
+console.log(atEnd.length);
+regular.closeSync();
+fs.unlinkSync(file);
+
+// This Linux virtual file can seek to an apparent end of zero but still
+// reads actual bytes. Exercise both the one-byte and bulk drain branches.
+const virtualFile = "/proc/sys/kernel/osrelease";
+if (fs.existsSync(virtualFile)) {
+    const full = fs.readFileSync(virtualFile);
+    const h = fs.openSync(virtualFile, "r");
+    const byte = await h.read(1);
+    const rest = await h.readFile();
+    h.closeSync();
+    if (byte.length !== 1 || byte.toString() + rest.toString() !== full) {
+        throw new Error("post-probe read lost bytes");
+    }
+}
+console.log("ok");

@@ -679,7 +679,19 @@ bool readStreamRange(FILE* fp, String& out, bool toEof, std::uint64_t want) {
             });
         if (std::ferror(fp) == 0 && std::feof(fp) == 0 &&
             (toEof || static_cast<std::uint64_t>(out.size()) < want)) {
+            // Usually we are already exactly at EOF. Probe one byte before
+            // allocating a bulk scratch buffer; a zero-size seekable
+            // virtual file or a growing file can still produce data here.
+            const int first = std::fgetc(fp);
+            if (first == EOF) return !hadError && std::ferror(fp) == 0;
+            const char firstByte = static_cast<char>(static_cast<unsigned char>(first));
+            if (!toEof && want - static_cast<std::uint64_t>(out.size()) == 1) {
+                out.push_back(firstByte);
+                return !hadError && std::ferror(fp) == 0;
+            }
             std::string scratch(kBulkIoChunkSize, '\0');
+            scratch[0] = firstByte;
+            std::size_t prefix = 1;
             while (toEof || static_cast<std::uint64_t>(out.size()) < want) {
                 std::size_t asking = scratch.size();
                 if (!toEof) {
@@ -687,9 +699,11 @@ bool readStreamRange(FILE* fp, String& out, bool toEof, std::uint64_t want) {
                         scratch.size(),
                         want - static_cast<std::uint64_t>(out.size())));
                 }
-                const std::size_t n = std::fread(scratch.data(), 1, asking, fp);
+                const std::size_t n = prefix +
+                    std::fread(scratch.data() + prefix, 1, asking - prefix, fp);
                 if (n > 0) out.append(scratch.data(), n);
                 if (n < asking) break;
+                prefix = 0;
             }
         }
         return !hadError && std::ferror(fp) == 0;

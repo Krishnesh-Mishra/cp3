@@ -1,0 +1,45 @@
+import console from "std/console";
+
+const N: i64 = 4194304;
+function checksum(buffer: Buffer): i64 {
+  let total: i64 = 0;
+  let i: i64 = 0;
+  while (i < N) {
+    total = total + (1 + i % 251) * parseTo<i64>(buffer.readUInt8(parseTo<isize>(i)));
+    i = i + 1;
+  }
+  return total;
+}
+const a = Buffer.alloc(parseTo<usize>(N));
+const b = Buffer.alloc(parseTo<usize>(N));
+let i: i64 = 0;
+while (i < N) {
+  a.writeUInt8(parseTo<f64>(1 + (i / 127) % 251), parseTo<isize>(i));
+  i = i + 127;
+}
+i = 0;
+while (i < N) {
+  b.writeUInt8(parseTo<f64>(1 + (i / 131) % 249), parseTo<isize>(i));
+  i = i + 131;
+}
+let k: i64 = 0;
+while (k < 512) {
+  const width: i64 = (256 + 29 * k % 1024) * 1024;
+  const pos: i64 = 37 * k % 4096;
+  const step: i64 = 1 + k * 911 % 65536;
+  const flavor: i64 = k % 4;
+  if (flavor === 0) {
+    a.copy(a, parseTo<isize>(pos+step), parseTo<isize>(pos), parseTo<isize>(pos+width));
+  } else if (flavor === 1) {
+    b.copy(b, parseTo<isize>(pos), parseTo<isize>(pos+step), parseTo<isize>(pos+step+width));
+  } else if (flavor === 2) {
+    a.copy(a, parseTo<isize>(2097152+pos), parseTo<isize>(pos), parseTo<isize>(pos+width));
+  } else {
+    a.copy(b, parseTo<isize>(pos), parseTo<isize>(2097152+pos), parseTo<isize>(2097152+pos+width));
+  }
+  a.writeUInt8(parseTo<f64>(1+k%251), parseTo<isize>(k*65537%N));
+  b.writeUInt8(parseTo<f64>(1+3*k%249), parseTo<isize>(k*32771%N));
+  k = k + 1;
+}
+console.log(checksum(a));
+console.log(checksum(b));

@@ -1,0 +1,49 @@
+import console from "std/console";
+
+class Rate {
+  cents: i64;
+  constructor(cents: i64) { this.cents = cents; }
+}
+class Route {
+  base: i64;
+  extra: Rate | null;
+  constructor(base: i64, extra: Rate | null) {
+    this.base = base;
+    this.extra = extra;
+  }
+}
+
+function surcharge(rate: Rate | null): i64 {
+  if (rate === null) return 0;
+  return rate.cents;
+}
+
+function replay(): i64 {
+  const rates: Rate[] = [];
+  let k: i64 = 0;
+  while (k < 41) {
+    rates.push(new Rate(15 + (k * 13) % 97));
+    k = k + 1;
+  }
+  const routes: Route[] = [];
+  let i: i64 = 0;
+  while (i < 32768) {
+    let extra: Rate | null = null;
+    if (i % 4 !== 0) extra = rates[(i * 11) % 41];
+    routes.push(new Route(125 + (i * 17) % 600, extra));
+    i = i + 1;
+  }
+  let total: i64 = 0;
+  let day: i64 = 0;
+  while (day < 80) {
+    let q: i64 = 0;
+    while (q < 32768) {
+      const route = routes[(q * 257 + day * 19) % 32768];
+      total = total + (route.base + surcharge(route.extra)) * (1 + (q + day) % 7);
+      q = q + 1;
+    }
+    day = day + 1;
+  }
+  return total;
+}
+console.log(replay());
