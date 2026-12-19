@@ -54,6 +54,17 @@ std::string returnText(const NativeModule& module, const NativeFunction& fn) {
     return out + "}";
 }
 
+std::string signatureText(const NativeModule& module, const NativeFunction& fn) {
+    std::string out = fn.functionTemplate || fn.macroOperator ? "<T>(" : "(";
+    for (std::size_t i = 0; i < fn.params.size(); ++i) {
+        if (i != 0) out += ", ";
+        const auto& param = fn.params[i];
+        out += param.name + (param.hasDefault ? "?: " : ": ") + parameterText(module, param);
+    }
+    if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
+    return out + ")";
+}
+
 }  // namespace
 
 std::string renderIndexModule(const NativeModule& module) {
@@ -108,29 +119,19 @@ std::string renderIndexModule(const NativeModule& module) {
     }
     for (const NativeBoundClass& cls : module.classes) {
         out += "export class " + cls.name + " {\n";
-        if (cls.constructors.size() == 1) {
-            out += "    constructor(";
-            const auto& params = cls.constructors.front().params;
-            for (std::size_t i = 0; i < params.size(); ++i) {
-                if (i != 0) out += ", ";
-                out += params[i].name + (params[i].hasDefault ? "?: " : ": ") + parameterText(module, params[i]);
-            }
-            out += ");\n";
+        for (const auto& ctor : cls.constructors) {
+            out += "    constructor" + signatureText(module, ctor) + ";\n";
         }
         for (const NativeField& field : cls.fields) {
             out += "    " + field.name + ": " + cp3TypeText(module, field.type) +
                    ";\n";
         }
         for (const NativeFunction& method : cls.methods) {
-            std::string line = method.isStatic ? "    static " : "    ";
-            line += "function " + method.name + "(";
-            for (std::size_t i = 0; i < method.params.size(); ++i) {
-                if (i != 0) line += ", ";
-                line += method.params[i].name + (method.params[i].hasDefault ? "?: " : ": ") +
-                        parameterText(module, method.params[i]);
+            const std::string prefix = method.isStatic ? "    static function " : "    function ";
+            out += prefix + method.name + signatureText(module, method) + ": " + returnText(module, method) + ";\n";
+            for (const auto& candidate : method.overloads) {
+                out += prefix + method.name + signatureText(module, candidate) + ": " + returnText(module, candidate) + ";\n";
             }
-            line += "): " + returnText(module, method) + ";\n";
-            out += line;
         }
         out += "}\n\n";
     }
@@ -139,16 +140,11 @@ std::string renderIndexModule(const NativeModule& module) {
         out += global.name + ": " + cp3TypeText(module, global.type) + ";\n";
     }
     for (const NativeFunction& fn : module.functions) {
-        out += "export function " + fn.name;
-        if (fn.functionTemplate || fn.macroOperator) out += "<T>";
-        out += "(";
-        for (std::size_t i = 0; i < fn.params.size(); ++i) {
-            if (i != 0) out += ", ";
-            const auto& param = fn.params[i];
-            out += param.name + (param.hasDefault ? "?: " : ": ") + parameterText(module, param);
+        const std::string prefix = "export function " + fn.name;
+        out += prefix + signatureText(module, fn) + ": " + returnText(module, fn) + ";\n";
+        for (const auto& candidate : fn.overloads) {
+            out += prefix + signatureText(module, candidate) + ": " + returnText(module, candidate) + ";\n";
         }
-        if (fn.variadic) out += fn.params.empty() ? "...args: unknown[]" : ", ...args: unknown[]";
-        out += "): " + returnText(module, fn) + ";\n";
     }
     if (!module.functions.empty()) out += "\n";
     return out;

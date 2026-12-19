@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <span>
 #include <utility>
 #include <unordered_set>
 #include <vector>
@@ -109,7 +110,7 @@ Type Analyzer::nativeMemberType(MemberExpr& m) {
             if (lookup(id.name, binding, false) && binding.isAmbient) {
                 if (const auto* module = nativeModuleFor(id.name)) {
                     if (const auto* cls = findNativeClass(*module, owner.property)) {
-                        if (const auto* method = cls->findMethod(m.property); method && method->isStatic) {
+                        if (const auto* method = cls->findMethod(m.property, true)) {
                             inferExpr(*m.object);
                             return nativeFunctionType(*method, nativeCallResult(*method));
                         }
@@ -311,6 +312,68 @@ Type Analyzer::nativeCallResult(const NativeFunction& fn) {
 
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object) return false;
+    const auto selectOverload = [&](const NativeFunction& first, std::span<const NativeFunction> others,
+                                    std::size_t skip = 0) -> const NativeFunction* {
+        if (others.empty()) return &first;
+        struct Match {
+            const NativeFunction* fn;
+            std::size_t index;
+            std::vector<int> ranks;
+        };
+        std::vector<Type> arguments;
+        for (const auto& argument : call.arguments) {
+            arguments.push_back(argument && argument->kind != NodeKind::ArrowFunction
+                ? inferExpr(*argument) : Type::unknown());
+        }
+        std::vector<Match> viable;
+        for (std::size_t i = 0; i <= others.size(); ++i) {
+            const auto& fn = i == 0 ? first : others[i - 1];
+            const auto arity = arguments.size() + skip;
+            if (arity < fn.requiredArgs() || arity > fn.params.size() || fn.variadic) continue;
+            Match match{&fn, i, {}};
+            for (std::size_t arg = 0; arg < arguments.size(); ++arg) {
+                const auto& actual = arguments[arg];
+                const auto& param = fn.params[arg + skip];
+                if (actual == param.type) match.ranks.push_back(0);
+                else if (actual.isLiteral() && defaultLiteralType(actual) == param.type) match.ranks.push_back(1);
+                else if (wouldAccept(actual, param.type, false)) match.ranks.push_back(2);
+                else if (acceptsNativeHandle(param, actual) ||
+                         std::find(param.implicitFrom.begin(), param.implicitFrom.end(), actual) != param.implicitFrom.end() ||
+                         (actual.kind == TypeKind::Class && actual.name == nativeTypedArrayName(param))) {
+                    match.ranks.push_back(3);
+                } else break;
+            }
+            if (match.ranks.size() == arguments.size()) viable.push_back(std::move(match));
+        }
+        const auto dominates = [](const Match& lhs, const Match& rhs) {
+            bool better = false;
+            for (std::size_t i = 0; i < lhs.ranks.size(); ++i) {
+                if (lhs.ranks[i] > rhs.ranks[i]) return false;
+                better |= lhs.ranks[i] < rhs.ranks[i];
+            }
+            return better;
+        };
+        const Match* best = nullptr;
+        for (const auto& match : viable) {
+            if (std::any_of(viable.begin(), viable.end(), [&](const Match& other) {
+                    return dominates(other, match);
+                })) continue;
+            if (best) {
+                report(diagcode::kNativeArgumentType, call.span,
+                       "ambiguous native overload for '" + first.name + "'; use explicit argument types");
+                return nullptr;
+            }
+            best = &match;
+        }
+        if (!best) {
+            report(diagcode::kNativeArgumentType, call.span, "no native overload matches '" + first.name + "'");
+            return nullptr;
+        }
+        auto signature = nativeFunctionType(*best->fn, nativeCallResult(*best->fn));
+        signature.name = kNativeOverloadTypePrefix + std::to_string(best->index);
+        setType(m, signature);
+        return best->fn;
+    };
     if (m.object->kind == NodeKind::MemberExpr) {
         const auto& owner = static_cast<const MemberExpr&>(*m.object);
         if (owner.object && owner.object->kind == NodeKind::Identifier) {
@@ -319,10 +382,11 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             if (lookup(id.name, receiver, false) && receiver.isAmbient) {
                 if (const auto* module = nativeModuleFor(id.name)) {
                     if (const auto* cls = findNativeClass(*module, owner.property)) {
-                        if (const auto* method = cls->findMethod(m.property); method && method->isStatic) {
+                        if (const auto* method = cls->findMethod(m.property, true)) {
                             inferExpr(*m.object);
-                            checkNativeCall(call, *method);
-                            out = withType(call, nativeCallResult(*method));
+                            const auto* selected = selectOverload(*method, method->overloads);
+                            if (selected) checkNativeCall(call, *selected);
+                            out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
                             return true;
                         }
                     }
@@ -359,8 +423,9 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         for (const auto& binding : options_.nativeBindings) {
             const auto* method = findNativeClassMethod(binding.module, receiverType->second, m.property);
             if (!method) continue;
-            checkNativeCall(call, *method);
-            out = withType(call, nativeCallResult(*method));
+            const auto* selected = selectOverload(*method, method->overloads);
+            if (selected) checkNativeCall(call, *selected);
+            out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
             return true;
         }
         return false;
@@ -376,8 +441,9 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             const auto* method = findNativeMethod(binding.module, receiver.type, m.property);
             if (!method) continue;
             inferExpr(*m.object);
-            checkNativeCall(call, *method, 1);
-            out = withType(call, nativeCallResult(*method));
+            const auto* selected = selectOverload(*method, method->overloads, 1);
+            if (selected) checkNativeCall(call, *selected, 1);
+            out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
             return true;
         }
         if (m.property == "isNull" && call.arguments.empty()) {
@@ -391,10 +457,11 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     const NativeFunction* fn = findNativeFunction(*module, m.property);
     if (fn == nullptr) {
         const auto* cls = findNativeClass(*module, m.property);
-        if (cls && cls->constructors.size() == 1) {
-            const auto& ctor = cls->constructors.front();
-            checkNativeCall(call, ctor);
-            out = withType(call, ctor.returnType);
+        if (cls && !cls->constructors.empty()) {
+            const auto* ctor = selectOverload(cls->constructors.front(),
+                std::span<const NativeFunction>(cls->constructors).subspan(1));
+            if (ctor) checkNativeCall(call, *ctor);
+            out = withType(call, ctor ? ctor->returnType : Type::error());
             return true;
         }
         if (cls != nullptr && cls->plainRecord) {
@@ -520,8 +587,9 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         out = withType(call, valid ? selected : Type::error());
         return true;
     }
-    checkNativeCall(call, *fn);
-    out = withType(call, nativeCallResult(*fn));
+    const auto* selected = selectOverload(*fn, fn->overloads);
+    if (selected) checkNativeCall(call, *selected);
+    out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
     return true;
 }
 

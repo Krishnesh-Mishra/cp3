@@ -41,6 +41,13 @@ const NativeFunction* NativeBoundClass::findMethod(
     return nullptr;
 }
 
+const NativeFunction* NativeBoundClass::findMethod(const std::string& name, bool isStatic) const {
+    for (const auto& method : methods) {
+        if (method.name == name && method.isStatic == isStatic) return &method;
+    }
+    return nullptr;
+}
+
 std::string nativeTypeCpp(const std::string& name, const char* prefix) {
     return cppPart(name, prefix);
 }
@@ -121,9 +128,7 @@ const NativeFunction* findNativeClassMethod(const NativeModule& module, const Ty
     const auto cpp = nativeTypeCpp(receiver.name, kNativeClassTypePrefix);
     for (const auto& cls : module.classes) {
         if (cls.cppQualified != cpp) continue;
-        const auto* method = cls.findMethod(name);
-        if (method && !method->isStatic) return method;
-        break;
+        return cls.findMethod(name, false);
     }
     return nullptr;
 }

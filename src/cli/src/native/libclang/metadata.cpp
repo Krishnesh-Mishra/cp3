@@ -98,6 +98,7 @@ std::string paramKindName(NativeParamKind kind) {
         case NativeParamKind::MutableInt32Array: return "mutableInt32Array";
         case NativeParamKind::BufferRecord: return "bufferRecord";
         case NativeParamKind::StringArray: return "stringArray";
+        case NativeParamKind::HandleArray: return "handleArray";
         case NativeParamKind::PointerArguments: return "pointerArguments";
         default: return "value";
     }
@@ -163,6 +164,14 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
         if (fn.releasesBuffer) out += inner + "\"releasesBuffer\": true,\n";
     }
     if (fn.variadic) out += inner + "\"variadic\": true,\n";
+    if (!fn.overloads.empty()) {
+        out += inner + "\"overloads\": [\n";
+        for (std::size_t i = 0; i < fn.overloads.size(); ++i) {
+            if (i != 0) out += ",\n";
+            out += functionJson(fn.overloads[i], inner + "  ");
+        }
+        out += "\n" + inner + "],\n";
+    }
     if (!fn.queuedCallbackStopCpp.empty()) {
         out += inner + "\"queuedCallbackStopCpp\": " + jsonQuote(fn.queuedCallbackStopCpp) + ",\n";
     }

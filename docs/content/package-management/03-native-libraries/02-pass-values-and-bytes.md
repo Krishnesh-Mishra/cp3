@@ -12,6 +12,7 @@ Start with the signature in the generated binding. The same number in CP3 source
 | `bool`, `void`, and named enums | `bool`, no result, or the binding's named enum. |
 | `const char*` | A C string passed from CP3 text. A returned string is copied and a null result becomes an empty string. |
 | `const char *const *` | A `string[]` passed as a list of read-only C strings for the duration of the call. |
+| `Handle *const *` for a supported native handle | An array of handles from the SDK. Pass the separate element count if the SDK declares one. |
 | `std::string` and the supported `const std::string&` form | CP3 `string`. |
 | `const unsigned char*` followed by a length | One builtin `Buffer`. |
 | Supported numeric pointer followed by an element count | One array of the mapped element type, for example `f64[]` for `const double*` or writable `double*`. Use the exact type in the generated declaration. A writable pointer must be followed by a parameter named for its length, size, count, or capacity. |

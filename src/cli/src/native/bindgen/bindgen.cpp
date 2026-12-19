@@ -316,6 +316,7 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
             return CXChildVisit_Continue;
         },
         this);
+    seenFunctions_.clear();
     lib_.clang_visitChildren(
         root,
         [](CXCursor cursor, CXCursor, CXClientData data) {

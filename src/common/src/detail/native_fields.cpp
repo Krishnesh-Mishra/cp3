@@ -67,6 +67,7 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "mutableInt32Array") return NativeParamKind::MutableInt32Array;
     if (name == "bufferRecord") return NativeParamKind::BufferRecord;
     if (name == "stringArray") return NativeParamKind::StringArray;
+    if (name == "handleArray") return NativeParamKind::HandleArray;
     if (name == "pointerArguments") return NativeParamKind::PointerArguments;
     return NativeParamKind::Value;
 }
@@ -412,6 +413,22 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
         if (out.outputs.back().cppIndex >= count) {
             err.message = "a native output slot is outside the C parameter list";
             return false;
+        }
+    }
+    if (const auto* overloads = node.find("overloads")) {
+        if (!overloads->isArray()) {
+            err.message = "a native overload set is malformed";
+            return false;
+        }
+        for (const auto& item : overloads->items) {
+            NativeFunction candidate;
+            if (item.find("overloads") || !readNativeFunction(item, id, candidate, err) ||
+                candidate.cppName != out.cppName || candidate.isStatic != out.isStatic) {
+                err.message = "a native overload needs the same C++ name and receiver kind";
+                return false;
+            }
+            candidate.name = out.name;
+            out.overloads.push_back(std::move(candidate));
         }
     }
     if (isNativeCallbackSubscriptionType(out.returnType) != !out.queuedCallbackStopCpp.empty() ||

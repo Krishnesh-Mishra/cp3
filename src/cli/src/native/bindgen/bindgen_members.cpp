@@ -72,18 +72,14 @@ void Binder::collectDefinitions(CXCursor cursor,
 void Binder::collectFunction(CXCursor cursor,
                              const std::vector<std::string>& ns) {
     if (!inBoundHeader(cursor)) return;
+    const auto usr = cursorUSR(cursor);
+    if (!usr.empty() && !seenFunctions_.insert(usr).second) return;
     const std::string name = cursorSpelling(cursor);
     const std::string named = "function '" + qualifiedName(cursor) + "'";
     if (name.empty() || name.rfind("operator", 0) == 0) {
         rejectCursor(cursor, named,
                      name.empty() ? "unnamed function" :
                                     "operator overloading is not supported");
-        return;
-    }
-    const auto count = functionCounts_.find(qualifiedName(cursor));
-    if (count != functionCounts_.end() && count->second > 1) {
-        rejectCursor(cursor, named,
-                     "overload sets are not supported in beta one");
         return;
     }
     const bool variadic = lib_.clang_Cursor_isVariadic(cursor) != 0;
@@ -107,6 +103,13 @@ void Binder::collectFunction(CXCursor cursor,
         if (!collectQueuedCallback(cursor,
                 std::string_view(comment).substr(queued + queuedMarker.size()), fn)) return;
     } else if (!collectSignature(cursor, fn)) {
+        return;
+    }
+    const auto overload = std::find_if(module_.functions.begin(), module_.functions.end(),
+        [&](const NativeFunction& other) { return other.cppName == fn.cppName; });
+    if (overload != module_.functions.end()) {
+        fn.name = overload->name;
+        overload->overloads.push_back(std::move(fn));
         return;
     }
     if (usedNames_.count(fn.name) != 0) {
@@ -263,38 +266,12 @@ void Binder::collectMacro(CXCursor cursor) {
 
 void Binder::collectClassMembers(ClassDecl& decl) {
     const CXCursor cursor = decl.cursor;
-    struct CountContext {
-        Binder* binder;
-        std::unordered_map<std::string, int>* counts;
-        std::unordered_set<std::string>* seen;
-    };
-    std::unordered_map<std::string, int> overloads;
-    std::unordered_set<std::string> seen;
-    CountContext counting{this, &overloads, &seen};
-    lib_.clang_visitChildren(
-        cursor,
-        [](CXCursor child, CXCursor, CXClientData data) {
-            auto* context = static_cast<CountContext*>(data);
-            const CXCursorKind kind =
-                context->binder->lib_.clang_getCursorKind(child);
-            if (kind != CXCursor_CXXMethod &&
-                kind != CXCursor_ConversionFunction) {
-                return CXChildVisit_Continue;
-            }
-            if (!context->seen->insert(context->binder->cursorUSR(child)).second) {
-                return CXChildVisit_Continue;
-            }
-            ++(*context->counts)[context->binder->cursorSpelling(child)];
-            return CXChildVisit_Continue;
-        },
-        &counting);
-
     struct MemberContext {
         Binder* binder;
         ClassDecl* decl;
-        std::unordered_map<std::string, int>* counts;
+        std::unordered_set<std::string> seen;
     };
-    MemberContext context{this, &decl, &overloads};
+    MemberContext context{this, &decl, {}};
     lib_.clang_visitChildren(
         cursor,
         [](CXCursor child, CXCursor, CXClientData data) {
@@ -303,14 +280,12 @@ void Binder::collectClassMembers(ClassDecl& decl) {
                 member->binder->lib_.clang_getCursorKind(child);
             if (kind == CXCursor_FieldDecl) {
                 member->binder->collectField(*member->decl, child);
-            } else if (kind == CXCursor_Constructor) {
-                member->binder->collectConstructor(*member->decl, child);
-            } else if (kind == CXCursor_CXXMethod ||
+            } else if (kind == CXCursor_Constructor || kind == CXCursor_CXXMethod ||
                        kind == CXCursor_ConversionFunction) {
-                const std::string name =
-                    member->binder->cursorSpelling(child);
-                member->binder->collectMethod(*member->decl, child,
-                                              (*member->counts)[name]);
+                const auto usr = member->binder->cursorUSR(child);
+                if (!usr.empty() && !member->seen.insert(usr).second) return CXChildVisit_Continue;
+                if (kind == CXCursor_Constructor) member->binder->collectConstructor(*member->decl, child);
+                else member->binder->collectMethod(*member->decl, child);
             }
             return CXChildVisit_Continue;
         },
@@ -372,7 +347,7 @@ void Binder::collectField(ClassDecl& decl, CXCursor cursor) {
     decl.model.fields.push_back(std::move(field));
 }
 
-void Binder::collectMethod(ClassDecl& decl, CXCursor cursor, int overloads) {
+void Binder::collectMethod(ClassDecl& decl, CXCursor cursor) {
     const CXCursorKind kind = lib_.clang_getCursorKind(cursor);
     const std::string name = cursorSpelling(cursor);
     if (kind == CXCursor_CXXMethod && (name.empty() ||
@@ -393,11 +368,6 @@ void Binder::collectMethod(ClassDecl& decl, CXCursor cursor, int overloads) {
         lib_.clang_getCXXAccessSpecifier(cursor);
     if (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) return;
     if (lib_.clang_CXXMethod_isDeleted && lib_.clang_CXXMethod_isDeleted(cursor)) return;
-    if (overloads > 1) {
-        rejectCursor(cursor, "method '" + decl.model.cppQualified + "::" + name + "'",
-                     "overload sets are not supported in beta one");
-        return;
-    }
     if (lib_.clang_Cursor_isVariadic(cursor)) {
         rejectCursor(cursor, "method '" + decl.model.cppQualified + "::" + name + "'",
                      "variadic methods are not supported");
@@ -409,9 +379,10 @@ void Binder::collectMethod(ClassDecl& decl, CXCursor cursor, int overloads) {
     fn.cppDeclaration = cursorDeclaration(cursor);
     fn.isStatic = lib_.clang_CXXMethod_isStatic(cursor) != 0;
     if (!collectSignature(cursor, fn)) return;
-    if (decl.model.findMethod(fn.name) != nullptr) {
-        rejectCursor(cursor, "method '" + decl.model.cppQualified + "::" + name + "'",
-                     "overload sets are not supported in beta one");
+    const auto overload = std::find_if(decl.model.methods.begin(), decl.model.methods.end(),
+        [&](const NativeFunction& other) { return other.name == fn.name && other.isStatic == fn.isStatic; });
+    if (overload != decl.model.methods.end()) {
+        overload->overloads.push_back(std::move(fn));
         return;
     }
     decl.model.methods.push_back(std::move(fn));

@@ -12,6 +12,7 @@ public:
     explicit Value(int contents = 11) : contents_(contents) {
         ++live_count;
     }
+    explicit Value(double contents) : Value(static_cast<int>(contents * 10)) {}
 
     Value(const Value&) = delete;
 
@@ -28,8 +29,10 @@ public:
     }
 
     int increment(int amount = 2) { return contents_ += amount; }
+    int increment(double amount) { return contents_ += static_cast<int>(amount * 10); }
 
     static Value twice(int contents = 9) { return Value(contents * 2); }
+    static Value twice(double contents) { return Value(contents * 2.0); }
 
 private:
     int contents_;
@@ -44,6 +47,10 @@ inline int live_values() {
 }
 
 inline int add_with_default(int left, int right = 17) { return left + right; }
+inline int choose(int value) { return value + 10; }
+inline double choose(double value) { return value * 2.0; }
+inline int ambiguous(short value) { return value; }
+inline int ambiguous(unsigned short value) { return value; }
 
 inline int read_value(const Value& value) {
     return value.read();

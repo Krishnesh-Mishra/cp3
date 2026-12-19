@@ -1,0 +1,11 @@
+import native "cpp_values" as sdk;
+import console from "std/console";
+
+const whole: i32 = 3;
+const fractional: f64 = 2.5;
+console.log(sdk.choose(whole), sdk.choose(fractional), sdk.choose(3));
+const first = sdk.Value(fractional);
+const second = sdk.Value.twice(fractional);
+console.log(first.read(), second.read());
+console.log(first.increment(fractional));
+console.log(first.increment(whole));

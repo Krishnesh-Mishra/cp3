@@ -206,6 +206,14 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
             mapped.cppType = spelling;
             return mapped;
         }
+        const auto pointer = mapPointer(canonical, false);
+        if (pointer.ok && isNativeHandleType(pointer.type)) {
+            mapped.ok = true;
+            mapped.kind = NativeParamKind::HandleArray;
+            mapped.type = Type::array(pointer.type);
+            mapped.cppType = spelling;
+            return mapped;
+        }
     }
     if (canonical.kind == CXType_Void) {
         mapped.ok = true;

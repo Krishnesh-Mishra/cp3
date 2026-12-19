@@ -1,0 +1,6 @@
+{
+  "binding": "cpp_values",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["ambiguous native overload for 'ambiguous'", "no native overload matches 'choose'"] }
+}

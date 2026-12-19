@@ -14,6 +14,7 @@
 #include "detail/generator/generator.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -138,14 +139,11 @@ std::string Generator::nativeTempName(std::size_t index) {
 // `const char*` result is the empty string for a null pointer.
 std::string Generator::nativeResultText(const NativeFunction& fn,
                                          const std::string& call) {
-    if (isNativeClassType(fn.returnType)) {
-        const auto cpp = nativeTypeCpp(fn.returnType.name, kNativeClassTypePrefix);
+    if (isNativeClassType(fn.returnType) || isNativeRecordType(fn.returnType)) {
+        const auto prefix = isNativeRecordType(fn.returnType) ? kNativeRecordTypePrefix : kNativeClassTypePrefix;
+        const auto cpp = nativeTypeCpp(fn.returnType.name, prefix);
         return "::cp3::runtime::makeNativeRef<::" + cpp +
                ">([&]() -> ::" + cpp + " { return " + call + "; })";
-    }
-    if (isNativeRecordType(fn.returnType)) {
-        return "::cp3::runtime::makeRef<::" +
-            nativeTypeCpp(fn.returnType.name, kNativeRecordTypePrefix) + ">(" + call + ")";
     }
     if (fn.returnsCStr) return "::cp3::runtime::nativeString(" + call + ")";
     if (isNativePointerType(fn.returnType) || fn.returnType.kind == TypeKind::Function) {
@@ -166,13 +164,24 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     const NativeFunction* fn = nullptr;
     bool method = false;
     bool classMethod = false;
+    bool constructor = false;
+    bool selectedOverload = false;
+    std::size_t overloadIndex = 0;
+    if (const auto* signature = sema_.typeOf(m.nodeId);
+        signature && signature->name.starts_with(kNativeOverloadTypePrefix)) {
+        const auto start = signature->name.find(':') + 1;
+        const auto parsed = std::from_chars(signature->name.data() + start,
+            signature->name.data() + signature->name.size(), overloadIndex);
+        selectedOverload = parsed.ec == std::errc{};
+    }
     std::string staticOwner;
     if (module != nullptr) {
         fn = findNativeFunction(*module, m.property);
         if (fn == nullptr) {
             const auto* cls = findNativeClass(*module, m.property);
-            if (cls && cls->constructors.size() == 1) {
-                fn = &cls->constructors.front();
+            if (cls && overloadIndex < cls->constructors.size()) {
+                fn = &cls->constructors[overloadIndex];
+                constructor = true;
             } else {
                 if (cls == nullptr || !cls->plainRecord || c.arguments.size() != 1 ||
                     c.arguments.front()->kind != NodeKind::ObjectLiteral) return {};
@@ -206,8 +215,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             if (owner.object) {
                 if (const auto* binding = nativeModuleFor(*owner.object)) {
                     if (const auto* cls = findNativeClass(*binding, owner.property)) {
-                        const auto* candidate = cls->findMethod(m.property);
-                        if (candidate && candidate->isStatic) {
+                        if (const auto* candidate = cls->findMethod(m.property, true)) {
                             staticOwner = cls->cppQualified;
                             fn = candidate;
                         }
@@ -247,6 +255,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             }
             return {};
         }
+    }
+
+    if (!constructor && overloadIndex != 0) {
+        if (overloadIndex > fn->overloads.size()) return {};
+        fn = &fn->overloads[overloadIndex - 1];
     }
 
     if (!fn->bufferRetentionGroup.empty()) {
@@ -390,6 +403,14 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             case NativeParamKind::CStr:
                 if (takesCharPointer(param.cppType)) value = "(" + value + ").c_str()";
                 break;
+            case NativeParamKind::HandleArray: {
+                const auto slots = nativeTempName(i) + "_handles";
+                const auto element = classify(param.type.parts.front()).cpp;
+                prologue += "const auto " + slots + " = [&] { auto cp3_array = " + value +
+                            "; return std::vector<" + element + ">(cp3_array->begin(), cp3_array->end()); }(); ";
+                value = slots + ".data()";
+                break;
+            }
             case NativeParamKind::StringArray: {
                 const auto strings = nativeTempName(i) + "_strings";
                 const auto pointers = nativeTempName(i) + "_pointers";
@@ -444,6 +465,9 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                     value = "*(" + value + ")";
                 } else if (isNativePointerType(param.type)) {
                     value = "(" + value + ").data()";
+                } else if (selectedOverload && !param.cppType.empty() &&
+                           (param.type.isNative() || param.type.isNumber() || param.type.isBoolean())) {
+                    value = "static_cast<" + param.cppType + ">(" + value + ")";
                 }
                 break;
         }

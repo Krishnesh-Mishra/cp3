@@ -2,5 +2,5 @@
   "binding": "cpp_values",
   "mode": "check",
   "exitCode": 1,
-  "error": { "contains": ["expects 0 to 1 argument", "expects 1 to 2 arguments"] }
+  "error": { "contains": ["no native overload matches 'Value'", "expects 1 to 2 arguments"] }
 }

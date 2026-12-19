@@ -17,6 +17,7 @@ typedef struct FixtureImage {
 /** @cp3 handle_output_void */
 void fixture_pointer_image_open(FixtureImage **out);
 void fixture_pointer_image_close(FixtureImage *image);
+int fixture_pointer_image_widths(FixtureImage *const *images, size_t count);
 
 /** @cp3 copy_buffer */
 const unsigned char *fixture_pointer_image_pixels(FixtureImage *image, size_t *length);

@@ -28,6 +28,12 @@ void fixture_pointer_image_close(FixtureImage *image) {
     free(image);
 }
 
+int fixture_pointer_image_widths(FixtureImage *const *images, size_t count) {
+    int result = 0;
+    for (size_t i = 0; i < count; ++i) result += images[i]->width;
+    return result;
+}
+
 const unsigned char *fixture_pointer_image_pixels(FixtureImage *image, size_t *length) {
     *length = image->size;
     return image->data;

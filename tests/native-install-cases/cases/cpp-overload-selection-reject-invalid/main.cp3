@@ -1,0 +1,4 @@
+import native "cpp_values" as sdk;
+
+sdk.ambiguous(2);
+sdk.choose("no numeric overload");

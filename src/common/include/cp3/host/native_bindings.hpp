@@ -33,6 +33,7 @@ constexpr const char* kNativeRecordTypePrefix = "$nativeRecord:";
 constexpr const char* kNativeHandleTypePrefix = "$nativeHandle:";
 constexpr const char* kNativeEnumTypePrefix = "$nativeEnum:";
 constexpr const char* kNativePointerTypePrefix = "$nativePointer:";
+constexpr const char* kNativeOverloadTypePrefix = "$nativeOverload:";
 
 // How one cp3 argument reaches the native call. Buffer/array parameters consume
 // two C++ arguments (pointer and length) and are declared as one cp3 parameter.
@@ -47,6 +48,7 @@ enum class NativeParamKind {
     MutableInt32Array,
     BufferRecord,
     StringArray,
+    HandleArray,
     PointerArguments,
 };
 
@@ -122,6 +124,7 @@ struct NativeFunction {
     // The C spelling of a hidden length output for a borrowed pointer result.
     std::string pointerLengthType;
     std::vector<NativeOutput> outputs;
+    std::vector<NativeFunction> overloads;
     std::size_t requiredArgs() const;
 };
 
@@ -144,6 +147,7 @@ struct NativeBoundClass {
     std::vector<NativeFunction> constructors;
 
     const NativeFunction* findMethod(const std::string& methodName) const;
+    const NativeFunction* findMethod(const std::string& methodName, bool isStatic) const;
 };
 
 struct NativeEnumMember {
