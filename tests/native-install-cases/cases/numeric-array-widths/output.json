@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "2.5 -7 0\n9007199254740994 -7\n0\nnative array length does not fit its C parameter\n18446744073709551617\n-18446744073709551617\n"
+}

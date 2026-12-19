@@ -76,3 +76,19 @@ int fixture_pointer_store(int offset, int byte) {
     registered_buffer[offset] = (unsigned char)byte;
     return 1;
 }
+
+void fixture_pointer_scale_double(double *values, size_t count) {
+    for (size_t i = 0; i < count; ++i) values[i] *= 2;
+}
+
+void fixture_pointer_increment_long(long long *values, unsigned char count) {
+    for (unsigned char i = 0; i < count; ++i) ++values[i];
+}
+
+unsigned __int128 fixture_pointer_wide_unsigned(unsigned __int128 value) {
+    return value + 1;
+}
+
+__int128 fixture_pointer_wide_signed(__int128 value) {
+    return value - 1;
+}

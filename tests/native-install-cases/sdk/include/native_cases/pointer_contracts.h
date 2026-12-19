@@ -43,6 +43,11 @@ void fixture_pointer_unregister(unsigned char *data);
 
 int fixture_pointer_store(int offset, int byte);
 
+void fixture_pointer_scale_double(double *values, size_t count);
+void fixture_pointer_increment_long(long long *values, unsigned char count);
+unsigned __int128 fixture_pointer_wide_unsigned(unsigned __int128 value);
+__int128 fixture_pointer_wide_signed(__int128 value);
+
 #ifdef __cplusplus
 }
 #endif

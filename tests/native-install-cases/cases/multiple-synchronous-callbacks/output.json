@@ -1,0 +1,6 @@
+{
+  "binding": "guarded",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "16\n18\nfirst failed\n16\n"
+}

@@ -14,9 +14,9 @@ Start with the signature in the generated binding. The same number in CP3 source
 | `const char *const *` | A `string[]` passed as a list of read-only C strings for the duration of the call. |
 | `std::string` and the supported `const std::string&` form | CP3 `string`. |
 | `const unsigned char*` followed by a length | One builtin `Buffer`. |
-| Supported read-only numeric pointer followed by a length | One array of the mapped element type, for example `f64[]` for `const double*`. Use the exact type in the generated declaration. |
+| Supported numeric pointer followed by an element count | One array of the mapped element type, for example `f64[]` for `const double*` or writable `double*`. Use the exact type in the generated declaration. A writable pointer must be followed by a parameter named for its length, size, count, or capacity. |
 
-Use `--long-double-as-f64` when the SDK takes or returns a scalar `long double` and `f64` precision is enough for your application. Exact `long double` values and `__int128` declarations require an adapter. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer contracts.
+On targets that support them, `__int128` and `unsigned __int128` map to `i128` and `u128`. Use `--long-double-as-f64` when the SDK takes or returns a scalar `long double` and `f64` precision is enough for your application. Exact `long double` values require an adapter. See [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md) for plain structs, manual handles, and pointer contracts.
 
 ## Pass a list of strings
 

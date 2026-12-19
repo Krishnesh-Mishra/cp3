@@ -91,6 +91,7 @@ private:
     std::string qualifiedName(CXCursor cursor) const;
     std::string typeSpelling(CXType type) const;
     std::string cursorSpelling(CXCursor cursor) const;
+    std::string cursorDeclaration(CXCursor cursor) const;
     std::string cursorUSR(CXCursor cursor) const;
     std::string cursorFile(CXCursor cursor) const;
     bool inBoundHeader(CXCursor cursor) const;

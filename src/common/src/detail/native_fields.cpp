@@ -164,6 +164,7 @@ bool readNativeField(const JsonValue& node, const std::string& id,
         return false;
     }
     stringField(node, "cppType", out.cppType);
+    stringField(node, "cppDeclaration", out.cppDeclaration);
     return true;
 }
 
@@ -275,6 +276,7 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
         }
         return false;
     }
+    stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "returnsCStr", out.returnsCStr);
     boolFlag(node, "isStatic", out.isStatic);
     boolFlag(node, "scalarOutput", out.scalarOutput);
@@ -371,6 +373,7 @@ bool readNativeClass(const JsonValue& node, const std::string& id,
         err.message = "class '" + out.name + "' has no 'cpp' name";
         return false;
     }
+    stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "plainRecord", out.plainRecord);
     const JsonValue* fields = node.find("fields");
     if (fields != nullptr && fields->isArray()) {
@@ -404,6 +407,7 @@ bool readNativeEnum(const JsonValue& node, NativeEnum& out, FieldError& err) {
         err.message = "enum '" + out.name + "' has no 'cpp' name";
         return false;
     }
+    stringField(node, "cppDeclaration", out.cppDeclaration);
     const JsonValue* members = node.find("members");
     if (members != nullptr && members->isArray()) {
         for (const JsonValue& item : members->items) {
@@ -465,6 +469,7 @@ bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err)
                 return false;
             }
             boolFlag(item, "readOnly", global.readOnly);
+            stringField(item, "cppDeclaration", global.cppDeclaration);
             out.globals.push_back(std::move(global));
         }
     }

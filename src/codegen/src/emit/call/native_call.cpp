@@ -373,10 +373,17 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 needsBuffer_ = true;
                 break;
             }
-            case NativeParamKind::NumberArray:
-                args.push_back("(" + value + ")->data()");
-                value = "(" + value + ")->size()";
+            case NativeParamKind::NumberArray: {
+                const auto temp = nativeTempName(i) + "_view";
+                const auto element = classify(param.type.parts.front()).cpp;
+                prologue += "::cp3::runtime::NativeNumberArray<" + param.cppPointer + ", " +
+                            element + "> " + temp + "(" + value + "); ";
+                args.push_back(temp + ".data()");
+                value = "::cp3::runtime::nativeLength<" +
+                        (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
+                        ">(" + temp + ".size())";
                 break;
+            }
             case NativeParamKind::MutableInt32Array: {
                 std::string length;
                 if (int32View) {

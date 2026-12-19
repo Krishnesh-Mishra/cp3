@@ -1,0 +1,27 @@
+import native "pointer_contracts" as sdk;
+import console from "std/console";
+
+const floats: f64[] = [1.25, -3.5, 0.0];
+sdk.fixture_pointer_scale_double(floats);
+console.log(floats[0], floats[1], floats[2]);
+
+const integers: i64[] = [9007199254740993, -8];
+sdk.fixture_pointer_increment_long(integers);
+console.log(integers[0], integers[1]);
+
+const empty: i64[] = [];
+sdk.fixture_pointer_increment_long(empty);
+console.log(empty.length);
+
+const tooMany: i64[] = [];
+for (let i: i32 = 0; i < 256; i += 1) tooMany.push(0);
+try {
+  sdk.fixture_pointer_increment_long(tooMany);
+} catch (error) {
+  console.log(error.message);
+}
+
+const wide: u128 = 18446744073709551616;
+const negative: i128 = -18446744073709551616;
+console.log(sdk.fixture_pointer_wide_unsigned(wide));
+console.log(sdk.fixture_pointer_wide_signed(negative));

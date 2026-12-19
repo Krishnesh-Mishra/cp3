@@ -40,6 +40,8 @@ bool isArithmeticKind(CXTypeKind kind) {
         case CXType_ULong:
         case CXType_LongLong:
         case CXType_ULongLong:
+        case CXType_Int128:
+        case CXType_UInt128:
         case CXType_Float:
         case CXType_Double:
         case CXType_LongDouble:
@@ -68,6 +70,8 @@ bool nativeArithmeticType(CXTypeKind kind, bool longIs64, Type& out,
         case CXType_ULong:  out = Type::native(longIs64 ? "u64" : "u32"); cppOut = "unsigned long"; return true;
         case CXType_LongLong:    out = Type::native("i64"); cppOut = "long long"; return true;
         case CXType_ULongLong:   out = Type::native("u64"); cppOut = "unsigned long long"; return true;
+        case CXType_Int128: out = Type::native("i128"); cppOut = "__int128"; return true;
+        case CXType_UInt128: out = Type::native("u128"); cppOut = "unsigned __int128"; return true;
         case CXType_Float:  out = Type::native("f32"); cppOut = "float"; return true;
         case CXType_Double: out = Type::f64(); cppOut = "double"; return true;
         default: return false;  // long double, int128, wchar_t, ... unmapped
@@ -249,13 +253,6 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
                       canonical.kind == CXType_UChar;
     const bool writableInt32 = !readOnly && canonical.kind == CXType_Int &&
                                lib_.clang_Type_getSizeOf(canonical) == 4;
-    if (!readOnly && !byte && !writableInt32) {
-        mapped.reason = "writable pointer type '" + spelling +
-                        "' needs an explicit supported output shape";
-        return mapped;
-    }
-    mapped.ok = true;
-    mapped.rawPointer = true;
     // v0.3.0 §4: the element type of a `const T*` + length pair follows the C
     // type table (T is now a native scalar, not always `number`).
     Type elemType = Type::f64();
@@ -263,7 +260,13 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     const bool mappedElem =
         nativeArithmeticType(canonical.kind, lib_.clang_Type_getSizeOf(canonical) == 8,
                              elemType, elemCpp);
-    mapped.type = mappedElem ? elemType : Type::f64();
+    if (!mappedElem || lib_.clang_isVolatileQualifiedType(canonical)) {
+        mapped.reason = "unsupported arithmetic pointer type '" + spelling + "'";
+        return mapped;
+    }
+    mapped.ok = true;
+    mapped.rawPointer = true;
+    mapped.type = elemType;
     mapped.kind = byte ? (readOnly ? NativeParamKind::ByteBuffer
                                   : NativeParamKind::MutableByteBuffer)
                        : writableInt32 ? NativeParamKind::MutableInt32Array

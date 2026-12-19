@@ -54,6 +54,7 @@ struct NativeField {
     std::string cppName;  // the real C++ member spelling
     Type type;
     std::string cppType;
+    std::string cppDeclaration;
 };
 
 struct NativeParam {
@@ -106,6 +107,8 @@ struct NativeFunction {
     std::string unionOutput;
     std::vector<NativeUnionCase> unionCases;
     bool isStatic = false;  // class method callable without a receiver
+    // Optional source declaration excerpt for editor display.
+    std::string cppDeclaration;
 };
 
 struct NativeGlobal {
@@ -113,6 +116,7 @@ struct NativeGlobal {
     std::string cppName;
     Type type;
     bool readOnly = true;
+    std::string cppDeclaration;
 };
 
 struct NativeBoundClass {
@@ -121,6 +125,7 @@ struct NativeBoundClass {
     bool plainRecord = false;
     std::vector<NativeField> fields;
     std::vector<NativeFunction> methods;
+    std::string cppDeclaration;
 
     const NativeFunction* findMethod(const std::string& methodName) const;
 };
@@ -134,6 +139,7 @@ struct NativeEnum {
     std::string name;          // cp3 name
     std::string cppQualified;  // namespaces::Enum
     std::vector<NativeEnumMember> members;
+    std::string cppDeclaration;
 };
 
 struct NativeModule {

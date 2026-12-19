@@ -20,6 +20,8 @@
 // =============================================================================
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <charconv>
 #include <cmath>
@@ -421,8 +423,43 @@ Length nativeLength(std::size_t length) {
     return static_cast<Length>(length);
 }
 
-// Bridges one documented synchronous callback per function-pointer signature
-// on the calling thread. Report exceptions only after the C function returns.
+// A CP3 array and a C array may have equal-width but distinct element types
+// (for example long and int on Windows). Only alias storage for identical
+// types; otherwise use real objects of the C type and write back on return.
+template <class Pointer, class E>
+class NativeNumberArray {
+    using Native = std::remove_cv_t<std::remove_pointer_t<Pointer>>;
+public:
+    explicit NativeNumberArray(Array<E> source) : source_(std::move(source)) {
+        if constexpr (!std::is_same_v<E, Native>) {
+            values_.reserve(source_->size());
+            for (const auto& value : *source_) values_.push_back(static_cast<Native>(value));
+        }
+    }
+    NativeNumberArray(const NativeNumberArray&) = delete;
+    NativeNumberArray& operator=(const NativeNumberArray&) = delete;
+    ~NativeNumberArray() {
+        if constexpr (!std::is_same_v<E, Native> &&
+                      !std::is_const_v<std::remove_pointer_t<Pointer>>) {
+            const auto count = (std::min)(source_->size(), values_.size());
+            for (std::size_t i = 0; i < count; ++i) (*source_)[i] = static_cast<E>(values_[i]);
+        }
+    }
+    Pointer data() {
+        if constexpr (std::is_same_v<E, Native>) return source_->data();
+        else return values_.data();
+    }
+    std::size_t size() const {
+        if constexpr (std::is_same_v<E, Native>) return source_->size();
+        else return values_.size();
+    }
+private:
+    Array<E> source_;
+    std::vector<Native> values_;
+};
+
+// Bridges documented synchronous callbacks on the calling thread. Distinct
+// trampoline addresses support simultaneous and nested calls of one signature.
 template <class Pointer>
 class NativeCallback;
 
@@ -431,25 +468,30 @@ class NativeCallback<R (*)(Args...)> {
 public:
     explicit NativeCallback(std::function<R(Args...)> call)
         : call_(std::move(call)) {
-        if (active_ != nullptr) {
-            throw TypeError("a native callback with this signature is already active on this thread");
+        for (std::size_t i = 0; i < active_.size(); ++i) {
+            if (active_[i] == nullptr) {
+                slot_ = i;
+                active_[i] = this;
+                return;
+            }
         }
-        active_ = this;
+        throw TypeError("too many simultaneous native callbacks with this signature");
     }
 
     NativeCallback(const NativeCallback&) = delete;
     NativeCallback& operator=(const NativeCallback&) = delete;
-    ~NativeCallback() { active_ = nullptr; }
+    ~NativeCallback() { active_[slot_] = nullptr; }
 
-    auto pointer() const { return &invoke; }
+    auto pointer() const { return trampolines_[slot_]; }
 
     void rethrowIfFailed() const {
         if (error_) std::rethrow_exception(error_);
     }
 
 private:
+    template <std::size_t Index>
     static R invoke(Args... args) {
-        auto* bridge = active_;
+        auto* bridge = active_[Index];
         if (bridge != nullptr && !bridge->error_) {
             try {
                 return bridge->call_(std::forward<Args>(args)...);
@@ -460,7 +502,15 @@ private:
         if constexpr (!std::is_void_v<R>) return R{};
     }
 
-    static inline thread_local NativeCallback* active_ = nullptr;
+    static constexpr std::size_t kSlots = 32;
+    using Pointer = R (*)(Args...);
+    template <std::size_t... Index>
+    static constexpr auto trampolines(std::index_sequence<Index...>) {
+        return std::array<Pointer, sizeof...(Index)>{&invoke<Index>...};
+    }
+    static inline thread_local std::array<NativeCallback*, kSlots> active_{};
+    static inline constexpr auto trampolines_ = trampolines(std::make_index_sequence<kSlots>{});
+    std::size_t slot_ = 0;
     std::function<R(Args...)> call_;
     std::exception_ptr error_;
 };

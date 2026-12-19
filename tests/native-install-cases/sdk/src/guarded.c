@@ -69,6 +69,10 @@ int fixture_checksum(const unsigned char *data, size_t length) {
 
 static int completed_callbacks;
 
+int fixture_apply_pair(int value, int (*first)(int), int (*second)(int)) {
+    return first(value) + second(value);
+}
+
 int fixture_apply(int value, int (*callback)(int)) {
     const int result = callback(value);
     ++completed_callbacks;

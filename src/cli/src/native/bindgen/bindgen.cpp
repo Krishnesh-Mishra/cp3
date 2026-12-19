@@ -501,6 +501,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
     decl.model.name = existing == classIndex_.end() ? uniqueName(cp3SafeIdent(name), "class")
                                                     : classes_[existing->second].model.name;
     decl.model.cppQualified = cpp;
+    decl.model.cppDeclaration = cursorDeclaration(cursor);
     if (lib_.clang_getCursorKind(cursor) != CXCursor_UnionDecl &&
         lib_.clang_isCursorDefinition(cursor)) {
         struct DestructorCheck {
@@ -616,6 +617,7 @@ void Binder::collectEnum(CXCursor cursor, const std::vector<std::string>& ns) {
 }
 
 void Binder::collectEnumMembers(CXCursor cursor, NativeEnum& model) {
+    model.cppDeclaration = cursorDeclaration(cursor);
     std::pair<Binder*, NativeEnum*> members{this, &model};
     lib_.clang_visitChildren(
         cursor,
@@ -642,6 +644,53 @@ std::string Binder::cursorSpelling(CXCursor cursor) const {
     std::string out = c == nullptr ? std::string() : std::string(c);
     lib_.clang_disposeString(text);
     return out;
+}
+
+// Keep a bounded source excerpt rather than reconstructing a declaration from
+// adapted CP3 parameters (which may omit native arguments).
+std::string Binder::cursorDeclaration(CXCursor cursor) const {
+    const CXSourceRange range = lib_.clang_getCursorExtent(cursor);
+    CXFile first = nullptr;
+    CXFile last = nullptr;
+    unsigned begin = 0;
+    unsigned end = 0;
+    lib_.clang_getExpansionLocation(lib_.clang_getRangeStart(range), &first,
+                                    nullptr, nullptr, &begin);
+    lib_.clang_getExpansionLocation(lib_.clang_getRangeEnd(range), &last,
+                                    nullptr, nullptr, &end);
+    if (!first || first != last || end <= begin) return {};
+
+    // Function definitions can contain large bodies. Cut the excerpt before a
+    // compound statement, preserving default arguments and trailing qualifiers.
+    struct Body {
+        const LibClang& lib;
+        CXFile file;
+        unsigned end;
+    } body{lib_, first, end};
+    lib_.clang_visitChildren(cursor, [](CXCursor child, CXCursor, CXClientData data) {
+        auto& body = *static_cast<Body*>(data);
+        if (body.lib.clang_getCursorKind(child) != CXCursor_CompoundStmt) {
+            return CXChildVisit_Continue;
+        }
+        CXFile file = nullptr;
+        unsigned offset = 0;
+        body.lib.clang_getExpansionLocation(body.lib.clang_getRangeStart(
+            body.lib.clang_getCursorExtent(child)), &file, nullptr, nullptr, &offset);
+        if (file == body.file && offset < body.end) body.end = offset;
+        return CXChildVisit_Break;
+    }, &body);
+    if (body.end > begin) end = body.end;
+    std::size_t size = 0;
+    const char* contents = lib_.clang_getFileContents(translationUnit_, first, &size);
+    if (!contents || end > size) return {};
+    constexpr unsigned limit = 4096;
+    std::string result(contents + begin, std::min(end - begin, limit));
+    while (!result.empty() && std::isspace(static_cast<unsigned char>(result.back()))) {
+        result.pop_back();
+    }
+    if (end - begin > limit) result += "\n…";
+    if (lib_.clang_getCursorKind(cursor) == CXCursor_MacroDefinition) result.insert(0, "#define ");
+    return result;
 }
 
 std::string Binder::cursorUSR(CXCursor cursor) const {

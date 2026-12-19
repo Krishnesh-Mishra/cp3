@@ -1,0 +1,15 @@
+import native "guarded" as sdk;
+import console from "std/console";
+
+const input: i32 = 5;
+console.log(sdk.apply_pair(input, x => x + 1, x => x * 2));
+console.log(sdk.apply_pair(input, x => sdk.apply(x, y => y + 3), x => x * 2));
+try {
+  sdk.apply_pair(input, (x: i32): i32 => {
+    if (x === input) throw new Error("first failed");
+    return x;
+  }, x => x * 2);
+} catch (error) {
+  console.log(error.message);
+}
+console.log(sdk.apply_pair(input, x => x + 1, x => x * 2));

@@ -101,7 +101,8 @@ std::string fieldJson(const NativeField& field) {
     return "{\"name\": " + jsonQuote(field.name) +
            ", \"cppName\": " + jsonQuote(field.cppName) +
            ", \"type\": " + typeJson(field.type) +
-           ", \"cppType\": " + jsonQuote(field.cppType) + "}";
+           ", \"cppType\": " + jsonQuote(field.cppType) +
+           (field.cppDeclaration.empty() ? "" : ", \"cppDeclaration\": " + jsonQuote(field.cppDeclaration)) + "}";
 }
 
 std::string functionJson(const NativeFunction& fn, const std::string& indent) {
@@ -109,6 +110,7 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     std::string out = indent + "{\n";
     out += inner + "\"name\": " + jsonQuote(fn.name) + ",\n";
     out += inner + "\"cppName\": " + jsonQuote(fn.cppName) + ",\n";
+    if (!fn.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(fn.cppDeclaration) + ",\n";
     out += inner + "\"returnType\": " + typeJson(fn.returnType) + ",\n";
     out += inner + "\"returnsCStr\": " +
            (fn.returnsCStr ? "true" : "false") + ",\n";
@@ -185,6 +187,7 @@ std::string classJson(const NativeBoundClass& cls, const std::string& indent) {
     const std::string inner = indent + "  ";
     std::string out = indent + "{\n";
     out += inner + "\"name\": " + jsonQuote(cls.name) + ",\n";
+    if (!cls.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(cls.cppDeclaration) + ",\n";
     if (cls.plainRecord) out += inner + "\"plainRecord\": true,\n";
     out += inner + "\"cpp\": " + jsonQuote(cls.cppQualified) + ",\n";
     out += inner + "\"fields\": [";
@@ -217,6 +220,7 @@ std::string enumJson(const NativeEnum& en, const std::string& indent) {
     const std::string inner = indent + "  ";
     std::string out = indent + "{\n";
     out += inner + "\"name\": " + jsonQuote(en.name) + ",\n";
+    if (!en.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(en.cppDeclaration) + ",\n";
     out += inner + "\"cpp\": " + jsonQuote(en.cppQualified) + ",\n";
     out += inner + "\"members\": [";
     if (!en.members.empty()) {
@@ -271,7 +275,8 @@ std::string renderMetadata(const NativeModule& module,
         if (i != 0) out += ",";
         out += "\n    {\"name\": " + jsonQuote(global.name) + ", \"cppName\": " +
                jsonQuote(global.cppName) + ", \"type\": " + typeJson(global.type) +
-               ", \"readOnly\": " + (global.readOnly ? "true}" : "false}");
+               ", \"readOnly\": " + (global.readOnly ? "true" : "false") +
+               (global.cppDeclaration.empty() ? "" : ", \"cppDeclaration\": " + jsonQuote(global.cppDeclaration)) + "}";
     }
     if (!module.globals.empty()) out += "\n  ";
     out += "],\n  \"classes\": [";

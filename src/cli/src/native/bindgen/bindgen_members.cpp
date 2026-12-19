@@ -98,6 +98,7 @@ void Binder::collectFunction(CXCursor cursor,
     NativeFunction fn;
     fn.name = cp3SafeIdent(name);
     fn.cppName = qualifiedName(cursor);
+    fn.cppDeclaration = cursorDeclaration(cursor);
     fn.variadic = variadic;
     const std::string comment = cursorComment(cursor);
     constexpr std::string_view queuedMarker = "@cp3 queued_callback";
@@ -137,7 +138,8 @@ void Binder::collectGlobal(CXCursor cursor) {
         upper = false;
     }
     module_.globals.push_back({uniqueName(cp3SafeIdent(name), "global"), cpp,
-                               mapped.type, lib_.clang_isConstQualifiedType(type) != 0});
+                               mapped.type, lib_.clang_isConstQualifiedType(type) != 0,
+                               cursorDeclaration(cursor)});
 }
 
 void Binder::collectTemplate(CXCursor cursor) {
@@ -180,6 +182,7 @@ void Binder::collectTemplate(CXCursor cursor) {
     }
     NativeFunction fn;
     fn.cppName = cpp;
+    fn.cppDeclaration = cursorDeclaration(cursor);
     fn.functionTemplate = true;
     fn.returnType = Type::named(TypeKind::TypeParam, "T");
     for (int i = 0; i < count; ++i) {
@@ -239,6 +242,7 @@ void Binder::collectMacro(CXCursor cursor) {
         expression[6] == parameters[1] && expression[7] == ")" && expression[8] == ")";
     NativeFunction fn;
     fn.cppName = spellings.front();
+    fn.cppDeclaration = cursorDeclaration(cursor);
     if (std::any_of(module_.functions.begin(), module_.functions.end(),
                     [&](const auto& other) { return other.cppName == fn.cppName; })) return;
     std::string name = fn.cppName;
@@ -328,6 +332,7 @@ void Binder::collectField(ClassDecl& decl, CXCursor cursor) {
     field.cppName = name;
     field.type = mapped.type;
     field.cppType = mapped.cppType;
+    field.cppDeclaration = cursorDeclaration(cursor);
     decl.model.fields.push_back(std::move(field));
 }
 
@@ -365,6 +370,7 @@ void Binder::collectMethod(ClassDecl& decl, CXCursor cursor, int overloads) {
     NativeFunction fn;
     fn.name = cp3SafeIdent(name);
     fn.cppName = name;
+    fn.cppDeclaration = cursorDeclaration(cursor);
     fn.isStatic = lib_.clang_CXXMethod_isStatic(cursor) != 0;
     if (!collectSignature(cursor, fn)) return;
     if (decl.model.findMethod(fn.name) != nullptr) {
@@ -389,7 +395,6 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     const bool bufferRecord = comment.find("@cp3 buffer_record") != std::string::npos;
     const bool retainBuffer = comment.find("@cp3 retain_buffer") != std::string::npos;
     const bool releaseBuffer = comment.find("@cp3 release_buffer") != std::string::npos;
-    bool hasCallback = false;
     bool hasVoidBuffer = false;
     bool hasBufferRecord = false;
     const CXType canonicalResult = lib_.clang_getCanonicalType(resultType);
@@ -534,9 +539,8 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                 hasVoidBuffer = true;
             }
         }
-        if (!mapped.ok && synchronous && !hasCallback && canonical.kind == CXType_Pointer) {
+        if (!mapped.ok && synchronous && canonical.kind == CXType_Pointer) {
             mapped = mapCallback(canonical);
-            hasCallback = mapped.ok;
         }
         if (!mapped.ok) {
             rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
@@ -546,7 +550,10 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         if (mapped.rawPointer) {
             if (i + 1 >= count ||
                 !isIntegral(lib_.clang_getArgType(signature, i + 1)) ||
-                (mapped.kind == NativeParamKind::MutableInt32Array && !hasNamedLength)) {
+                ((mapped.kind == NativeParamKind::MutableInt32Array ||
+                  (mapped.kind == NativeParamKind::NumberArray &&
+                   !lib_.clang_isConstQualifiedType(lib_.clang_getCanonicalType(
+                       lib_.clang_getPointeeType(canonical))))) && !hasNamedLength)) {
                 rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                              "parameter " + std::to_string(i) +
                                  ": pointer parameter is not followed by a supported length");
@@ -559,9 +566,7 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                                : Type::array(mapped.type);
             param.cppPointer = mapped.cppPointer;
             param.cppArgCount = 2;
-            if (bytes || mapped.kind == NativeParamKind::MutableInt32Array) {
-                param.cppLength = typeSpelling(lib_.clang_getArgType(signature, i + 1));
-            }
+            param.cppLength = typeSpelling(lib_.clang_getArgType(signature, i + 1));
             out.params.push_back(std::move(param));
             ++i;
             continue;

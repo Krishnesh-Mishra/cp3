@@ -145,7 +145,7 @@ In this C declaration, `handler` is a function pointer. The C library can invoke
 void on_event(void (*handler)(int code, void *context), void *context);
 ```
 
-For a function that invokes one callback on the calling thread before returning, mark that contract in the header being bound. For a third-party SDK, put the annotated declaration in an adapter header.
+For a function that invokes callbacks on the calling thread before returning, mark that contract in the header being bound. For a third-party SDK, put the annotated declaration in an adapter header.
 
 ```c
 /** @cp3 synchronous_callback */
@@ -158,7 +158,7 @@ const factor: i32 = 2;
 const result = sdk.apply(input, x => x * factor);
 ```
 
-The binding keeps the CP3 function alive for the call and rethrows a callback error after C returns. The callback can take and return supported scalars, or return `void`. The pointer belongs to that call and thread. Calls cannot nest a second active bridge of the same signature on that thread. Use this feature only when the library promises that it never saves the callback, uses it on another thread, or invokes it after returning.
+The binding keeps the CP3 functions alive for the call and rethrows a callback error after C returns. Each callback can take and return supported scalars, or return `void`. Each thread supports up to 32 active callbacks of the same signature, including callbacks in nested calls. Use this feature only when the library calls each callback on the calling thread and finishes using it before returning.
 
 For a callback that the library retains or invokes on another thread, use `@cp3 queued_callback` followed by the exact C name of the unregister function. The callback takes scalar arguments followed by its `void *` context and returns `void`. Unregister must prevent future invocations and wait for any native calls already in progress.
 
