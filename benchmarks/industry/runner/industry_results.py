@@ -61,13 +61,29 @@ def record_tech_empower(name, result, seconds, concurrency, *, destination=RESUL
             methods.add("k6" if "load=k6" in row.get("note", "") else "Python")
         rows.append({**row, "route": route, "path": path, "status": "ok" if ok else "failed",
                      "p50_ms": row.get("p50"), "p95_ms": row.get("p95")})
-    if not methods:
+    if not rows:
         return False
-    record_snapshot_case(name, rows, {"method": " and ".join(sorted(methods)),
+    record_snapshot_case(name, rows, {"method": " and ".join(sorted(methods)) or "unavailable",
                        "duration_seconds": seconds, "concurrency": concurrency}, destination=destination)
     return True
 
 
+def receipt_table(data):
+    rows = []
+
+    def visit(value, name):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                visit(child, f"{name} / {key}" if name else key)
+        else:
+            if isinstance(value, list):
+                value = json.dumps(value, ensure_ascii=False)
+            rows.append({"metric": name, "value": value})
+
+    visit(data, "")
+    return table(rows, ("metric", "value"))
+
+
 def record_receipt(name, data):
-    """Save a verified suite receipt with its original units and scope."""
-    record_section(name, "```json\n" + json.dumps(data, indent=2) + "\n```")
+    """Save a suite observation with its original units and scope."""
+    record_section(name, receipt_table(data))

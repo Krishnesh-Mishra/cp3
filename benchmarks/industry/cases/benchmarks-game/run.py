@@ -261,7 +261,8 @@ def main():
     for case, result in results.items():
         record_receipt("benchmarks-game-" + args.profile + "-" + case, {
             "case": case, "status": result["status"], "profile": args.profile,
-            "run": result.get("run"), "detail": result.get("detail")})
+            "argv": result.get("argv"), "actual_stdout_sha256": result.get("actual_stdout_sha256"),
+            "oracle_sha256": result.get("oracle_sha256"), "detail": result.get("detail")})
     return 0 if all(r["status"] == "pass" for r in results.values()) else 1
 
 

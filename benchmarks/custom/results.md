@@ -1258,6 +1258,31 @@ gate: BIG WARN (fix this): buffer-copy: cp3 23 ms is 1.37x rust (17 ms), tripwir
 ```
 <!-- test:buffer-copy:end -->
 
+<!-- test:buffer-move:start -->
+### buffer-move
+_Updated 2026-12-19T11:24:51 by `python benchmarks/custom/runner/run_benchmark.py --only buffer-move,shipping-quotes --reps 3 --cp3c build/windows-041-final/bin/cp3c.exe --results build/benchmarks-patch-verification`._
+
+```text
+  * buffer-move  expected = 257668282
+383339895 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  rust        94.03    84.85   293.8  74.9  2.53x faster     12.7      861
+  cpp         100.7    87.78   121.1  16.3  2.37x faster     12.8       25
+  java        233.3    227.4   242.1   3.2  1.02x faster     46.3        1
+  cp3         238.2    123.4   358.9  49.0      baseline     13.6      508
+  goose       257.8    233.3   313.5  15.3  1.08x slower     12.8       58
+  js          335.8    229.2   683.0  57.0  1.41x slower     47.1        -
+  go          557.4    453.6  2258.9  93.0  2.34x slower     15.3     1751
+  python     1338.6   1331.8  1350.5   0.7  5.62x slower     19.2        -
+    +  output verified: 8/8 match oracle '257668282\n383339895'
+
+gate: BIG WARN (fix this): buffer-move: cp3 238 ms is 2.37x cpp (101 ms), tripwire 1.20x
+gate: BIG WARN (fix this): buffer-move: cp3 238 ms is 2.53x rust (94 ms), tripwire 1.20x
+gate: BIG WARN (fix this): buffer-move: cp3 238 ms is 1.02x java (233 ms), tripwire 1.00x
+```
+<!-- test:buffer-move:end -->
+
 <!-- test:file-big:start -->
 ### file-big
 _Updated 2026-12-13T09:14:49 by `python benchmarks/runner/run_benchmark.py --only file-big --reps 5`._
@@ -1862,6 +1887,30 @@ _Updated 2026-12-03T23:52:08 by `python benchmarks/runner/run_benchmark.py --rep
     ✓  output verified: 8/8 match oracle '23\n4747'
 ```
 <!-- test:scene:end -->
+
+<!-- test:shipping-quotes:start -->
+### shipping-quotes
+_Updated 2026-12-19T11:25:23 by `python benchmarks/custom/runner/run_benchmark.py --only buffer-move,shipping-quotes --reps 3 --cp3c build/windows-041-final/bin/cp3c.exe --results build/benchmarks-patch-verification`._
+
+```text
+  * shipping-quotes  expected = 4919964972 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        24.57    20.94   200.6  125.2   6.08x faster      5.2      858
+  go          33.05    31.32   279.5  124.6   4.52x faster      6.7     1751
+  cpp         37.08    33.23   103.1   67.9   4.03x faster      5.2       20
+  goose       40.53    32.81   104.3   66.3   3.68x faster      4.9       57
+  cp3         149.3    49.72   301.2   76.0       baseline      6.8      515
+  java        179.7    160.0   191.2    8.9   1.20x slower     39.7        1
+  js          184.1    176.5   211.6    9.7   1.23x slower     43.0        -
+  python     1820.5   1779.6  1895.4    3.2  12.19x slower     14.0        -
+    +  output verified: 8/8 match oracle '4919964972'
+
+gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 4.03x cpp (37 ms), tripwire 1.20x
+gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 6.08x rust (25 ms), tripwire 1.20x
+gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 4.52x go (33 ms), tripwire 1.00x
+```
+<!-- test:shipping-quotes:end -->
 
 <!-- test:tree-walk:start -->
 ### tree-walk

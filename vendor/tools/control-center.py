@@ -12,7 +12,7 @@
 #   > Run the test corpus        run the test suite once (tests/runner/run_tests.py),
 #                                optionally limited to a folder and with a jobs count
 #   > Run benchmarks             checkbox-select the benchmarks, set the repetitions
-#                                (benchmarks/runner/run_suite.py)
+#                                (benchmarks/custom/runner/run_suite.py)
 #   > Doctor / initial setup     re-run the prerequisite check and repair flow
 #   > Quit
 #
@@ -76,17 +76,12 @@ def _run_tool(script: str, args: list[str]) -> int:
 
 def _load_benchmark_names() -> list[str]:
     try:
-        proc = subprocess.run([_python(), str(ROOT / "benchmarks" / "runner" / "run_suite.py"),
-                               "--help"],
+        proc = subprocess.run([_python(), str(ROOT / "benchmarks" / "custom" / "runner" / "run_suite.py"),
+                               "--list"],
                               capture_output=True, text=True, cwd=str(ROOT), timeout=30)
-        text = (proc.stdout or "") + (proc.stderr or "")
-        match = re.search(r"--only ONLY\s+comma list of:\s*(.*?)\n\s*--", text, re.DOTALL)
-        if match:
-            # The runner wraps the list mid-token and indents continuation
-            # lines; benchmarks never contain spaces, so remove all whitespace.
-            chunk = re.sub(r"\s+", "", match.group(1))
-            names = [part.strip() for part in chunk.split(",") if part.strip()]
-            if names and len(names) > 2:
+        if proc.returncode == 0:
+            names = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+            if names:
                 return names
     except (OSError, subprocess.TimeoutExpired):
         pass
@@ -338,12 +333,12 @@ def run_benchmarks(args) -> int:
         clients_flag = f"--clients {args.clients}" if args.clients else ""
         results_flag = f"--results '{args.results}'" if args.results else ""
         strict_flag = "--strict" if args.strict else ""
-        linux_cmd = ["bash", "-lc", f"cd {repo} && python3 benchmarks/runner/run_suite.py "
+        linux_cmd = ["bash", "-lc", f"cd {repo} && python3 benchmarks/custom/runner/run_suite.py "
                      + " ".join(filter(None, [only_flag, except_flag, reps_flag, seconds_flag,
                                                 concurrency_flag, clients_flag, results_flag, strict_flag]))]
-        print("  $ wsl bash -lc \"cd " + repo + " && python3 benchmarks/runner/run_suite.py ...\"")
+        print("  $ wsl bash -lc \"cd " + repo + " && python3 benchmarks/custom/runner/run_suite.py ...\"")
         return subprocess.run([prefix] + linux_cmd, cwd=str(ROOT)).returncode
-    cmd = [_python(), str(ROOT / "benchmarks" / "runner" / "run_suite.py")]
+    cmd = [_python(), str(ROOT / "benchmarks" / "custom" / "runner" / "run_suite.py")]
     if args.only:
         cmd += ["--only", args.only]
     if args.except_:

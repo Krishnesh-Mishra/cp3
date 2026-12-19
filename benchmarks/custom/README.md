@@ -99,6 +99,7 @@ Single entry point (Python 3 only, stdlib, no packages):
 
 ```bash
 python benchmarks/custom/runner/run_benchmark.py                  # everything, defaults
+python benchmarks/custom/runner/run_benchmark.py --list           # list discovered cases
 python benchmarks/custom/runner/run_benchmark.py --only <category>/<case>
 python benchmarks/custom/runner/run_benchmark.py --only <case-name>[,<case-name>...]
 python benchmarks/custom/runner/run_benchmark.py --reps 10        # compute and HTTP trials

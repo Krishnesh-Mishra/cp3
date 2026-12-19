@@ -30,7 +30,7 @@ python tests/runner/run_tests.py --jobs 1 --verbose
 python tests/runner/run_tests.py --help
 ```
 
-These flags belong to this **Python runner** — not to `cp3c`. (`cp3c test` has no filter flag; see the linked lesson.) Confirm the available flags with `--help` in the checkout rather than copying a command from an older report. Use `--filter` to run a subset of cases, `--no-bench` to skip benchmark entries, `--jobs 1` when isolating ordering or intermittent issues, and `--verbose` to show each case. The runner uses the compiler in the build tree unless `--cp3c` names a specific binary.
+These flags belong to this **Python runner** — not to `cp3c`. (`cp3c test` has no filter flag; see the linked lesson.) Confirm the available flags with `--help` in the checkout rather than copying a command from an older report. Use `--filter` to run a subset of cases, `--jobs 1` when isolating ordering or intermittent issues, and `--verbose` to show each case. The runner uses the compiler in the build tree unless `--cp3c` names a specific binary.
 
 Read `tests/cases/README.md` before adding a fixture. Do not edit an expected output merely to make a change pass; if the intended semantics have changed, update the expected output deliberately and state the reason the previous expectation was incorrect.
 
@@ -51,7 +51,7 @@ A successful compiler build proves that the compiler *compiles and links*; it ex
 Performance claims need unchanged benchmark source, a compiler rebuilt with the intended code, verified program output, repeated measurements, and evidence in the generated code for the claimed transformation:
 
 ```powershell
-python benchmarks/runner/run_benchmark.py --only typed-array-sum --reps 7
+python benchmarks/custom/runner/run_benchmark.py --only typed-array-sum --reps 7
 ```
 
 `--only` selects tasks and `--reps` sets the number of independent trials; run `--help` for the full list. These are runner flags, not `cp3c` flags. Report the median and the variation, not only the best run. Keep benchmark results separate from correctness conclusions.

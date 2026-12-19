@@ -68,7 +68,7 @@
 # independent. --jobs only affects the corpus pass.
 #
 # This runner NEVER runs benchmarks: the cross-language benchmark suite
-# (benchmarks/runner/run_benchmark.py) is a separate, pinned measurement
+# (benchmarks/custom/runner/run_benchmark.py) is a separate, pinned measurement
 # pass that is invoked explicitly and on its own.
 #
 # Exit code: 0 when no case failed (all passed or all skipped), 1 otherwise.

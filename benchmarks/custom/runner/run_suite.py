@@ -46,7 +46,6 @@ ROOTS = ("custom", "industry")
 TASK_ALIASES = {"parallel-array-sort": "array-parallel-sort"}
 ARTIFACT_DIRS = {".cp3", ".cache", "target", "__pycache__", ".bench-build"}
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}-[0-9a-f]+$")
-TECH_EMPOWER_CASES = ("plain", "postgres", "cache")
 
 CURRENT_PROC: subprocess.Popen | None = None
 
@@ -210,7 +209,8 @@ def run_case(case: Case, flags: list[str], env_extra: dict, index: int, total: i
 
 def main(root_name: str = "custom") -> int:
     parser = argparse.ArgumentParser(
-        description="benchmarks comparison suite (single entry point: benchmarks/custom/runner/run_benchmark.py)")
+        description=f"{root_name} benchmark comparison suite")
+    parser.add_argument("--list", action="store_true", help="list discovered cases without running them")
     parser.add_argument("--only", default="",
                         help="comma list of case names or paths (e.g. compute-single, compute/compute-single)")
     parser.add_argument("--except", dest="skip", default="",
@@ -240,6 +240,11 @@ def main(root_name: str = "custom") -> int:
     parser.add_argument("--results", default="",
                         help="directory to tee the raw output into (run.txt + meta.txt)")
     args = parser.parse_args()
+    cases = discover_cases((root_name,))
+    if args.list:
+        for case in cases:
+            print(case.relpath)
+        return 0
 
     bl.CP3C = bl.resolve_cp3c(args.cp3c)
     cp3c = bl.CP3C
@@ -252,7 +257,6 @@ def main(root_name: str = "custom") -> int:
     else:
         print(f"[runner] cp3c: {cp3c} (preflight FAILED: {cp3c_detail})")
 
-    cases = discover_cases((root_name,))
     known = [c.relpath for c in cases]
     if args.only.strip():
         tokens = [p.strip() for p in args.only.split(",") if p.strip()]

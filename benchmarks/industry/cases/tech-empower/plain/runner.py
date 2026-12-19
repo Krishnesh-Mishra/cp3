@@ -46,7 +46,7 @@ from pathlib import Path
 
 try:
     import benchlib
-except ModuleNotFoundError:  # standalone: benchlib lives in benchmarks/runner
+except ModuleNotFoundError:  # standalone: benchlib lives in benchmarks/custom/runner
     for _ancestor in Path(__file__).resolve().parents:
         for _candidate in (_ancestor / "custom" / "runner", _ancestor / "runner", _ancestor):
             if (_candidate / "benchlib.py").is_file():

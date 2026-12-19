@@ -8,7 +8,7 @@ A surface-level language for building high-performance applications.
 
 **Native executables · No tracing GC · C and C++ interoperability · Batteries included**
 
-[Get started](./docs/content/quick-start.md) · [Documentation](./docs/content/introduction.md) · [Benchmarks](./benchmarks/results.md) · [Examples](./examples) · [Download](https://github.com/Krishnesh-Mishra/cp3/releases/latest)
+[Get started](./docs/content/quick-start.md) · [Documentation](./docs/content/introduction.md) · [Benchmarks](./benchmarks/custom/results.md) · [Examples](./examples) · [Download](https://github.com/Krishnesh-Mishra/cp3/releases/latest)
 
 </div>
 
@@ -177,7 +177,7 @@ Python    ████████████████████ 277 ms   
 
 *December 2026 snapshot. The HTTP test recorded one run per implementation, with 12 request errors for C++ and zero for the others. The JSON test used ten runs and verified matching output. Timings varied substantially between runs.*
 
-[Full results, including workloads where other languages lead](./benchmarks/results.md) · [Methodology](./benchmarks/README.md) · [Source](./benchmarks/custom)
+[Full results, including workloads where other languages lead](./benchmarks/custom/results.md) · [Methodology](./benchmarks/README.md) · [Source](./benchmarks/custom)
 
 ## Where does CP3 fit?
 

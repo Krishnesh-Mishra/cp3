@@ -16,8 +16,14 @@ def main():
     if args and args[0] in LAUNCHERS:
         suite = args[0]
         return subprocess.call([sys.executable, str(CASES / suite / LAUNCHERS[suite]), *args[1:]])
+    if args == ["--list"]:
+        for suite in LAUNCHERS:
+            print(suite)
     if args and args[0] == "tech-empower":
         sys.argv.pop(1)
+    if args == ["--help"] or args == ["-h"]:
+        print("Industry suites: tech-empower, " + ", ".join(LAUNCHERS))
+        print("Pass a suite name followed by its arguments; default: TechEmpower.")
     sys.path.insert(0, str(SHARED))
     from run_suite import main as run_suite
     return run_suite("industry")

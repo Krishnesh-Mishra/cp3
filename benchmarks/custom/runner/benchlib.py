@@ -87,7 +87,7 @@ from pathlib import Path
 
 from maven import is_spring_boot_jar, maven_command
 
-HERE = Path(__file__).resolve().parent          # benchmarks/runner
+HERE = Path(__file__).resolve().parent          # benchmarks/custom/runner
 BENCHMARKS = HERE.parents[1]                        # benchmarks
 ROOT = BENCHMARKS.parent                        # repo root
 CASES = BENCHMARKS / "custom" / "cases"

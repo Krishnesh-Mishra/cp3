@@ -37,7 +37,7 @@ Standalone (no suite env): BENCH_CASE_DIR defaults to this file's
 directory, BENCH_CP3C falls back to the canonical build tree.
 
     BENCH_CASE_DIR=<copy> BENCH_CASE_CACHE=<copy> \
-    BENCH_CP3C=<cp3c> PYTHONPATH=benchmarks/runner \
+    BENCH_CP3C=<cp3c> PYTHONPATH=benchmarks/custom/runner \
     python runner.py --reps 1
 """
 from __future__ import annotations
