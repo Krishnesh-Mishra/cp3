@@ -33,7 +33,7 @@ Workload, identical in every entry:
 Expected stdout (2 lines): `250373033` then `750000`. The final reply
 is `749999 + 1 = 750000`; the fold is
 `sum(1..750000) mod 1000000007 = 281250375000 mod 1000000007 =
-250373033`. Run: `python benchmarks/runner/run_benchmark.py --only
+250373033`. Run: `python benchmarks/custom/runner/run_benchmark.py --only
 actor-ping-pong` (relpath `compute/actor-ping-pong`).
 
 ## Per-language mechanisms (the unavoidable differences)
@@ -141,7 +141,7 @@ python main.py
 cp3c build src/index.cp3
 ./.cp3/out/index.exe
 
-# goose (vendored binary lives in benchmarks/runner/goose/)
+# goose (vendored binary lives in benchmarks/custom/runner/goose/)
 goose build -o actor-ping-pong.exe main.goose
 ./actor-ping-pong.exe
 ```

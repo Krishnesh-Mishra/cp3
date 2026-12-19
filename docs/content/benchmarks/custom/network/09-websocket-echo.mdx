@@ -90,7 +90,7 @@ build/windows-release/bin/cp3c.exe build src/index.cp3   # from cp3/
 .cp3/out/index.exe 18171
 
 # goose (build FAILED, see below)
-benchmarks/runner/goose/goose.exe build -o websocket-echo-goose.exe goose/main.goose
+benchmarks/custom/runner/goose/goose.exe build -o websocket-echo-goose.exe goose/main.goose
 ```
 
 ## Verification summary (2026-12-09)
@@ -142,7 +142,7 @@ workaround) and marked FAILED. Deterministic across repeat runs.
 
 ### goose — FAILED (no networking in the stdlib)
 
-The vendored goose standard library (`benchmarks/runner/goose/stdlib/`)
+The vendored goose standard library (`benchmarks/custom/runner/goose/stdlib/`)
 ships `base64, binary, csv, dictionary, exception, json, math, os, regex,
 std, vec` — no socket/HTTP module (consistent with the runner's
 "goose server not supported (compute only)"). The natural attempt in
@@ -151,11 +151,11 @@ std, vec` — no socket/HTTP module (consistent with the runner's
 ```
 benchmarks/cases/network/websocket-echo/goose/main.goose:20: error: cannot find the module net, looked for
     C:/Users/Krishnesh/dev/cp3/benchmarks/cases/network/websocket-echo/goose/net.goose
-    C:/Users/Krishnesh/dev/cp3/benchmarks/runner/goose/stdlib/net.goose
+    C:/Users/Krishnesh/dev/cp3/benchmarks/custom/runner/goose/stdlib/net.goose
 ```
 
 Left as the natural attempt, not faked over stdin/files.
 
 ## Results
 
-No recorded result for this case is present in `benchmarks/results.md`.
+No recorded result for this case is present in `benchmarks/custom/results.md`.

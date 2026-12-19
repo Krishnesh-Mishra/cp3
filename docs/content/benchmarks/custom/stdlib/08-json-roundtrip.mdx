@@ -40,7 +40,7 @@ the payload length and is also folded so the parse half cannot be skipped.
 Re-derived independently by `../../runner/oracle.py` (`json_roundtrip_checksum`):
 
 ```bash
-python benchmarks/runner/oracle.py
+python benchmarks/custom/runner/oracle.py
 # json payload bytes                = 310
 # json_roundtrip_checksum()         = 664346
 ```
@@ -102,7 +102,7 @@ cd benchmarks/cases/json-roundtrip/cp3
 ./.cp3/out/index.exe
 ```
 
-Rerun the row through the suite with `python benchmarks/runner/run_benchmark.py
+Rerun the row through the suite with `python benchmarks/custom/runner/run_benchmark.py
 --only json-roundtrip --reps 3` and compare the `output` and `match` columns.
 
 ## Results

@@ -26,7 +26,7 @@ step folds the loop index: `checksum = (checksum * 31 + i) % 1,000,003`.
 Re-derived independently by `../../runner/oracle.py` (`async_fanout_checksum`):
 
 ```bash
-python benchmarks/runner/oracle.py
+python benchmarks/custom/runner/oracle.py
 # async_fanout_checksum()           = 99898
 ```
 
@@ -110,7 +110,7 @@ cd benchmarks/cases/async-fanout/cp3
 ./.cp3/out/index.exe
 ```
 
-Rerun the row through the suite with `python benchmarks/runner/run_benchmark.py
+Rerun the row through the suite with `python benchmarks/custom/runner/run_benchmark.py
 --only async-fanout --reps 3` and compare the `output` and `match` columns.
 
 ## Results

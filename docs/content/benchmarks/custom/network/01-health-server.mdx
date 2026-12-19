@@ -48,10 +48,10 @@ Installed once, outside git:
 
 ```powershell
 # C++: Drogon into the vcpkg tree (best-effort; raw sockets otherwise)
-powershell -ExecutionPolicy Bypass -File benchmarks/runner/setup-drogon.ps1
+powershell -ExecutionPolicy Bypass -File benchmarks/custom/runner/setup-drogon.ps1
 
 # Java: pinned Undertow jars into benchmarks/.cache/deps/java/undertow
-powershell -ExecutionPolicy Bypass -File benchmarks/runner/setup-java-undertow.ps1
+powershell -ExecutionPolicy Bypass -File benchmarks/custom/runner/setup-java-undertow.ps1
 
 # Python: FastAPI + Uvicorn into benchmarks/.cache/deps/python
 python -m venv benchmarks/.cache/deps/python
@@ -114,7 +114,7 @@ HTTP GETs, and stopped by exact process id. Every row returned:
 
 The runner also strict-checks `GET /healthz/` and `POST /healthz` on the new
 framework entries, which return `404 not found` like the contract requires.
-Timings from the latest full run live in `benchmarks/results.md`.
+Timings from the latest full run live in `benchmarks/custom/results.md`.
 
 ## Results
 

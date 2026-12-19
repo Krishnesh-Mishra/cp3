@@ -154,7 +154,7 @@ run changes). WAVE was subsequently reduced 256 -> 32 after diagnostics showed 2
   connect failures are counted by the same ERR rule as every other
   language.
 * **goose - omitted.** The vendored goose stdlib
-  (`benchmarks/runner/goose/stdlib`: base64, binary, csv, dictionary,
+  (`benchmarks/custom/runner/goose/stdlib`: base64, binary, csv, dictionary,
   exception, json, math, os, regex, std, vec) has no http/tcp/socket
   client surface at all - there is no real HTTP/TCP client to write
   the entry against. Per the case rules goose is therefore omitted
@@ -163,7 +163,7 @@ run changes). WAVE was subsequently reduced 256 -> 32 after diagnostics showed 2
 
 ## Custom runner design
 
-`benchmarks/runner/benchlib.py`'s `compute_case_main` cannot drive
+`benchmarks/custom/runner/benchlib.py`'s `compute_case_main` cannot drive
 this case: it has no way to own a long-lived mock server, and client
 argv is static (the port here is ephemeral and known only after the
 server binds). So `runner.py` is a custom driver following the

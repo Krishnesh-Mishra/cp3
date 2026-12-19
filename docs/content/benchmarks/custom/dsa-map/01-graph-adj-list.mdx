@@ -25,7 +25,7 @@ references (mark `visited` on push, fold on pop, neighbours pushed in
 Constants: `VERTICES = 50000`, `MOD = 65521`.
 
 Expected stdout (2 lines): `50000` then `57288`.
-Run: `python benchmarks/runner/run_benchmark.py --only graph-adj-list`
+Run: `python benchmarks/custom/runner/run_benchmark.py --only graph-adj-list`
 
 Deviations: Rust uses `Rc<RefCell<Node>>` references (the cyclic graph
 simply leaks at exit). Goose has no references, so its nodes live in a

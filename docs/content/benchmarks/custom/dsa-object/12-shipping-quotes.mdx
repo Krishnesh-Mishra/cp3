@@ -1,0 +1,41 @@
+---
+title: "shipping-quotes"
+description: "A carrier estimates delivery charges from a rate card. Each of 32,768 routes has a base price and either no surcharge or a reference to one of 41 shared surcharge plans. For..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+A carrier estimates delivery charges from a rate card. Each of 32,768 routes has a base price and either no surcharge or a reference to one of 41 shared surcharge plans. For each quote, a helper reads the plan’s fee (zero if absent), adds it to the route price, and multiplies by the number of shipments. The output is the sum in cents. This workload measures building the rate card and looking up quotes together; it does not measure network or storage latency.
+
+## Fixed workload and oracle
+
+- Plan `k` costs `15 + (13*k mod 97)` cents. Route `i` costs `125 + (17*i mod 600)` cents. Every fourth route has no plan; other routes use plan `(11*i mod 41)`.
+- Each of 80 days requests 32,768 quotes. Quote `q` visits route `(257*q + 19*day) mod 32768` and requests `1 + ((q + day) mod 7)` shipments. The multiplier 257 is coprime to the route count, so each day visits every route in a different order.
+- All amounts fit exact integer arithmetic in every entry. Expected output: **4919964972**. The independent `reference.py` traverses by route, inverting the visit permutation. It is not used during timed runs.
+- C++, Rust, Go, Java, JavaScript, Python and CP3 use the same optional reference and shared-plan semantics. Goose uses a pool index (−1 for no plan), the representation used in other Goose entries. It is value-equivalent, not a measurement of reference-counting overhead. Startup/runtime and representation costs differ across languages; do not treat a cross-language difference as evidence of a compiler optimization.
+
+Run `python benchmarks/custom/runner/run_benchmark.py --only shipping-quotes` from the repository root. Compare unchanged source on baseline and candidate CP3 builds on one host, checking output before considering speed or memory.
+
+## Results
+
+<CaseResults data={[{"lang":"rust","kind":"faster","x":6.08,"medianMs":24.57,"bestMs":20.94,"p95Ms":200.6,"cv":125.2,"rss":5.2,"binKiB":858},{"lang":"go","kind":"faster","x":4.52,"medianMs":33.05,"bestMs":31.32,"p95Ms":279.5,"cv":124.6,"rss":6.7,"binKiB":1751},{"lang":"cpp","kind":"faster","x":4.03,"medianMs":37.08,"bestMs":33.23,"p95Ms":103.1,"cv":67.9,"rss":5.2,"binKiB":20},{"lang":"goose","kind":"faster","x":3.68,"medianMs":40.53,"bestMs":32.81,"p95Ms":104.3,"cv":66.3,"rss":4.9,"binKiB":57},{"lang":"cp3","kind":"baseline","x":null,"medianMs":149.3,"bestMs":49.72,"p95Ms":301.2,"cv":76,"rss":6.8,"binKiB":515},{"lang":"java","kind":"slower","x":1.2,"medianMs":179.7,"bestMs":160,"p95Ms":191.2,"cv":8.9,"rss":39.7,"binKiB":1},{"lang":"js","kind":"slower","x":1.23,"medianMs":184.1,"bestMs":176.5,"p95Ms":211.6,"cv":9.7,"rss":43},{"lang":"python","kind":"slower","x":12.19,"medianMs":1820.5,"bestMs":1779.6,"p95Ms":1895.4,"cv":3.2,"rss":14}]} />
+
+_Updated 2026-12-19T11:25:23 by `python benchmarks/custom/runner/run_benchmark.py --only buffer-move,shipping-quotes --reps 3 --cp3c build/windows-041-final/bin/cp3c.exe --results build/benchmarks-patch-verification`._
+
+```text
+  * shipping-quotes  expected = 4919964972 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        24.57    20.94   200.6  125.2   6.08x faster      5.2      858
+  go          33.05    31.32   279.5  124.6   4.52x faster      6.7     1751
+  cpp         37.08    33.23   103.1   67.9   4.03x faster      5.2       20
+  goose       40.53    32.81   104.3   66.3   3.68x faster      4.9       57
+  cp3         149.3    49.72   301.2   76.0       baseline      6.8      515
+  java        179.7    160.0   191.2    8.9   1.20x slower     39.7        1
+  js          184.1    176.5   211.6    9.7   1.23x slower     43.0        -
+  python     1820.5   1779.6  1895.4    3.2  12.19x slower     14.0        -
+    +  output verified: 8/8 match oracle '4919964972'
+
+gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 4.03x cpp (37 ms), tripwire 1.20x
+gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 6.08x rust (25 ms), tripwire 1.20x
+gate: BIG WARN (fix this): shipping-quotes: cp3 149 ms is 4.52x go (33 ms), tripwire 1.00x
+```

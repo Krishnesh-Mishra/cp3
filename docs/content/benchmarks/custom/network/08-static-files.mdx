@@ -140,7 +140,7 @@ in the runtime source (`src/std/network/server/runtime_server.cpp`):
 
 ### goose - FAILED: no networking module in the vendored stdlib
 
-The vendored Goose standard library (`benchmarks/runner/goose/stdlib/`)
+The vendored Goose standard library (`benchmarks/custom/runner/goose/stdlib/`)
 ships `base64`, `binary`, `csv`, `dictionary`, `exception`, `json`,
 `math`, `os`, `regex`, `std`, and `vec` - no sockets, no HTTP. (The suite
 runner likewise treats goose servers as unsupported: "goose server not
@@ -154,7 +154,7 @@ fail with, exactly:
 ```
 C:\Users\Krishnesh\dev\cp3\benchmarks\cases\network\static-files\goose\main.goose:24: error: cannot find the module net, looked for
     C:/Users/Krishnesh/dev/cp3/benchmarks/cases/network/static-files/goose/net.goose
-    C:/Users/Krishnesh/dev/cp3/benchmarks/runner/goose/stdlib/net.goose
+    C:/Users/Krishnesh/dev/cp3/benchmarks/custom/runner/goose/stdlib/net.goose
 ```
 
 ## Results

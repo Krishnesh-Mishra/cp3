@@ -49,7 +49,7 @@ packages.
 Constants: `LEN = 300003`, `MOD = 65521`, seed `11223`.
 
 Expected stdout (2 lines): `300003` then `29759`.
-Run: `python benchmarks/runner/run_benchmark.py --only base64-hex`
+Run: `python benchmarks/custom/runner/run_benchmark.py --only base64-hex`
 
 ## Run one by hand
 
@@ -88,7 +88,7 @@ build/windows-release/bin/cp3c.exe run benchmarks/cases/dsa-string/base64-hex/cp
 
 (on a Windows host without MSVC `link.exe`, the runner passes
 `--target x86_64-pc-windows-gnu` to `rustc`, as in
-`benchmarks/runner/run_suite.py`.)
+`benchmarks/custom/runner/run_suite.py`.)
 
 Deviations: only the plumbing needed to spell the same unsigned
 64-bit stream and table lookups in each language differs. Java holds

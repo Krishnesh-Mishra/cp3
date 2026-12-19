@@ -1,0 +1,82 @@
+---
+title: "buffer-move"
+description: "Move ranges in two fixed 4 MiB byte buffers. Unlike buffer-copy, which rotates data through string-based reassembly in CP3, this task measures overlap-safe in-place byte moves...."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Move ranges in two fixed 4 MiB byte buffers. Unlike `buffer-copy`, which
+rotates data through string-based reassembly in CP3, this task measures
+overlap-safe in-place byte moves. Both initialization and checking are
+inside the timed executable; there is no external data or file I/O.
+
+Start with zero-filled buffers A and B. At every 127th offset `i` in A,
+set the byte to `1 + (i / 127) % 251` (integer division). At every
+131st offset in B, set it to `1 + (i / 131) % 249`. For steps
+`k = 0..511`, move `w = (256 + 29*k % 1024)*1024` bytes. Set
+`p = 37*k % 4096`, `d = 1 + 911*k % 65536` and `h = 2 MiB`.
+
+| k mod 4 | Source | Destination | Case |
+|---|---|---|---|
+| 0 | A[p] | A[p+d] | Overlap to the right |
+| 1 | B[p+d] | B[p] | Overlap to the left |
+| 2 | A[p] | A[h+p] | Disjoint ranges of one buffer |
+| 3 | A[h+p] | B[p] | Separate buffers |
+
+Each move must behave as if it read the source *before* writing any
+destination byte. All ranges fit and destination lengths match. After
+each move write `1+k%251` at A[`65537*k%size`] and `1+3*k%249` at
+B[`32771*k%size`]. This keeps later moves data-dependent.
+
+Print a position-weighted checksum of **all** bytes of A, then B:
+`sum(byte[i] * (1 + i % 251))`. The oracle below was computed with
+`reference.py`, an untimed reference using a snapshot copy of each source range and a position-grouped checksum.
+
+```text
+257668282
+383339895
+```
+
+| Language | Standard primitive |
+|---|---|
+| CP3, Node.js | Buffer.copy |
+| C++ | std::memmove |
+| Rust | slice::copy_within; copy_from_slice across independent buffers |
+| Go | copy over byte slices |
+| Java | System.arraycopy |
+| Python | contiguous writable memoryview slice assignment |
+| Goose | grow-shrink byte arrays; direction-aware byte copy for self moves, `std.copy_into` across arrays |
+
+The rows compare byte content and public semantics, not an identical allocator
+or GC. No retained-RAM claim follows from a process high-water mark. The vendored
+Goose compiler is a Windows executable; an environment without an appropriate
+Goose toolchain must report that row as not run, not as zero or a predicted time.
+
+```sh
+python benchmarks/custom/runner/run_benchmark.py --only dsa-array/buffer-move
+```
+
+## Results
+
+<CaseResults data={[{"lang":"rust","kind":"faster","x":2.53,"medianMs":94.03,"bestMs":84.85,"p95Ms":293.8,"cv":74.9,"rss":12.7,"binKiB":861},{"lang":"cpp","kind":"faster","x":2.37,"medianMs":100.7,"bestMs":87.78,"p95Ms":121.1,"cv":16.3,"rss":12.8,"binKiB":25},{"lang":"java","kind":"faster","x":1.02,"medianMs":233.3,"bestMs":227.4,"p95Ms":242.1,"cv":3.2,"rss":46.3,"binKiB":1},{"lang":"cp3","kind":"baseline","x":null,"medianMs":238.2,"bestMs":123.4,"p95Ms":358.9,"cv":49,"rss":13.6,"binKiB":508},{"lang":"goose","kind":"slower","x":1.08,"medianMs":257.8,"bestMs":233.3,"p95Ms":313.5,"cv":15.3,"rss":12.8,"binKiB":58},{"lang":"js","kind":"slower","x":1.41,"medianMs":335.8,"bestMs":229.2,"p95Ms":683,"cv":57,"rss":47.1},{"lang":"go","kind":"slower","x":2.34,"medianMs":557.4,"bestMs":453.6,"p95Ms":2258.9,"cv":93,"rss":15.3,"binKiB":1751},{"lang":"python","kind":"slower","x":5.62,"medianMs":1338.6,"bestMs":1331.8,"p95Ms":1350.5,"cv":0.7,"rss":19.2}]} />
+
+_Updated 2026-12-19T11:24:51 by `python benchmarks/custom/runner/run_benchmark.py --only buffer-move,shipping-quotes --reps 3 --cp3c build/windows-041-final/bin/cp3c.exe --results build/benchmarks-patch-verification`._
+
+```text
+  * buffer-move  expected = 257668282
+383339895 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms   CV%        vs cp3  RSS MiB  bin KiB
+  ------------------------------------------------------------------------
+  rust        94.03    84.85   293.8  74.9  2.53x faster     12.7      861
+  cpp         100.7    87.78   121.1  16.3  2.37x faster     12.8       25
+  java        233.3    227.4   242.1   3.2  1.02x faster     46.3        1
+  cp3         238.2    123.4   358.9  49.0      baseline     13.6      508
+  goose       257.8    233.3   313.5  15.3  1.08x slower     12.8       58
+  js          335.8    229.2   683.0  57.0  1.41x slower     47.1        -
+  go          557.4    453.6  2258.9  93.0  2.34x slower     15.3     1751
+  python     1338.6   1331.8  1350.5   0.7  5.62x slower     19.2        -
+    +  output verified: 8/8 match oracle '257668282\n383339895'
+
+gate: BIG WARN (fix this): buffer-move: cp3 238 ms is 2.37x cpp (101 ms), tripwire 1.20x
+gate: BIG WARN (fix this): buffer-move: cp3 238 ms is 2.53x rust (94 ms), tripwire 1.20x
+gate: BIG WARN (fix this): buffer-move: cp3 238 ms is 1.02x java (233 ms), tripwire 1.00x
+```

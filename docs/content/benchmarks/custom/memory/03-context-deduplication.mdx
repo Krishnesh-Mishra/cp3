@@ -61,7 +61,7 @@ for idx in range(0, 4000, 50):
 # h == 696265; mutated count == 40
 ```
 
-Run the tier with `python benchmarks/runner/run_benchmark.py --only
+Run the tier with `python benchmarks/custom/runner/run_benchmark.py --only
 context-deduplication`.
 
 ## Final constants (audited vs the proposal)
@@ -177,7 +177,7 @@ goose build -o context-deduplication.exe main.goose
 ```
 
 The suite runs this case through `runner.py` (`compute_case_main` in
-`benchmarks/runner/benchlib.py`) with `relpath`
+`benchmarks/custom/runner/benchlib.py`) with `relpath`
 `memory/context-deduplication`; the expected output above is the
 `expected` string there.
 

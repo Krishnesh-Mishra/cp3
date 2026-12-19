@@ -16,4 +16,5 @@ Benchmark cases in the `dsa-object` category. See `../README.md`.
 - [parent-tree](./09-parent-tree.mdx)
 - [records](./10-records.mdx)
 - [scene](./11-scene.mdx)
-- [tree-walk](./12-tree-walk.mdx)
+- [shipping-quotes](./12-shipping-quotes.mdx)
+- [tree-walk](./13-tree-walk.mdx)

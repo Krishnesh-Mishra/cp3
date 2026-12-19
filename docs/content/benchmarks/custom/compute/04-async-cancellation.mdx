@@ -142,7 +142,7 @@ timer-density precedents:
 - **goose**: `vendored stdlib has only blocking os.sleep_ms, no timer
   scheduler or task/thread surface; 50,000 concurrent cancellable waits
   are infeasible on a single blocking thread`. The vendored Goose stdlib
-  (`benchmarks/runner/goose/stdlib/os.goose`) exposes `sleep_ms` as a
+  (`benchmarks/custom/runner/goose/stdlib/os.goose`) exposes `sleep_ms` as a
   blocking call and has no threads, channels or async tasks; existing
   Goose entries are all single-threaded. A cooperative sequential loop
   would sleep 25,000 times in series (over 12,000 s at the final
@@ -163,7 +163,7 @@ src/index.cp3:55:1: error: CP3301: cannot find name 'AbortController'; did you m
 Exact reproduction, from the repo root on Windows:
 
 ```powershell
-cd benchmarks/custom/compute/async-cancellation/cp3
+cd benchmarks/custom/cases/compute/async-cancellation/cp3
 ..\..\..\..\..\build\windows-release\bin\cp3c.exe build src/index.cp3
 ```
 

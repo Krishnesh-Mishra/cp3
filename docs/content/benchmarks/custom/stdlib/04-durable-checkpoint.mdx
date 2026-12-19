@@ -76,7 +76,7 @@ omitted. This shape was verified by feeding a full-run RESULT into
 Standalone single-language verification (also used to author this case):
 
 ```bash
-PYTHONPATH=benchmarks/runner python benchmarks/custom/stdlib/durable-checkpoint/runner.py --selftest --lang python
+PYTHONPATH=benchmarks/runner python benchmarks/custom/cases/stdlib/durable-checkpoint/runner.py --selftest --lang python
 ```
 
 ## Per-language commit mechanism
@@ -100,7 +100,7 @@ Deviations, honestly:
   ran under MinGW g++). Non-Windows builds flush only. The tmp+rename
   step is pure `std::filesystem`.
 - **goose**: implemented and verified. The vendored goose `os` module
-  (`benchmarks/runner/goose/stdlib/os.goose`) has no fsync, no open
+  (`benchmarks/custom/runner/goose/stdlib/os.goose`) has no fsync, no open
   handle and no rename-by-name surface for the caller, but it has
   `append_file`, `write_file_atomic` ("a new file beside path, flushed
   to disk and renamed over it"), `read_file`, `rename_file`, `args()`,
