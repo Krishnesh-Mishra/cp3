@@ -464,13 +464,15 @@ def _build_go_gin(row: dict, case_dir: Path):
 def _build_js_express(row: dict, case_dir: Path):
     express_dir = case_dir / "js" / "express"
     main = express_dir / "main.mjs"
-    if (express_dir / "node_modules" / "express").is_dir():
+    dependencies = express_dir / "node_modules"
+    if (dependencies / "express" / "index.js").is_file() and _is_cached(
+            dependencies / ".package-lock.json", [express_dir / "package-lock.json"]):
         row["note"] = "build: cached"
     else:
         npm = shutil.which("npm") or "npm"
         start = time.perf_counter()
         result = benchlib.run_command(
-            [npm, "install", "--omit=dev"], cwd=express_dir, timeout=300)
+            [npm, "ci", "--omit=dev"], cwd=express_dir, timeout=300)
         row["build_ms"] = (time.perf_counter() - start) * 1000.0
         if result.returncode != 0:
             row["note"] = _build_failed_note(result)

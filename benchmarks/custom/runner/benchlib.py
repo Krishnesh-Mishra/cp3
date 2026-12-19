@@ -2737,7 +2737,7 @@ def split_note(note: str) -> tuple[bool, str]:
     cached = False
     if text.startswith("build: cached"):
         cached = True
-        text = text[len("build: cached"):].lstrip(", ")
+        text = text[len("build: cached"):].lstrip(",; ")
     return cached, text
 
 

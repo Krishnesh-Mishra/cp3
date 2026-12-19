@@ -46,7 +46,7 @@ import benchlib as bl  # noqa: E402
 
 ROOTS = ("custom", "industry")
 TASK_ALIASES = {"parallel-array-sort": "array-parallel-sort"}
-ARTIFACT_DIRS = {".cp3", ".cache", "target", "__pycache__", ".bench-build"}
+ARTIFACT_DIRS = {".cp3", ".cache", "target", "__pycache__", ".bench-build", "node_modules"}
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}-[0-9a-f]+$")
 
 

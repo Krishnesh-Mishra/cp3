@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import benchlib as runner
-from run_suite import discover_cases
+from run_suite import _sync_case, discover_cases
 sys.path.insert(0, str(runner.BENCHMARKS / 'industry' / 'runner'))
 from industry_results import record_tech_empower
 
@@ -57,6 +57,24 @@ class BenchmarkTrialsTest(unittest.TestCase):
                 path = runner.BENCHMARKS / "industry" / "cases" / "tech-empower" / case / "runner.py"
                 parse = runpy.run_path(str(path))["_parse_k6_summary"]
                 self.assertEqual(parse({"metrics": metrics}, 10), (75, 750, 250))
+
+    def test_case_sync_preserves_cached_node_dependencies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source"
+            source.mkdir()
+            (source / "main.mjs").write_text("import 'express';\n", encoding="utf-8")
+            cache = root / "cache"
+            dependency = cache / "node_modules" / "express" / "index.js"
+            dependency.parent.mkdir(parents=True)
+            dependency.write_text("module.exports = {};\n", encoding="utf-8")
+            (cache / "stale.mjs").touch()
+
+            _sync_case(source, cache)
+
+            self.assertTrue((cache / "main.mjs").is_file())
+            self.assertTrue(dependency.is_file())
+            self.assertFalse((cache / "stale.mjs").exists())
 
     def test_invalid_flag_explains_options_in_both_launchers(self):
         for suite in ("custom", "industry"):
