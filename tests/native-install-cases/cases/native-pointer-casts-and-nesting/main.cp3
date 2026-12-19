@@ -1,0 +1,23 @@
+import native "pointer_contracts" as sdk;
+import console from "std/console";
+
+const values = sdk.fixture_pointer_opaque_values().cast<i32>().asArray(3);
+console.log(values.length, values[1]);
+sdk.fixture_pointer_increment_values(values);
+console.log(values[0], values[1], values[2]);
+const readonly = sdk.fixture_pointer_const_values().cast<i32>().asArray(3);
+console.log(readonly[2]);
+
+const cells = sdk.fixture_pointer_cells().asArray(2);
+console.log(cells[0][0], cells[1][0]);
+sdk.fixture_pointer_swap_cells(cells);
+console.log(cells[0][0], cells[1][0]);
+const original = sdk.fixture_pointer_values();
+cells[0] = original;
+console.log(cells[0][0]);
+
+try {
+  sdk.fixture_pointer_unaligned().cast<i32>();
+} catch (error) {
+  console.log(error.message);
+}

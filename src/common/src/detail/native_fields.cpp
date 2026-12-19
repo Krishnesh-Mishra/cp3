@@ -134,8 +134,9 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
         bool bounded = false;
         if (!stringField(node, "cpp", cpp) || cpp.empty() || elem == nullptr ||
             !readNativeType(*elem, id, element, err) ||
-            !(element.isNative() || element.isNumber() || element.isBoolean())) {
-            err.message = "a native pointer needs a C pointee and a scalar element type";
+            !(element.isNative() || element.isNumber() || element.isBoolean() ||
+              isNativePointerType(element) || isNativeHandleType(element))) {
+            err.message = "a native pointer needs a C pointee and a supported element type";
             return false;
         }
         boolFlag(node, "bounded", bounded);

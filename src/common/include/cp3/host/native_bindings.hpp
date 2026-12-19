@@ -204,6 +204,8 @@ bool isNativePointerType(const Type& type);
 bool nativePointerBounded(const Type& type);
 bool nativePointerReadOnly(const Type& type);
 Type boundedNativePointerType(const Type& type);
+Type nativePointerCastType(const Type& type, Type element, const std::string& cpp);
+bool acceptsNativeArrayView(const NativeParam& param, const Type& actual);
 bool isNativeRecordType(const Type& t);
 bool isNativeHandleType(const Type& t);
 inline constexpr const char* kNativeCallbackSubscriptionCppName =

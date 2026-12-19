@@ -558,8 +558,19 @@ public:
 
     template <class Index>
     Element write(Index index, Element value) const requires (!std::is_const_v<Native>) {
-        at(index) = static_cast<Native>(value);
+        if constexpr (requires { value.data(); }) at(index) = static_cast<Native>(value.data());
+        else at(index) = static_cast<Native>(value);
         return value;
+    }
+
+    template <class Target, class TargetElement>
+    auto cast() const {
+        using Qualified = std::conditional_t<std::is_const_v<Native>, const Target, Target>;
+        auto* pointer = reinterpret_cast<Qualified*>(data_);
+        if (pointer && reinterpret_cast<std::uintptr_t>(pointer) % alignof(Target) != 0) {
+            throw RangeError("native pointer cast is misaligned");
+        }
+        return NativePointer<Qualified, TargetElement, false>(pointer).keepAlive(owner_);
     }
 
 private:
@@ -590,6 +601,16 @@ private:
     std::size_t length_ = 0;
     std::shared_ptr<const void> owner_;
 };
+
+template <class Native, class Element, class Opaque>
+auto castOpaqueNativePointer(Opaque* address) {
+    using Qualified = std::conditional_t<std::is_const_v<Opaque>, const Native, Native>;
+    auto* pointer = reinterpret_cast<Qualified*>(address);
+    if (pointer && reinterpret_cast<std::uintptr_t>(pointer) % alignof(Native) != 0) {
+        throw RangeError("native pointer cast is misaligned");
+    }
+    return NativePointer<Qualified, Element, false>(pointer);
+}
 
 template <class T>
 T* requireNativeRecord(T* pointer) {

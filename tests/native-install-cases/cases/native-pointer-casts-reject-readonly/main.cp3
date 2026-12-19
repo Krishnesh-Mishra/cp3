@@ -1,0 +1,5 @@
+import native "pointer_contracts" as sdk;
+
+const readonly = sdk.fixture_pointer_const_values().cast<i32>().asArray(3);
+readonly[0] = 12;
+sdk.fixture_pointer_increment_values(readonly);

@@ -1,0 +1,6 @@
+{
+  "binding": "pointer_contracts",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["cannot write through a read-only native pointer", "increment_values", "expects 'i32[]'"] }
+}

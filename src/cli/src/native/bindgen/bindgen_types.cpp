@@ -276,6 +276,19 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
             return mapped;
         }
     }
+    if (canonical.kind == CXType_Pointer && !lib_.clang_isVolatileQualifiedType(canonical)) {
+        const auto element = mapPointer(canonical, false);
+        if (element.ok && (isNativeHandleType(element.type) || isNativePointerType(element.type))) {
+            mapped.ok = true;
+            std::string cpp = typeSpelling(canonical);
+            if (readOnly && !cpp.ends_with(" const") && cpp.ends_with("const")) {
+                cpp.insert(cpp.size() - 5, " ");
+            }
+            mapped.type = nativePointerType(element.type, cpp, false);
+            mapped.cppType = spelling;
+            return mapped;
+        }
+    }
     if (!isArithmeticKind(canonical.kind)) {
         mapped.reason = "class/struct pointer type '" + spelling +
                         "' needs ownership metadata that beta one does not have";

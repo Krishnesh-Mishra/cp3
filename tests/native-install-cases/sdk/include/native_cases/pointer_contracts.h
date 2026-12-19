@@ -60,6 +60,12 @@ int *fixture_pointer_null(int *count);
 int *fixture_pointer_negative(int *count);
 int fixture_pointer_count(void);
 int fixture_pointer_read_first(const int *values);
+void *fixture_pointer_opaque_values(void);
+const void *fixture_pointer_const_values(void);
+int **fixture_pointer_cells(void);
+void fixture_pointer_swap_cells(int **cells);
+void fixture_pointer_increment_values(int *values, size_t count);
+void *fixture_pointer_unaligned(void);
 
 #ifdef __cplusplus
 }

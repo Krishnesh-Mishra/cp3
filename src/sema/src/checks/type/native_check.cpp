@@ -181,6 +181,7 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
     }
     const auto typedArray = nativeTypedArrayName(param);
     if (!typedArray.empty() && site.type.kind == TypeKind::Class && site.type.name == typedArray) return;
+    if (acceptsNativeArrayView(param, site.type)) return;
     if (isNativePointerType(param.type) && isNativePointerType(site.type)) {
         const auto expected = nativeTypeCpp(param.type.name, kNativePointerTypePrefix);
         const auto actual = nativeTypeCpp(site.type.name, kNativePointerTypePrefix);
@@ -312,6 +313,28 @@ Type Analyzer::nativeCallResult(const NativeFunction& fn) {
 
 bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     if (!m.object) return false;
+    if (m.property == "cast") {
+        const Type pointer = inferExpr(*m.object);
+        const auto opaque = isNativeHandleType(pointer) ? nativeTypeCpp(pointer.name, kNativeHandleTypePrefix) : "";
+        if (isNativePointerType(pointer) || opaque == "void" || opaque == "void const") {
+            if (call.typeArgs.size() != 1 || !call.typeArgs.front() || !call.arguments.empty()) {
+                report(diagcode::kArityMismatch, call.span, "native pointer cast expects one scalar type argument and no values");
+                inferArgs(call);
+                out = withType(call, Type::error());
+                return true;
+            }
+            const auto element = resolveType(*call.typeArgs.front());
+            const auto* native = nativeById(element.name);
+            if (!native && !element.isNumber() && !element.isBoolean()) {
+                report(diagcode::kTypeMismatch, call.span, "native pointer cast requires a numeric or boolean type");
+                out = withType(call, Type::error());
+                return true;
+            }
+            const auto cpp = native ? native->cpp : element.isBoolean() ? "bool" : "double";
+            out = withType(call, nativePointerCastType(pointer, element, cpp));
+            return true;
+        }
+    }
     const auto selectOverload = [&](const NativeFunction& first, std::span<const NativeFunction> others,
                                     std::size_t skip = 0) -> const NativeFunction* {
         if (others.empty()) return &first;

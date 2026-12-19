@@ -269,6 +269,7 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
         if (prop == "isNull") return Type::function({}, Type::boolean());
         if (prop == "asArray") return Type::function({Type::native("usize")}, boundedNativePointerType(ot));
         if (prop == "offset") return Type::function({Type::native("usize")}, ot);
+        if (prop == "cast") return Type::function({}, Type::unknown());
     }
     if (isNativeClassType(ot)) {
         for (const auto& binding : options_.nativeBindings) {
@@ -286,6 +287,11 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
         if (prop == "close") return Type::function({}, Type::voidType());
     }
     if (isNativeHandleType(ot) || isNativeRecordType(ot)) {
+        if (isNativeHandleType(ot) && prop == "cast" &&
+            (nativeTypeCpp(ot.name, kNativeHandleTypePrefix) == "void" ||
+             nativeTypeCpp(ot.name, kNativeHandleTypePrefix) == "void const")) {
+            return Type::function({}, Type::unknown());
+        }
         for (const NativeBinding& binding : options_.nativeBindings) {
             if (const auto* field = findNativeField(binding.module, ot, prop)) {
                 if (assignTarget_ && (field->type.kind == TypeKind::Function ||

@@ -127,3 +127,23 @@ int fixture_pointer_count(void) {
 }
 
 int fixture_pointer_read_first(const int *data) { return data[0]; }
+
+void *fixture_pointer_opaque_values(void) { return values; }
+const void *fixture_pointer_const_values(void) { return values; }
+
+int **fixture_pointer_cells(void) {
+    static int *cells[] = {values, values + 1};
+    return cells;
+}
+
+void fixture_pointer_swap_cells(int **cells) {
+    int *first = cells[0];
+    cells[0] = cells[1];
+    cells[1] = first;
+}
+
+void fixture_pointer_increment_values(int *data, size_t count) {
+    for (size_t i = 0; i < count; ++i) ++data[i];
+}
+
+void *fixture_pointer_unaligned(void) { return (unsigned char *)values + 1; }

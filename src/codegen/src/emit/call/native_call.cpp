@@ -228,6 +228,14 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             }
         }
         const Type receiver = effectiveType(*m.object);
+        if (m.property == "cast" && isNativePointerType(effectiveType(c)) && c.arguments.empty()) {
+            const auto& result = effectiveType(c);
+            const auto type = classify(result.parts.front()).cpp;
+            if (isNativePointerType(receiver)) return "(" + expr(*m.object) + ").cast<" + type + ", " + type + ">()";
+            if (isNativeHandleType(receiver)) {
+                return "::cp3::runtime::castOpaqueNativePointer<" + type + ", " + type + ">(" + expr(*m.object) + ")";
+            }
+        }
         if (isNativePointerType(receiver)) {
             if ((m.property == "asArray" || m.property == "offset") && c.arguments.size() == 1 && c.arguments.front()) {
                 return "(" + expr(*m.object) + ")." + m.property + "(" + indexOperandText(*c.arguments.front()) + ")";
@@ -334,7 +342,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 expected_ = type.literalBaseType();
                 const std::string value = expr(*element);
                 expected_ = saved;
-                prologue += classify(type.literalBaseType()).cpp + " " + slot + " = " + value + "; ";
+                if (isNativePointerType(type)) prologue += "auto " + slot + " = (" + value + ").data(); ";
+                else prologue += classify(type.literalBaseType()).cpp + " " + slot + " = " + value + "; ";
                 slots.push_back("&" + slot);
             }
             if (!slots.empty()) {
@@ -376,6 +385,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                                               actual) != param.implicitFrom.end();
         const auto typedArray = nativeTypedArrayName(param);
         const bool typedView = !typedArray.empty() && actual.kind == TypeKind::Class && actual.name == typedArray;
+        const bool borrowedView = acceptsNativeArrayView(param, actual);
         expected_ = generic ? concrete : (typedView || convertsObject || isNativePointerType(actual))
             ? actual : param.type;
         std::string value = expr(*arg);
@@ -441,6 +451,13 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 const bool writable = param.kind == NativeParamKind::MutableByteBuffer;
                 const std::string pointer = param.cppPointer.empty()
                     ? "const unsigned char*" : param.cppPointer;
+                if (borrowedView) {
+                    args.push_back("reinterpret_cast<" + pointer + ">((" + value + ").data())");
+                    value = "::cp3::runtime::nativeLength<" +
+                            (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
+                            ">((" + value + ").size())";
+                    break;
+                }
                 args.push_back("reinterpret_cast<" + pointer + ">((" + value +
                                (writable ? ").nativeWritableData())" : ").nativeReadData())"));
                 value = "(" + value + ")" + (param.cppLength.empty() ? ".size()"
@@ -450,6 +467,13 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             }
             case NativeParamKind::NumberArray:
             case NativeParamKind::MutableInt32Array: {
+                if (borrowedView) {
+                    args.push_back("(" + value + ").data()");
+                    value = "::cp3::runtime::nativeLength<" +
+                            (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
+                            ">((" + value + ").size())";
+                    break;
+                }
                 const auto temp = nativeTempName(i) + "_view";
                 const auto pointer = param.cppPointer.empty() ? "int*" : param.cppPointer;
                 if (typedView) {

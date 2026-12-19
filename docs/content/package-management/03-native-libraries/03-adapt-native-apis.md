@@ -171,6 +171,16 @@ console.log(defaults.length, defaults[0]);
 
 Use `.offset(count)` to move the view forward by an element count. If the view has a known length, the result has the remaining length and CP3 checks that the offset is within the original view.
 
+When an SDK returns an opaque address or another numeric pointer, `.cast<T>()` interprets it as a pointer to `T`. The cast preserves read-only access and checks alignment. Supply the element count again with `.asArray(count)` because the original count may describe a different element size.
+
+```ts
+const values = sdk.get_address().cast<i32>().asArray(4);
+values[0] = 10;
+sdk.update_values(values);
+```
+
+The developer must know the actual native allocation and its element type when casting. A bounded view of the matching element type can also be supplied to a function that accepts a pointer and element count. The call uses the view's existing address and length. For an SDK that returns a pointer to another pointer, index once to obtain the inner pointer, then apply its own length rules.
+
 Use `@cp3 pointer_length` in the bound header when the last native parameter writes the element count. The CP3 call omits that parameter and returns a view with `.length` and checked indexing. The SDK still controls the lifetime of the storage. Use or release the pointer according to the SDK's rules, and finish with the view before any call that frees or invalidates it.
 
 ### Borrow a buffer through a C record

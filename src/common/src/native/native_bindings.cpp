@@ -4,6 +4,7 @@
 // OWNERSHIP: common module. Implements cp3/native_bindings.hpp.
 // =============================================================================
 #include "cp3/host/native_bindings.hpp"
+#include "cp3/host/native_types.hpp"
 
 #include "cp3/core/ast.hpp"
 
@@ -94,6 +95,28 @@ Type boundedNativePointerType(const Type& type) {
     return nativePointerType(type.parts.front(), nativeTypeCpp(type.name, kNativePointerTypePrefix), true);
 }
 
+Type nativePointerCastType(const Type& type, Type element, const std::string& cpp) {
+    const bool readOnly = isNativePointerType(type) ? nativePointerReadOnly(type) : type.name.ends_with(" const");
+    return nativePointerType(std::move(element), cpp + (readOnly ? " const" : ""), false);
+}
+
+bool acceptsNativeArrayView(const NativeParam& param, const Type& actual) {
+    if (!isNativePointerType(actual) || !nativePointerBounded(actual)) return false;
+    const auto& element = actual.parts.front();
+    switch (param.kind) {
+        case NativeParamKind::ByteBuffer:
+        case NativeParamKind::MutableByteBuffer:
+            return (element == Type::native("u8") || element == Type::native("i8")) &&
+                   (param.kind == NativeParamKind::ByteBuffer || !nativePointerReadOnly(actual));
+        case NativeParamKind::NumberArray:
+        case NativeParamKind::MutableInt32Array:
+            return param.type.parts.size() == 1 && param.type.parts.front() == element &&
+                   (!nativePointerReadOnly(actual) ||
+                    (param.kind == NativeParamKind::NumberArray && param.cppPointer.find("const") != std::string::npos));
+        default: return false;
+    }
+}
+
 bool isNativeRecordType(const Type& t) {
     return t.kind == TypeKind::Class && startsWith(t.name, kNativeRecordTypePrefix);
 }
@@ -113,7 +136,7 @@ bool isNativePointerArgument(const Type& type) {
     // A numeric literal by itself does not specify the ABI width of its slot.
     return type.isNative() || (type.isNumber() && !type.isLiteral()) ||
            type.literalBaseType().kind == TypeKind::Boolean ||
-           isNativeHandleType(type) || isNativeEnumType(type);
+           isNativeHandleType(type) || isNativePointerType(type) || isNativeEnumType(type);
 }
 
 std::string nativeTypeModule(const Type& t) {
