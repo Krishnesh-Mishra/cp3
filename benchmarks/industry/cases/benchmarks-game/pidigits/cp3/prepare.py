@@ -19,14 +19,20 @@ def main():
     here = root / "src"
     sdk = root / "local-sdk"
     sdk.mkdir()
-    cflags = shlex.split(subprocess.check_output(
-        [*tool("PKG_CONFIG", "pkg-config"), "--cflags", "gmp"], text=True))
-    libdir = subprocess.check_output(
-        [*tool("PKG_CONFIG", "pkg-config"), "--variable=libdir", "gmp"], text=True).strip()
+    if os.environ.get("GMP_ROOT"):
+        gmp = Path(os.environ["GMP_ROOT"]).resolve()
+        cflags = ["-I" + str(gmp / "include")]
+        if os.name == "nt": cflags.append("-DGMP_STATICLIB")
+        libdir = str(gmp / "lib")
+    else:
+        cflags = shlex.split(subprocess.check_output(
+            [*tool("PKG_CONFIG", "pkg-config"), "--cflags", "gmp"], text=True))
+        libdir = subprocess.check_output(
+            [*tool("PKG_CONFIG", "pkg-config"), "--variable=libdir", "gmp"], text=True).strip()
     if not libdir:
         raise RuntimeError("GMP development SDK has no library directory")
-    subprocess.run([*tool("CC", "cc"), "-std=c11", "-O3", "-Wall", "-Wextra",
-                    "-Werror", "-fPIC", *cflags, "-c", str(here / "integers.c"),
+    subprocess.run([*tool("CC", "gcc" if os.name == "nt" else "cc"), "-std=c11", "-O3", "-Wall", "-Wextra",
+                    "-Werror", *([] if os.name == "nt" else ["-fPIC"]), *cflags, "-c", str(here / "integers.c"),
                     "-o", str(sdk / "integers.o")], check=True)
     subprocess.run([*tool("AR", "ar"), "rcs", str(sdk / "libclbg_integers.a"), str(sdk / "integers.o")],
                    check=True)

@@ -18,7 +18,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runner"))
 from industry_results import record_section, table
-from peer import available_languages, build_peer, gmp_flags
+from peer import available_languages, build_peer, gmp_flags, kill_process_tree, windows_peak_rss, normalized_text
 
 HERE = Path(__file__).resolve().parent
 OFFICIAL = "https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/"
@@ -64,20 +64,7 @@ def fixture(entry, cache, allow_fetch):
 
 
 def terminate(p, grace):
-    try:
-        os.killpg(p.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    # Kill any remaining group members even when the group leader obeyed
-    # SIGTERM but a subprocess did not. Every group is runner-owned.
-    try:
-        p.wait(timeout=grace)
-    except subprocess.TimeoutExpired:
-        pass
-    try:
-        os.killpg(p.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    kill_process_tree(p)
     p.wait()
 
 
@@ -85,7 +72,7 @@ def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop, rss_file=N
     if stop is not None and stop.exists():
         raise RuntimeError("paused before command by stop file")
     argv = [str(v) for v in argv]
-    measure_rss = rss_file is not None and shutil.which("time")
+    measure_rss = rss_file is not None and os.name == "posix" and shutil.which("time")
     if measure_rss:
         argv = [str(measure_rss), "-f", "%M", "-o", str(rss_file), *argv]
     with stdout.open("wb") as out, stderr.open("wb") as err:
@@ -100,10 +87,7 @@ def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop, rss_file=N
                     def expire():
                         timed_out.set()
                         try:
-                            if os.name == "posix":
-                                os.killpg(p.pid, signal.SIGKILL)
-                            else:
-                                p.kill()
+                            kill_process_tree(p)
                         except ProcessLookupError:
                             pass
                     timer = threading.Timer(max(0.0, deadline - time.monotonic()), expire)
@@ -128,7 +112,7 @@ def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop, rss_file=N
     if p.returncode != 0:
         raise RuntimeError(f"exit {p.returncode}; see {stderr}")
     elapsed = (time.perf_counter() - begin) * 1000
-    rss = None
+    rss = windows_peak_rss(p) if rss_file is not None else None
     if measure_rss and rss_file.is_file():
         rss = int(rss_file.read_text().strip()) / 1024
     return elapsed, rss
@@ -136,11 +120,13 @@ def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop, rss_file=N
 
 def output_matches(row, received, oracle):
     if row["validation"] != "number-lines-9":
+        if os.name == "nt" and row["stdout"] == "text":
+            return normalized_text(received.read_bytes()) == normalized_text(oracle.read_bytes())
         return digest(received) == digest(oracle)
     # The official n-body spec calls out 1e-8 absolute numeric tolerance;
     # keep the exact two-line format and trailing newline as separate gates.
     def parse(path):
-        t = path.read_bytes().decode("ascii")
+        t = normalized_text(path.read_bytes()).decode("ascii")
         if t.count("\n") != 2 or not t.endswith("\n") or len(t.splitlines()) != 2:
             raise RuntimeError("expected exactly two newline-terminated numeric lines")
         lines = t.splitlines()
@@ -315,7 +301,7 @@ def main():
                               p95_ms=round(sorted(times)[max(0, (95 * len(times) + 99) // 100 - 1)], 3))
             print(f"{name}/{result['language']}: {result['status']} {result['median_ms'] or ''}", flush=True)
         record(work / "verification.json", results)
-        heading = (f"Profile: {args.profile}; repetitions: {reps}; arguments: `{json.dumps(cli)}`\n\n"
+        heading = (f"Host: {sys.platform}; profile: {args.profile}; repetitions: {reps}; arguments: `{json.dumps(cli)}`\n\n"
                    f"Input SHA-256: `{digest(incoming) if incoming else 'none'}`  \n"
                    f"Output oracle SHA-256: `{digest(oracle)}`\n\n"
                    "Wall time includes process startup and output. Build time is excluded. Every sample is checked against the pinned oracle.\n\n")

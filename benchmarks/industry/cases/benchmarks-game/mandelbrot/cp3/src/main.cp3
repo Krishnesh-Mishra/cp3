@@ -1,4 +1,5 @@
 import process from "std/process";
+import native "pbm-stdout" as pbm;
 
 function member(cr: f64, ci: f64): bool {
   let re: f64 = 0.0;
@@ -23,6 +24,7 @@ if (n < 1) throw new Error("bitmap dimension must be positive");
 const side: f64 = parseTo<f64>(n);
 const stride: i64 = ((n - 1) / 8) + 1;
 const row = Buffer.alloc(parseTo<usize>(stride));
+if (pbm.pbm_binary_stdout() < 0) throw new Error("cannot open binary stdout");
 process.stdout.write(`P4\n${n} ${n}\n`);
 
 let y: i64 = 0;

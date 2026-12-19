@@ -1,5 +1,9 @@
 #include <iostream>
 #include <vector>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 bool member(double cr, double ci) {
     double re = 0, im = 0, re2 = 0, im2 = 0;
     for (int iteration = 0; iteration < 50; ++iteration) {
@@ -12,6 +16,9 @@ bool member(double cr, double ci) {
 }
 int main(int argc, char** argv) {
     if (argc != 2) return 1;
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     int n = std::stoi(argv[1]), stride = (n + 7) / 8;
     std::vector<unsigned char> row(stride);
     std::cout << "P4\n" << n << ' ' << n << '\n';
