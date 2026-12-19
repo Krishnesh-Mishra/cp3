@@ -347,6 +347,17 @@ std::string Generator::exprPlain(const Expr& e) {
     switch (e.kind) {
         case NodeKind::NumberLiteral: {
             const auto& literal = static_cast<const NumberLiteral&>(e);
+            if (expected_ && expected_->isNative() && expected_->name == "f128") {
+                bool negative = false;
+                unsigned __int128 magnitude = 0;
+                if (parseExactIntegerLiteral(literal.raw, negative, magnitude)) {
+                    const auto token = nativeIntegerToken(magnitude, *nativeById("u128"));
+                    return "static_cast<::cp3::runtime::F128>(" + token + ")";
+                }
+                std::string raw = literal.raw;
+                raw.erase(std::remove(raw.begin(), raw.end(), '_'), raw.end());
+                return "::cp3::runtime::parseF128(" + cppStringLiteral(raw) + ")";
+            }
             if (expected_ && isNativeInteger(*expected_)) {
                 const std::string exact =
                     nativeIntegerLiteralText(literal.raw, *expected_);
@@ -622,6 +633,20 @@ std::string Generator::emitExtendedExpr(const Expr& e) {
             // A native target is an explicit, checked narrowing (widening
             // passes through the same helper). A native source targeting
             // `number` is the one explicit precision-losing direction.
+            if (targetType == Type::native("f128")) {
+                if (asExpr.expression->kind == NodeKind::NumberLiteral) {
+                    const auto saved = expected_;
+                    expected_ = targetType;
+                    const auto literal = expr(*asExpr.expression);
+                    expected_ = saved;
+                    return literal;
+                }
+                return "::cp3::runtime::widenF128(" + value + ")";
+            }
+            if (sourceInfo.type == Type::native("f128") &&
+                (targetInfo.shape == Shape::Native || targetInfo.shape == Shape::Number)) {
+                return "::cp3::runtime::narrowF128<" + targetInfo.cpp + ">(" + value + ")";
+            }
             if (targetInfo.shape == Shape::Native) {
                 return "::cp3::runtime::checked::narrow<" + targetInfo.cpp +
                        ">(static_cast<double>(" + value + "), \"" +

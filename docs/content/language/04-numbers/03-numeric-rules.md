@@ -18,12 +18,12 @@ The rules of numeric life in CP3: what kind a bare literal gets, how arithmetic 
 ```text
 i8  i16 i32 i64 i128   isize
 u8  u16 u32 u64 u128   usize
-f32 f64
+f32 f64 f128
 bool
 string
 ```
 
-`f32` maps to C++ `float` and `f64` maps to `double`. `isize` and `usize` follow the target's pointer width.
+`f32` maps to C++ `float`, `f64` maps to `double`, and `f128` uses IEEE binary128 on a supported toolchain. `isize` and `usize` follow the target's pointer width.
 
 ## literals
 

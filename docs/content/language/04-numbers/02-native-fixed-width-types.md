@@ -20,6 +20,13 @@ Integer literals are checked from their source digits, so values above 2^53 rema
 
 ## Conversion and parsing
 
+Use `f128` for IEEE binary128 values when the target toolchain supports that format. Fractions written in an `f128` context or parsed from text keep binary128 precision. On GNU x86 targets, the toolchain requires libquadmath for decimal conversion. Calls to a native SDK convert to its declared C floating-point type.
+
+```ts
+const precise = parseTo<f128>("9007199254740993.0000000000000001");
+const fraction: f128 = 1.25;
+```
+
 `parseTo<T>(value)` parses all of a string and checks the target range. It also performs checked conversions between numeric types and can format a value as a string. Invalid text throws `SyntaxError`, while out-of-range or inexact integer conversions throw `RangeError`. Handle these errors when input is not already validated.
 
 ```ts

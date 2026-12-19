@@ -164,10 +164,10 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
     const Expr& arg = *c.arguments.front();
     const Type target = effectiveType(c);
     const auto saved = expected_;
-    if (isNativeInteger(target) && arg.kind == NodeKind::NumberLiteral) expected_ = target;
+    if ((isNativeInteger(target) || target == Type::native("f128")) && arg.kind == NodeKind::NumberLiteral) expected_ = target;
     const std::string value = expr(arg);
     expected_ = saved;
-    if (isNativeInteger(target) && arg.kind == NodeKind::NumberLiteral) return value;
+    if ((isNativeInteger(target) || target == Type::native("f128")) && arg.kind == NodeKind::NumberLiteral) return value;
     CppInfo tc = classify(target);
     if (!tc.representable) {
         reportTypeError(c, "type mismatch: parseTo's target type is not "
@@ -175,6 +175,15 @@ std::string Generator::emitParseToBuiltin(const CallExpr& c) {
         return "0.0";
     }
     const Type source = effectiveType(arg).literalBaseType();
+    if (target == Type::native("f128")) {
+        if (source.isString()) return "::cp3::runtime::parseF128(" + value + ")";
+        return "::cp3::runtime::widenF128(" + value + ")";
+    }
+    if (source == Type::native("f128")) {
+        if (target.isString()) return "::cp3::runtime::toString(" + value + ")";
+        if (target.isBoolean()) return "cp3_truthy(" + value + ")";
+        return "::cp3::runtime::narrowF128<" + tc.cpp + ">(" + value + ")";
+    }
     // A numeric-ish source is cast to `double` before the runtime `toNumber`/
     // `toBoolean` overload set sees it (an 8/16/32/64-bit integer would be
     // ambiguous between the `double` and `bool` overloads otherwise). A

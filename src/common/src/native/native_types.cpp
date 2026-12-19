@@ -44,6 +44,7 @@ const NativeTypeInfo kInfos[] = {
     {"u128", "unsigned __int128", NC::Integer, 128, false, 70},
     {"usize", "std::size_t", NC::Integer, kPtrBits, false, 60},
     {"f32", "float", NC::Float, 32, true, 60},
+    {"f128", "::cp3::runtime::F128", NC::Float, 128, true, 80},
 };
 
 std::string normalizeSpelling(const std::string& raw) {

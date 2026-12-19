@@ -7,7 +7,7 @@ CP3 deliberately has a *small scalar tier*: a closed list of numeric spellings w
 
 ## The words in plain language
 
-- The **native scalar list** is the complete supported vocabulary: `i8 i16 i32 i64 i128 isize`, `u8 u16 u32 u64 u128 usize`, `f32 f64`, `bool`, `string`. `f64`/`bool`/`string` are spellings of the existing floating-point, boolean, and text kinds; the integer kinds and `f32` carry their fixed widths.
+- The **native scalar list** is the complete supported vocabulary: `i8 i16 i32 i64 i128 isize`, `u8 u16 u32 u64 u128 usize`, `f32 f64 f128`, `bool`, `string`. `f128` requires a toolchain with IEEE binary128 support and its corresponding text conversion library.
 - **Unsupported** here means two different refusals, and the message states which:
   - *Unknown name* — the spelling is not in the vocabulary at all. A did-you-mean suggestion is produced from the supported list (for example `u33` suggests `u32`).
   - *Retired alias* — `number` or `boolean` written as a type annotation. Use `f64` or `bool`. Both are `CP3414`.
@@ -17,7 +17,7 @@ CP3 deliberately has a *small scalar tier*: a closed list of numeric spellings w
 
 Everything in the scalar list above, including `i128`/`u128` (backed by `__int128` on x86_64; a target without that type reports a clear compile error rather than silently narrowing). `isize`/`usize` are machine-width (64-bit on the supported targets). Other language kinds include: `undefined`, `null`, `object`, arrays, classes, interfaces, nullish unions over one native type (below), generics, enums, promises.
 
-Anything outside the list is not a native CP3 value type. In particular, spellings borrowed from Rust/C++ declarations — `char`, `str`, `long double`, `wchar_t` and friends, `auto`, `std::string_view`, `f128`, the multi-word `long long`, and every `r_'…'`/`c_'…'`/`ts_'…'` prefix — resolve to the *unknown name* refusal (with a suggestion from the actual list) or, for prefixes, the removal diagnostic. The checker never guesses a representation for them: recognizing a name would mean promising ownership, layout, and conversion rules CP3 does not have for that spelling.
+Spellings borrowed from Rust/C++ declarations such as `char`, `str`, `long double`, `wchar_t`, `auto`, `std::string_view`, and `long long` are available through native bindings when mapped to a supported CP3 type. In CP3 source, these spellings and the retired `r_'…'`/`c_'…'`/`ts_'…'` prefixes produce their respective unknown-name or migration diagnostics.
 
 ## Pointers, references, and array declarators
 

@@ -19,7 +19,7 @@ The everyday number is the friendly `f64`, and a bare `42` starts life as an `i3
 | `i8 i16 i32 i64 i128` | Signed integers |
 | `u8 u16 u32 u64 u128` | Unsigned integers |
 | `isize usize` | Machine-width integers for sizes and offsets |
-| `f32 f64` | Floating-point values |
+| `f32 f64 f128` | Floating-point values |
 
 ```ts
 const ratio = 0.5;

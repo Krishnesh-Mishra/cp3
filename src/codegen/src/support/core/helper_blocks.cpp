@@ -31,6 +31,10 @@ decltype(auto) cp3_member_base(T&& value) {
 
 // ----- cp3 value formatting (routes into the D9 runtime formatter) -----------
 inline std::string cp3_ts(double v) { return cp3::runtime::toString(v); }
+inline std::string cp3_ts(float v) { return cp3::runtime::toString(v); }
+#if defined(__SIZEOF_FLOAT128__) || LDBL_MANT_DIG == 113
+inline std::string cp3_ts(cp3::runtime::F128 v) { return cp3::runtime::toString(v); }
+#endif
 inline std::string cp3_ts(const std::string& v) { return cp3::runtime::toString(v); }
 inline std::string cp3_ts(bool v) { return cp3::runtime::toString(v); }
 inline std::string cp3_ts(cp3::runtime::Undefined v) { return cp3::runtime::toString(v); }
@@ -128,6 +132,10 @@ inline std::string cp3_ts(const ::cp3::runtime::Ref<::cp3::Error>& v) {
 
 // ----- JS truthiness ---------------------------------------------------------
 inline bool cp3_truthy(double v) { return v != 0.0 && !std::isnan(v); }
+inline bool cp3_truthy(float v) { return v != 0.0f && !std::isnan(v); }
+#if defined(__SIZEOF_FLOAT128__) || LDBL_MANT_DIG == 113
+inline bool cp3_truthy(cp3::runtime::F128 v) { return v != 0 && v == v; }
+#endif
 // The int64 fast path (D64) keeps a `number` as std::int64_t inside a fast
 // body; a native integer (D65) is std::int8_t .. std::uint64_t. Both keep their
 // exact value in the formatter (no double round-trip) and are truthy when

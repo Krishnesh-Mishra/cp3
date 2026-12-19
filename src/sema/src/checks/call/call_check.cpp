@@ -370,6 +370,9 @@ bool Analyzer::tryInferParseToBuiltin(CallExpr& call, const Identifier& id,
                    parseExactIntegerLiteral(literalText.substr(first, last - first + 1),
                                             negative, magnitude) &&
                    nativeCanRepresentExact(target, negative, magnitude);
+        } else if (target == Type::native("f128")) {
+            // The target toolchain parses binary128 directly at runtime.
+            // A host double conversion cannot validate this range.
         } else if (target.kind == TypeKind::F64 || isNativeFloat(target)) {
             double parsed = 0.0;
             fits = textIsNumber(literalText, parsed) && std::isfinite(parsed) &&

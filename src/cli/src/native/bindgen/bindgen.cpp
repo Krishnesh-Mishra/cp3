@@ -556,7 +556,6 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 record.hasField = true;
                 record.flexible |= field.kind == CXType_IncompleteArray;
                 if (binder.cursorSpelling(child).empty() ||
-                    field.kind == CXType_LongDouble ||
                     binder.lib_.clang_isConstQualifiedType(field) ||
                     binder.lib_.clang_isVolatileQualifiedType(field) ||
                     (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) ||

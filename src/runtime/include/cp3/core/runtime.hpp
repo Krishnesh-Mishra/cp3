@@ -22,6 +22,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <cfloat>
 #include <cstddef>
 #include <charconv>
 #include <cmath>
@@ -224,6 +226,73 @@ std::string toString(bool value);
 std::string toString(std::nullptr_t);   // -> "null"
 std::string toString(Undefined);        // -> "undefined"
 
+#if defined(__SIZEOF_FLOAT128__) || LDBL_MANT_DIG == 113
+#if defined(__SIZEOF_FLOAT128__)
+using F128 = __float128;
+extern "C" int quadmath_snprintf(char*, std::size_t, const char*, ...);
+extern "C" F128 strtoflt128(const char*, char**);
+#else
+using F128 = long double;
+#endif
+
+inline std::string toString(F128 value) {
+    if (value == 0) return "0";
+    if (value != value) return "NaN";
+    char text[128];
+#if defined(__SIZEOF_FLOAT128__)
+    const int length = quadmath_snprintf(text, sizeof(text), "%.36Qg", value);
+#else
+    const int length = std::snprintf(text, sizeof(text), "%.36Lg", value);
+#endif
+    if (length < 0 || length >= static_cast<int>(sizeof(text))) throw RangeError("cannot format f128");
+    const std::string result(text, static_cast<std::size_t>(length));
+    if (result == "inf") return "Infinity";
+    if (result == "-inf") return "-Infinity";
+    return result;
+}
+
+inline F128 parseF128(const std::string& text) {
+    char* end = nullptr;
+    errno = 0;
+#if defined(__SIZEOF_FLOAT128__)
+    const F128 value = strtoflt128(text.c_str(), &end);
+#else
+    const F128 value = std::strtold(text.c_str(), &end);
+#endif
+    if (end == text.c_str()) throw SyntaxError("invalid f128 value");
+    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r' || *end == '\f' || *end == '\v') ++end;
+    if (end != text.c_str() + text.size()) throw SyntaxError("invalid f128 value");
+    if (errno == ERANGE || !__builtin_isfinite(value)) throw RangeError("value is out of range for f128");
+    return value;
+}
+
+template <class Target>
+Target narrowF128(F128 value) {
+    if constexpr (std::numeric_limits<Target>::is_integer) {
+        constexpr int digits = std::numeric_limits<Target>::digits;
+        const F128 limit = static_cast<F128>(std::ldexp(1.0, digits));
+        const F128 minimum = std::numeric_limits<Target>::is_signed ? -limit : 0;
+        if (!(value >= minimum && value < limit)) throw RangeError("f128 value is out of range for integer");
+        const auto converted = static_cast<Target>(value);
+        if (static_cast<F128>(converted) != value) throw RangeError("f128 value is not an exact integer");
+        return converted;
+    } else {
+        const auto converted = static_cast<Target>(value);
+        if (__builtin_isfinite(value) && !std::isfinite(converted)) throw RangeError("f128 value is out of range");
+        return converted;
+    }
+}
+
+template <class Source>
+F128 widenF128(Source value) {
+    const auto converted = static_cast<F128>(value);
+    if constexpr (std::numeric_limits<Source>::is_integer && !std::is_same_v<Source, bool>) {
+        if (narrowF128<Source>(converted) != value) throw RangeError("integer is not exactly representable as f128");
+    }
+    return converted;
+}
+#endif
+
 // Integer formatting for the native numeric types: going through `double`
 // would lose precision above 2^53, so `parseTo(i64Value, string)` formats the
 // integer directly. The non-template overloads above stay preferred for
@@ -317,6 +386,9 @@ inline std::string addThousandsGrouping(const std::string& plain) {
 
 std::string toLocaleString(double value);
 std::string toLocaleString(float value);  // f32: shortest spelling, grouped
+#if defined(__SIZEOF_FLOAT128__) || LDBL_MANT_DIG == 113
+inline std::string toLocaleString(F128 value) { return addThousandsGrouping(toString(value)); }
+#endif
 
 // Native integers group their exact decimal spelling (never through
 // `double`, so u64/i64 above 2^53 keep every digit). The template mirrors

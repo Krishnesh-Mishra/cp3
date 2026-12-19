@@ -1396,6 +1396,23 @@ int buildWithToolchain(const BuildRequest& request) {
     if (!applyRequestNativeBindings(request, tc, layout, *nativeFlags)) {
         return kExitCompileError;
     }
+    if (programText.find("::cp3::runtime::F128") != std::string::npos ||
+        programText.find("::cp3::runtime::parseF128(") != std::string::npos ||
+        programText.find("::cp3::runtime::widenF128(") != std::string::npos) {
+        // GNU x86 targets use libquadmath for binary128 text conversion.
+        // Architectures whose long double is already binary128 use libc.
+        std::string triple;
+        for (const auto& flag : tc.targetFlags) {
+            if (flag.starts_with("--target=")) triple = flag.substr(9);
+        }
+        bool x86 = triple.find("x86_64") != std::string::npos || triple.find("i686") != std::string::npos;
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+        if (triple.empty()) x86 = true;
+#endif
+        if (x86) {
+            nativeFlags->link.push_back("-lquadmath");
+        }
+    }
 
     selectRuntimeSources(opt, layout, programText);
 

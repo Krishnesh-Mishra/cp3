@@ -1030,7 +1030,7 @@ bool Analyzer::detectTypeofNarrowing(Expr& cond, std::string& name, Type& type,
     else if (lit == "i8" || lit == "i16" || lit == "i32" || lit == "i64" ||
              lit == "i128" || lit == "isize" || lit == "u8" ||
              lit == "u16" || lit == "u32" || lit == "u64" ||
-             lit == "u128" || lit == "usize" || lit == "f32") {
+             lit == "u128" || lit == "usize" || lit == "f32" || lit == "f128") {
         prim = Type::native(lit);
     }
     else return false;

@@ -41,6 +41,7 @@ bool isArithmeticKind(CXTypeKind kind) {
         case CXType_Float:
         case CXType_Double:
         case CXType_LongDouble:
+        case CXType_Float128:
             return true;
         default:
             return false;
@@ -70,6 +71,8 @@ bool nativeArithmeticType(CXTypeKind kind, bool longIs64, Type& out,
         case CXType_UInt128: out = Type::native("u128"); cppOut = "unsigned __int128"; return true;
         case CXType_Float:  out = Type::native("f32"); cppOut = "float"; return true;
         case CXType_Double: out = Type::f64(); cppOut = "double"; return true;
+        case CXType_LongDouble: out = Type::native("f128"); cppOut = "long double"; return true;
+        case CXType_Float128: out = Type::native("f128"); cppOut = "__float128"; return true;
         default: return false;  // long double, int128, wchar_t, ... unmapped
     }
 }
@@ -278,10 +281,6 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
                         "' needs ownership metadata that beta one does not have";
         return mapped;
     }
-    if (canonical.kind == CXType_LongDouble) {
-        mapped.reason = "long double pointers require a conversion wrapper";
-        return mapped;
-    }
     const bool byte = plainChar || canonical.kind == CXType_SChar ||
                       canonical.kind == CXType_UChar;
     const bool writableInt32 = !readOnly && canonical.kind == CXType_Int &&
@@ -417,7 +416,7 @@ MappedType Binder::mapField(CXCursor cursor, CXType parent, std::size_t& arrayLe
         const auto element = lib_.clang_getCanonicalType(lib_.clang_getArrayElementType(field));
         const auto item = mapBuiltin(element);
         if (count <= 0 || !item.ok || item.type.isVoid() ||
-            element.kind == CXType_LongDouble || lib_.clang_isVolatileQualifiedType(element)) return mapped;
+            lib_.clang_isVolatileQualifiedType(element)) return mapped;
         mapped.ok = true;
         mapped.type = nativePointerType(item.type,
             item.cppType + (lib_.clang_isConstQualifiedType(element) ? " const" : ""), true);
@@ -427,7 +426,7 @@ MappedType Binder::mapField(CXCursor cursor, CXType parent, std::size_t& arrayLe
     if (field.kind == CXType_IncompleteArray) {
         const auto element = lib_.clang_getCanonicalType(lib_.clang_getArrayElementType(field));
         const auto item = mapBuiltin(element);
-        if (item.ok && !item.type.isVoid() && element.kind != CXType_LongDouble &&
+        if (item.ok && !item.type.isVoid() &&
             !lib_.clang_isVolatileQualifiedType(element)) {
             mapped.ok = true;
             mapped.type = nativePointerType(item.type,

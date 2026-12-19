@@ -1,0 +1,6 @@
+{
+  "binding": "layout",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "9007199254740993 f128 1\n2.625\ntrue true\n9007199254740993\nf128 value is not an exact integer\n"
+}

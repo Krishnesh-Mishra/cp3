@@ -1,0 +1,16 @@
+import native "layout" as sdk;
+import console from "std/console";
+
+const value: f128 = sdk.fixture_layout_precise();
+console.log(value, typeof value, sdk.fixture_layout_compare_extended(value));
+const decimal: f128 = 1.25;
+console.log(sdk.fixture_layout_extended(decimal));
+const precise = parseTo<f128>("9007199254740993.0000000000000001");
+const next: f128 = 9007199254740994;
+console.log(precise > value, precise < next);
+console.log(parseTo<i64>(value));
+try {
+  parseTo<i64>(precise);
+} catch (error) {
+  console.log(error.message);
+}

@@ -101,6 +101,10 @@ inline std::string typeOf(const std::variant<Ts...>& v) {
             return "f64";
         } else if constexpr (std::is_same_v<Held, float>) {
             return "f32";
+#if defined(__SIZEOF_FLOAT128__) || LDBL_MANT_DIG == 113
+        } else if constexpr (std::is_same_v<Held, F128>) {
+            return "f128";
+#endif
         } else if constexpr (std::is_same_v<Held, long double>) {
             return "f64";
         } else if constexpr (std::is_same_v<Held, std::int8_t>) {

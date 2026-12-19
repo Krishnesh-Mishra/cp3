@@ -33,6 +33,8 @@ size_t fixture_layout_copy_packet(const struct FixturePacket *packet,
 void fixture_layout_close_packet(struct FixturePacket *packet);
 
 long double fixture_layout_extended(long double input);
+long double fixture_layout_precise(void);
+int fixture_layout_compare_extended(long double input);
 
 struct FixtureCoordinates { int x; int y; };
 struct FixtureWindow {

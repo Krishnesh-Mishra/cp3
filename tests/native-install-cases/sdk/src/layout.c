@@ -50,6 +50,9 @@ long double fixture_layout_extended(long double input) {
     return input * 2.0L + 0.125L;
 }
 
+long double fixture_layout_precise(void) { return 9007199254740993.0L; }
+int fixture_layout_compare_extended(long double input) { return input == fixture_layout_precise(); }
+
 struct FixtureWindow fixture_layout_window(void) {
     static unsigned char pixels[] = {65, 66, 67};
     struct FixtureWindow window = {{3, 4}, {16, 32, 64}, pixels, sizeof(pixels)};
