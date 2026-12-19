@@ -97,7 +97,7 @@ def prepare_oracle(rapidjson, work):
     return destination
 
 
-def build(cxx, upstream, rapidjson, work, timeout, optimize):
+def build(cxx, upstream, rapidjson, work, timeout):
     vendor = ROOT / "vendor/third_party"
     including = [work, upstream/"src", prepare_oracle(rapidjson, work)]
     # Upstream resultfilename.h normally gets this tiny generated header
@@ -115,6 +115,7 @@ def build(cxx, upstream, rapidjson, work, timeout, optimize):
                 "#if defined(_WIN32) || defined(__CYGWIN__)\n#include <process.h>",
             "#ifdef _MSC_VER\n    int ret = _spawnv":
                 "#ifdef _WIN32\n    int ret = _spawnv",
+            "    BenchCodeSize(test, testJsons, fp);\n": "",
         }
         for before, after in replacements.items():
             if source.count(before) != 1:
@@ -127,9 +128,10 @@ def build(cxx, upstream, rapidjson, work, timeout, optimize):
               ROOT/"src/std/json/parse.cpp", vendor/"simdjson/src/simdjson.cpp"]
     inputs += [ROOT/"src/runtime/src/core"/name for name in ("runtime.cpp", "error.cpp", "cycle.cpp")]
     binary = work / ("bin/nativejson_release_x64.exe" if os.name == "nt" else "bin/nativejson_release_x64")
-    # Timing and correctness only. Upstream heap hooks do not measure process RSS.
-    args = [cxx, "-std=c++23", "-O3" if optimize else "-O0",
-            "-DNDEBUG", "-DUSE_MEMORYSTAT=0", "-pthread"]
+    # Verify the same optimized build that is timed. With MinGW at -O0,
+    # simdjson's AVX2 implementation can fault in its vector helpers.
+    args = [cxx, "-std=c++23", "-O3", "-DNDEBUG", "-DUSE_MEMORYSTAT=0",
+            "-DSIMDJSON_MINUS_ZERO_AS_FLOAT=1", "-pthread"]
     args += [f"-I{x}" for x in including] + [str(x) for x in inputs] + ["-o", str(binary)]
     (work / "build_command.json").write_text(json.dumps(args, indent=2)+"\n", encoding="utf-8")
     bounded(args, work, work/"build.log", timeout)
@@ -233,7 +235,7 @@ def execute(args):
                 if hashlib.sha256(destination.read_bytes()).hexdigest() != PIN["sha256"][name]:
                     raise ValueError(f"corpus file changed during staging: {name}")
         print(f"Raw output: {work}", flush=True)
-        binary = build(cxx, upstream, rapidjson, work, args.build_timeout, args.mode == "performance")
+        binary = build(cxx, upstream, rapidjson, work, args.build_timeout)
         precision = {name: integer_precision(work/"data"/name) for name in PIN["performance"]}
         observations = {"benchmark": NAME, "integer_precision": precision, "upstream": PIN["commit"], "oracle": PIN["rapidjson_commit"],
                         "host": platform.platform(),
@@ -280,7 +282,8 @@ def execute(args):
                 observations["performance_status"] = "withheld: regression/verification gate"
                 break
         (work/"summary.json").write_text(json.dumps(observations, indent=2)+"\n", encoding="utf-8")
-        record_receipt("nativejson-" + args.mode, observations)
+        if not args.no_record:
+            record_receipt("nativejson-" + args.mode, observations)
         return 0 if success else 1
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         (work/"not_a_result.txt").write_text(str(error)+"\n", encoding="utf-8")
@@ -298,6 +301,7 @@ def main():
                      help="acknowledge known integer precision differences in the timed corpus")
     cli.add_argument("--cxx", default=os.getenv("CXX", "clang++"))
     cli.add_argument("--output", type=Path, help="parent of a new isolated results directory")
+    cli.add_argument("--no-record", action="store_true", help="save results only in the isolated run directory")
     cli.add_argument("--timeout", type=float, default=120)
     cli.add_argument("--build-timeout", type=float, default=240)
     args = cli.parse_args()
