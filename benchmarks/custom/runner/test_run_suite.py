@@ -1,4 +1,5 @@
 import io
+import runpy
 import sys
 import subprocess
 import tempfile
@@ -47,6 +48,15 @@ class BenchmarkTrialsTest(unittest.TestCase):
         self.assertEqual((db["rps"], queries["rps"]), (20, 40))
         self.assertEqual((db["p50"], db["build_ms"], db["errors"]), (4, 12, 3))
         self.assertEqual((db["attempts"], db["successful_runs"], db["requests"]), (3, 3, 600))
+
+    def test_k6_throughput_counts_only_successful_requests(self):
+        metrics = {"http_reqs": {"count": 1000, "rate": 100},
+                   "http_req_failed": {"value": 0.25}}
+        for case in ("plain", "cache", "postgres"):
+            with self.subTest(case=case):
+                path = runner.BENCHMARKS / "industry" / "cases" / "tech-empower" / case / "runner.py"
+                parse = runpy.run_path(str(path))["_parse_k6_summary"]
+                self.assertEqual(parse({"metrics": metrics}, 10), (75, 750, 250))
 
     def test_invalid_flag_explains_options_in_both_launchers(self):
         for suite in ("custom", "industry"):

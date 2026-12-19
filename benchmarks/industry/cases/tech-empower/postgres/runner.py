@@ -1388,7 +1388,8 @@ def _parse_k6_summary(summary, seconds: float):
         except (TypeError, ValueError):
             failed = 0
     failed = max(0, min(failed, count))
-    return rps, count, failed
+    successful = count - failed
+    return rps * successful / count, successful, failed
 
 
 def _run_k6_load(port: int, seconds: float, concurrency: int,

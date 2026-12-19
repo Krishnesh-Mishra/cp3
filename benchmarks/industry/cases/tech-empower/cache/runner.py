@@ -62,6 +62,8 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import ExitStack
+from itertools import cycle
 from pathlib import Path
 
 try:
@@ -1073,9 +1075,9 @@ def _remove_container(name: str | None, created: bool) -> None:
     _stop_postgres(name, created)
 
 
-def _start_redis(_pending_created: list | None = None
-                 ) -> tuple[str | None, int | None, str | None, bool]:
-    """Returns (container_name, host_port, error, created_by_us).
+def _start_redis(port_count: int, _pending_created: list | None = None
+                 ) -> tuple[str | None, list[int], str | None, bool]:
+    """Returns (container_name, host_ports, error, created_by_us).
 
     Assumes the daemon was already ensured and the baseline running set
     captured by _start_postgres (called only after it succeeded), so the
@@ -1083,7 +1085,7 @@ def _start_redis(_pending_created: list | None = None
     """
     docker = shutil.which("docker")
     if not docker:
-        return None, None, "docker CLI not found on PATH", False
+        return None, [], "docker CLI not found on PATH", False
 
     suffix = "".join(
         secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4))
@@ -1093,35 +1095,39 @@ def _start_redis(_pending_created: list | None = None
         listing = subprocess.run([docker, "ps", "-a", "--format", "{{.Names}}"],
                                  capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return name, None, f"docker unavailable: {exc}", False
+        return name, [], f"docker unavailable: {exc}", False
     if listing.returncode != 0:
-        return name, None, f"docker unavailable: {_docker_diag(listing)}", False
+        return name, [], f"docker unavailable: {_docker_diag(listing)}", False
     existing = {line.strip() for line in (listing.stdout or "").splitlines()}
     if name in existing:
         # Abort: this name is not ours to remove.
-        return name, None, f"container name {name} already exists", False
+        return name, [], f"container name {name} already exists", False
 
     # From here the exact name is ours to remove. Register it before
     # creating anything so main()'s finally can still remove it if
     # Ctrl+C interrupts creation before this function returns.
     if _pending_created is not None:
         _pending_created.append((name, True))
-    redis_port = _free_port()
-    print(f"docker: starting {name} ({REDIS_CONTAINER_IMAGE}) on "
-          f"127.0.0.1:{redis_port}", file=sys.stderr, flush=True)
+    ports = []
     try:
+        with ExitStack() as reservations:
+            for _ in range(port_count):
+                listener = reservations.enter_context(socket.socket())
+                listener.bind(("127.0.0.1", 0))
+                ports.append(listener.getsockname()[1])
+        print(f"docker: starting {name} ({REDIS_CONTAINER_IMAGE}) with "
+              f"{len(ports)} loopback binding(s)", file=sys.stderr, flush=True)
+        bindings = [arg for port in ports for arg in ("-p", f"127.0.0.1:{port}:6379")]
         with benchlib.finish_docker_start():
             run = subprocess.run(
-                [docker, "run", "-d", "--name", name,
-                 "-p", f"127.0.0.1:{redis_port}:6379",
-                 REDIS_CONTAINER_IMAGE],
+                [docker, "run", "-d", "--name", name, *bindings, REDIS_CONTAINER_IMAGE],
                 capture_output=True, text=True, timeout=180,
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
                 start_new_session=os.name != "nt")
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return name, redis_port, f"docker run failed: {exc}", True
+        return name, ports, f"docker run failed: {exc}", True
     if run.returncode != 0:
-        return name, redis_port, f"docker run failed: {_docker_diag(run)}", True
+        return name, ports, f"docker run failed: {_docker_diag(run)}", True
     print(f"docker: created {name}", file=sys.stderr, flush=True)
 
     deadline = time.perf_counter() + READY_TIMEOUT_S
@@ -1136,11 +1142,11 @@ def _start_redis(_pending_created: list | None = None
             pass
         time.sleep(0.5)
     else:
-        return name, redis_port, (
+        return name, ports, (
             f"Redis in {name} not ready within {READY_TIMEOUT_S:g}s "
             f"(redis-cli PING)"), True
     print(f"docker: {name} ready", file=sys.stderr, flush=True)
-    return name, redis_port, None, True
+    return name, ports, None, True
 
 
 def _teardown_docker_daemon(
@@ -1457,7 +1463,8 @@ def _parse_k6_summary(summary, seconds: float):
         except (TypeError, ValueError):
             failed = 0
     failed = max(0, min(failed, count))
-    return rps, count, failed
+    successful = count - failed
+    return rps * successful / count, successful, failed
 
 
 def _run_k6_load(port: int, seconds: float, concurrency: int):
@@ -1823,7 +1830,7 @@ def main(argv: list[str] | None = None) -> int:
     container_name: str | None = None
     pg_port: int | None = None
     redis_name: str | None = None
-    redis_port: int | None = None
+    redis_port = cycle(())
     created = False
     redis_created = False
     docker_error: str | None = None
@@ -1840,8 +1847,13 @@ def main(argv: list[str] | None = None) -> int:
             # Second container, on the already-ensured daemon (baseline
             # already captured by _start_postgres); a Redis failure
             # degrades to the same build-only unavailable rows.
-            redis_name, redis_port, redis_error, redis_created = \
-                _start_redis(_pending_created=pending_created)
+            # Rotating the destination port on Windows keeps one trial's
+            # TIME_WAIT sockets from consuming the next trial's Redis ports.
+            # Every binding still reaches the same Redis dataset.
+            port_count = min(32, len(languages) * args.reps) if os.name == "nt" else 1
+            redis_name, ports, redis_error, redis_created = \
+                _start_redis(port_count, _pending_created=pending_created)
+            redis_port = cycle(ports)
             if redis_error is not None:
                 docker_error = redis_error
                 print(f"docker: unavailable/problem: {redis_error}",
@@ -1870,7 +1882,7 @@ def main(argv: list[str] | None = None) -> int:
                     [row] = benchlib.repeat_http_trials(
                         args.reps, lambda: [run_trial(
                             language, case_dir, args, row, make_argv,
-                            container_name or "", pg_port or 5432, redis_name, redis_port)])
+                            container_name or "", pg_port or 5432, redis_name, next(redis_port))])
             rows.append(row)
             if getattr(args, "selftest", False):
                 print(f"selftest {language}: rps={row.get('rps')} "
