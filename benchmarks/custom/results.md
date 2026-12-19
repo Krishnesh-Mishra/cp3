@@ -1307,6 +1307,26 @@ gate: BIG WARN (fix this): file-big: cp3 175 ms is 1.13x js (154 ms), tripwire 1
 ```
 <!-- test:file-big:end -->
 
+<!-- test:rolling-rank-window:start -->
+### rolling-rank-window
+_Updated 2026-12-19T16:46:24 by `python benchmarks/custom/runner/run_benchmark.py --only dsa-array/rolling-rank-window --reps 5 --cp3c C:\Users\Krishnesh\dev\cp3\build\windows-release\bin\cp3c.exe --results build/scratch/desktop-patch-rolling-quiet-1219`._
+
+```text
+  * rolling-rank-window  expected = 473258
+-248792 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  cp3         28.16    27.15   252.7  108.7       baseline      5.5      511
+  rust        41.07    38.70   418.9  145.5   1.46x slower      4.9      860
+  go          43.95    39.90   463.6  148.3   1.56x slower      6.2     1760
+  cpp         141.6    99.54   229.8   36.5   5.03x slower      3.9       21
+  java        339.7    323.8   372.1    5.3  12.06x slower     38.3        1
+  python      774.1    481.7   887.7   21.3  27.49x slower     11.5        -
+  js         1672.7   1637.1  1958.5    7.6  59.41x slower     38.4        -
+    +  output verified: 7/7 match oracle '473258\n-248792'
+```
+<!-- test:rolling-rank-window:end -->
+
 <!-- test:small-array-churn:start -->
 ### small-array-churn
 _Updated 2026-12-13T10:31:56 by `python benchmarks/runner/run_benchmark.py --only small-array-churn --reps 5`._
