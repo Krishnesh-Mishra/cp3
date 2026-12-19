@@ -4,6 +4,11 @@
   "defaultOpen": false,
   "pagesIndex": "index",
   "pages": [
-    "tech-empower"
+    "tech-empower",
+    "benchmarks-game",
+    "kostya",
+    "memtier",
+    "nativejson",
+    "wrk2"
   ]
 }

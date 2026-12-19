@@ -1,5 +1,5 @@
-// Dynamic Benchmarks pages: parses ../../benchmarks/custom/** (case READMEs)
-// and ../../benchmarks/results.md (latest-by-test sections) and (re)generates
+// Dynamic Benchmarks pages: parses benchmark case READMEs
+// and both suites' results.md (latest-by-test sections) and (re)generates
 // docs/content/benchmarks/**. Runs automatically at `npm run dev`
 // (scripts/dev.mjs also watches for changes) and at `npm run build`.
 // Only changed files are written, so unrelated edits do not dirty the tree.
@@ -10,9 +10,10 @@ import { fileURLToPath } from 'node:url';
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(siteDir, '..', '..');
 const BENCH = path.join(repoRoot, 'benchmarks');
-const SRC = path.join(BENCH, 'custom');
-const RESULTS_FILE = path.join(BENCH, 'results.md');
-const INDUSTRY_RESULTS_FILE = path.join(BENCH, 'industry', 'tech-empower', 'results.json');
+const SRC = path.join(BENCH, 'custom', 'cases');
+const INDUSTRY_SRC = path.join(BENCH, 'industry', 'cases');
+const RESULTS_FILE = path.join(BENCH, 'custom', 'results.md');
+const INDUSTRY_RESULTS_FILE = path.join(BENCH, 'industry', 'results.md');
 const OUT = path.join(repoRoot, 'docs', 'content', 'benchmarks');
 
 // Internal-only cases that must never appear anywhere on the site
@@ -42,7 +43,7 @@ function rewriteLinks(seg) {
   return seg.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, bang, label, target) => {
     if (bang === '!') return label;
     if (/^(https?:\/\/|mailto:|#|\/)/.test(target)) return m;
-    if (target.includes('results.md')) return '`benchmarks/results.md`';
+    if (target.includes('results.md')) return '`benchmarks/custom/results.md`';
     return label;
   });
 }
@@ -121,8 +122,8 @@ function frontmatter(title, desc) {
   return fm + '---\n';
 }
 
-function parseResults() {
-  const text = fs.existsSync(RESULTS_FILE) ? fs.readFileSync(RESULTS_FILE, 'utf8') : '';
+function parseResults(file = RESULTS_FILE) {
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const sections = new Map();
   const re = /<!-- test:([A-Za-z0-9-]+):start -->([\s\S]*?)<!-- test:\1:end -->/g;
   let m;
@@ -292,19 +293,18 @@ function aggregate(list) {
 
 function resultsBody(name, sections) {
   const sec = sections.get(name);
-  if (sec == null) return 'No recorded result for this case is present in `benchmarks/results.md`.';
+  if (sec == null) return 'No recorded result for this case is present in `benchmarks/custom/results.md`.';
   const body = sanitize(sec.split('\n').filter((l) => !l.startsWith('### ')).join('\n')).trim();
-  return body || 'No recorded result for this case is present in `benchmarks/results.md`.';
+  return body || 'No recorded result for this case is present in `benchmarks/custom/results.md`.';
 }
 
-// TechEmpower industry results (benchmarks/industry/tech-empower/results.json):
+// TechEmpower industry results (benchmarks/industry/results.md):
 // recorded full-run rows parsed from the runner RESULT lines. The generator
 // inlines them into the generated TechEmpower pages under
 // industry/tech-empower/ (IndustryResults on the combined chapter page,
 // IndustryDetailResults on the per-case detail pages, like CaseResults for
 // custom cases) and summarises the charted rows into benchmark-data.json for
-// the hand-written Overview industry page. The industry/ umbrella landing
-// (industry/index.mdx) is hand-written and is never generated or deleted here.
+// the overview page. The industry landing page uses the same parsed rows.
 const INDUSTRY_LANG_LABELS = {
   cp3: 'CP3',
   cpp: 'C++',
@@ -323,12 +323,29 @@ function industryLangLabel(lang) {
 }
 
 function parseIndustryResults() {
-  try {
-    if (!fs.existsSync(INDUSTRY_RESULTS_FILE)) return null;
-    return JSON.parse(fs.readFileSync(INDUSTRY_RESULTS_FILE, 'utf8'));
-  } catch {
-    return null;
+  const sections = parseResults(INDUSTRY_RESULTS_FILE);
+  const cases = {};
+  const numeric = new Set(['rps', 'requests', 'errors', 'p50_ms', 'p95_ms', 'boot_ms',
+    'peak_rss_mb', 'binary_kb', 'build_ms', 'attempts', 'successful_runs']);
+  for (const name of ['plain', 'postgres', 'cache']) {
+    const body = sections.get(`tech-empower-${name}`);
+    if (!body) continue;
+    const meta = body.match(/^Load: (.*); duration: ([\d.]+)s; concurrency: (\d+)$/m);
+    const lines = body.split(/\r?\n/).filter(line => line.startsWith('|'));
+    if (!meta || lines.length < 3) continue;
+    const cells = line => line.slice(1, -1).split('|').map(cell => cell.trim());
+    const headers = cells(lines[0]);
+    const rows = lines.slice(2).map(line => Object.fromEntries(cells(line).map((cell, index) => {
+      const field = headers[index];
+      return [field, cell === '-' ? null : numeric.has(field) ? Number(cell) : cell];
+    })));
+    cases[name] = { task: `tech-empower/${name}`, rows,
+      load: { method: meta[1], duration_seconds: Number(meta[2]), concurrency: Number(meta[3]) } };
   }
+  const loads = Object.values(cases).map(c => c.load);
+  const load = loads.length && loads.every(l => JSON.stringify(l) === JSON.stringify(loads[0]))
+    ? loads[0] : null;
+  return Object.keys(cases).length ? { cases, load } : null;
 }
 
 function industryRowForPage(r) {
@@ -444,7 +461,7 @@ export function generateBenchmarks() {
         desc = firstPara(raw);
       } else {
         const entries = fs.readdirSync(path.join(catDir, caseName)).sort().join(', ');
-        body = `This case has no README in the repository. The case directory (\`benchmarks/custom/${cat}/${caseName}/\`) contains: ${entries}.`;
+        body = `This case has no README in the repository. The case directory (\`benchmarks/custom/cases/${cat}/${caseName}/\`) contains: ${entries}.`;
       }
       if (sections.has(caseName)) withResults++; else noResults.push(caseName);
       const rows = parseCaseRows(sections.get(caseName));
@@ -565,10 +582,10 @@ export function generateBenchmarks() {
   put('00-overview.md', frontmatter('Benchmarks', 'Benchmark cases and recorded results for CP3 and comparison languages.')
     + 'This section publishes benchmark cases and their recorded results.\n\n'
     + '## Custom Benchmarks\n\n'
-    + 'Custom Benchmarks are the benchmark cases maintained in this repository, grouped by category. Each case page reproduces the case README, followed by the latest recorded result for that case from `benchmarks/results.md`.\n\n'
+    + 'Custom Benchmarks are the benchmark cases maintained in this repository, grouped by category. Each case page reproduces the case README, followed by the latest recorded result for that case from `benchmarks/custom/results.md`.\n\n'
     + '[Custom Benchmarks](./custom/index.md)\n\n'
     + '## Industry Standard Benchmarks\n\n'
-    + 'Industry Standard Benchmarks publish TechEmpower FrameworkBenchmarks-style results recorded in this repository (plain, PostgreSQL, and cache cases), with per-case and per-route throughput charts and tables.\n\n'
+    + 'Industry Standard Benchmarks publish the recorded results of industry benchmark suites, including TechEmpower FrameworkBenchmarks-style throughput charts and tables.\n\n'
     + '[Industry Standard Benchmarks](./industry/index.md)\n');
   put('meta.json', JSON.stringify({
     title: 'Benchmarks', description: 'Benchmark cases and recorded results',
@@ -576,12 +593,8 @@ export function generateBenchmarks() {
     pages: ['overview', 'custom', 'industry'],
   }, null, 2) + '\n');
 
-  // Industry Standard Benchmarks is an umbrella for multiple industry
-  // suites: its landing page (industry/index.mdx) is hand-written and must
-  // never be generated, overwritten, or deleted here, so future suites can
-  // be added as siblings under industry/. This generator owns only the
-  // TechEmpower suite under industry/tech-empower/: its combined chapter
-  // page plus the Plain / PostgreSQL / Cache detail pages.
+  // Generate the industry landing page and TechEmpower detail pages from
+  // the same recorded Markdown rows.
   if (industry?.cases) {
     const pageRows = (rows) => JSON.stringify(rows.map(industryRowForPage));
     const plainRows = industry.cases.plain?.rows ?? [];
@@ -590,12 +603,13 @@ export function generateBenchmarks() {
     const pgRouteRows = (route) => pgRows.filter((r) => r.route === route);
     const pgRoutePath = (route) => pgRouteRows(route)[0]?.path ?? `/${route}`;
     const load = industry.load ?? {};
-    const loadMethod = load.method ?? 'k6';
+    const loadMethod = load.method ?? 'recorded';
     const loadDuration = load.duration_seconds ?? '';
     const loadConcurrency = load.concurrency ?? '';
     const failedPg = pgRows.filter((r) => r.status === 'failed');
     const failedLangs = [...new Set(failedPg.map((r) => industryLangLabel(r.language)))];
-    const methodNote = `All rps values are the runners' computed requests per second from a ${loadMethod} load run (${loadDuration}s at ${loadConcurrency} concurrent clients, as recorded in \`results.json\`). Plain throughput uses \`/plaintext\`; PostgreSQL throughput is per route (\`${pgRoutePath('db')}\`, \`${pgRoutePath('queries')}\`, \`${pgRoutePath('fortunes')}\`, \`${pgRoutePath('updates')}\`); cache throughput uses \`${cacheRows[0]?.path ?? '/cached-queries'}\`. Only error-free rows are charted. RAM is the recorded \`peak_rss_mb\`; \`binary_kb\` and \`build_ms\` are shown as recorded and render as not recorded where the run did not capture them.`;
+    const settings = industry.load ? `${loadMethod}, ${loadDuration}s, ${loadConcurrency} concurrent clients` : Object.entries(industry.cases).map(([name, c]) => `${name}: ${c.load.method}, ${c.load.duration_seconds}s, ${c.load.concurrency} concurrent clients`).join('; ');
+    const methodNote = `All rps values are the runners' computed requests per second (${settings}, as recorded in \`results.md\`). Plain throughput uses \`/plaintext\`; PostgreSQL throughput is per route (\`${pgRoutePath('db')}\`, \`${pgRoutePath('queries')}\`, \`${pgRoutePath('fortunes')}\`, \`${pgRoutePath('updates')}\`); cache throughput uses \`${cacheRows[0]?.path ?? '/cached-queries'}\`. Only error-free rows are charted. RAM is the recorded \`peak_rss_mb\`; \`binary_kb\` and \`build_ms\` are shown as recorded and render as not recorded where the run did not capture them.`;
     const failedPgNote = failedPg.length
       ? `Note: ${failedLangs.join(', ')} PostgreSQL rows are excluded from the throughput charts in this run — those routes failed (see the tables above, where they are shown as failed with their recorded requests and errors), so no throughput is charted for them rather than presenting failed requests as results.\n\n`
       : '';
@@ -603,7 +617,7 @@ export function generateBenchmarks() {
     // TechEmpower chapter page: the combined page (basic charts/tables).
     let teBody = frontmatter('TechEmpower', 'TechEmpower industry-standard benchmark results (plain, PostgreSQL, and cache cases).')
       + 'import { IndustryResults } from "@/components/benchmark-industry";\n\n'
-      + 'These pages publish TechEmpower FrameworkBenchmarks-style results recorded in this repository, split by backing store into three cases. Each case below reproduces a short summary of its case README (see `benchmarks/industry/tech-empower/` in the repository), followed by the chart and table for the latest recorded full run in `benchmarks/industry/tech-empower/results.json`. Detailed per-case pages with the full recorded metrics are available for [Plain](./plain.mdx), [PostgreSQL](./postgres.mdx), and [Cache](./cache.mdx).\n\n'
+      + 'These pages publish TechEmpower FrameworkBenchmarks-style results recorded in this repository, split by backing store into three cases. Each case below reproduces a short summary of its case README (see `benchmarks/industry/cases/tech-empower/` in the repository), followed by the chart and table for the latest recorded results in `benchmarks/industry/results.md`. Detailed per-case pages with the full recorded metrics are available for [Plain](./plain.mdx), [PostgreSQL](./postgres.mdx), and [Cache](./cache.mdx).\n\n'
       + '## Plain — no database\n\n'
       + 'The plain case serves only the two database-free routes: `GET /plaintext` returns exactly `Hello, World!` and `GET /json` returns the JSON greeting object. There is no database in this case. Throughput is measured on `/plaintext`.\n\n'
       + `<IndustryResults data={${pageRows(plainRows)}} />\n\n`
@@ -622,12 +636,19 @@ export function generateBenchmarks() {
       + 'Detailed per-case results: [Plain](./plain.mdx), [PostgreSQL](./postgres.mdx), and [Cache](./cache.mdx).\n\n'
       + 'Custom benchmark cases are available under [Custom Benchmarks](../../custom/index.md).\n';
     put(path.join('industry', 'tech-empower', 'index.mdx'), teBody);
+    const landing = teBody.replace('title: "TechEmpower"', 'title: "Industry Standard Benchmarks"')
+      .replaceAll('./plain.mdx', './tech-empower/plain.mdx')
+      .replaceAll('./postgres.mdx', './tech-empower/postgres.mdx')
+      .replaceAll('./cache.mdx', './tech-empower/cache.mdx')
+      .replaceAll('../../custom/index.md', '../custom/index.md');
+    put(path.join('industry', 'index.mdx'), landing);
+
 
     // Plain detail page: full metrics for every recorded plain entry.
     const plainBody = frontmatter('Plain', 'TechEmpower Plain case: full recorded metrics per entry.')
       + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
       + 'The plain case serves only the two database-free routes: `GET /plaintext` returns exactly `Hello, World!` and `GET /json` returns the JSON greeting object. There is no database in this case. Throughput is measured on `/plaintext`.\n\n'
-      + `The detailed table below lists all ${plainRows.length} recorded entries with every recorded metric: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded full run in \`benchmarks/industry/tech-empower/results.json\`.\n\n`
+      + `The detailed table below lists all ${plainRows.length} recorded entries with every recorded metric: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded results in \`benchmarks/industry/results.md\`.\n\n`
       + `<IndustryDetailResults data={${pageRows(plainRows)}} />\n\n`
       + '## Method\n\n'
       + `${methodNote}\n\n`
@@ -637,7 +658,7 @@ export function generateBenchmarks() {
     // PostgreSQL detail page: full metrics per route.
     let pgBody = frontmatter('PostgreSQL', 'TechEmpower PostgreSQL case: full recorded metrics per route.')
       + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
-      + 'The PostgreSQL case serves the database-backed routes from a seeded PostgreSQL database: `/db` returns one random world, `/queries` returns N random worlds, `/fortunes` returns the sorted fortune table, and `/updates` persists new random values before returning them. Each route is measured separately, and the detailed tables below list every recorded entry per route with all recorded metrics: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded full run in `benchmarks/industry/tech-empower/results.json`.\n\n';
+      + 'The PostgreSQL case serves the database-backed routes from a seeded PostgreSQL database: `/db` returns one random world, `/queries` returns N random worlds, `/fortunes` returns the sorted fortune table, and `/updates` persists new random values before returning them. Each route is measured separately, and the detailed tables below list every recorded entry per route with all recorded metrics: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded results in `benchmarks/industry/results.md`.\n\n';
     for (const route of ['db', 'queries', 'fortunes', 'updates']) {
       pgBody += `## ${pgRoutePath(route)}\n\n`;
       pgBody += `<IndustryDetailResults data={${pageRows(pgRouteRows(route))}} />\n\n`;
@@ -652,7 +673,7 @@ export function generateBenchmarks() {
     const cacheBody = frontmatter('Cache', 'TechEmpower Cache case: full recorded metrics per entry.')
       + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
       + 'The cache case serves `GET /cached-queries` from Redis, falling back to PostgreSQL on a cache miss and populating Redis with the fetched row. Throughput is measured on the cached-queries route at the query count recorded in the table path.\n\n'
-      + `The detailed table below lists all ${cacheRows.length} recorded entries with every recorded metric: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded full run in \`benchmarks/industry/tech-empower/results.json\`.\n\n`
+      + `The detailed table below lists all ${cacheRows.length} recorded entries with every recorded metric: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded results in \`benchmarks/industry/results.md\`.\n\n`
       + `<IndustryDetailResults data={${pageRows(cacheRows)}} />\n\n`
       + '## Method\n\n'
       + `${methodNote}\n\n`
@@ -668,14 +689,48 @@ export function generateBenchmarks() {
       pagesIndex: 'index', pages: ['tech-empower'],
     }, null, 2) + '\n');
   } else {
-    // No recorded TechEmpower run: leave the hand-written industry umbrella
-    // untouched and emit no TechEmpower pages (the stale cleanup below removes
-    // any previously generated ones under industry/tech-empower/).
+    // No recorded TechEmpower run: the industry landing still lists the other suites.
     put(path.join('industry', 'meta.json'), JSON.stringify({
       title: 'Industry Standard Benchmarks', root: true, defaultOpen: false,
       pagesIndex: 'index', pages: [],
     }, null, 2) + '\n');
   }
+
+  const extraSuites = {
+    'benchmarks-game': 'Computer Language Benchmarks Game',
+    kostya: "Kostya's Benchmarks",
+    memtier: 'Redis memtier',
+    nativejson: 'Native JSON Benchmark',
+    wrk2: 'wrk2',
+  };
+  const industrySections = parseResults(INDUSTRY_RESULTS_FILE);
+  const extraPages = [];
+  const suiteDirs = fs.existsSync(INDUSTRY_SRC)
+    ? fs.readdirSync(INDUSTRY_SRC, { withFileTypes: true })
+      .filter(e => e.isDirectory() && e.name !== 'tech-empower').map(e => e.name).sort()
+    : [];
+  for (const name of suiteDirs) {
+    const readme = findReadme(path.join(INDUSTRY_SRC, name));
+    if (!readme) continue;
+    const raw = fs.readFileSync(readme, 'utf8');
+    const title = extraSuites[name] ?? raw.match(/^# (.+)$/m)?.[1] ?? name;
+    extraSuites[name] = title;
+    const entries = [...industrySections].filter(([key]) => key === name || key.startsWith(name + '-'));
+    const result = entries.length ? entries.map(([, body]) => sanitize(body.trim())).join('\n\n')
+      : 'No result has been recorded in `benchmarks/industry/results.md` yet.';
+    put(path.join('industry', name + '.mdx'), frontmatter(title, title + ' benchmark')
+      + sanitize(dropFirstH1(raw)) + '\n\n## Latest results\n\n' + result + '\n');
+    extraPages.push(name);
+  }
+  put(path.join('industry', 'meta.json'), JSON.stringify({
+    title: 'Industry Standard Benchmarks', root: true, defaultOpen: false,
+    pagesIndex: 'index', pages: [...(industry?.cases ? ['tech-empower'] : []), ...extraPages],
+  }, null, 2) + '\n');
+  const rootPage = path.join(OUT, 'industry', 'index.mdx');
+  const existingLanding = files.get(rootPage) ?? frontmatter('Industry Standard Benchmarks', 'Industry benchmarks');
+  put(path.join('industry', 'index.mdx'), existingLanding
+    + '\n## Other industry benchmarks\n\n'
+    + extraPages.map(name => `- [${extraSuites[name]}](./${name}.mdx)`).join('\n') + '\n');
 
   // write only changed files; delete stale generated files
   let written = 0;
@@ -699,9 +754,7 @@ export function generateBenchmarks() {
   };
   const customOut = path.join(OUT, 'custom');
   if (fs.existsSync(customOut)) walkGenerated(customOut);
-  // Stale cleanup is scoped to the generated TechEmpower suite only. The
-  // hand-written industry umbrella (industry/index.mdx and industry/meta.json
-  // siblings for future suites) is never a deletion target here.
+  // Remove stale generated pages for the TechEmpower chapter.
   const techEmpowerOut = path.join(OUT, 'industry', 'tech-empower');
   if (fs.existsSync(techEmpowerOut)) walkGenerated(techEmpowerOut);
   return { cases: caseCount, withResults, noResults, written, removed };
@@ -732,8 +785,14 @@ export function watchBenchmarks(onRegen) {
       if (relevant(filename)) trigger();
     }));
   }
-  if (fs.existsSync(RESULTS_FILE)) {
-    watchers.push(fs.watch(RESULTS_FILE, () => trigger()));
+  const customDir = path.dirname(RESULTS_FILE);
+  watchers.push(fs.watch(customDir, (_event, filename) => {
+    if (!filename || filename === path.basename(RESULTS_FILE)) trigger();
+  }));
+  if (fs.existsSync(INDUSTRY_SRC)) {
+    watchers.push(fs.watch(INDUSTRY_SRC, { recursive: true }, (_event, filename) => {
+      if (relevant(filename)) trigger();
+    }));
   }
   const industryDir = path.dirname(INDUSTRY_RESULTS_FILE);
   if (fs.existsSync(industryDir)) {

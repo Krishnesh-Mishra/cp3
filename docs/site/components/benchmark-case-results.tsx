@@ -6,7 +6,7 @@ import styles from './benchmark-case-results.module.css';
 
 // Injected into every generated benchmark case page (see
 // scripts/generate-benchmarks.mjs): rows are parsed from the latest recorded
-// result in benchmarks/results.md at generation time, so charts/table always
+// result in benchmarks/custom/results.md at generation time, so charts/table always
 // match the raw result block below them. Timing metrics (Median/Best/P50/
 // P95) share one grouped chart with equal values collapsed to a single bar;
 // RSS gets its own chart titled "Max RAM Consumption". CV%, binary size,

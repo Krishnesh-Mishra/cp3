@@ -3,7 +3,7 @@ import { XkcdBar, XkcdPie } from './benchmark-charts';
 
 // Hand-written Overview pages (docs/content/benchmarks/overview/**) render
 // these components; every number comes from benchmark-data.json, regenerated
-// from benchmarks/results.md on each `npm run dev` / `npm run build`.
+// from benchmarks/custom/results.md on each `npm run dev` / `npm run build`.
 
 interface CaseBrief {
   name: string;
@@ -459,7 +459,7 @@ export function IndustryReport() {
         </p>
       )}
       <p className="mt-6 text-xs text-fd-muted-foreground">
-        Figures are computed from <code>benchmarks/industry/tech-empower/results.json</code> when the documentation is built
+        Figures are computed from <code>benchmarks/industry/results.md</code> when the documentation is built
         or the development server starts
         {ind.load
           ? `; rps is the runners' computed throughput from a ${ind.load.method} run of ${ind.load.duration_seconds}s at concurrency ${ind.load.concurrency}`
@@ -501,7 +501,7 @@ export function BenchmarkReport({ scope }: { scope: string }) {
         </>
       )}
       <p className="mt-6 text-xs text-fd-muted-foreground">
-        Figures are computed from <code>benchmarks/results.md</code> when the documentation is built or the
+        Figures are computed from <code>benchmarks/custom/results.md</code> when the documentation is built or the
         development server starts. Each case page under Custom Benchmarks shows the recorded result for that
         case.
       </p>

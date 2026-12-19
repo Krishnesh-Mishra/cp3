@@ -6,7 +6,7 @@ import styles from './benchmark-case-results.module.css';
 
 // TechEmpower industry-benchmark charts/tables, injected into the generated
 // industry pages (see scripts/generate-benchmarks.mjs). Rows are inlined from
-// benchmarks/industry/tech-empower/results.json at generation time, so the
+// benchmarks/industry/results.md at generation time, so the
 // chart/table always match that recorded full run. Visual language mirrors
 // benchmark-case-results.tsx (CaseResults): square bars, gray context series
 // with CP3 in the blue accent, CP3 row highlighted in the table. Only
