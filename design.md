@@ -40,6 +40,7 @@ redis/
 | `package.json` | Tracked | Author's configuration and requirements. |
 | `lock.json` | Tracked | Exact resolved graph, sources and integrity. |
 | `src/` | Tracked | Author's source code. |
+| `native/` | Tracked | Author-maintained C/C++ source projects, headers and build configuration. |
 | `.cp3/native/` | Tracked | Installed native SDK and generated bindings for every supported target. |
 | `.cp3/packages/embedded/` | Tracked | Local or private dependency snapshots needed to restore the project. |
 | `.cp3/packages/reference/` | Ignored | Downloadable packages restored from the lock. |
@@ -57,6 +58,7 @@ After cloning, a project install verifies the committed SDKs and embedded snapsh
 | `lock.json` | Installer | Resolved package graph, exact versions, installation modes, source identity, integrity and native SDK snapshots. |
 | `cp3pak.json` | Packer | Published package metadata, native binding names and dependencies that must be obtained externally. |
 | `native.json` | Native SDK installer | Common native interface configuration and available target SDKs. |
+| `native/<binding>/native-project.json` | Author / native initializer | Build configuration for an author-maintained native source project. |
 
 The author works with `package.json`. CP3 generates the other manifests. Generated schema revision fields allow CP3 to recognize and migrate previous formats. The revision numbers used here are proposed successors to the existing formats.
 
@@ -392,6 +394,82 @@ A native binding lives inside the package that installed it, under `.cp3/native/
 
 A multi-platform SDK exposes one consistent public CP3 interface. The author can install SDK variants for several targets in one operation or add them individually. Each variant uses the actual target's library artifacts and suitable SDK/toolchain environment.
 
+### Authoring a native library from source
+
+CP3 supports two ways to populate its package-owned native binding directory. `cp3 native-install` imports an existing SDK or supported header. The proposed `cp3 init-native` workflow initializes a C/C++ source project within the owning CP3 project, then lets the CP3 build compile it and generate the same installed SDK and binding metadata. Both routes ultimately use the existing native import mechanism and package distribution rules.
+
+The interactive initializer asks for the binding name, optional description, starter language (C or C++) and initial target (the current compiler target by default). It creates the conventional source files and a compact native project manifest. It adds the binding name to the CP3 project's `package.json` and records its source origin in the root lock. It must reject a name already occupied by another binding in that project and preserve existing source files. Initialization records a pending source project, with validated target entries and artifact integrity added after successful compilation and installation. A non-interactive form can accept the same fields.
+
+```text
+redis/
+├── package.json
+├── lock.json
+├── src/
+│   └── index.cp3
+├── native/
+│   └── redis/
+│       ├── native-project.json
+│       ├── include/
+│       │   └── redis.h
+│       └── src/
+│           └── redis.cpp
+└── .cp3/
+    └── native/
+        └── redis/
+            ├── native.json
+            ├── index.cp3
+            ├── include/
+            └── targets/
+```
+
+The root `native/` directory contains editable source projects. Their generated SDK snapshots are installed under `.cp3/native/` and follow the same ownership, platform validation and Git tracking rules as imported SDKs. Temporary objects and generated build files go under `.cp3/build/` or `.cp3/cache/`.
+
+For a simple source project, `native-project.json` can be as small as the following example. The project and binding name are derived from the directory name; public header paths are relative to `include/`.
+
+```json
+{
+  "description": "Native Redis client implementation",
+  "headers": ["redis.h"],
+  "targets": ["x86_64-w64-mingw32", "x86_64-unknown-linux-gnu"]
+}
+```
+
+By convention, CP3 builds C and C++ implementation files under `src/` according to their extensions, using its selected native toolchain and supported language standards. The initializer supplies an ordinary public header and implementation, with C-compatible exports (including `extern "C"` guards for C++) when appropriate. CP3 generates or configures public symbol exports for the target. The default native build output is a shared library to support owner-specific loading; an author can explicitly select static linkage when appropriate. Native functions use the existing C/C++ interop support, including its supported C++ declarations and explicit adapters for unsupported API shapes. An authored source project needs no additional Python or shell script for the conventional build.
+
+For advanced projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and a list of required native bindings from the same owning CP3 project (for example Hiredis). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph. Complex external build systems, such as CMake, can be supported through an explicit build backend and declared outputs; keep the ordinary built-in build path available. The initial scope is conventional C/C++ libraries and their existing supported native interfaces.
+
+#### Build and lock lifecycle
+
+- `cp3 init-native` scaffolds the source project and records its binding. The first CP3 build compiles it for the selected target, discovers the public header declarations, validates the generated binding and installs the resulting SDK. Imported SDKs continue to use the `native-install` path.
+- Subsequent builds use a fingerprint of the source files, public and private headers, compile-affecting build configuration, selected target, toolchain/ABI, and resolved native dependencies. Reuse a verified compiled variant while its inputs match. Rebuild and regenerate binding metadata when those inputs change. Merely adding another desired target does not invalidate an existing compatible build.
+- The `native-project.json` target list represents the targets the author intends to publish. Authors can add target variants and build them individually with the appropriate toolchains. The installed `native.json` describes validated variants, and the root lock records each successful build's input fingerprint and snapshot integrity. A source change invalidates outdated target builds; stale binaries are excluded from supported-target reporting and publication until refreshed. A failed build does not replace the last verified SDK snapshot.
+- The native source origin and exact project-relative path are kept in the root lock, including the input fingerprint and integrity for each successfully installed target. A pending source project can have an empty validated target list. The generated package manifest exposes the binding name, while the published SDK contains the compiled targets and binding metadata. Ordinary consumers use these validated artifacts without compiling the author's C/C++ source or needing its original build scripts.
+- Before packing, verify the declared target set against current source inputs and the common CP3 interface. Build missing or stale variants when the corresponding toolchains are available; otherwise report which targets must be built. A source edit that deliberately changes the public API establishes a new common interface; regenerate the bindings for every desired target and compare the newly built interfaces. Publication cannot silently include a stale variant after a source edit. An author may deliberately change the declared target list before repacking.
+
+For an authored binding, the following illustrates the `root.native.redis` record in the existing lock model after a successful target build. These records are generated by CP3.
+
+```json
+{
+  "version": "1.0.0",
+  "origin": {
+    "kind": "source",
+    "path": "native/redis"
+  },
+  "targets": ["x86_64-w64-mingw32"],
+  "builds": {
+    "x86_64-w64-mingw32": {
+      "inputFingerprint": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "integrity": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+    }
+  },
+  "integrity": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+}
+```
+
+This lock entry describes a library whose Windows variant has completed; any additional declared target must still be built before a multi-target publication. The SDK version can inherit the owning project version unless the author explicitly defines a separate native library version. Use atomic staging for generated target variants so a partially completed native build cannot replace a previously verified binding.
+
+### Installed SDK layout
+
 ```text
 .cp3/native/hiredis/
 ├── native.json
@@ -549,6 +627,10 @@ Update the package CLI, compiler module resolver, type and symbol identities, in
 | Finite cross-version relationship and genuine cycle | Finite chain succeeds; cycle is rejected during resolution. |
 | Interrupted installation | Recover a consistent prior or completed project resolution. |
 | Multi-target SDK | One CP3 interface builds and runs with the appropriate target library. |
+| Initialize and build a conventional C or C++ native project | Source, registration and lock origin are created; the normal build compiles and installs a native binding that can be imported through the current native mechanism. |
+| Edit a native project and build again | Source or configuration changes invalidate the affected cache; only current validated targets are advertised or packed. |
+| Native source project uses another native binding | The source build follows its declared native dependency, matching target and ABI; missing variants or cycles are diagnosed. |
+| Install an authored native package from its release | Consumer obtains validated compiled SDKs and bindings without rebuilding the original source project. |
 | Install native-backed or pure CP3 packages | Report the native-backed package's effective supported OS/architecture/ABI targets, including transitive dependencies. Pure CP3 packages retain the ordinary success message. |
 | Native target sets differ between dependencies | Advertise only their intersection, explain any host mismatch, and reject a graph with no common target. |
 | Target SDK exposes incompatible API | Adding it fails without replacing the existing binding. |
