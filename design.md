@@ -41,6 +41,7 @@ redis/
 | `lock.json` | Tracked | Exact resolved graph, sources and integrity. |
 | `src/` | Tracked | Author's source code. |
 | `native/` | Tracked | Author-maintained C/C++ source projects, headers and build configuration. |
+| `native/<binding>/out/` | Ignored | External compiler output before CP3 imports a validated SDK snapshot. |
 | `.cp3/native/` | Tracked | Installed native SDK and generated bindings for every supported target. |
 | `.cp3/packages/embedded/` | Tracked | Local or private dependency snapshots needed to restore the project. |
 | `.cp3/packages/reference/` | Ignored | Downloadable packages restored from the lock. |
@@ -58,7 +59,7 @@ After cloning, a project install verifies the committed SDKs and embedded snapsh
 | `lock.json` | Installer | Resolved package graph, exact versions, installation modes, source identity, integrity and native SDK snapshots. |
 | `cp3pak.json` | Packer | Published package metadata, native binding names and dependencies that must be obtained externally. |
 | `native.json` | Native SDK installer | Common native interface configuration and available target SDKs. |
-| `native/<binding>/native-project.json` | Author / native initializer | Build configuration for an author-maintained native source project. |
+| `native/<binding>/native-project.json` | Author / native initializer | Build mode, source distribution, development watching and configuration for an author-maintained native source project. |
 
 The author works with `package.json`. CP3 generates the other manifests. Generated schema revision fields allow CP3 to recognize and migrate previous formats. The revision numbers used here are proposed successors to the existing formats.
 
@@ -284,7 +285,7 @@ redis.cp3pak
                 └── src/
 ```
 
-Package the declared source, required assets, native bindings and embedded snapshots. Exclude the reference store, generated outputs, caches, temporary files and author-specific metadata or credentials. Validate the package entry point and paths before publication.
+Package the declared CP3 source, required assets, native bindings and embedded snapshots. For authored native libraries, include their source when the binding's `bundleSource` choice permits it and include compiled variants according to the distribution policy in section 8. Exclude the reference store, unvalidated external outputs, generated build outputs, temporary files and author-specific metadata or credentials. Validate the package entry point and paths before publication.
 
 ## 7. Consumer project
 
@@ -396,9 +397,17 @@ A multi-platform SDK exposes one consistent public CP3 interface. The author can
 
 ### Authoring a native library from source
 
-CP3 supports two ways to populate its package-owned native binding directory. `cp3 native-install` imports an existing SDK or supported header. The proposed `cp3 init-native` workflow initializes a C/C++ source project within the owning CP3 project, then lets the CP3 build compile it and generate the same installed SDK and binding metadata. Both routes ultimately use the existing native import mechanism and package distribution rules.
+CP3 supports two ways to populate its package-owned native binding directory. `cp3 native-install` imports an existing SDK or supported header. The proposed `cp3 init-native` workflow initializes a C/C++ source project within the owning CP3 project. CP3 can compile these sources itself or import the output produced by the author's external build tools. Both routes generate the same installed SDK and binding metadata and use the existing native import mechanism and package distribution rules.
 
-The interactive initializer asks for the binding name, optional description, starter language (C or C++) and initial target (the current compiler target by default). It creates the conventional source files and a compact native project manifest. It adds the binding name to the CP3 project's `package.json` and records its source origin in the root lock. It must reject a name already occupied by another binding in that project and preserve existing source files. Initialization records a pending source project, with validated target entries and artifact integrity added after successful compilation and installation. A non-interactive form can accept the same fields.
+The interactive initializer asks for:
+
+1. Binding name and optional description.
+2. Starter language (C or C++) and initial target (the current compiler target by default).
+3. Build mode (CP3-managed or external compiler/build system).
+4. Whether to include the native C/C++ source in the published package. Including source enables portable consumer-side builds when the selected build mode and dependencies permit them.
+5. Whether `cp3 dev` should watch this native project (No, recommended default; Yes enables native rebuild or output-import watching). Native compilation may extend development restart times despite incremental caching.
+
+The initializer creates conventional source files and a compact native project manifest. It adds the binding name to `package.json` and its source origin and build mode to the root lock. Reject a name already occupied by another binding and preserve existing source files. Initialization records a pending source project; validated target entries and integrity are added after successful compilation or import. A non-interactive form can accept the same fields.
 
 ```text
 redis/
@@ -429,6 +438,9 @@ For a simple source project, `native-project.json` can be as small as the follow
 ```json
 {
   "description": "Native Redis client implementation",
+  "buildMode": "cp3",
+  "watchUnderDev": false,
+  "bundleSource": true,
   "headers": ["redis.h"],
   "targets": ["x86_64-w64-mingw32", "x86_64-unknown-linux-gnu"]
 }
@@ -436,15 +448,41 @@ For a simple source project, `native-project.json` can be as small as the follow
 
 By convention, CP3 builds C and C++ implementation files under `src/` according to their extensions, using its selected native toolchain and supported language standards. The initializer supplies an ordinary public header and implementation, with C-compatible exports (including `extern "C"` guards for C++) when appropriate. CP3 generates or configures public symbol exports for the target. The default native build output is a shared library to support owner-specific loading; an author can explicitly select static linkage when appropriate. Native functions use the existing C/C++ interop support, including its supported C++ declarations and explicit adapters for unsupported API shapes. An authored source project needs no additional Python or shell script for the conventional build.
 
-For advanced projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and a list of required native bindings from the same owning CP3 project (for example Hiredis). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph. Complex external build systems, such as CMake, can be supported through an explicit build backend and declared outputs; keep the ordinary built-in build path available. The initial scope is conventional C/C++ libraries and their existing supported native interfaces.
+For advanced CP3-managed projects, the source manifest can specify explicit source lists, private include paths, language standards, compiler definitions, linkage, system library names and required native bindings from the same owning CP3 project (for example Hiredis). Resolve those bindings by their declared names and selected target instead of linking every installed library. Validate their ABI and native build dependency graph.
+
+#### External compiler and build system
+
+An author who chooses external mode receives an additional `out/` directory in the native source project. They may use CMake, Ninja, Make, their own compiler invocation or another build tool. CP3 does not require a particular external build system; the author is responsible for producing a completed SDK for the selected target in the output directory. For example:
+
+```text
+native/redis/
+├── native-project.json
+├── include/redis.h
+├── src/redis.cpp
+└── out/
+    ├── x86_64-w64-mingw32/
+    │   ├── lib/
+    │   └── runtime/
+    └── x86_64-unknown-linux-gnu/
+        ├── lib/
+        └── runtime/
+```
+
+Public headers come from the declared common `include/` directory, with optional target configuration headers in the target output. A normal CP3 build in external mode discovers the completed target output, validates its binary architecture, links, runtime files and public header bindings using the same SDK import pipeline, and stages it under `.cp3/native/<binding>/`. Keep the output tree Git-ignored; the validated installed SDK snapshot follows the usual native tracking rules. Ambiguous outputs require an explicit selection of link and runtime libraries. An author may supply any additional build files needed by the external tool and configure its output paths accordingly.
+
+For an externally built project, the author controls source-to-binary correctness. CP3 records the source and artifact fingerprints when importing a completed output and checks the public interface and ABI. If source inputs subsequently change, the old output is stale until the author produces or explicitly revalidates a complete output. External builds may finish at different times; watch mode must import completed output sets rather than individual partially written libraries. A normal build after the external tool has finished may import the output directly. A portable external-build recipe for automatic consumer compilation is an optional future extension; the base workflow assumes the external tool is invoked by its user.
+
+#### Development watching
+
+On entry to `cp3 dev`, ensure the required native variant is available. With `watchUnderDev: false`, changes in the native source tree do not initiate a development rebuild; a deliberate build or restart is needed to activate source changes. Continue to use the last verified generated binding in the running development process. With `watchUnderDev: true`, watch compile-affecting source, headers and configuration for CP3-managed builds, debounce changes, use the incremental native cache, and restart the CP3 development process only after the new SDK and bindings validate. In external mode, watch completed output sets and import them; the author continues to invoke their selected external build tool. This preference applies to the project's own editable native source; a published dependency's watch preference does not launch a watcher in the consuming application. Generated artifacts must not trigger repeated rebuilds. Preserve the existing valid SDK and application on a failed native rebuild.
 
 #### Build and lock lifecycle
 
-- `cp3 init-native` scaffolds the source project and records its binding. The first CP3 build compiles it for the selected target, discovers the public header declarations, validates the generated binding and installs the resulting SDK. Imported SDKs continue to use the `native-install` path.
+- `cp3 init-native` scaffolds the source project and records its binding. The first CP3 build compiles it (CP3 mode) or imports completed `out/<target>/` artifacts (external mode), discovers the public header declarations, validates the generated binding and installs the resulting SDK. Imported SDKs continue to use the `native-install` path.
 - Subsequent builds use a fingerprint of the source files, public and private headers, compile-affecting build configuration, selected target, toolchain/ABI, and resolved native dependencies. Reuse a verified compiled variant while its inputs match. Rebuild and regenerate binding metadata when those inputs change. Merely adding another desired target does not invalidate an existing compatible build.
-- The `native-project.json` target list represents the targets the author intends to publish. Authors can add target variants and build them individually with the appropriate toolchains. The installed `native.json` describes validated variants, and the root lock records each successful build's input fingerprint and snapshot integrity. A source change invalidates outdated target builds; stale binaries are excluded from supported-target reporting and publication until refreshed. A failed build does not replace the last verified SDK snapshot.
-- The native source origin and exact project-relative path are kept in the root lock, including the input fingerprint and integrity for each successfully installed target. A pending source project can have an empty validated target list. The generated package manifest exposes the binding name, while the published SDK contains the compiled targets and binding metadata. Ordinary consumers use these validated artifacts without compiling the author's C/C++ source or needing its original build scripts.
-- Before packing, verify the declared target set against current source inputs and the common CP3 interface. Build missing or stale variants when the corresponding toolchains are available; otherwise report which targets must be built. A source edit that deliberately changes the public API establishes a new common interface; regenerate the bindings for every desired target and compare the newly built interfaces. Publication cannot silently include a stale variant after a source edit. An author may deliberately change the declared target list before repacking.
+- The `native-project.json` target list identifies author-selected targets. The installed `native.json` describes validated variants, and the root lock records each successful build or import's input fingerprint and snapshot integrity. Source changes invalidate outdated target builds; stale binaries are excluded from supported-target reporting and publication until refreshed. For a source-bundled package, additional targets can be built by consumers when the source and its requirements support them. A failed build does not replace the last verified SDK snapshot.
+- Keep the native source origin, project-relative path, build mode and per-target input fingerprints and integrity in the root lock. A pending source project can have an empty validated target list. `native-project.json` records the author's source, development and build choices; the lock records the actual resolutions and validated outputs.
+- Before packing, check the common interface and the integrity of every precompiled variant to be included. Build missing or stale requested cache variants when the appropriate CP3-managed toolchains are available; for external mode, require a completed output from the author. A public API change establishes a new common interface and invalidates the previously generated target bindings until rebuilt. Binary-only publication requires all advertised targets to have current verified artifacts. Source-bundled publication can defer other target builds to the consumer.
 
 For an authored binding, the following illustrates the `root.native.redis` record in the existing lock model after a successful target build. These records are generated by CP3.
 
@@ -453,7 +491,8 @@ For an authored binding, the following illustrates the `root.native.redis` recor
   "version": "1.0.0",
   "origin": {
     "kind": "source",
-    "path": "native/redis"
+    "path": "native/redis",
+    "buildMode": "cp3"
   },
   "targets": ["x86_64-w64-mingw32"],
   "builds": {
@@ -466,7 +505,23 @@ For an authored binding, the following illustrates the `root.native.redis` recor
 }
 ```
 
-This lock entry describes a library whose Windows variant has completed; any additional declared target must still be built before a multi-target publication. The SDK version can inherit the owning project version unless the author explicitly defines a separate native library version. Use atomic staging for generated target variants so a partially completed native build cannot replace a previously verified binding.
+This lock entry describes a library whose Windows variant has completed. Other targets may be compiled by the author or, if source is bundled, subsequently by a consumer. The SDK version can inherit the owning project version unless the author explicitly defines a separate native library version. Use atomic staging for generated target variants so a partially completed native build cannot replace a previously verified binding.
+
+#### Source distribution and binary caching
+
+| Author's choice | Published files | Consumer behavior |
+| --- | --- | --- |
+| `bundleSource: true`, no binary cache requested | Native source project, build configuration, common headers and public CP3 binding | Build the required target from source and cache the derived SDK locally. |
+| `bundleSource: true`, selected binary caches | Same source plus current verified compiled SDK variants for the selected targets | Reuse a compatible cached variant, or build from the bundled source for another target. |
+| `bundleSource: false` | Validated compiled variants, common headers and generated bindings | Use a matching compiled SDK. Other targets are unavailable until the author publishes a compatible variant in a new release. |
+
+Use the existing `package.json` setting `build.cacheBinary` to select optional precompiled variants for source-bundled native projects. `true` selects the current platform, an array such as `["windows-x64", "linux-x64"]` selects specific OS/architecture platforms, and `false` or omission leaves compilation to the consumer. Resolve the selected platform to the exact compatible ABI/toolchain target and record the full target identity and fingerprints for every cached SDK. A native library published without source must carry its verified compiled variants regardless of this cache setting; those are required native payloads.
+
+The current CP3 source package packer accepts `build.cacheBinary` but intentionally ignores it for source package archives. This design requires extending that configuration to native-source SDK variants; it must not assume existing packaged-binary cache behavior works already. See [current packer](src/cli/src/commands/pkg/pack.cpp) and [cacheBinary parser](src/cli/src/pkg/cache/cache_binary.cpp).
+
+For source distribution, include `native/<binding>/native-project.json`, the required headers, source files and declared build inputs in the published package. Retain common native interface metadata produced from at least one verified author build. Exclude the unvalidated `out/` directory and temporary build products. Generated `native.json` identifies the bundled source project by its owning-package-relative path and build mode. Separately record the targets validated by the author and the compiled variants actually included; the `targets` library records describe only included binaries. On consumer compilation, reuse a verified compatible precompiled target when present, otherwise build from the bundled source under the consumer's project cache. Key derived native results by the owning artifact, source/build fingerprints, target and toolchain ABI. Derived caches must not modify immutable release artifacts or the resolved artifact hashes in the root lock.
+
+For an external source project, the bundled source is available to the consumer, but the external builder still needs to produce its required `out/<target>/` files when no matching binary is present. CP3 can materialize that source into a writable project-cache workspace for the selected target and report the workspace and required output path. The consumer builds there using the external tool, then CP3 imports and validates the results. Keep the original referenced or embedded package content intact. CP3-managed source projects can rebuild automatically. Native source files and build configuration are covered by the containing package integrity; consumers must also have the required compiler, SDK and native dependencies for a successful source build.
 
 ### Installed SDK layout
 
@@ -533,13 +588,13 @@ When adding an SDK target:
 
 Cross-compiling or parsing a Windows or Linux SDK from a different host requires the target's SDK and toolchain environment. The target-specific runtime integration tests must also execute using the appropriate OS and architecture. [Clang cross-compilation guidance](https://clang.llvm.org/docs/CrossCompilation.html) describes target selection.
 
-The package archive carries one portable set of validated SDK targets. The compiler selects the requested build target and stages its required runtime files, verifying ABI compatibility with the actual toolchain. If the selected target is missing from any required binding, report its owning package, binding and required target. Initial releases use a single multi-target package artifact. A later extension may support separately pinned and verified target-specific assets, without changing the package identity model.
+The package archive carries validated SDK targets, native source when configured, or both. The compiler selects the requested build target, builds a bundled source variant where required and permitted, and stages its required runtime files, verifying ABI compatibility with the actual toolchain. If a binary-only binding lacks the selected target or a source build cannot produce it, report its owning package, binding and required target. Initial releases use a single multi-target package artifact. A later extension may support separately pinned and verified target-specific assets, without changing the package identity model.
 
 ### Platform information on installation
 
 For a successful package installation, CP3 examines that package's complete resolved dependency graph, including its embedded packages and transitive references. A pure CP3 package with no native dependencies can use the ordinary success message. When a package or any of its dependencies owns a required native binding, the success message also lists the supported build targets.
 
-For a native-backed package, compute its effective supported targets as the intersection of the validated target sets of all required native bindings in its resolved closure. Each entry identifies the operating system, processor architecture and relevant ABI/toolchain environment. Listing each available SDK's targets independently could advertise a combination that cannot build the entire package.
+For a package using binary-only native bindings, compute its effective supported targets as the intersection of their validated target sets across the resolved closure. Each entry identifies the operating system, processor architecture and relevant ABI/toolchain environment. Listing each available SDK's targets independently could advertise a combination that cannot build the entire package.
 
 For example:
 
@@ -550,7 +605,15 @@ Supported platforms:
   Linux   x86-64 (GNU)
 ```
 
-Report the targets in a stable order, using their full target identifiers when needed to distinguish ABI variants. A package can be installed on a host outside its target set for cross-platform development. In this case, explain that the host is outside the supported targets; builds still require a compatible selected target and toolchain. If the resolved closure has no common supported target, fail the installation with the conflicting bindings and target sets. When adding a dependency narrows the application's effective supported target set, also show the resulting application targets. Advertised support is based on validated SDK metadata and does not imply runtime tests have been executed on every target by the current host.
+Report targets in a stable order with full target identifiers when needed to distinguish ABI variants. A package can be installed on a host outside its compiled target set for cross-platform development. Explain the host mismatch and whether a source build is available. For source-bundled bindings, distinguish included precompiled targets from additional potentially buildable targets. An author-validated target can be identified as such even when it is packaged as source only. Other target support requires actual source compilation and validation; source availability alone cannot guarantee compatibility. The same limits apply to the package's transitive dependencies. If the package includes external-mode source, indicate that a compatible external build is required when no matching binary is present.
+
+```text
+Installed redis@1.0.0
+Precompiled targets: Windows x86-64 (MinGW)
+Native source available: additional targets build on demand
+```
+
+When calculating the entire application's potential targets, intersect hard binary-only constraints across the dependency graph. A source-bundled dependency may compile additional targets within those constraints; listed precompiled targets are an optimization rather than a hard limit. Reject a graph if its required binary-only bindings have no common target. Report newly narrowed platform support when adding dependencies. Advertised support is based on validated SDK metadata and does not imply runtime tests have been executed on every target by the current host.
 
 ### Native library conflicts
 
@@ -630,9 +693,12 @@ Update the package CLI, compiler module resolver, type and symbol identities, in
 | Initialize and build a conventional C or C++ native project | Source, registration and lock origin are created; the normal build compiles and installs a native binding that can be imported through the current native mechanism. |
 | Edit a native project and build again | Source or configuration changes invalidate the affected cache; only current validated targets are advertised or packed. |
 | Native source project uses another native binding | The source build follows its declared native dependency, matching target and ABI; missing variants or cycles are diagnosed. |
-| Install an authored native package from its release | Consumer obtains validated compiled SDKs and bindings without rebuilding the original source project. |
+| Install an authored native binary-only package | Consumer obtains validated compiled SDKs and bindings; unsupported target requests fail. |
+| Install a source-bundled native package | Consumer reuses a matching precompiled variant when available and otherwise builds a compatible target from the bundled source. |
+| Native source watching enabled or disabled | Disabled is the default; enabled rebuilds or imports validated SDKs incrementally and restarts the dev process once per successful change. |
+| External native build backend | Import only completed target output sets. Missing, invalid or stale outputs are diagnosed, and prior validated SDKs survive failures. |
 | Install native-backed or pure CP3 packages | Report the native-backed package's effective supported OS/architecture/ABI targets, including transitive dependencies. Pure CP3 packages retain the ordinary success message. |
-| Native target sets differ between dependencies | Advertise only their intersection, explain any host mismatch, and reject a graph with no common target. |
+| Binary-only native target sets differ between dependencies | Advertise only their intersection, explain any host mismatch, and reject a graph with no common target. Source-bundled dependencies can attempt additional builds within those constraints. |
 | Target SDK exposes incompatible API | Adding it fails without replacing the existing binding. |
 | Conflicting native library names | Correct independent loads in supported cases, clear build failure for unresolved conflicts. |
 | Legacy lock, archive and SDK | Supported packages migrate or load with documented compatibility behavior. |
