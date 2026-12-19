@@ -940,6 +940,7 @@ private:
     // --- state ----------------------------------------------------------------
     DiagnosticSink& sink_;
     SemaResult& out_;
+    const std::vector<SourceSpan>* docComments_ = nullptr;
     CompileOptions options_;
     const ImportedBindings* imports_ = nullptr;
     std::vector<std::unordered_map<std::string, Binding>> scopes_;

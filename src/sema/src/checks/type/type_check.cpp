@@ -1554,6 +1554,8 @@ void Analyzer::addPropertySignature(std::vector<Field>& fields, bool& open,
         return;
     }
     Type ft = ps.type ? resolveType(*ps.type) : Type::unknown();
+    publishDoc(ps.nodeId, ps.span);
+    if (ps.key) setType(*ps.key, ft);
     fields.push_back(Field{name, ft, ps.optional});
 }
 
@@ -1575,8 +1577,10 @@ void Analyzer::addMethodSignature(std::vector<Field>& fields, bool& open,
     }
     Type ret = ms.returnType ? resolveType(*ms.returnType) : Type::unknown();
     leaveClassTypeParams(savedTypes);
-    fields.push_back(Field{name, Type::function(std::move(params), ret),
-                           ms.optional});
+    Type method = Type::function(std::move(params), ret);
+    publishDoc(ms.nodeId, ms.span);
+    if (ms.key) setType(*ms.key, method);
+    fields.push_back(Field{name, std::move(method), ms.optional});
 }
 
 std::string Analyzer::keyName(Expr* key) const {

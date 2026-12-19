@@ -118,6 +118,7 @@ void Analyzer::reportMemberMiss(const std::string& receiver,
 // Analyzer - top-level orchestration
 // =============================================================================
 void Analyzer::run(Program& program) {
+    docComments_ = &program.docComments;
     pushScope();
     declareBuiltins();
     pushScope();

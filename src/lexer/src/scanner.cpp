@@ -77,7 +77,7 @@ TokenStream Scanner::run() {
     eof.span = SourceManager::makeSpan(&file_, end, end);
     eof.precededByNewline = pendingNewline_;
     tokens_.push_back(std::move(eof));
-    return TokenStream(std::move(tokens_));
+    return TokenStream(std::move(tokens_), std::move(docComments_));
 }
 
 char Scanner::peek(std::size_t k) const noexcept {
@@ -181,8 +181,12 @@ void Scanner::skipTrivia() {
             continue;
         }
         if (c == '/' && i_ + 1 < n_ && text_[i_ + 1] == '/') {
+            const auto start = static_cast<std::uint32_t>(i_);
             i_ += 2;
             while (i_ < n_ && !isLineTermAt(i_)) ++i_;
+            if (i_ - start >= 3 && text_[start + 2] == '/') {
+                docComments_.push_back(span(start, static_cast<std::uint32_t>(i_)));
+            }
             continue;
         }
         if (c == '/' && i_ + 1 < n_ && text_[i_ + 1] == '*') {
@@ -210,6 +214,9 @@ void Scanner::skipBlockComment(bool& newline) {
     if (!closed) {
         errorAt(diagcode::kUnterminatedComment, cs, static_cast<std::uint32_t>(i_),
                 "unterminated block comment");
+    }
+    if (i_ - cs >= 3 && text_[cs + 2] == '*') {
+        docComments_.push_back(span(cs, static_cast<std::uint32_t>(i_)));
     }
 }
 

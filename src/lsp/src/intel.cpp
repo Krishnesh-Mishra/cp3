@@ -82,6 +82,11 @@ Json completionItemJson(const CompletionCandidate& candidate,
     Json item = jsonObject();
     item.set("label", jsonString(candidate.label));
     item.set("kind", jsonInt(candidate.kind));
+    if (candidate.deprecated) {
+        Json tags = jsonArray();
+        tags.push(jsonInt(1));  // CompletionItemTag.Deprecated
+        item.set("tags", std::move(tags));
+    }
     // Preserve the compiler's ranking: locals first, then imports and module
     // names, then keywords. Without sortText VS Code alphabetizes the list.
     std::string sortText = std::to_string(priority);

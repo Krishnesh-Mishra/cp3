@@ -28,6 +28,7 @@
 
 #include "detail/core/commands.hpp"
 #include "detail/lsp/lsp_intel.hpp"
+#include "detail/lsp/lsp_intel_docs.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/toolchain/pipeline.hpp"
 
@@ -94,14 +95,12 @@ std::vector<lsp::RawDiagnostic> collectDiagnostics(
 // diagnostics are handed back as data instead of being rendered.
 std::vector<lsp::RawDiagnostic> checkTextOnce(const std::string& path,
                                               const std::string& text) {
-    SourceManager sources;
-    SourceFile* file = sources.addFile(path, text);
-    if (file == nullptr) return {};
+    AnalyzedDocument document;
+    document.file = document.sources.addFile(path, text);
+    if (document.file == nullptr) return {};
     CollectingDiagnosticSink sink;
-    const std::unique_ptr<ModuleGraph> graph = loadModuleGraph(sources, *file, sink);
-    SemaResult sema;
-    std::unordered_map<std::uint32_t, SemaResult> unitSemas;
-    CompilationUnit* entry = graph != nullptr ? graph->entry() : nullptr;
+    document.graph = loadModuleGraph(document.sources, *document.file, sink);
+    if (document.graph) document.entry = document.graph->entry();
     CompileOptions compile;
     compile.editorDiagnostics = true;
     std::filesystem::path root;
@@ -115,14 +114,16 @@ std::vector<lsp::RawDiagnostic> checkTextOnce(const std::string& path,
         std::string perfErr;
         (void)allowPerfCostForRoot(root, compile.allowPerfCost, perfErr);
     }
-    if (graph != nullptr) compile.nativeBindings = graph->nativeBindings();
-    if (entry != nullptr && entry->ast != nullptr) {
+    if (document.graph) compile.nativeBindings = document.graph->nativeBindings();
+    if (document.entry && document.entry->ast) {
         // The same wiring `cp3c check` applies: analyze every reachable unit
         // in dependency order with the import bindings between units, so the
         // entry gets the import-scoped diagnostics the batch check emits.
-        analyzeProgramGraph(*graph, sema, unitSemas, sink, compile);
+        analyzeProgramGraph(*document.graph, document.sema, document.unitSemas, sink, compile);
     }
-    return collectDiagnostics(*file, sink.diagnostics());
+    auto diagnostics = collectDiagnostics(*document.file, sink.diagnostics());
+    appendDeprecatedUses(document, diagnostics);
+    return diagnostics;
 }
 
 lsp::RawDiagnostic internalError(const std::string& what) {

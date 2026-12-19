@@ -532,7 +532,7 @@ std::vector<lsp::CompletionCandidate> knownReceiverCandidates(
                              ? (namespaceName.empty() ? 2 : 3)
                              : 5;
         candidate.documentation = completionMemberDoc(
-            document, namespaceName, receiverType, name);
+            namespaceName, receiverType, name);
         result.push_back(std::move(candidate));
     }
     return result;
@@ -634,7 +634,7 @@ std::vector<lsp::CompletionCandidate> sourceShapeCandidates(
         candidate.label = name;
         candidate.kind = 5;
         candidate.documentation = completionMemberDoc(
-            document, namespaceName, receiverType, name);
+            namespaceName, receiverType, name);
         result.push_back(std::move(candidate));
     }
     return result;
@@ -866,8 +866,7 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
         // shows instead of the internal placeholder label.
         candidate.detail = isPlaceholderType(*type) ? "" : describe(*type);
         candidate.documentation =
-            completionMemberDoc(document, namespaceName, receiverType,
-                                names[i]);
+            completionMemberDoc(namespaceName, receiverType, names[i]);
         candidates.push_back(std::move(candidate));
     }
     if (candidates.empty()) {

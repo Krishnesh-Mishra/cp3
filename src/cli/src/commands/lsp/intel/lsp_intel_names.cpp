@@ -65,13 +65,14 @@ void appendNamed(std::vector<lsp::CompletionCandidate>& out,
 // empty string, and the editor shows the detail line alone.
 void appendNamed(std::vector<lsp::CompletionCandidate>& out,
                  const std::string& name, int kind, const std::string& detail,
-                 const std::string& documentation) {
+                 const std::string& documentation, bool deprecated = false) {
     if (name.empty() || hasLabel(out, name)) return;
     lsp::CompletionCandidate candidate;
     candidate.label = name;
     candidate.kind = kind;
     candidate.detail = detail;
     candidate.documentation = documentation;
+    candidate.deprecated = deprecated;
     out.push_back(std::move(candidate));
 }
 
@@ -528,17 +529,30 @@ std::string typeDetail(const SemaResult& sema, std::uint32_t nodeId,
     return describe(*type);
 }
 
-void appendImportCandidates(const ImportDeclaration& import,
+void appendDeclarationCandidate(const AnalyzedDocument& document,
+                                std::vector<lsp::CompletionCandidate>& out,
+                                const std::string& name, int kind,
+                                const std::string& detail, const DocComment* doc) {
+    const std::size_t size = out.size();
+    appendNamed(out, name, kind, detail);
+    if (doc != nullptr && out.size() != size) applyCompletionDoc(out.back(), *doc, document);
+}
+
+void appendImportCandidates(const AnalyzedDocument& document,
+                            const ImportDeclaration& import,
                             std::vector<lsp::CompletionCandidate>& out) {
     const std::string detail = "imported from \"" + import.source + "\"";
-    appendNamed(out, import.defaultBinding, 6, detail);  // Variable
-    appendNamed(out, import.namespaceBinding, 9, detail);  // Module
-    appendNamed(out, import.alias, 6, detail);
+    const auto appendBinding = [&](const std::string& name) {
+        if (name.empty() || hasLabel(out, name)) return;
+        appendDeclarationCandidate(document, out, name, 6, detail,
+                                   importedDocCommentOf(document, name));
+    };
+    appendBinding(import.defaultBinding);
+    appendNamed(out, import.namespaceBinding, 9, detail);
+    appendBinding(import.alias);
     for (const ImportSpecifierPtr& specifier : import.specifiers) {
         if (specifier == nullptr) continue;
-        const std::string& local =
-            specifier->local.empty() ? specifier->imported : specifier->local;
-        appendNamed(out, local, 6, detail);
+        appendBinding(specifier->local.empty() ? specifier->imported : specifier->local);
     }
 }
 
@@ -551,11 +565,11 @@ void appendVariableDeclaration(const AnalyzedDocument& document,
     for (const VariableDeclaratorPtr& declarator : declaration.declarations) {
         if (declarator == nullptr || declarator->id == nullptr) continue;
         if (declarator->id->kind != NodeKind::Identifier) continue;
-        appendNamed(out, static_cast<const Identifier&>(*declarator->id).name,
+        appendDeclarationCandidate(document, out, static_cast<const Identifier&>(*declarator->id).name,
                     isConst ? 21 : 6,
                     typeDetail(document.sema, declarator->id->nodeId,
                                isConst ? "const" : "let"),
-                    docCommentFor(document, declarator->nodeId));
+                    declarationDoc(document, *declarator));
     }
 }
 
@@ -568,39 +582,39 @@ void appendStatementCandidates(const AnalyzedDocument& document,
             if (typesOnly) return;
             const auto& declaration =
                 static_cast<const FunctionDeclaration&>(statement);
-            appendNamed(out, declaration.name, 3,
+            appendDeclarationCandidate(document, out, declaration.name, 3,
                         typeDetail(document.sema, statement.nodeId, "function"),
-                        docCommentFor(document, statement.nodeId));
+                        declarationDoc(document, statement));
             return;
         }
         case NodeKind::ClassDeclaration: {
             const auto& declaration = static_cast<const ClassDeclaration&>(statement);
-            appendNamed(out, declaration.name, 7,
+            appendDeclarationCandidate(document, out, declaration.name, 7,
                         typeDetail(document.sema, statement.nodeId, "class"),
-                        docCommentFor(document, statement.nodeId));
+                        declarationDoc(document, statement));
             return;
         }
         case NodeKind::InterfaceDeclaration: {
             const auto& declaration =
                 static_cast<const InterfaceDeclaration&>(statement);
-            appendNamed(out, declaration.name, 8,
+            appendDeclarationCandidate(document, out, declaration.name, 8,
                         typeDetail(document.sema, statement.nodeId, "interface"),
-                        docCommentFor(document, statement.nodeId));
+                        declarationDoc(document, statement));
             return;
         }
         case NodeKind::EnumDeclaration: {
             const auto& declaration = static_cast<const EnumDeclaration&>(statement);
-            appendNamed(out, declaration.name, 13,
+            appendDeclarationCandidate(document, out, declaration.name, 13,
                         typeDetail(document.sema, statement.nodeId, "enum"),
-                        docCommentFor(document, statement.nodeId));
+                        declarationDoc(document, statement));
             return;
         }
         case NodeKind::TypeAliasDeclaration: {
             const auto& declaration =
                 static_cast<const TypeAliasDeclaration&>(statement);
-            appendNamed(out, declaration.name, 22,
+            appendDeclarationCandidate(document, out, declaration.name, 22,
                         typeDetail(document.sema, statement.nodeId, "type"),
-                        docCommentFor(document, statement.nodeId));
+                        declarationDoc(document, statement));
             return;
         }
         case NodeKind::VariableDeclaration:
@@ -610,7 +624,7 @@ void appendStatementCandidates(const AnalyzedDocument& document,
             return;
         case NodeKind::ImportDeclaration:
             if (typesOnly) return;
-            appendImportCandidates(static_cast<const ImportDeclaration&>(statement),
+            appendImportCandidates(document, static_cast<const ImportDeclaration&>(statement),
                                    out);
             return;
         case NodeKind::ExportDeclaration: {
@@ -645,7 +659,7 @@ void appendImportedCandidates(const AnalyzedDocument& document,
         if (statement == nullptr || !statement->span.valid()) continue;
         if (statement->span.file != document.file) continue;  // prelude tail
         if (statement->kind != NodeKind::ImportDeclaration) continue;
-        appendImportCandidates(static_cast<const ImportDeclaration&>(*statement),
+        appendImportCandidates(document, static_cast<const ImportDeclaration&>(*statement),
                                out);
     }
 }
@@ -681,16 +695,20 @@ void appendImportedTypeCandidates(
             if (!hit || !hit->declaration) return;
             switch (hit->declaration->kind) {
                 case NodeKind::ClassDeclaration:
-                    appendNamed(out, local, 5, "imported class");
+                    appendDeclarationCandidate(document, out, local, 5, "imported class",
+                                               declarationDoc(document, *hit->declaration));
                     break;
                 case NodeKind::InterfaceDeclaration:
-                    appendNamed(out, local, 11, "imported interface");
+                    appendDeclarationCandidate(document, out, local, 11, "imported interface",
+                                               declarationDoc(document, *hit->declaration));
                     break;
                 case NodeKind::EnumDeclaration:
-                    appendNamed(out, local, 10, "imported enum");
+                    appendDeclarationCandidate(document, out, local, 10, "imported enum",
+                                               declarationDoc(document, *hit->declaration));
                     break;
                 case NodeKind::TypeAliasDeclaration:
-                    appendNamed(out, local, 23, "imported type alias");
+                    appendDeclarationCandidate(document, out, local, 23, "imported type alias",
+                                               declarationDoc(document, *hit->declaration));
                     break;
                 default:
                     break;
@@ -1094,7 +1112,7 @@ std::vector<lsp::CompletionCandidate> generalCandidates(
          scopeCandidates(document, position, offset)) {
         if (typesOnly && !namesAType(candidate.kind)) continue;
         appendNamed(candidates, candidate.label, candidate.kind,
-                    candidate.detail, candidate.documentation);
+                    candidate.detail, candidate.documentation, candidate.deprecated);
     }
     // 2. The names the file imports. In a type position only the imports
     // that name a type belong there.

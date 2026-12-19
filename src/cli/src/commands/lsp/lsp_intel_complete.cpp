@@ -16,7 +16,9 @@
 // factory keeps the server alive.
 // =============================================================================
 #include "detail/lsp/lsp_intel_complete.hpp"
+#include "detail/lsp/lsp_intel_docs.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -46,6 +48,50 @@ std::uint32_t wordBeginAt(const std::string& text, std::uint32_t offset) {
     std::uint32_t at = offset;
     while (at > 0 && isIdentChar(text[at - 1])) --at;
     return at;
+}
+
+std::vector<lsp::CompletionCandidate> docTagCandidates(
+    std::string_view text, const SourceSpan& comment, std::uint32_t offset) {
+    const std::uint32_t word = wordBeginAt(comment.file->text, offset);
+    if (word <= comment.begin.offset || text[word - 1] != '@') return {};
+    const std::string_view prefix = text.substr(word, offset - word);
+    const bool inlineTag = word >= 2 && text[word - 2] == '{';
+    if (!inlineTag) {
+        const std::size_t line = text.find_last_of("\r\n", word - 1);
+        const std::size_t start = line == std::string_view::npos ? 0 : line + 1;
+        const std::size_t begin = std::max<std::size_t>(start, comment.begin.offset);
+        if (text.substr(begin, word - begin - 1).find_first_not_of(" /*\t") !=
+            std::string_view::npos) return {};
+    }
+    struct Tag { std::string_view name; const char* description; };
+    static constexpr Tag tags[] = {
+        {"param", "Describe a parameter."}, {"returns", "Describe the returned value."},
+        {"throws", "Describe an error the call can throw."},
+        {"deprecated", "Mark the declaration as deprecated and explain what to use."},
+        {"example", "Show how to use the declaration."}, {"see", "Refer to related documentation."},
+        {"remarks", "Add details about usage."}, {"since", "Record the version that introduced it."},
+        {"default", "Describe the default value."}, {"type", "Document the type."},
+        {"template", "Describe a type parameter."}, {"property", "Describe a property."},
+        {"description", "Describe the declaration."}, {"author", "Record the author."},
+        {"version", "Record the version."}
+    };
+    std::vector<lsp::CompletionCandidate> result;
+    const auto append = [&](const Tag& tag) {
+        if (!tag.name.starts_with(prefix)) return;
+        lsp::CompletionCandidate candidate;
+        candidate.label = "@" + std::string(tag.name);
+        candidate.kind = 14;  // Keyword
+        candidate.documentation = tag.description;
+        candidate.insertText = std::string(tag.name) + " ";
+        candidate.insertTextFormat = 2;
+        result.push_back(std::move(candidate));
+    };
+    if (inlineTag) {
+        append({"link", "Link to a declaration or URL."});
+    } else {
+        for (const Tag& tag : tags) append(tag);
+    }
+    return result;
 }
 
 // Start of the receiver expression ending at `dot`: maximal run of identifier
@@ -192,7 +238,17 @@ std::vector<lsp::CompletionCandidate> completeAt(const std::string& path,
     if (lexed == nullptr) return {};
     CollectingDiagnosticSink sink;
     Lexer lexer(*lexed, sink);
-    const std::vector<Token> tokens = lexer.lex().tokens();
+    TokenStream stream = lexer.lex();
+    for (const SourceSpan& comment : stream.takeDocComments()) {
+        if (offset < comment.begin.offset) break;
+        const bool lineDoc = text[comment.begin.offset + 1] == '/';
+        const bool closed = !lineDoc && comment.end.offset >= 2 &&
+            text.compare(comment.end.offset - 2, 2, "*/") == 0;
+        if (offset < comment.end.offset || (!closed && offset == comment.end.offset)) {
+            return docTagCandidates(text, comment, offset);
+        }
+    }
+    const auto& tokens = stream.tokens();
     CompletionContext context = detectContext(tokens, text, offset);
     if (context.blocked) return {};
     // The token under the cursor is usually the unfinished identifier being
@@ -223,7 +279,19 @@ std::vector<lsp::CompletionCandidate> completeAt(const std::string& path,
         return stringArgumentCandidates(*document, offset);
     }
     if (context.member) {
-        return memberCandidates(*document, text, context, offset);
+        auto candidates = memberCandidates(*document, text, context, offset);
+        if (!analysisReady(*document) || candidates.empty()) return candidates;
+        const Expr* receiver = nullptr;
+        forEachNode(*document->entry->ast, [&](const Node& node) {
+            if (!node.span.valid() || node.span.file != document->file ||
+                node.span.end.offset != context.dot) return;
+            if (const auto* expr = dynamic_cast<const Expr*>(&node)) {
+                if (!receiver || expr->span.length() > receiver->span.length()) receiver = expr;
+            }
+        });
+        const Type* type = receiver ? document->sema.typeOf(receiver->nodeId) : nullptr;
+        applyMemberCompletionDocs(*document, receiver, type, candidates);
+        return candidates;
     }
     if (!analysisReady(*document)) {
         return incompleteCandidates(context.position, context.awaitAllowed);

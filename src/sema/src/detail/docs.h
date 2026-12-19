@@ -19,21 +19,15 @@
 
 namespace cp3 {
 
-// The doc comment that documents the declaration starting at `offset` in
-// `file`, or an empty comment when there is none.
+// The documentation trivia immediately before this declaration.
 //
 // Two spellings are recognised, both JSDoc-style:
-//   * a block comment `/** ... */` that ends on an earlier line than the
-//     declaration, with no blank line in between;
+//   * a block comment `/** ... */` with no blank line in between;
 //   * a run of `///` lines directly above the declaration.
 //
 // A doc comment never changes what a program does: this reader only reads.
-DocComment readDocComment(const SourceFile& file, std::uint32_t offset);
-
-// The parsed form of a doc comment's text: the free-text description plus the
-// `@param <name> <text>` and `@returns` / `@return <text>` tags. Any other
-// `@tag` is kept as plain text instead of failing.
-DocComment parseDocComment(const std::vector<std::string>& lines);
+DocComment readDocComment(const SourceSpan& declaration,
+                          const std::vector<SourceSpan>& comments);
 
 // One `@allowPerfCost("category")` directive found on a `//`/`///` line:
 // the 1-based line it sits on and the category string as written (unknown

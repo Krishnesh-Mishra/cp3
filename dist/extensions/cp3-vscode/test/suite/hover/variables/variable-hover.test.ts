@@ -1,11 +1,18 @@
 ﻿// Hover / variable types
-import { hoverCases } from "../../harness";
+import * as assert from "node:assert/strict";
+import * as vscode from "vscode";
+import { completionLabel, fixtureWithCursor, hoverCases, openWorkspaceCase, waitFor } from "../../harness";
 
 hoverCases("Hover: variable types", [
     {
         name: "a const string hover reports the string type",
         source: "const s = \"x\";\nconst read = __CURSOR__s;\n",
         contains: ["string"],
+    },
+    {
+        name: "a variable hover shows its documentation and deprecation",
+        source: "/** Previous limit.\n * @deprecated Use retryLimit. */\nconst oldLimit: i32 = 4;\nconst limit = __CURSOR__oldLimit;\n",
+        contains: ["oldLimit: i32", "Previous limit.", "Deprecated", "Use retryLimit."],
     },
     {
         name: "a floating expression hover reports the f64 type",
@@ -53,4 +60,32 @@ hoverCases("Hover: variable types", [
         contains: ["string"],
     },
 ]);
+
+suite("Completion: documented variable", () => {
+    test("VS Code receives the server's documentation and deprecated tag", async () => {
+        const { content, line, character } = fixtureWithCursor(
+            "/** @deprecated Use retryLimit. */\nconst oldLimit: i32 = 4;\nconst limit = __CURSOR__oldLimit;\n",
+        );
+        const document = await openWorkspaceCase("deprecated-variable.cp3", content);
+        const position = new vscode.Position(line, character);
+        const matches = await waitFor(async () => {
+            const result = await vscode.commands.executeCommand<vscode.CompletionList>(
+                "vscode.executeCompletionItemProvider", document.uri, position,
+            );
+            return (result?.items ?? []).filter(item => completionLabel(item) === "oldLimit");
+        }, items => items.some(item => item.tags?.includes(vscode.CompletionItemTag.Deprecated)), 20_000);
+        const item = matches.find(candidate => candidate.tags?.includes(vscode.CompletionItemTag.Deprecated));
+        assert.ok(item);
+        const docs = typeof item.documentation === "string" ? item.documentation : item.documentation?.value;
+        assert.match(docs ?? "", /Use retryLimit\./);
+        const hints = await waitFor(
+            () => Promise.resolve(vscode.languages.getDiagnostics(document.uri)),
+            entries => entries.some(entry => entry.tags?.includes(vscode.DiagnosticTag.Deprecated)),
+            20_000,
+        );
+        const hint = hints.find(entry => entry.tags?.includes(vscode.DiagnosticTag.Deprecated));
+        assert.equal(hint?.severity, vscode.DiagnosticSeverity.Hint);
+        assert.equal(document.getText(hint?.range), "oldLimit");
+    });
+});
 

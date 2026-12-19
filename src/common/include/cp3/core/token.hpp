@@ -163,7 +163,9 @@ struct Token {
 class TokenStream {
 public:
     TokenStream() = default;
-    explicit TokenStream(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
+    explicit TokenStream(std::vector<Token> tokens,
+                         std::vector<SourceSpan> docComments = {})
+        : tokens_(std::move(tokens)), docComments_(std::move(docComments)) {}
 
     bool atEnd() const noexcept { return cursor_ >= tokens_.size() ||
                                          peek().kind == TokenKind::EndOfFile; }
@@ -180,11 +182,13 @@ public:
     void setCursor(std::size_t c) noexcept { cursor_ = c; }
     std::size_t size() const noexcept { return tokens_.size(); }
     const std::vector<Token>& tokens() const noexcept { return tokens_; }
+    std::vector<SourceSpan> takeDocComments() { return std::move(docComments_); }
 
     static const Token& eofToken();
 
 private:
     std::vector<Token> tokens_;
+    std::vector<SourceSpan> docComments_;
     std::size_t cursor_ = 0;
 };
 

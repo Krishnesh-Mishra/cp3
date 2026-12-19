@@ -41,7 +41,7 @@ Json triggerCharactersJson(std::initializer_list<const char*> characters) {
 
 Json completionProviderJson() {
     Json provider = jsonObject();
-    provider.set("triggerCharacters", triggerCharactersJson({".", "\"", ":"}));
+    provider.set("triggerCharacters", triggerCharactersJson({".", "\"", ":", "@"}));
     provider.set("resolveProvider", jsonBool(false));
     return provider;
 }
@@ -65,6 +65,11 @@ Json diagnosticJson(const std::string& text, const RawDiagnostic& raw) {
     Json diagnostic = jsonObject();
     diagnostic.set("range", std::move(range));
     diagnostic.set("severity", jsonInt(raw.severity));
+    if (raw.deprecated) {
+        Json tags = jsonArray();
+        tags.push(jsonInt(2));  // DiagnosticTag.Deprecated
+        diagnostic.set("tags", std::move(tags));
+    }
     if (!raw.code.empty()) diagnostic.set("code", jsonString(raw.code));
     diagnostic.set("source", jsonString("cp3c"));
     // Most editors only display the message. Keep structured advice for

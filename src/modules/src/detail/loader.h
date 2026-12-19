@@ -63,7 +63,7 @@ private:
 
     // --- unit_loader.cpp -----------------------------------------------------
     void parseUnit(CompilationUnit& unit, bool withPreludes);
-    std::vector<Token> unitTokens(CompilationUnit& unit, bool withPreludes);
+    TokenStream unitTokens(CompilationUnit& unit, bool withPreludes);
     bool appendPrelude(CompilationUnit& unit, const PreludeRef& ref,
                        std::vector<Token>& assembled);
     const std::vector<Token>& preludeTokens(CompilationUnit& prelude);

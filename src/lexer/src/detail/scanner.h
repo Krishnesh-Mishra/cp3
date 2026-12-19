@@ -122,6 +122,7 @@ private:
     std::size_t i_ = 0;
 
     std::vector<Token> tokens_;
+    std::vector<SourceSpan> docComments_;
     std::vector<int> templateDepth_;  // brace depth per open `${ ... }`
     TokenKind prev_ = TokenKind::Unknown;
     bool hasPrev_ = false;

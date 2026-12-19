@@ -44,7 +44,24 @@ struct DocAnswer {
 
 // The Markdown rendering of a parsed doc comment: the description, then the
 // `@param` list, then the `@returns` text.
-std::string renderDocComment(const DocComment& doc);
+std::string renderDocComment(const DocComment& doc,
+                             const AnalyzedDocument* document = nullptr);
+
+void applyCompletionDoc(lsp::CompletionCandidate& candidate,
+                        const DocComment& doc,
+                        const AnalyzedDocument& document);
+
+std::optional<ExportedDeclaration> importedUnitFor(
+    const AnalyzedDocument& document, const std::string& name);
+const DocComment* declarationDoc(const AnalyzedDocument& document,
+                                const Node& declaration);
+const DocComment* importedDocCommentOf(const AnalyzedDocument& document,
+                                      const std::string& name);
+void appendDeprecatedUses(const AnalyzedDocument& document,
+                          std::vector<lsp::RawDiagnostic>& diagnostics);
+const Node* documentedMember(const AnalyzedDocument& document,
+                             const Expr* receiver, const Type* type,
+                             const std::string& member);
 
 // The Markdown rendering of a std member's documentation: the documented
 // signature, then the description.
@@ -66,39 +83,22 @@ DocAnswer stdMemberDocAt(const AnalyzedDocument& document,
 const DocComment* docCommentAt(const AnalyzedDocument& document,
                                const std::string& name, std::uint32_t offset);
 
-// The doc comment of the member `member` of the class `className`, or
-// nullptr.
-const DocComment* classMemberDocAt(const AnalyzedDocument& document,
-                                   const std::string& className,
-                                   const std::string& member);
-
-// The rendered doc comment of the declaration `nodeId`, or an empty string.
-std::string docCommentFor(const AnalyzedDocument& document,
-                           std::uint32_t nodeId);
+void applyMemberCompletionDocs(const AnalyzedDocument& document,
+                               const Expr* receiver, const Type* type,
+                               std::vector<lsp::CompletionCandidate>& candidates);
 
 // The documentation of a completion candidate: the std namespace's own
 // documentation (`namespaceName` empty when the receiver is not a std
 // namespace), the array / string method documentation, or an empty string
 // when the surface has none.
-std::string completionMemberDoc(const AnalyzedDocument& document,
-                                const std::string& namespaceName,
+std::string completionMemberDoc(const std::string& namespaceName,
                                 const Type* receiverType,
                                 const std::string& member);
 
-// The parameter names of the function-like declaration `nodeId`, in order:
-// a FunctionDeclaration, an ArrowFunction, a MethodDeclaration, a
-// ConstructorDeclaration, or a variable holding an arrow. Each parameter
-// holds its slot (an empty string for a pattern parameter), so the indices
-// stay aligned with the parameters.
-std::vector<std::string> parameterNamesOf(const AnalyzedDocument& document,
-                                          std::uint32_t nodeId);
-
-// The per-parameter documentation of a call: the `@param` entries of the
-// declaration's doc comment, matched by parameter name where the names are
-// known and by position otherwise. One entry per parameter.
+// Match the comment's parameter documentation to the declaration by name.
 std::vector<std::string> parameterDocs(const AnalyzedDocument& document,
-                                       std::uint32_t declNodeId,
-                                       std::size_t count);
+                                       const DocComment& doc,
+                                       const ParamList& params);
 
 // The type of the expression that ends at `offset` (the receiver of a member
 // access), or nullptr when there is none.

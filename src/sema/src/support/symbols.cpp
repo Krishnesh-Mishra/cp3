@@ -93,12 +93,12 @@ void Analyzer::updateFunctionReturnType(std::uint32_t nodeId, const Type& ret) {
 
 void Analyzer::publishDoc(std::uint32_t nodeId, const SourceSpan& declSpan) {
     if (nodeId == 0) return;
-    if (!declSpan.valid() || declSpan.file == nullptr) return;
+    if (!declSpan.valid() || declSpan.file == nullptr || docComments_ == nullptr) return;
     // A doc comment is documentation only: it is read, never reported on, and
     // it never influences what the program does.
-    const DocComment doc = readDocComment(*declSpan.file, declSpan.begin.offset);
+    DocComment doc = readDocComment(declSpan, *docComments_);
     if (doc.empty()) return;
-    out_.docs[nodeId] = doc;
+    out_.docs[nodeId] = std::move(doc);
 }
 
 }  // namespace cp3

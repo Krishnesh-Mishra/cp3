@@ -47,7 +47,7 @@ struct DiagnosticEdit {
 // UTF-16 LSP positions when it builds `publishDiagnostics`.
 struct RawDiagnostic {
     std::string code;              // stable compiler code ("CP3401"); may be empty
-    int severity = 1;              // LSP severity: 1 error, 2 warning, 3 information
+    int severity = 1;              // LSP severity: 1 error, 2 warning, 3 information, 4 hint
     std::uint32_t line = 1;        // 1-based
     std::uint32_t column = 1;      // 1-based, in bytes
     std::uint32_t endLine = 0;     // 1-based; 0 = unknown (advance one column)
@@ -59,6 +59,7 @@ struct RawDiagnostic {
     // Optional machine-applicable fix, published as `data.edit` for clients
     // that turn it into a quick-fix CodeAction; nullopt when absent.
     std::optional<DiagnosticEdit> edit;
+    bool deprecated = false;
 };
 
 // Compiles `text` as the file at `path` and returns the diagnostics that
@@ -93,6 +94,7 @@ struct CompletionCandidate {
     std::string insertText;    // when non-empty and different from `label`
     int insertTextFormat = 1;  // 1 plain text, 2 snippet
     std::vector<AdditionalEdit> additionalEdits; // auto-import inserts; may be empty
+    bool deprecated = false;
 };
 
 // A hover answer: the signature/type line and the documentation. The server
@@ -102,6 +104,9 @@ struct HoverAnswer {
     std::string contents;       // the signature or type line; may be empty
     std::string documentation;  // the Markdown documentation; may be empty
 };
+
+// File URI used by source locations and documentation links.
+std::string pathToUri(const std::string& path);
 
 // A jump target in compiler coordinates (1-based line, 1-based BYTE column).
 // Positions are relative to `path`, which may differ from the queried file

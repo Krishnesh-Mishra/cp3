@@ -48,22 +48,23 @@ void stripEofTokens(std::vector<Token>& tokens) {
 }  // namespace
 
 void ProgramLoader::parseUnit(CompilationUnit& unit, bool withPreludes) {
-    std::vector<Token> tokens = unitTokens(unit, withPreludes);
-    Parser parser(TokenStream(std::move(tokens)), sink_);
+    Parser parser(unitTokens(unit, withPreludes), sink_);
     unit.ast = parser.parseProgram();
     unit.parsed = true;
 }
 
-std::vector<Token> ProgramLoader::unitTokens(CompilationUnit& unit, bool withPreludes) {
+TokenStream ProgramLoader::unitTokens(CompilationUnit& unit, bool withPreludes) {
+    Lexer lexer(*unit.file, sink_);
+    if (!kPreludesEnabled || !withPreludes) return lexer.lex();
+
     std::vector<Token> assembled;
-    if (kPreludesEnabled && withPreludes && unit.file != nullptr) {
-        for (const PreludeRef& ref : preludesForFolder(folderOfSource(*unit.file))) {
-            appendPrelude(unit, ref, assembled);
-        }
+    for (const PreludeRef& ref : preludesForFolder(folderOfSource(*unit.file))) {
+        appendPrelude(unit, ref, assembled);
     }
-    std::vector<Token> own = lexFile(*unit.file, sink_);
-    assembled.insert(assembled.end(), own.begin(), own.end());
-    return assembled;
+    if (assembled.empty()) return lexer.lex();
+    TokenStream own = lexer.lex();
+    assembled.insert(assembled.end(), own.tokens().begin(), own.tokens().end());
+    return TokenStream(std::move(assembled), own.takeDocComments());
 }
 
 bool ProgramLoader::appendPrelude(CompilationUnit& unit, const PreludeRef& ref,

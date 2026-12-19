@@ -92,18 +92,11 @@ struct BindingStyle {
     const char* fallback = "let";  // the detail when the type is unknown
 };
 
-// The rendered doc comment of a declaration, or an empty string. The doc
-// table lives in the sema result, so the scope builder needs no document.
-std::string docFor(const SemaResult& sema, std::uint32_t nodeId) {
-    const auto it = sema.docs.find(nodeId);
-    if (it == sema.docs.end() || it->second.empty()) return {};
-    return renderDocComment(it->second);
-}
-
 // Appends the names a pattern binds, each with the type the compiler gave it.
-void appendBoundNames(const Node* pattern, const SemaResult& sema,
+void appendBoundNames(const Node* pattern, const AnalyzedDocument& document,
                       const BindingStyle& style,
-                      std::vector<lsp::CompletionCandidate>& out) {
+                      std::vector<lsp::CompletionCandidate>& out,
+                      const DocComment* doc = nullptr) {
     std::vector<const Node*> names;
     appendPatternNames(pattern, names);
     for (const Node* node : names) {
@@ -112,26 +105,27 @@ void appendBoundNames(const Node* pattern, const SemaResult& sema,
         lsp::CompletionCandidate candidate;
         candidate.label = name;
         candidate.kind = style.kind;
-        candidate.detail = typeDetail(sema, node->nodeId, style.fallback);
-        candidate.documentation = docFor(sema, node->nodeId);
+        candidate.detail = typeDetail(document.sema, node->nodeId, style.fallback);
+        if (doc != nullptr) applyCompletionDoc(candidate, *doc, document);
         out.push_back(std::move(candidate));
     }
 }
 
 // The names a variable declaration binds.
 void appendVariableNames(const VariableDeclaration& declaration,
-                         const SemaResult& sema,
+                         const AnalyzedDocument& document,
                          std::vector<lsp::CompletionCandidate>& out) {
     const bool isConst = declaration.kind == VarKind::Const;
     const BindingStyle style{isConst ? 21 : 6, isConst ? "const" : "let"};
     for (const VariableDeclaratorPtr& declarator : declaration.declarations) {
         if (declarator == nullptr || declarator->id == nullptr) continue;
-        appendBoundNames(declarator->id.get(), sema, style, out);
+        appendBoundNames(declarator->id.get(), document, style, out,
+                         declarationDoc(document, *declarator));
     }
 }
 
 // The names a declaration's parameters bind.
-void appendParameterNames(const Node& node, const SemaResult& sema,
+void appendParameterNames(const Node& node, const AnalyzedDocument& document,
                            std::vector<lsp::CompletionCandidate>& out) {
     const ParamList* params = nullptr;
     switch (node.kind) {
@@ -156,12 +150,12 @@ void appendParameterNames(const Node& node, const SemaResult& sema,
     const BindingStyle style{6, "parameter"};
     for (const ParameterPtr& parameter : *params) {
         if (parameter == nullptr) continue;
-        appendBoundNames(parameter->name.get(), sema, style, out);
+        appendBoundNames(parameter->name.get(), document, style, out);
     }
 }
 
 // The locals a block declares above the cursor.
-void appendBlockNames(const BlockStatement& block, const SemaResult& sema,
+void appendBlockNames(const BlockStatement& block, const AnalyzedDocument& document,
                        std::uint32_t offset,
                        std::vector<lsp::CompletionCandidate>& out) {
     for (const StmtPtr& statement : block.body) {
@@ -171,7 +165,7 @@ void appendBlockNames(const BlockStatement& block, const SemaResult& sema,
         for (const VariableDeclaratorPtr& declarator : declaration.declarations) {
             if (declarator == nullptr || !declarator->span.valid()) continue;
             if (declarator->span.end.offset > offset) continue;  // not bound yet
-            appendVariableNames(declaration, sema, out);
+            appendVariableNames(declaration, document, out);
             break;
         }
     }
@@ -187,14 +181,16 @@ void appendBlockNames(const BlockStatement& block, const SemaResult& sema,
         lsp::CompletionCandidate candidate;
         candidate.label = declaration.name;
         candidate.kind = 3;
-        candidate.detail = typeDetail(sema, statement->nodeId, "function");
-        candidate.documentation = docFor(sema, statement->nodeId);
+        candidate.detail = typeDetail(document.sema, statement->nodeId, "function");
+        if (const DocComment* doc = declarationDoc(document, *statement)) {
+            applyCompletionDoc(candidate, *doc, document);
+        }
         out.push_back(std::move(candidate));
     }
 }
 
 // The binding a `for ... of` / `for ... in` loop introduces.
-void appendLoopBinding(const Node& node, const SemaResult& sema,
+void appendLoopBinding(const Node& node, const AnalyzedDocument& document,
                        std::vector<lsp::CompletionCandidate>& out) {
     const Node* left = nullptr;
     if (node.kind == NodeKind::ForOfStatement) {
@@ -205,17 +201,17 @@ void appendLoopBinding(const Node& node, const SemaResult& sema,
         const Node* init = static_cast<const ForStatement&>(node).init.get();
         if (init != nullptr && init->kind == NodeKind::VariableDeclaration) {
             appendVariableNames(static_cast<const VariableDeclaration&>(*init),
-                                sema, out);
+                                document, out);
         }
         return;
     }
     if (left == nullptr) return;
     if (left->kind == NodeKind::VariableDeclaration) {
-        appendVariableNames(static_cast<const VariableDeclaration&>(*left), sema,
+        appendVariableNames(static_cast<const VariableDeclaration&>(*left), document,
                             out);
         return;
     }
-    appendBoundNames(left, sema, BindingStyle{6, "let"}, out);
+    appendBoundNames(left, document, BindingStyle{6, "let"}, out);
 }
 
 // The AST nodes that enclose `offset`, outermost first.
@@ -236,24 +232,24 @@ std::vector<const Node*> enclosingChain(const AnalyzedDocument& document,
 }
 
 // The names one enclosing node brings into scope.
-void appendLocalNames(const Node& node, const SemaResult& sema,
+void appendLocalNames(const Node& node, const AnalyzedDocument& document,
                        std::uint32_t offset,
                        std::vector<lsp::CompletionCandidate>& out) {
     switch (node.kind) {
         case NodeKind::BlockStatement:
-            appendBlockNames(static_cast<const BlockStatement&>(node), sema,
+            appendBlockNames(static_cast<const BlockStatement&>(node), document,
                              offset, out);
             return;
         case NodeKind::CatchClause: {
             const auto& clause = static_cast<const CatchClause&>(node);
-            appendBoundNames(clause.param.get(), sema, BindingStyle{6, "catch"},
+            appendBoundNames(clause.param.get(), document, BindingStyle{6, "catch"},
                              out);
             return;
         }
         case NodeKind::ForOfStatement:
         case NodeKind::ForInStatement:
         case NodeKind::ForStatement:
-            appendLoopBinding(node, sema, out);
+            appendLoopBinding(node, document, out);
             return;
         case NodeKind::FunctionDeclaration: {
             // cp3 hoists a function declaration into the scope of its own
@@ -265,8 +261,10 @@ void appendLocalNames(const Node& node, const SemaResult& sema,
             lsp::CompletionCandidate candidate;
             candidate.label = declaration.name;
             candidate.kind = 3;
-            candidate.detail = typeDetail(sema, node.nodeId, "function");
-            candidate.documentation = docFor(sema, node.nodeId);
+            candidate.detail = typeDetail(document.sema, node.nodeId, "function");
+            if (const DocComment* doc = declarationDoc(document, node)) {
+                applyCompletionDoc(candidate, *doc, document);
+            }
             out.push_back(std::move(candidate));
             return;
         }
@@ -305,14 +303,14 @@ std::vector<lsp::CompletionCandidate> scopeCandidates(
     for (std::size_t i = chain.size(); i-- > 0;) {
         const Node* node = chain[i];
         if (!bindsParameters(node->kind) || typesOnly) continue;
-        appendParameterNames(*node, document.sema, out);
+        appendParameterNames(*node, document, out);
     }
     // The locals of the enclosing blocks, innermost block first. In a type
     // position only the names that name a type belong there.
     for (std::size_t i = chain.size(); i-- > 0;) {
         const Node* node = chain[i];
         if (typesOnly && node->kind != NodeKind::ClassDeclaration) continue;
-        appendLocalNames(*node, document.sema, offset, out);
+        appendLocalNames(*node, document, offset, out);
     }
     return out;
 }

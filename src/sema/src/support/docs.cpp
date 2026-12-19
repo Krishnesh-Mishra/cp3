@@ -12,9 +12,12 @@
 // =============================================================================
 #include "detail/docs.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace cp3 {
@@ -52,243 +55,248 @@ std::vector<std::string> splitLines(const std::string& text) {
 }
 
 // The offset of the first non-space byte at or before `at`.
-std::size_t skipSpaceBack(const std::string& text, std::size_t at) {
+std::size_t skipSpaceBack(std::string_view text, std::size_t at) {
     while (at > 0 && isSpace(text[at - 1])) --at;
     return at;
 }
 
 // True when only whitespace precedes `at` on its line.
-bool atLineStart(const std::string& text, std::size_t at) {
+bool atLineStart(std::string_view text, std::size_t at) {
     while (at > 0) {
         const char c = text[at - 1];
-        if (c == '\n') return true;
+        if (c == '\n' || c == '\r') return true;
         if (!isSpace(c)) return false;
         --at;
     }
     return true;
 }
 
-// The block doc comment that ends just before `after` (the offset just past
-// its closing `*/`).
-struct BlockDoc {
-    std::size_t open = 0;          // the offset of the opening "/**"
-    std::size_t contentBegin = 0;  // the first content byte
-    std::size_t contentEnd = 0;    // the offset of the closing "*/"
-    bool found = false;
-};
-
-BlockDoc blockDocEndingAt(const std::string& text, std::size_t after) {
-    BlockDoc doc;
-    if (after < 2) return doc;
-    // The comment ends with "*/", so the last two bytes are '*' then '/'.
-    if (text[after - 1] != '/' || text[after - 2] != '*') return doc;
-    doc.contentEnd = after - 2;
-    for (std::size_t s = doc.contentEnd; s >= 3; --s) {
-        if (text[s - 3] == '/' && text[s - 2] == '*' && text[s - 1] == '*') {
-            doc.open = s - 3;
-            doc.contentBegin = s;
-            doc.found = true;
-            break;
-        }
-    }
-    // `/**/` is an ordinary (empty) block comment, not a doc comment.
-    if (doc.found && doc.contentBegin >= doc.contentEnd) doc.found = false;
-    return doc;
+bool onlySpace(std::string_view text) {
+    return std::all_of(text.begin(), text.end(), isSpace);
 }
 
-// The modifier tokens an exported declaration may carry between its doc
-// comment and itself (`export`, `export default`, `export abstract`,
-// `declare`): the doc comment above the export documents the inner
-// declaration. Walks back over them; the caller still skips the whitespace
-// between the comment and the tokens to find the comment's end. An ordinary
-// declaration is returned unchanged.
-std::size_t exportAntecedentOf(const std::string& text, std::size_t start) {
-    std::size_t at = start;
+bool wordByte(unsigned char c) {
+    return std::isalnum(c) || c == '_' || c == '$' || c >= 0x80;
+}
+
+// Some declaration spans start after a modifier (e.g. "export default").
+std::size_t declarationStart(std::string_view text, std::size_t start) {
     for (;;) {
-        if (at >= 7 && text.compare(at - 7, 7, "export ") == 0) {
-            at -= 7;
-            continue;
+        const std::size_t end = skipSpaceBack(text, start);
+        std::size_t begin = end;
+        while (begin > 0 && wordByte(text[begin - 1])) --begin;
+        const std::string_view word = text.substr(begin, end - begin);
+        if (word != "export" && word != "default" && word != "declare" &&
+            word != "abstract" && word != "async" && word != "public" &&
+            word != "protected" && word != "private" && word != "static" &&
+            word != "readonly" && word != "override") {
+            return start;
         }
-        if (at >= 8 && text.compare(at - 8, 8, "default ") == 0) {
-            at -= 8;
-            continue;
-        }
-        if (at >= 8 && text.compare(at - 8, 8, "declare ") == 0) {
-            at -= 8;
-            continue;
-        }
-        if (at >= 9 && text.compare(at - 9, 9, "abstract ") == 0) {
-            at -= 9;
-            continue;
-        }
-        return at;
+        start = begin;
     }
 }
 
-// The text of a `///` line doc comment, or "" when the line is not one.
-std::string lineDocText(std::string_view line) {
-    std::size_t at = 0;
-    while (at < line.size() && isSpace(line[at])) ++at;
-    if (line.compare(at, 3, "///") != 0) return "";
-    std::string rest(line.substr(at + 3));
-    if (!rest.empty() && rest.front() == ' ') rest.erase(rest.begin());
-    return rest;
-}
-
-// The doc comment's own lines, with the block form's leading "* " removed.
-std::vector<std::string> blockDocLines(const std::string& content) {
-    std::vector<std::string> lines;
-    for (const std::string& raw : splitLines(content)) {
-        std::string line = trim(raw);
-        if (!line.empty() && line.front() == '*') line.erase(line.begin());
-        if (!line.empty() && line.front() == ' ') line.erase(line.begin());
-        lines.push_back(line);
+std::vector<std::string> blockDocLines(std::string_view content) {
+    std::vector<std::string> lines = splitLines(std::string(content));
+    for (std::string& line : lines) {
+        const std::size_t first = line.find_first_not_of(" \t");
+        if (first != std::string::npos && line[first] == '*') {
+            std::size_t skip = first + 1;
+            if (skip < line.size() && line[skip] == ' ') ++skip;
+            line.erase(0, skip);
+        }
     }
+    if (!lines.empty()) lines.front() = trim(lines.front());
     return lines;
 }
 
-// Appends a paragraph to the description.
-void appendSummary(DocComment& doc, const std::string& text) {
-    if (text.empty()) return;
-    if (doc.summary.empty()) {
-        doc.summary = text;
+// Read a brace-delimited type, including nested record types and quoted keys.
+std::string takeType(std::string& text) {
+    if (text.empty() || text.front() != '{') return {};
+    int depth = 0;
+    char quote = '\0';
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quote != '\0') {
+            if (c == '\\' && i + 1 < text.size()) ++i;
+            else if (c == quote) quote = '\0';
+        } else if (c == '"' || c == '\'') {
+            quote = c;
+        } else if (c == '{') {
+            ++depth;
+        } else if (c == '}' && --depth == 0) {
+            std::string type = trim(text.substr(1, i - 1));
+            text = trim(text.substr(i + 1));
+            return type;
+        }
+    }
+    return {};
+}
+
+std::string takeParamName(std::string& text) {
+    if (text.empty() || text.front() == '{' || text.front() == '-') return {};
+    std::size_t end = text.find_first_of(" \t\r\n");
+    std::string name = text.substr(0, end);
+    if (text.front() == '[') {
+        // An optional parameter, potentially with a default value.
+        int depth = 0;
+        char quote = '\0';
+        end = std::string::npos;
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            const char c = text[i];
+            if (quote != '\0') {
+                if (c == '\\' && i + 1 < text.size()) ++i;
+                else if (c == quote) quote = '\0';
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '[') {
+                ++depth;
+            } else if (c == ']' && --depth == 0) {
+                end = i + 1;
+                break;
+            }
+        }
+        if (end == std::string::npos) return {};
+        name = trim(text.substr(1, end - 2));
+        name = trim(name.substr(0, name.find('=')));
+    }
+    if (name.compare(0, 3, "...") == 0) name.erase(0, 3);
+    if (name.empty()) return {};
+    text = end == std::string::npos ? "" : trim(text.substr(end));
+    if (text == "-" || (text.size() > 1 && text.front() == '-' && isSpace(text[1]))) {
+        text = trim(text.substr(1));
+    }
+    return name;
+}
+
+void applyBlock(DocComment& doc, std::string tag, std::string text) {
+    if (tag.empty() || tag == "description" || tag == "summary" || tag == "desc") {
+        text = trim(text);
+        if (text.empty()) return;
+        if (!doc.summary.empty()) doc.summary += "\n\n";
+        doc.summary += text;
         return;
     }
-    doc.summary += "\n\n";
-    doc.summary += text;
-}
-
-// One tag of a doc comment: its name, the `@param` name and its text.
-struct DocTag {
-    std::string name;
-    std::string argument;
-    std::string text;
-};
-
-// Reads the tag a line starts: "@param <name> <text>" and friends.
-DocTag tagOf(const std::string& line) {
-    DocTag tag;
-    const std::string rest = line.substr(1);
-    const std::size_t space = rest.find_first_of(" \t");
-    tag.name = space == std::string::npos ? rest : rest.substr(0, space);
-    const std::string body =
-        space == std::string::npos ? "" : trim(rest.substr(space + 1));
-    if (tag.name != "param") {
-        tag.text = body;
-        return tag;
+    if (tag == "arg" || tag == "argument") tag = "param";
+    if (tag == "return") tag = "returns";
+    if (tag == "exception") tag = "throws";
+    if (tag == "prop") tag = "property";
+    if (tag == "defaultValue" || tag == "defaultvalue") tag = "default";
+    if (tag == "example") {
+        // Remove padding lines while keeping indentation within the example.
+        const std::size_t last = text.find_last_not_of(" \t\r\n");
+        if (last != std::string::npos) {
+            text.erase(last + 1);
+            const std::size_t first = text.find_first_not_of(" \t\r\n");
+            const std::size_t preceding = text.rfind('\n', first);
+            if (preceding != std::string::npos) text.erase(0, preceding + 1);
+            doc.tags.push_back({std::move(tag), std::move(text), {}});
+        }
+        return;
     }
-    const std::size_t split = body.find_first_of(" \t");
-    if (split == std::string::npos) {
-        tag.text = body;
-        return tag;
+    text = trim(text);
+    std::string type;
+    if (tag == "param" || tag == "returns" || tag == "throws" ||
+        tag == "type" || tag == "property" || tag == "template") {
+        type = takeType(text);
     }
-    tag.argument = body.substr(0, split);
-    tag.text = trim(body.substr(split + 1));
-    return tag;
-}
-
-// Reads one block (a description or a tag) into the documentation.
-void applyBlock(DocComment& doc, const std::string& tag,
-                const std::string& argument, const std::string& text) {
-    const std::string body = trim(text);
     if (tag == "param") {
-        if (!argument.empty()) {
-            doc.params.push_back(DocParam{argument, body});
+        std::string name = takeParamName(text);
+        if (!name.empty()) {
+            doc.params.push_back({std::move(name), std::move(text), std::move(type)});
             return;
         }
-        // `@param` without a name: kept as plain text, never an error.
-        appendSummary(doc, "@param" + (body.empty() ? "" : " " + body));
-        return;
     }
-    if (tag == "returns" || tag == "return") {
-        if (!body.empty()) {
-            doc.returns = doc.returns.empty() ? body : doc.returns + "\n" + body;
+    if (tag == "deprecated") doc.deprecated = true;
+    doc.tags.push_back({std::move(tag), std::move(text), std::move(type)});
+}
+
+DocComment parseDocComment(const std::vector<std::string>& lines) {
+    DocComment doc;
+    std::string tag;
+    std::string text;
+    char fence = '\0';
+    std::size_t fenceSize = 0;
+    for (const std::string& raw : lines) {
+        const std::string line = trim(raw);
+        if (!line.empty() && (line.front() == 0x60 || line.front() == '~')) {
+            std::size_t run = 0;
+            while (run < line.size() && line[run] == line.front()) ++run;
+            if (run >= 3 && fence == '\0') {
+                fence = line.front();
+                fenceSize = run;
+            } else if (fence == line.front() && run >= fenceSize && run == line.size()) {
+                fence = '\0';
+            }
         }
-        return;
+        if (fence == '\0' && line.size() > 1 && line.front() == '@' &&
+            std::isalpha(static_cast<unsigned char>(line[1]))) {
+            applyBlock(doc, std::move(tag), std::move(text));
+            const std::size_t end = line.find_first_of(" \t");
+            tag = line.substr(1, end == std::string::npos ? end : end - 1);
+            text = end == std::string::npos ? "" : trim(line.substr(end));
+            continue;
+        }
+        if (!text.empty() || !tag.empty()) text += '\n';
+        text += raw;
     }
-    if (tag.empty()) {
-        appendSummary(doc, body);
-        return;
-    }
-    // An unknown tag stays plain text instead of failing.
-    appendSummary(doc, "@" + tag + (body.empty() ? "" : " " + body));
+    applyBlock(doc, std::move(tag), std::move(text));
+    return doc;
 }
 
 }  // namespace
 
-// =============================================================================
-// The reader
-// =============================================================================
-DocComment readDocComment(const SourceFile& file, std::uint32_t offset) {
-    const std::string& text = file.text;
-    if (offset > text.size()) return DocComment();
-    const std::size_t start = offset;
-    // A doc comment above the `export` documents the inner declaration.
-    const std::size_t antecedent = exportAntecedentOf(text, start);
-    const std::uint32_t declLine = file.positionAt(antecedent).line;
-
-    // --- the block form: `/** ... */` ---------------------------------------
-    const std::size_t after = skipSpaceBack(text, antecedent);
-    const BlockDoc block = blockDocEndingAt(text, after);
-    if (block.found) {
-        const bool opensItsLine = atLineStart(text, block.open);
-        const std::uint32_t endLine = file.positionAt(
-            static_cast<std::uint32_t>(after - 1)).line;
-        // The comment documents the declaration only when it sits above it,
-        // with no blank line in between (the JSDoc rule).
-        bool blankBetween = false;
-        for (std::uint32_t line = endLine + 1; line < declLine; ++line) {
-            if (trim(std::string(file.lineText(line))).empty()) blankBetween = true;
-        }
-        if (opensItsLine && endLine < declLine && !blankBetween) {
-            const std::string content =
-                text.substr(block.contentBegin, block.contentEnd - block.contentBegin);
-            return parseDocComment(blockDocLines(content));
-        }
+DocComment readDocComment(const SourceSpan& declaration,
+                          const std::vector<SourceSpan>& comments) {
+    if (comments.empty()) return {};
+    const SourceFile& file = *declaration.file;
+    const std::string_view text = file.text;
+    const std::size_t start = declarationStart(text, declaration.begin.offset);
+    auto it = std::upper_bound(comments.begin(), comments.end(), start,
+        [](std::size_t offset, const SourceSpan& comment) {
+            return offset < comment.end.offset;
+        });
+    if (it == comments.begin()) return {};
+    --it;
+    const SourceSpan& last = *it;
+    if (last.file != &file) return {};
+    const auto gap = text.substr(last.end.offset, start - last.end.offset);
+    if (!onlySpace(gap) || file.positionAt(static_cast<std::uint32_t>(start)).line >
+                              last.end.line + 1) {
+        return {};
     }
 
-    // --- the line form: a run of `///` lines --------------------------------
-    if (!atLineStart(text, antecedent)) return DocComment();
+    if (text[last.begin.offset + 1] == '*') {
+        const std::size_t size = last.end.offset - last.begin.offset;
+        if (size < 5 || text.substr(last.end.offset - 2, 2) != "*/") return {};
+        DocComment doc = parseDocComment(
+            blockDocLines(text.substr(last.begin.offset + 3, size - 5)));
+        doc.source = last;
+        return doc;
+    }
+
+    if (!atLineStart(text, last.begin.offset)) return {};
+    const auto end = it + 1;
+    while (it != comments.begin()) {
+        const SourceSpan& previous = *(it - 1);
+        if (text[previous.begin.offset + 1] != '/' ||
+            previous.end.line + 1 != it->begin.line ||
+            !onlySpace(text.substr(previous.end.offset,
+                                   it->begin.offset - previous.end.offset)) ||
+            !atLineStart(text, previous.begin.offset)) {
+            break;
+        }
+        --it;
+    }
     std::vector<std::string> lines;
-    for (std::uint32_t line = declLine; line > 1; --line) {
-        const std::string doc = lineDocText(file.lineText(line - 1));
-        if (doc.empty()) break;
-        lines.insert(lines.begin(), doc);
+    for (auto line = it; line != end; ++line) {
+        std::string_view content = text.substr(line->begin.offset + 3,
+            line->end.offset - line->begin.offset - 3);
+        if (!content.empty() && content.front() == ' ') content.remove_prefix(1);
+        lines.emplace_back(content);
     }
-    if (lines.empty()) return DocComment();
-    return parseDocComment(lines);
-}
-
-// =============================================================================
-// The parser
-// =============================================================================
-DocComment parseDocComment(const std::vector<std::string>& lines) {
-    DocComment doc;
-    std::string text;      // the block being read
-    std::string tag;       // its tag name ("" for the description)
-    std::string argument;  // the `@param` name
-    bool reading = false;
-
-    for (const std::string& raw : lines) {
-        const std::string line = trim(raw);
-        if (line.empty()) continue;
-        if (line.front() == '@') {
-            if (reading) applyBlock(doc, tag, argument, text);
-            const DocTag parsed = tagOf(line);
-            tag = parsed.name;
-            argument = parsed.argument;
-            text = parsed.text;
-            reading = true;
-            continue;
-        }
-        if (!reading) {
-            reading = true;
-            tag.clear();
-            argument.clear();
-        }
-        text = text.empty() ? line : text + " " + line;
-    }
-    if (reading) applyBlock(doc, tag, argument, text);
+    DocComment doc = parseDocComment(lines);
+    doc.source = SourceSpan::merge(*it, last);
     return doc;
 }
 

@@ -33,6 +33,7 @@ ProgramPtr Parser::parseProgram() {
 ProgramPtr ParserImpl::run() {
     SourceSpan programSpan = peek().span;
     auto program = std::make_unique<Program>(programSpan);
+    program->docComments = ts_.takeDocComments();
 
     while (!atEnd()) {
         std::size_t before = ts_.cursor();

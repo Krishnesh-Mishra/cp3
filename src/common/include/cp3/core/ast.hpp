@@ -288,6 +288,7 @@ struct TypeParameter : Node {
 // =============================================================================
 struct Program : Node {
     StmtList body;
+    std::vector<SourceSpan> docComments;
     Program(SourceSpan s) : Node(NodeKind::Program, std::move(s)) {}
 };
 

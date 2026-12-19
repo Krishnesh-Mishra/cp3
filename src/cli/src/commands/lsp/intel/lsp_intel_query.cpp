@@ -355,6 +355,8 @@ const ParamList* paramsOfDeclaration(const Node& node) {
             return &static_cast<const ArrowFunction&>(node).params;
         case NodeKind::MethodDeclaration:
             return &static_cast<const MethodDeclaration&>(node).params;
+        case NodeKind::MethodSignature:
+            return &static_cast<const MethodSignature&>(node).params;
         case NodeKind::ConstructorDeclaration:
             return &static_cast<const ConstructorDeclaration&>(node).params;
         case NodeKind::VariableDeclarator: {
@@ -379,6 +381,8 @@ const TypePtr* returnTypeOfDeclaration(const Node& node) {
             return &static_cast<const ArrowFunction&>(node).returnType;
         case NodeKind::MethodDeclaration:
             return &static_cast<const MethodDeclaration&>(node).returnType;
+        case NodeKind::MethodSignature:
+            return &static_cast<const MethodSignature&>(node).returnType;
         default:
             return nullptr;
     }
@@ -569,14 +573,9 @@ std::string describeParameter(const Parameter& parameter, const Type* resolved) 
 }
 
 // --- resolving the callee declaration -----------------------------------
-// What the compiler can see of the callee's declaration: the declaring node
-// (a function-like declaration the call goes to) and its node id in the
-// ENTRY unit (node ids are only meaningful there; imported units have their
-// own numbering, so an imported declaration reports 0 and the doc tables
-// are consulted by name instead).
+// The compiler-visible declaration of the call, in its owning unit.
 struct CalleeDeclaration {
     const Node* node = nullptr;
-    std::uint32_t entryNodeId = 0;
     std::string name;      // how the signature renders the callee
     bool isConstructor = false;
 };
@@ -589,27 +588,6 @@ const Node* findNodeById(const Program& program, std::uint32_t nodeId) {
         found = &node;
     });
     return found;
-}
-
-const Node* unwrapToFunctionLike(const Node* node) {
-    if (node == nullptr) return nullptr;
-    switch (node->kind) {
-        case NodeKind::FunctionDeclaration:
-        case NodeKind::ArrowFunction:
-        case NodeKind::MethodDeclaration:
-        case NodeKind::ConstructorDeclaration:
-            return node;
-        case NodeKind::VariableDeclarator: {
-            const auto& declarator = static_cast<const VariableDeclarator&>(*node);
-            if (declarator.init != nullptr &&
-                declarator.init->kind == NodeKind::ArrowFunction) {
-                return declarator.init.get();
-            }
-            return nullptr;
-        }
-        default:
-            return nullptr;
-    }
 }
 
 // Every program that may carry the declaration, entry first.
@@ -649,7 +627,7 @@ const Node* findFunctionLikeByName(const AnalyzedDocument& document,
                 if (declarator.id != nullptr &&
                     declarator.id->kind == NodeKind::Identifier &&
                     static_cast<const Identifier&>(*declarator.id).name == name) {
-                    found = declarator.init.get();
+                    found = &declarator;
                 }
             }
         });
@@ -741,62 +719,33 @@ CalleeDeclaration resolveCalleeDeclaration(const AnalyzedDocument& document,
         const Node* ctor = findClassMemberByName(document, name, name, true);
         if (ctor == nullptr) return out;
         out.node = ctor;
-        if (ctor->span.valid() && ctor->span.file == document.file) {
-            out.entryNodeId = ctor->nodeId;
-        }
         return out;
     }
-    // A method call (`receiver.name(...)`, including a static through the
-    // class name): find the enclosing class of the receiver by name.
     if (callee.kind == NodeKind::MemberExpr) {
         const auto& member = static_cast<const MemberExpr&>(callee);
-        std::string className;
-        const Type* receiver =
-            member.object != nullptr
-                ? document.sema.typeOf(member.object->nodeId)
-                : nullptr;
-        if (receiver != nullptr && receiver->kind == TypeKind::Class &&
-            !receiver->name.empty()) {
-            className = receiver->name;
-        } else if (member.object != nullptr &&
-                   member.object->kind == NodeKind::Identifier) {
-            // The receiver may still be a class binding (statics): the
-            // class is found by name even when sema spelled the binding's
-            // type differently.
+        const Type* receiver = member.object ? document.sema.typeOf(member.object->nodeId) : nullptr;
+        out.node = documentedMember(document, member.object.get(), receiver, member.property);
+        if (out.node == nullptr && member.object && member.object->kind == NodeKind::Identifier) {
             const auto& id = static_cast<const Identifier&>(*member.object);
-            if (findClassByName(document, id.name) != nullptr) {
-                className = id.name;
-            }
-        }
-        if (!className.empty()) {
-            const Node* method = findClassMemberByName(document, className,
-                                                       member.property, false);
-            if (method != nullptr) {
-                out.node = method;
-                if (method->span.valid() && method->span.file == document.file) {
-                    out.entryNodeId = method->nodeId;
-                }
-            }
+            out.node = findClassMemberByName(document, id.name, member.property, false);
         }
         return out;
     }
-    // A plain identifier callee: the binding table points at the declaring
-    // node in the entry unit; a callee declared in an imported unit has no
-    // entry node, so it is resolved by name across the module graph.
-    if (symbol != nullptr && document.entry != nullptr &&
-        document.entry->ast != nullptr) {
-        if (const Node* exact =
-                unwrapToFunctionLike(findNodeById(*document.entry->ast, symbol->declNodeId))) {
+    if (symbol != nullptr && document.entry != nullptr && document.entry->ast != nullptr) {
+        const Node* exact = findNodeById(*document.entry->ast, symbol->declNodeId);
+        if (exact && paramsOfDeclaration(*exact)) {
             out.node = exact;
-            out.entryNodeId = exact->nodeId;
             return out;
         }
+        const ImportDeclaration* import = importForName(*document.entry->ast, name,
+                                                        *document.file);
+        if (!import || symbol->span.begin.offset < import->span.begin.offset ||
+            symbol->span.begin.offset >= import->span.end.offset) return out;
     }
-    if (const Node* found = findFunctionLikeByName(document, name)) {
-        out.node = found;
-        if (found->span.valid() && found->span.file == document.file) {
-            out.entryNodeId = found->nodeId;
-        }
+    if (const auto imported = importedUnitFor(document, name)) {
+        out.node = imported->declaration;
+    } else if (symbol == nullptr) {
+        out.node = findFunctionLikeByName(document, name);
     }
     return out;
 }
@@ -969,10 +918,9 @@ std::string calleeDocumentation(const AnalyzedDocument& document,
                                 const CalleeDeclaration& declaration,
                                 const std::string& name,
                                 const SymbolInfo* symbol) {
-    if (declaration.entryNodeId != 0) {
-        const auto found = document.sema.docs.find(declaration.entryNodeId);
-        if (found != document.sema.docs.end()) {
-            return renderDocComment(found->second);
+    if (declaration.node) {
+        if (const DocComment* doc = declarationDoc(document, *declaration.node)) {
+            return renderDocComment(*doc, &document);
         }
     }
     const DocAnswer doc = documentationAt(document, callee, name, symbol);
@@ -1461,77 +1409,12 @@ std::optional<Type> substitutedArgumentTypeAt(const AnalyzedDocument& document,
     return std::nullopt;
 }
 
-// The terminal declaration for `name` as the import binds it: the export the
-// import names (resolving re-export chains through barrels), with the unit it
-// lives in - the doc comment rides with that unit's own sema. Null when the
-// name is not imported from a local module.
-std::optional<ExportedDeclaration> importedUnitFor(
-    const AnalyzedDocument& document, const std::string& name) {
-    if (document.entry == nullptr || document.entry->ast == nullptr ||
-        document.graph == nullptr || document.file == nullptr) {
-        return std::nullopt;
-    }
-    const ImportDeclaration* import =
-        importForName(*document.entry->ast, name, *document.file);
-    if (import == nullptr) return std::nullopt;
-    const ModuleDependency* dependency =
-        dependencyFor(*document.graph, document.entry->id, import->source);
-    if (dependency == nullptr || !dependency->resolved ||
-        dependency->resolution != ModuleResolution::Local) {
-        return std::nullopt;
-    }
-    CompilationUnit* unit = document.graph->unit(dependency->imported);
-    if (unit == nullptr || unit->ast == nullptr) return std::nullopt;
-    const bool wantDefault = import->defaultBinding == name;
-    std::string importedName;
-    bool matched = wantDefault;
-    for (const ImportSpecifierPtr& specifier : import->specifiers) {
-        if (specifier == nullptr) continue;
-        const std::string& local =
-            specifier->local.empty() ? specifier->imported : specifier->local;
-        if (local != name) continue;
-        importedName = specifier->imported;
-        matched = true;
-        break;
-    }
-    if (!matched) return std::nullopt;
-    // A re-export chain (`export { combine as merge } from "./a.cp3"`,
-    // `export * from "./a.cp3"`) lands on the declaring module.
-    return resolveExportChain(*document.graph, unit, importedName, wantDefault);
-}
-
-// The declaration an import binds, in the imported module: the unit-scoped
-// half of `importedUnitFor` for the callers that only need the node.
+// The declaration an import binds, in its owning module.
 const Node* importedDeclarationFor(const AnalyzedDocument& document,
                                    const std::string& name) {
     const std::optional<ExportedDeclaration> chain =
         importedUnitFor(document, name);
     return chain.has_value() ? chain->declaration : nullptr;
-}
-
-// The doc comment of a declaration that lives in another unit: the graph's
-// sema table answers first (companion modules were analyzed with the import
-// wiring); a standalone re-analysis of the unit covers what that table
-// misses, exactly as the import-binding doc lookup in documentationAt does.
-bool chainDeclarationDocOf(const AnalyzedDocument& document,
-                           const CompilationUnit& unit, const Node& declaration,
-                           DocComment& out) {
-    if (unit.ast == nullptr) return false;
-    const auto found = document.unitSemas.find(unit.id);
-    if (found != document.unitSemas.end()) {
-        const auto doc = found->second.docs.find(declaration.nodeId);
-        if (doc != found->second.docs.end()) {
-            out = doc->second;
-            return true;
-        }
-    }
-    SemaResult fallback;
-    CollectingDiagnosticSink sink;
-    analyzeProgram(*unit.ast, fallback, sink, CompileOptions{}, nullptr);
-    const auto doc = fallback.docs.find(declaration.nodeId);
-    if (doc == fallback.docs.end()) return false;
-    out = doc->second;
-    return true;
 }
 
 // The visible type of an unannotated `const X = <literal>` declaration: the
@@ -2256,10 +2139,8 @@ std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
                 importedUnitFor(*document, name)) {
             answer.contents =
                 describeImportedDeclaration(*chain->declaration, name);
-            DocComment comment;
-            if (chainDeclarationDocOf(*document, *chain->unit,
-                                      *chain->declaration, comment)) {
-                answer.documentation = renderDocComment(comment);
+            if (const DocComment* comment = declarationDoc(*document, *chain->declaration)) {
+                answer.documentation = renderDocComment(*comment, document.get());
             } else {
                 answer.documentation = doc.body;
             }
@@ -2324,10 +2205,8 @@ std::optional<lsp::HoverAnswer> hoverAt(const std::string& path,
                                    /*wantDefault=*/false)) {
             answer.contents =
                 describeImportedDeclaration(*chain->declaration, seedName);
-            DocComment comment;
-            if (chainDeclarationDocOf(*document, *chain->unit,
-                                      *chain->declaration, comment)) {
-                answer.documentation = renderDocComment(comment);
+            if (const DocComment* comment = declarationDoc(*document, *chain->declaration)) {
+                answer.documentation = renderDocComment(*comment, document.get());
             }
             return answer;
         }
@@ -2472,7 +2351,13 @@ std::optional<lsp::SignatureAnswer> signatureAt(const std::string& path,
     const SymbolInfo* symbol = nullptr;
     if (callee->kind == NodeKind::Identifier) {
         const auto& id = static_cast<const Identifier&>(*callee);
-        symbol = nearestSymbolAt(document->sema, id.name, *document->file, cursor);
+        const auto binding = document->sema.resolvedBindings.find(callee->nodeId);
+        if (binding != document->sema.resolvedBindings.end()) {
+            const auto found = document->sema.symbols.find(binding->second);
+            if (found != document->sema.symbols.end()) symbol = &found->second;
+        } else {
+            symbol = nearestSymbolAt(document->sema, id.name, *document->file, cursor);
+        }
         if (calleeType == nullptr && symbol != nullptr) {
             calleeType = &symbol->type;
         }
@@ -2531,8 +2416,9 @@ std::optional<lsp::SignatureAnswer> signatureAt(const std::string& path,
         answer.label = label + ": " + ret;
         answer.documentation =
             calleeDocumentation(*document, *callee, declaration, name, symbol);
-        answer.parameterDocs = parameterDocs(*document, declaration.entryNodeId,
-                                            answer.parameters.size());
+        if (const DocComment* doc = declarationDoc(*document, *declaration.node)) {
+            answer.parameterDocs = parameterDocs(*document, *doc, *params);
+        }
         return answer;
     }
 
@@ -2556,8 +2442,6 @@ std::optional<lsp::SignatureAnswer> signatureAt(const std::string& path,
         answer.activeParameter = static_cast<int>(activeParameter);
         answer.documentation =
             calleeDocumentation(*document, *callee, declaration, name, symbol);
-        answer.parameterDocs = parameterDocs(*document, declaration.entryNodeId,
-                                            answer.parameters.size());
         return answer;
     }
     return std::nullopt;

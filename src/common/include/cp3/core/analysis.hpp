@@ -54,20 +54,28 @@ struct SymbolInfo {
 struct DocParam {
     std::string name;
     std::string text;
+    std::string type;
 };
 
-// The parsed documentation of one declaration: the free-text description of a
-// JSDoc-style doc comment plus its `@param` / `@returns` tags.
+struct DocTag {
+    std::string name;
+    std::string text;
+    std::string type;
+};
+
+// The parsed documentation of one declaration.
 //
 // A doc comment is pure documentation: it never changes what a program does,
 // and a declaration without one simply has no entry in the table below.
 struct DocComment {
     std::string summary;           // the free-text description
     std::vector<DocParam> params;  // the `@param` tags, in source order
-    std::string returns;            // the `@returns` / `@return` tag
+    std::vector<DocTag> tags;
+    SourceSpan source;
+    bool deprecated = false;
 
     bool empty() const noexcept {
-        return summary.empty() && params.empty() && returns.empty();
+        return summary.empty() && params.empty() && tags.empty();
     }
 };
 
