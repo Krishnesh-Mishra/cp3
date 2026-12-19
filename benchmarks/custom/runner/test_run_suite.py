@@ -1,0 +1,85 @@
+import sys
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import benchlib as runner
+from run_suite import discover_cases
+sys.path.insert(0, str(runner.BENCHMARKS / 'industry' / 'runner'))
+from industry_results import record_tech_empower
+
+
+class BenchmarkTrialsTest(unittest.TestCase):
+    def test_tech_empower_refreshes_one_case_without_replacing_others(self):
+        with tempfile.TemporaryDirectory(dir=runner.BENCHMARKS) as folder:
+            result_path = Path(folder) / "results.md"
+            case = {"rows": [{"language": "cp3", "variant": "plain", "rps": 25,
+                              "requests": 100, "errors": 0, "note": "load=k6"}]}
+            self.assertTrue(record_tech_empower("plain", case, 4, 20, destination=result_path))
+            case["rows"][0]["variant"] = "postgres-queries"
+            self.assertTrue(record_tech_empower("postgres", case, 4, 20, destination=result_path))
+            case["rows"][0].update(variant="plain", rps=30)
+            self.assertTrue(record_tech_empower("plain", case, 5, 30, destination=result_path))
+            text = result_path.read_text(encoding="utf-8")
+            self.assertEqual(text.count("<!-- test:tech-empower-plain:start -->"), 1)
+            self.assertIn("| plaintext | /plaintext | ok | 30 |", text)
+            self.assertIn("| queries | /queries?queries=20 | ok | 25 |", text)
+            self.assertIn("duration: 5s; concurrency: 30", text)
+            self.assertFalse(record_tech_empower("plain", {"rows": []}, 4, 20, destination=result_path))
+            self.assertEqual(result_path.read_text(encoding="utf-8"), text)
+
+    def test_discovery_keeps_suites_separate(self):
+        custom = discover_cases(("custom",))
+        industry = discover_cases(("industry",))
+        self.assertIn("buffer-move", [case.name for case in custom])
+        self.assertIn("shipping-quotes", [case.name for case in custom])
+        self.assertEqual({case.name for case in industry}, {"plain", "postgres", "cache"})
+        self.assertTrue(all(case.root_name == "custom" for case in custom))
+
+    def test_server_repetitions_reuse_one_build(self):
+        prepared = {"language": "cp3", "note": "build: cached", "build_ms": 5}
+        trial = {**prepared, "boot_ms": 2, "rps": 1000, "requests": 1000,
+                 "errors": 0, "latencies": [0.1, 0.2], "peak_rss_mb": 5}
+        with patch.object(runner, "prepare_server_trial",
+                          return_value=(prepared, ["server"])) as prepare, \
+             patch.object(runner, "run_server_trial", return_value=trial) as run:
+            row = runner.run_server_repeated("cp3", "health-server", 10, 2, 0, 1, 2)
+        prepare.assert_called_once_with("cp3", "health-server")
+        self.assertEqual(run.call_count, 10)
+        self.assertEqual(row["successful_runs"], 10)
+        self.assertEqual(row["requests"], 10000)
+
+    def test_reload_with_even_reps_reports_committed_output(self):
+        with tempfile.TemporaryDirectory(dir=runner.BENCHMARKS) as folder:
+            root = Path(folder)
+            source = root / "fixture/python/main.py"
+            source.parent.mkdir(parents=True)
+            source.write_text('print("Hello, world!")\n', encoding="utf-8")
+            relative = {"python": "main.py"}
+            with patch.object(runner, "BUILD", root / "scratch"), \
+                 patch.object(runner, "_find_task_dir", return_value=root / "fixture"), \
+                 patch.object(runner, "_DEV_RELOAD_SOURCE_REL", relative):
+                row = runner.run_dev_reload_trial("python", "dev-reload", 2, Path("cp3c"))
+            self.assertEqual(row["note"], "")
+            self.assertEqual(len(row["runs_ms"]), 2)
+            self.assertEqual(row["output"], "Hello, world!")
+
+    def test_compute_rejects_bad_sample_before_it_can_be_overwritten(self):
+        def sample(output):
+            return subprocess.CompletedProcess([], 0, output, ""), 1.0, None
+
+        with patch.object(runner, "compute_build_spec", return_value=None), \
+             patch.object(runner, "compute_run_argv", return_value=["benchmark"]), \
+             patch.object(runner, "run_measured",
+                          side_effect=[sample("42"), sample("wrong"), sample("42")]) as run:
+            row = runner.run_compute_trial("python", "hello-world", 3, Path("cp3c"),
+                                           expected="42")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(row["runs_ms"], [])
+        self.assertEqual(row["output_error"], "run 2: output 'wrong'; expected '42'")
+
+
+if __name__ == "__main__":
+    unittest.main()
