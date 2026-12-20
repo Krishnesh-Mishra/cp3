@@ -98,6 +98,20 @@ std::string renderIndexModule(const NativeModule& module) {
         }
     }
     out += "\n";
+    if (!module.headerScopes.empty()) {
+        out += "// Included header namespace graph (scope 0 is the SDK import):\n";
+        for (std::size_t i = 0; i < module.headerScopes.size(); ++i) {
+            const auto& scope = module.headerScopes[i];
+            out += "//   " + std::to_string(i) + ": " + oneLine(scope.label) + "\n";
+            for (const auto& child : scope.children) {
+                out += "//     " + child.name + " -> " + std::to_string(child.target) + "\n";
+            }
+            for (const auto& member : scope.members) {
+                out += "//     " + member.name + " = " + member.bindingName + "\n";
+            }
+        }
+        out += "\n";
+    }
 
     // `Buffer` is a language builtin (no import needed), so a signature that
     // names it checks cleanly in the generated index as written.
@@ -134,14 +148,14 @@ std::string renderIndexModule(const NativeModule& module) {
     }
 
     for (const NativeEnum& en : module.enums) {
-        out += "export enum " + en.name + " {\n";
+        out += std::string(nativeHeaderOnly(module, en.name) ? "enum " : "export enum ") + en.name + " {\n";
         for (const NativeEnumMember& member : en.members) {
             out += "    " + member.name + ",\n";
         }
         out += "}\n\n";
     }
     for (const NativeBoundClass& cls : module.classes) {
-        out += "export class " + cls.name + " {\n";
+        out += std::string(nativeHeaderOnly(module, cls.name) ? "class " : "export class ") + cls.name + " {\n";
         for (const auto& ctor : cls.constructors) {
             out += "    constructor" + signatureText(module, ctor) + ";\n";
         }
@@ -159,11 +173,12 @@ std::string renderIndexModule(const NativeModule& module) {
         out += "}\n\n";
     }
     for (const auto& global : module.globals) {
-        out += global.readOnly ? "export const " : "export let ";
+        if (!nativeHeaderOnly(module, global.name)) out += "export ";
+        out += global.readOnly ? "const " : "let ";
         out += global.name + ": " + cp3TypeText(module, global.type) + ";\n";
     }
     for (const NativeFunction& fn : module.functions) {
-        const std::string prefix = "export function " + fn.name;
+        const std::string prefix = std::string(nativeHeaderOnly(module, fn.name) ? "function " : "export function ") + fn.name;
         out += prefix + signatureText(module, fn) + ": " + returnText(module, fn) + ";\n";
         for (const auto& candidate : fn.overloads) {
             out += prefix + signatureText(module, candidate) + ": " + returnText(module, candidate) + ";\n";

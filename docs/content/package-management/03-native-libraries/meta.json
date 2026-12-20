@@ -19,6 +19,12 @@
     "15-manual-registration",
     "16-transfer-callbacks",
     "17-thread-callbacks",
-    "18-queued-subscriptions"
+    "18-queued-subscriptions",
+    "19-included-headers",
+    "20-enum-status",
+    "21-sdk-function-pointers",
+    "22-buffer-lifetimes",
+    "23-diagnose-calls",
+    "24-native-performance"
   ]
 }

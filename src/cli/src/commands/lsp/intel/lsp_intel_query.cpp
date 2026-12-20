@@ -2012,29 +2012,40 @@ std::optional<lsp::HoverAnswer> nativeTypeHover(const AnalyzedDocument& document
 std::optional<lsp::HoverAnswer> nativeMemberHover(const AnalyzedDocument& document,
                                                  const MemberExpr& member) {
     if (!member.object) return std::nullopt;
-    const NativeModule* module = nullptr;
-    if (member.object->kind == NodeKind::Identifier) {
-        const Node* decl = hoverResolvedDeclaration(document, *member.object);
+    NativeScopeRef scope;
+    std::vector<std::string> path;
+    if (const auto* root = nativeAccessPath(*member.object, path)) {
+        const Node* decl = hoverResolvedDeclaration(document, *root);
         if (decl && decl->kind == NodeKind::ImportDeclaration) {
             const auto& import = static_cast<const ImportDeclaration&>(*decl);
-            if (import.kind == ImportKind::Native) module = hoverNativeModule(document, import.source);
+            if (import.kind == ImportKind::Native) scope = NativeScopeRef{hoverNativeModule(document, import.source)};
         }
+        for (const auto& part : path) scope = scope.child(part);
     }
-    if (module) {
-        if (const auto* fn = findNativeFunction(*module, member.property)) {
+    const NativeModule* module = scope.module;
+    if (scope) {
+        if (const auto child = scope.child(member.property)) {
+            return lsp::HoverAnswer{member.property + ": native header namespace",
+                "Included header scope: " + child.scope()->label};
+        }
+        if (const auto* fn = findNativeFunction(scope, member.property)) {
             return lsp::HoverAnswer{nativeFunctionLabel(document, *fn, member.property),
                 nativeHoverDoc(*module, fn->cppDeclaration, fn->cppName)};
         }
-        if (const auto* global = findNativeGlobal(*module, member.property)) {
+        if (const auto* global = findNativeGlobal(scope, member.property)) {
             return lsp::HoverAnswer{member.property + ": " + nativeHoverTypeText(document, global->type),
                 nativeHoverDoc(*module, global->cppDeclaration, global->cppName)};
         }
-        if (const auto* cls = findNativeClass(*module, member.property)) {
+        if (const auto* cls = findNativeClass(scope, member.property)) {
             const Type type = cls->plainRecord ? nativeRecordType(module->id, cls->cppQualified)
                                              : nativeClassType(module->id, cls->cppQualified);
             return nativeTypeHover(document, type, member.property);
         }
-        if (const auto* en = findNativeEnum(*module, member.property)) {
+        if (const auto* en = findNativeEnum(scope, member.property)) {
+            return nativeTypeHover(document, nativeEnumType(module->id, en->cppQualified),
+                                   member.property);
+        }
+        if (const auto* en = findNativeEnumerator(scope, member.property)) {
             return nativeTypeHover(document, nativeEnumType(module->id, en->cppQualified),
                                    member.property);
         }

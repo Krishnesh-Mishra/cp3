@@ -373,6 +373,26 @@ std::string renderMetadata(const NativeModule& module,
         }
         out += "  ";
     }
+    out += "],\n  \"headerOnly\": " + arrayOfStrings(module.headerOnly);
+    out += ",\n  \"headerScopes\": [";
+    for (std::size_t i = 0; i < module.headerScopes.size(); ++i) {
+        if (i != 0) out += ",";
+        const auto& scope = module.headerScopes[i];
+        out += "\n    {\"label\": " + jsonQuote(scope.label) + ", \"children\": [";
+        for (std::size_t j = 0; j < scope.children.size(); ++j) {
+            if (j != 0) out += ", ";
+            const auto& edge = scope.children[j];
+            out += "{\"name\": " + jsonQuote(edge.name) + ", \"target\": " + std::to_string(edge.target) + "}";
+        }
+        out += "], \"members\": [";
+        for (std::size_t j = 0; j < scope.members.size(); ++j) {
+            if (j != 0) out += ", ";
+            const auto& member = scope.members[j];
+            out += "{\"name\": " + jsonQuote(member.name) + ", \"bindingName\": " + jsonQuote(member.bindingName) + "}";
+        }
+        out += "]}";
+    }
+    if (!module.headerScopes.empty()) out += "\n  ";
     out += "],\n  \"rejected\": " + arrayOfStrings(module.rejected) + "\n}\n";
     return out;
 }

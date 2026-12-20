@@ -1,0 +1,11 @@
+{
+  "binding": "header_tree",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": [
+      "strlen",
+      "missing"
+    ]
+  }
+}

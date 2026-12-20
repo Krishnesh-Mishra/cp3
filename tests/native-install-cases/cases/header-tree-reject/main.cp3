@@ -1,0 +1,3 @@
+import native "header_tree" as sdk;
+sdk.strlen("text");
+sdk.header.network.missing(0);

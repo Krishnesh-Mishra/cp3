@@ -57,6 +57,7 @@ namespace cp3::cli::native {
     X(clang_getExpansionLocation)                       \
     X(clang_getFileContents)                            \
     X(clang_getFileName)                                \
+    X(clang_getIncludedFile)                            \
     X(clang_getCursorExtent)                            \
     X(clang_getRangeStart)                              \
     X(clang_getRangeEnd)                                \

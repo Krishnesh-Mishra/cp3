@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <unordered_set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -637,7 +638,8 @@ bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err)
         !stringArrayField(root, "staticLibraries", out.staticLibraries) ||
         !stringArrayField(root, "sharedLibraries", out.sharedLibraries) ||
         !stringArrayField(root, "runtimeDlls", out.runtimeDlls) ||
-        !stringArrayField(root, "rejected", out.rejected)) {
+        !stringArrayField(root, "rejected", out.rejected) ||
+        !stringArrayField(root, "headerOnly", out.headerOnly)) {
         err.message = "the metadata has a malformed list field";
         return false;
     }
@@ -679,6 +681,49 @@ bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err)
             NativeEnum en;
             if (!readNativeEnum(item, en, err)) return false;
             out.enums.push_back(std::move(en));
+        }
+    }
+    std::sort(out.headerOnly.begin(), out.headerOnly.end());
+    if (const auto* scopes = root.find("headerScopes")) {
+        if (!scopes->isArray()) {
+            err.message = "the native header graph is malformed";
+            return false;
+        }
+        for (const auto& item : scopes->items) {
+            NativeHeaderScope scope;
+            const auto* children = item.find("children");
+            const auto* members = item.find("members");
+            if (!item.isObject() || !stringField(item, "label", scope.label) ||
+                !children || !children->isArray() || !members || !members->isArray()) {
+                err.message = "a native header scope is malformed";
+                return false;
+            }
+            std::unordered_set<std::string> names;
+            for (const auto& child : children->items) {
+                NativeHeaderEdge edge;
+                double target = 0;
+                if (!stringField(child, "name", edge.name) || edge.name.empty() ||
+                    !numberField(child, "target", target) || !(target >= 0) ||
+                    !(target < scopes->items.size()) ||
+                    static_cast<double>(static_cast<std::size_t>(target)) != target ||
+                    !names.insert(edge.name).second) {
+                    err.message = "a native header scope has an invalid include edge";
+                    return false;
+                }
+                edge.target = static_cast<std::size_t>(target);
+                scope.children.push_back(std::move(edge));
+            }
+            for (const auto& item : members->items) {
+                NativeHeaderMember member;
+                if (!stringField(item, "name", member.name) || member.name.empty() ||
+                    !stringField(item, "bindingName", member.bindingName) || member.bindingName.empty() ||
+                    !names.insert(member.name).second) {
+                    err.message = "a native header scope has an invalid declaration alias";
+                    return false;
+                }
+                scope.members.push_back(std::move(member));
+            }
+            out.headerScopes.push_back(std::move(scope));
         }
     }
     return true;

@@ -29,6 +29,39 @@ std::string cppPart(const std::string& name, const char* prefix) {
 
 }  // namespace
 
+const Expr* nativeAccessPath(const Expr& expression, std::vector<std::string>& path) {
+    const Expr* root = &expression;
+    while (root->kind == NodeKind::MemberExpr) {
+        const auto& member = static_cast<const MemberExpr&>(*root);
+        if (member.optional || !member.object) return nullptr;
+        path.push_back(member.property);
+        root = member.object.get();
+    }
+    std::reverse(path.begin(), path.end());
+    return root->kind == NodeKind::Identifier ? root : nullptr;
+}
+
+const NativeHeaderScope* NativeScopeRef::scope() const {
+    return module && index < module->headerScopes.size() ?
+        &module->headerScopes[index] : nullptr;
+}
+
+NativeScopeRef NativeScopeRef::child(const std::string& name) const {
+    const auto* current = scope();
+    if (current) {
+        for (const auto& edge : current->children) {
+            if (edge.name == name && edge.target < module->headerScopes.size()) {
+                return {module, edge.target};
+            }
+        }
+    }
+    return {};
+}
+
+bool nativeHeaderOnly(const NativeModule& module, const std::string& bindingName) {
+    return std::binary_search(module.headerOnly.begin(), module.headerOnly.end(), bindingName);
+}
+
 std::size_t NativeFunction::requiredArgs() const {
     std::size_t required = params.size();
     while (required != 0 && params[required - 1].hasDefault) --required;
@@ -216,7 +249,7 @@ const NativeFunction* findNativeMethod(const NativeModule& module, const Type& r
     const NativeFunction* match = nullptr;
     const std::string suffix = "_" + name;
     for (const auto& fn : module.functions) {
-        if (fn.params.empty() || !fn.cppName.ends_with(suffix) ||
+        if (fn.params.empty() || !fn.cppName.ends_with(suffix) || nativeHeaderOnly(module, fn.name) ||
             !acceptsNativeHandle(fn.params.front(), receiver)) continue;
         if (match != nullptr) return nullptr;
         match = &fn;

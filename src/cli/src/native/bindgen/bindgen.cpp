@@ -250,6 +250,11 @@ void Binder::resetCollected() {
     module_.enums.clear();
     module_.rejected.clear();
     module_.target.clear();
+    module_.headerScopes.clear();
+    module_.headerOnly.clear();
+    headerNodes_.clear();
+    declarationSites_.clear();
+    dependencyPass_ = false;
 }
 
 bool Binder::parseOnce(bool cMode, std::string& error) {
@@ -309,6 +314,7 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
 
     translationUnit_ = tu;
     const CXCursor root = lib_.clang_getTranslationUnitCursor(tu);
+    collectHeaderGraph(root, sourceName);
     lib_.clang_visitChildren(
         root,
         [](CXCursor cursor, CXCursor, CXClientData data) {
@@ -316,6 +322,14 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
             return CXChildVisit_Continue;
         },
         this);
+    // Bind dependency types before collecting signatures in public headers.
+    // Their generated internal names cannot consume a public SDK name.
+    dependencyPass_ = true;
+    lib_.clang_visitChildren(root, [](CXCursor cursor, CXCursor, CXClientData data) {
+        static_cast<Binder*>(data)->collectDeclarations(cursor, {});
+        return CXChildVisit_Continue;
+    }, this);
+    dependencyPass_ = false;
     seenFunctions_.clear();
     lib_.clang_visitChildren(
         root,
@@ -331,8 +345,8 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
 
     if (skippedDeclarations_ > 0) {
         reject("skipped " + std::to_string(skippedDeclarations_) +
-               " declaration(s) from system or transitive headers were "
-               "skipped (outside this binding's public include roots)");
+               " declaration(s) outside the public include roots at top level. "
+               "Check the included header namespaces for supported dependencies");
     }
 
     if (module_.functions.size() > 1) {
@@ -379,12 +393,24 @@ bool Binder::parseOnce(bool cMode, std::string& error) {
             }
             return CXChildVisit_Continue;
         }, this);
+    dependencyPass_ = true;
+    lib_.clang_visitChildren(root, [](CXCursor cursor, CXCursor, CXClientData data) {
+        static_cast<Binder*>(data)->collectDefinitions(cursor, {});
+        return CXChildVisit_Continue;
+    }, this);
+    lib_.clang_visitChildren(root, [](CXCursor cursor, CXCursor, CXClientData data) {
+        auto& binder = *static_cast<Binder*>(data);
+        if (binder.lib_.clang_getCursorKind(cursor) == CXCursor_MacroDefinition) binder.collectMacro(cursor);
+        return CXChildVisit_Continue;
+    }, this);
+    dependencyPass_ = false;
     module_.classes.clear();
     for (ClassDecl& decl : classes_) {
         if (!decl.rejected) module_.classes.push_back(decl.model);
     }
     module_.enums.clear();
     for (EnumDecl& decl : enums_) module_.enums.push_back(decl.model);
+    finishHeaderMembers();
 
     translationUnit_ = nullptr;
     lib_.clang_disposeTranslationUnit(tu);
@@ -467,6 +493,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
         return;
     }
     const std::string cpp = qualifiedName(cursor);
+    rememberDeclaration(cursor, "class:" + cpp);
     const auto existing = classIndex_.find(cpp);
     if (existing != classIndex_.end() &&
         (!lib_.clang_isCursorDefinition(cursor) ||
@@ -578,6 +605,7 @@ void Binder::collectEnum(CXCursor cursor, const std::vector<std::string>& ns) {
         return;
     }
     const std::string cpp = qualifiedName(cursor);
+    rememberDeclaration(cursor, "enum:" + cpp);
     const auto existing = enumIndex_.find(cpp);
     if (existing != enumIndex_.end()) {
         if (lib_.clang_isCursorDefinition(cursor)) {
@@ -726,7 +754,7 @@ std::string Binder::qualifiedName(CXCursor cursor) const {
 }
 
 
-bool Binder::inBoundHeader(CXCursor cursor) const {
+bool Binder::inPublicHeader(CXCursor cursor) const {
     if (lib_.clang_Location_isInSystemHeader(lib_.clang_getCursorLocation(cursor))) {
         return false;
     }
@@ -753,8 +781,197 @@ bool Binder::inBoundHeader(CXCursor cursor) const {
     return false;
 }
 
-std::string Binder::uniqueName(const std::string& preferred,
+namespace {
+std::string normalizedHeaderPath(const std::string& file) {
+    auto path = fs::path(file).lexically_normal().generic_string();
+#if defined(_WIN32)
+    std::transform(path.begin(), path.end(), path.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+#endif
+    return path;
+}
+
+std::string headerComponent(std::string name) {
+    for (char& c : name) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') c = '_';
+    if (name.empty() || std::isdigit(static_cast<unsigned char>(name.front()))) name.insert(0, "_");
+    // These are property names, never standalone declarations. In particular,
+    // <string.h> is accessible as sdk.header.string even though string is a type.
+    return name;
+}
+}  // namespace
+
+bool Binder::inBoundHeader(CXCursor cursor) const {
+    const bool publicHeader = inPublicHeader(cursor);
+    if (!dependencyPass_) return publicHeader;
+    if (publicHeader) return false;
+    const auto file = normalizedHeaderPath(cursorFile(cursor));
+    if (!headerNodes_.contains(file)) return false;
+    // System C++ implementation namespaces are intentionally outside this C
+    // header surface. The include graph still includes their files.
+    if (lib_.clang_Location_isInSystemHeader(lib_.clang_getCursorLocation(cursor))) {
+        if (lowerExtension(file) != ".h" || qualifiedName(cursor).find("::") != std::string::npos) return false;
+    }
+    return true;
+}
+
+std::size_t Binder::headerNode(const std::string& file) {
+    const auto key = normalizedHeaderPath(file);
+    if (const auto found = headerNodes_.find(key); found != headerNodes_.end()) return found->second;
+    const auto index = module_.headerScopes.size();
+    module_.headerScopes.push_back({fs::path(file).filename().generic_string(), {}, {}});
+    headerNodes_.emplace(key, index);
+    return index;
+}
+
+std::size_t Binder::includeScope(std::size_t header) {
+    for (const auto& child : module_.headerScopes[header].children) {
+        if (child.name == "header") return child.target;
+    }
+    const auto index = module_.headerScopes.size();
+    module_.headerScopes.push_back({"Included headers", {}, {}});
+    module_.headerScopes[header].children.push_back({"header", index});
+    return index;
+}
+
+void Binder::addInclude(std::size_t parent, const std::string& spelling, std::size_t target) {
+    auto current = includeScope(parent);
+    std::vector<std::string> parts;
+    for (const auto& part : fs::path(spelling)) {
+        auto text = part.generic_string();
+        if (text == "." || text == "/" || text.empty()) continue;
+        parts.push_back(std::move(text));
+    }
+    if (parts.empty()) return;
+    parts.back() = fs::path(parts.back()).stem().generic_string();
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const auto base = headerComponent(parts[i]);
+        std::string name = base;
+        std::size_t suffix = 2;
+        const bool leaf = i + 1 == parts.size();
+        for (;;) {
+            const auto& children = module_.headerScopes[current].children;
+            const auto existing = std::find_if(children.begin(), children.end(),
+                [&](const auto& child) { return child.name == name; });
+            if (existing == children.end()) {
+                auto next = target;
+                if (!leaf) {
+                    next = module_.headerScopes.size();
+                    module_.headerScopes.push_back({"Include directory " + parts[i], {}, {}});
+                }
+                module_.headerScopes[current].children.push_back({name, next});
+                current = next;
+                break;
+            }
+            if (leaf && existing->target == target) return;
+            if (!leaf && module_.headerScopes[existing->target].label == "Include directory " + parts[i]) {
+                current = existing->target;
+                break;
+            }
+            name = base + "_" + std::to_string(suffix++);
+        }
+    }
+}
+
+void Binder::collectHeaderGraph(CXCursor root, const std::string& sourceName) {
+    module_.headerScopes.push_back({"Native binding", {}, {}});
+    struct Include {
+        std::string from;
+        std::string to;
+        std::string spelling;
+    };
+    struct Data {
+        Binder& binder;
+        std::vector<Include> includes;
+    } data{*this, {}};
+    lib_.clang_visitChildren(root, [](CXCursor cursor, CXCursor, CXClientData raw) {
+        auto& data = *static_cast<Data*>(raw);
+        auto& binder = data.binder;
+        if (binder.lib_.clang_getCursorKind(cursor) != CXCursor_InclusionDirective) return CXChildVisit_Continue;
+        auto included = binder.lib_.clang_getIncludedFile(cursor);
+        if (!included) return CXChildVisit_Continue;
+        CXString file = binder.lib_.clang_getFileName(included);
+        const char* name = binder.lib_.clang_getCString(file);
+        if (name && *name) data.includes.push_back({binder.cursorFile(cursor), name, binder.cursorSpelling(cursor)});
+        binder.lib_.clang_disposeString(file);
+        return CXChildVisit_Continue;
+    }, &data);
+    std::unordered_set<std::string> roots;
+    for (const auto& header : request_.headers) {
+        roots.insert(normalizedHeaderPath(header));
+        const auto node = headerNode(header);
+        addInclude(0, fs::path(header).filename().generic_string(), node);
+    }
+    const auto synthetic = normalizedHeaderPath(sourceName);
+    for (const auto& edge : data.includes) {
+        const auto from = normalizedHeaderPath(edge.from);
+        const auto target = headerNode(edge.to);
+        if (from.empty() || from == synthetic || fs::path(from).filename() == fs::path(synthetic).filename()) continue;
+        const auto parent = headerNode(edge.from);
+        addInclude(parent, edge.spelling, target);
+        // Direct includes of the supplied SDK are also accessible without
+        // writing the supplied file's own name first.
+        if (roots.contains(from)) addInclude(0, edge.spelling, target);
+    }
+}
+
+void Binder::rememberDeclaration(CXCursor cursor, const std::string& key) {
+    const auto file = normalizedHeaderPath(cursorFile(cursor));
+    if (!headerNodes_.contains(file)) return;
+    auto& sites = declarationSites_[key];
+    const auto spelling = cp3SafeIdent(cursorSpelling(cursor));
+    if (spelling.empty()) return;
+    if (std::none_of(sites.begin(), sites.end(), [&](const DeclarationSite& site) {
+        return site.file == file && site.spelling == spelling;
+    })) sites.push_back({file, spelling, inPublicHeader(cursor)});
+}
+
+void Binder::finishHeaderMembers() {
+    auto add = [&](const std::string& key, const std::string& name) {
+        auto sites = declarationSites_.find(key);
+        if (sites == declarationSites_.end()) return;
+        bool publicHeader = false;
+        for (const auto& site : sites->second) {
+            publicHeader |= site.publicHeader;
+            auto& scope = module_.headerScopes[headerNodes_.at(site.file)];
+            auto alias = site.spelling;
+            std::size_t suffix = 2;
+            for (;;) {
+                auto member = std::find_if(scope.members.begin(), scope.members.end(),
+                    [&](const auto& item) { return item.name == alias; });
+                if (member != scope.members.end() && member->bindingName == name) break;
+                if (member == scope.members.end() &&
+                    std::none_of(scope.children.begin(), scope.children.end(),
+                        [&](const auto& item) { return item.name == alias; })) {
+                    scope.members.push_back({alias, name});
+                    break;
+                }
+                alias = site.spelling + "_" + std::to_string(suffix++);
+            }
+        }
+        if (!publicHeader) module_.headerOnly.push_back(name);
+    };
+    for (const auto& fn : module_.functions) add((fn.macroOperator ? "macro:" : "function:") + fn.cppName, fn.name);
+    for (const auto& global : module_.globals) add((global.macroConstant ? "macro:" : "global:") + global.cppName, global.name);
+    for (const auto& cls : module_.classes) add("class:" + cls.cppQualified, cls.name);
+    for (const auto& en : module_.enums) add("enum:" + en.cppQualified, en.name);
+    std::sort(module_.headerOnly.begin(), module_.headerOnly.end());
+    // An SDK can declare a public symbol called header. Preserve that symbol
+    // and suffix the include namespace deterministically when necessary.
+    if (!module_.headerScopes.empty() && !module_.headerScopes.front().children.empty()) {
+        auto& edge = module_.headerScopes.front().children.front();
+        auto name = edge.name;
+        std::size_t suffix = 2;
+        while (findNativeFunction(module_, name) || findNativeGlobal(module_, name) ||
+               findNativeClass(module_, name) || findNativeEnum(module_, name)) {
+            name = edge.name + "_" + std::to_string(suffix++);
+        }
+        edge.name = std::move(name);
+    }
+}
+
+std::string Binder::uniqueName(const std::string& rawPreferred,
                                const std::string& kind) {
+    const auto preferred = dependencyPass_ ? "__cp3_header_" + rawPreferred : rawPreferred;
     (void)kind;
     if (preferred.empty()) return preferred;
     if (usedNames_.insert(preferred).second) return preferred;
@@ -766,7 +983,7 @@ std::string Binder::uniqueName(const std::string& preferred,
 }
 
 void Binder::noteSkipped() {
-    ++skippedDeclarations_;
+    if (!dependencyPass_) ++skippedDeclarations_;
 }
 
 void Binder::reject(const std::string& text) {
@@ -779,7 +996,7 @@ void Binder::reject(const std::string& text) {
 
 void Binder::rejectCursor(CXCursor cursor, const std::string& kind,
                           const std::string& reason) {
-    if (!inBoundHeader(cursor)) return;
+    if (!inPublicHeader(cursor)) return;
     reject(kind + ": " + reason);
 }
 
@@ -868,6 +1085,15 @@ BindResult bindHeaders(const LibClang& lib, const BindRequest& request) {
                            " does not name a bound free function's writable pointer output";
             return result;
         }
+    }
+    std::unordered_set<std::string> accepted;
+    for (const auto& fn : result.module.functions) accepted.insert(fn.name);
+    for (const auto& global : result.module.globals) accepted.insert(global.name);
+    for (const auto& cls : result.module.classes) accepted.insert(cls.name);
+    for (const auto& en : result.module.enums) accepted.insert(en.name);
+    std::erase_if(result.module.headerOnly, [&](const auto& name) { return !accepted.contains(name); });
+    for (auto& scope : result.module.headerScopes) {
+        std::erase_if(scope.members, [&](const auto& member) { return !accepted.contains(member.bindingName); });
     }
     result.ok = true;
     return result;

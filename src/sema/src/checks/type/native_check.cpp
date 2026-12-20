@@ -65,6 +65,18 @@ const NativeModule* Analyzer::nativeModuleFor(const std::string& alias) const {
     return it == nativeAliases_.end() ? nullptr : it->second;
 }
 
+NativeScopeRef Analyzer::nativeScopeFor(const Expr& receiver) const {
+    std::vector<std::string> path;
+    const auto* root = nativeAccessPath(receiver, path);
+    if (!root) return {};
+    const auto& id = static_cast<const Identifier&>(*root);
+    Binding binding;
+    if (!lookup(id.name, binding, false) || !binding.isAmbient) return {};
+    NativeScopeRef scope{nativeModuleFor(id.name)};
+    for (const auto& part : path) scope = scope.child(part);
+    return scope;
+}
+
 // The alias -> binding map, built before the statements are checked so a call
 // may appear before its import. The alias itself is declared ambient here:
 // the module resolver already reported a missing or broken binding, so the
@@ -104,69 +116,71 @@ void Analyzer::registerNativeEnums(const NativeModule& module) {
 // Type::error() means "not a native member": the receiver is not a native
 // alias, so the caller keeps its own lowering.
 Type Analyzer::nativeMemberType(MemberExpr& m) {
-    if (m.object && m.object->kind == NodeKind::MemberExpr) {
+    if (!m.object) return Type::error();
+    if (m.object->kind == NodeKind::MemberExpr) {
         const auto& owner = static_cast<const MemberExpr&>(*m.object);
-        if (owner.object && owner.object->kind == NodeKind::Identifier) {
-            const auto& id = static_cast<const Identifier&>(*owner.object);
-            Binding binding;
-            if (lookup(id.name, binding, false) && binding.isAmbient) {
-                if (const auto* module = nativeModuleFor(id.name)) {
-                    if (const auto* cls = findNativeClass(*module, owner.property)) {
-                        if (const auto* method = cls->findMethod(m.property, true)) {
-                            inferExpr(*m.object);
-                            return nativeFunctionType(*method, nativeCallResult(*method));
-                        }
+        if (owner.object) {
+            if (const auto scope = nativeScopeFor(*owner.object)) {
+                if (const auto* cls = findNativeClass(scope, owner.property)) {
+                    if (const auto* method = cls->findMethod(m.property, true)) {
+                        inferExpr(*m.object);
+                        return nativeFunctionType(*method, nativeCallResult(*method));
                     }
                 }
             }
         }
     }
-    if (!m.object || m.object->kind != NodeKind::Identifier) return Type::error();
-    const auto& id = static_cast<const Identifier&>(*m.object);
-    Binding binding;
-    if (!lookup(id.name, binding, false) || !binding.isAmbient) return Type::error();
-    const NativeModule* module = nativeModuleFor(id.name);
-    if (module == nullptr) return Type::error();
+    const auto scope = nativeScopeFor(*m.object);
+    if (!scope) return Type::error();
     inferExpr(*m.object);  // Publish the alias binding for editor queries.
-    return nativeMemberTypeOf(*module, m.property, m.span);
+    if (scope.child(m.property)) {
+        if (assignTarget_) {
+            report(diagcode::kInvalidAssignmentTarget, m.span, "a native header namespace is read-only");
+            return Type::error();
+        }
+        return ambient();
+    }
+    return nativeMemberTypeOf(scope, m.property, m.span);
 }
 
 // The cp3 type of one member of a binding.
 const NativeGlobal* Analyzer::nativeGlobalFor(const MemberExpr& member) const {
-    if (!member.object || member.object->kind != NodeKind::Identifier) return nullptr;
-    const auto& id = static_cast<const Identifier&>(*member.object);
-    Binding binding;
-    if (!lookup(id.name, binding, false) || !binding.isAmbient) return nullptr;
-    const auto* module = nativeModuleFor(id.name);
-    return module ? findNativeGlobal(*module, member.property) : nullptr;
+    return member.object ? findNativeGlobal(nativeScopeFor(*member.object), member.property) : nullptr;
 }
 
-Type Analyzer::nativeMemberTypeOf(const NativeModule& module,
+Type Analyzer::nativeMemberTypeOf(NativeScopeRef scope,
                                   const std::string& name, const SourceSpan& span) {
-    if (const auto* global = findNativeGlobal(module, name)) return global->type;
-    if (const NativeFunction* fn = findNativeFunction(module, name)) {
+    const auto& module = *scope.module;
+    if (const auto* global = findNativeGlobal(scope, name)) return global->type;
+    if (const NativeFunction* fn = findNativeFunction(scope, name)) {
         return nativeFunctionType(*fn, nativeCallResult(*fn));
     }
-    if (const NativeBoundClass* cls = findNativeClass(module, name)) {
+    if (const NativeBoundClass* cls = findNativeClass(scope, name)) {
         return nativeClassType(module.id, cls->cppQualified);
     }
-    if (const NativeEnum* en = findNativeEnum(module, name)) {
+    if (const NativeEnum* en = findNativeEnum(scope, name)) {
         return nativeEnumType(module.id, en->cppQualified);
     }
-    for (const std::string& rejected : module.rejected) {
-        constexpr std::string_view prefix = "function '";
-        if (!rejected.starts_with(prefix)) continue;
-        const auto end = rejected.find('\'', prefix.size());
-        if (end == std::string::npos) continue;
-        const auto qualified = std::string_view(rejected).substr(prefix.size(), end - prefix.size());
-        if (qualified != name && !qualified.ends_with("::" + name)) continue;
-        report(diagcode::kNativeUnknownMember, span,
-               "native binding '" + module.id + "' cannot expose " + rejected);
-        return Type::error();
+    if (const auto* en = findNativeEnumerator(scope, name)) {
+        return nativeEnumType(module.id, en->cppQualified);
     }
+    if (scope.index == 0) {
+        for (const std::string& rejected : module.rejected) {
+            constexpr std::string_view prefix = "function '";
+            if (!rejected.starts_with(prefix)) continue;
+            const auto end = rejected.find('\'', prefix.size());
+            if (end == std::string::npos) continue;
+            const auto qualified = std::string_view(rejected).substr(prefix.size(), end - prefix.size());
+            if (qualified != name && !qualified.ends_with("::" + name)) continue;
+            report(diagcode::kNativeUnknownMember, span,
+                   "native binding '" + module.id + "' cannot expose " + rejected);
+            return Type::error();
+        }
+    }
+    const auto* node = scope.scope();
     report(diagcode::kNativeUnknownMember, span,
-           "the native binding '" + module.id + "' has no declaration named '" +
-               name + "'");
+           (scope.index && node ? "the native header '" + node->label :
+             "the native binding '" + module.id) + "' has no declaration named '" + name + "'");
     return Type::unknown();
 }
 
@@ -442,19 +456,15 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     };
     if (m.object->kind == NodeKind::MemberExpr) {
         const auto& owner = static_cast<const MemberExpr&>(*m.object);
-        if (owner.object && owner.object->kind == NodeKind::Identifier) {
-            const auto& id = static_cast<const Identifier&>(*owner.object);
-            Binding receiver;
-            if (lookup(id.name, receiver, false) && receiver.isAmbient) {
-                if (const auto* module = nativeModuleFor(id.name)) {
-                    if (const auto* cls = findNativeClass(*module, owner.property)) {
-                        if (const auto* method = cls->findMethod(m.property, true)) {
-                            inferExpr(*m.object);
-                            const auto* selected = selectOverload(*method, method->overloads);
-                            if (selected) checkNativeCall(call, *selected);
-                            out = withType(call, selected ? nativeCallResult(*selected, &call) : Type::error());
-                            return true;
-                        }
+        if (owner.object) {
+            if (const auto scope = nativeScopeFor(*owner.object)) {
+                if (const auto* cls = findNativeClass(scope, owner.property)) {
+                    if (const auto* method = cls->findMethod(m.property, true)) {
+                        inferExpr(*m.object);
+                        const auto* selected = selectOverload(*method, method->overloads);
+                        if (selected) checkNativeCall(call, *selected);
+                        out = withType(call, selected ? nativeCallResult(*selected, &call) : Type::error());
+                        return true;
                     }
                 }
             }
@@ -499,13 +509,13 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         }
         if (isNativeClassType(receiverType->second)) return false;
     }
-    if (m.object->kind != NodeKind::Identifier) return false;
-    const auto& id = static_cast<const Identifier&>(*m.object);
-    Binding receiver;
-    if (!lookup(id.name, receiver, false)) return false;
-    const NativeModule* module = receiver.isAmbient ? nativeModuleFor(id.name) : nullptr;
-    if (module == nullptr) {
-        if (!isNativeHandleType(receiver.type)) return false;
+    const auto scope = nativeScopeFor(*m.object);
+    const auto* module = scope.module;
+    if (!scope) {
+        if (m.object->kind != NodeKind::Identifier) return false;
+        const auto& id = static_cast<const Identifier&>(*m.object);
+        Binding receiver;
+        if (!lookup(id.name, receiver, false) || !isNativeHandleType(receiver.type)) return false;
         for (const NativeBinding& binding : options_.nativeBindings) {
             const auto* method = findNativeMethod(binding.module, receiver.type, m.property);
             if (!method) continue;
@@ -523,9 +533,9 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         return false;
     }
     inferExpr(*m.object);
-    const NativeFunction* fn = findNativeFunction(*module, m.property);
+    const NativeFunction* fn = findNativeFunction(scope, m.property);
     if (fn == nullptr) {
-        const auto* cls = findNativeClass(*module, m.property);
+        const auto* cls = findNativeClass(scope, m.property);
         if (cls && !cls->constructors.empty()) {
             const auto* ctor = selectOverload(cls->constructors.front(),
                 std::span<const NativeFunction>(cls->constructors).subspan(1));
@@ -598,13 +608,13 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         }
         // A class or an enum is not callable; anything else is a miss the
         // member read already reported (inferMember).
-        if (findNativeClass(*module, m.property) != nullptr ||
-            findNativeEnum(*module, m.property) != nullptr) {
+        if (findNativeClass(scope, m.property) != nullptr ||
+            findNativeEnum(scope, m.property) != nullptr || scope.child(m.property)) {
             report(diagcode::kNotCallable, call.span,
-                   "'" + id.name + "." + m.property +
-                       "' is a native type, not a callable function");
+                   "'" + module->id + "." + m.property +
+                       "' is not a callable native declaration");
         } else {
-            (void)nativeMemberTypeOf(*module, m.property, m.span);
+            (void)nativeMemberTypeOf(scope, m.property, m.span);
         }
         inferArgs(call);
         out = withType(call, Type::error());

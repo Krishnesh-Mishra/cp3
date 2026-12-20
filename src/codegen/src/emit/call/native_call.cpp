@@ -174,7 +174,8 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
 // result mapping.
 std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     if (!m.object) return {};
-    const NativeModule* module = nativeModuleFor(*m.object);
+    const auto scope = nativeScopeFor(*m.object);
+    const NativeModule* module = scope.module;
     const NativeFunction* fn = nullptr;
     bool method = false;
     bool classMethod = false;
@@ -190,9 +191,9 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     }
     std::string staticOwner;
     if (module != nullptr) {
-        fn = findNativeFunction(*module, m.property);
+        fn = findNativeFunction(scope, m.property);
         if (fn == nullptr) {
-            const auto* cls = findNativeClass(*module, m.property);
+            const auto* cls = findNativeClass(scope, m.property);
             if (cls && overloadIndex < cls->constructors.size()) {
                 fn = &cls->constructors[overloadIndex];
                 constructor = true;
@@ -227,8 +228,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         if (m.object->kind == NodeKind::MemberExpr) {
             const auto& owner = static_cast<const MemberExpr&>(*m.object);
             if (owner.object) {
-                if (const auto* binding = nativeModuleFor(*owner.object)) {
-                    if (const auto* cls = findNativeClass(*binding, owner.property)) {
+                if (const auto scope = nativeScopeFor(*owner.object)) {
+                    if (const auto* cls = findNativeClass(scope, owner.property)) {
                         if (const auto* candidate = cls->findMethod(m.property, true)) {
                             staticOwner = cls->cppQualified;
                             fn = candidate;
@@ -885,19 +886,22 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
 
 // A member read of a native binding: `dm.Color` is the enum's C++ name and
 // `dm.Color.Red` its member.
-const NativeModule* Generator::nativeModuleFor(const Expr& receiver) const {
-    if (receiver.kind != NodeKind::Identifier) return nullptr;
-    // Use the resolved import declaration so a shadowing local with the same
-    // spelling is never lowered as a native call.
-    const auto declaration = sema_.resolvedBindings.find(receiver.nodeId);
-    if (declaration == sema_.resolvedBindings.end()) return nullptr;
+NativeScopeRef Generator::nativeScopeFor(const Expr& receiver) const {
+    std::vector<std::string> path;
+    const auto* root = nativeAccessPath(receiver, path);
+    if (!root) return {};
+    // A shadowing local with the same spelling is never lowered as a native call.
+    const auto declaration = sema_.resolvedBindings.find(root->nodeId);
+    if (declaration == sema_.resolvedBindings.end()) return {};
     const auto it = nativeAliases_.find(declaration->second);
-    return it == nativeAliases_.end() ? nullptr : it->second;
+    if (it == nativeAliases_.end()) return {};
+    NativeScopeRef scope{it->second};
+    for (const auto& part : path) scope = scope.child(part);
+    return scope;
 }
 
 const NativeGlobal* Generator::nativeGlobalFor(const MemberExpr& m) const {
-    const auto* module = m.object ? nativeModuleFor(*m.object) : nullptr;
-    return module ? findNativeGlobal(*module, m.property) : nullptr;
+    return m.object ? findNativeGlobal(nativeScopeFor(*m.object), m.property) : nullptr;
 }
 
 std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
@@ -958,9 +962,15 @@ std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
                           "native object methods must be called on their receiver");
         return "0.0";
     }
-    const auto* module = nativeModuleFor(*m.object);
-    if (!module) return {};
-    const NativeEnum* en = findNativeEnum(*module, m.property);
+    const auto scope = nativeScopeFor(*m.object);
+    if (!scope) return {};
+    const NativeEnum* en = findNativeEnum(scope, m.property);
+    if (!en && !asTarget) {
+        if (const auto* owner = findNativeEnumerator(scope, m.property)) {
+            return nativeEnumMemberOf(*scope.module,
+                nativeEnumType(scope.module->id, owner->cppQualified), m.property);
+        }
+    }
     if (en == nullptr) return std::string();
     return en->cppQualified;
 }

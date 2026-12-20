@@ -787,12 +787,13 @@ private:
     void registerNativeEnums(const NativeModule& module);
     // The binding a native alias names, or nullptr.
     const NativeModule* nativeModuleFor(const std::string& alias) const;
+    NativeScopeRef nativeScopeFor(const Expr& receiver) const;
     // The cp3 type of one member of a binding (a function, class or enum).
     // Type::error() means "not a native member": the receiver is not a native
     // alias, so the caller keeps its own lowering.
     Type nativeMemberType(MemberExpr& m);
     const NativeGlobal* nativeGlobalFor(const MemberExpr& member) const;
-    Type nativeMemberTypeOf(const NativeModule& module, const std::string& name,
+    Type nativeMemberTypeOf(NativeScopeRef scope, const std::string& name,
                             const SourceSpan& span);
     // The call check of a native call: the arity, then every argument.
     void checkNativeCall(const CallExpr& call, const NativeFunction& fn, std::size_t skip = 0);

@@ -30,6 +30,7 @@ HEADERS = {
     "expression_macros": "expression_macros.h",
     "general_union": "general_union.h",
     "guarded": "guarded.h",
+    "header_tree": "header_tree.h",
     "layout": "layout.h",
     "native_types": "native_types.h",
     "pointer_contracts": "pointer_contracts.h",

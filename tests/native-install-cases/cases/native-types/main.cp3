@@ -23,7 +23,7 @@ console.log(sdk.wide_echo("हिंदी 🌱"), sdk.wide_null().length);
 const labels = sdk.get_labels();
 console.log(labels[0], labels[1], labels[2].length, sdk.check_labels(labels));
 const allocation = sdk.device_allocate(1024);
-if (allocation.status === sdk.DeviceStatus.DeviceSuccess) {
+if (allocation.status === sdk.DeviceSuccess && sdk.DeviceSuccess === sdk.DeviceStatus.DeviceSuccess) {
     console.log(sdk.device_read(allocation.devPtr));
 }
 const failed = sdk.device_allocate(0);

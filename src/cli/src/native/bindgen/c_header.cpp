@@ -246,7 +246,9 @@ bool prepareCHeader(const LibClang& lib, const BindRequest& request, BindResult&
 
     NativeModule& module = result.module;
     std::set<std::string> wanted;
-    for (const auto& fn : module.functions) wanted.insert(fn.cppName);
+    for (const auto& fn : module.functions) {
+        if (!nativeHeaderOnly(module, fn.name)) wanted.insert(fn.cppName);
+    }
     const auto prototypes = extractPrototypes(lib, c.root(), wanted);
     std::set<std::string> structTags;
     std::map<std::string, long long> sizes;
@@ -254,6 +256,9 @@ bool prepareCHeader(const LibClang& lib, const BindRequest& request, BindResult&
     std::string declarations;
     std::vector<NativeFunction> functions;
     for (NativeFunction& fn : module.functions) {
+        // A C-only facade forwards the selected SDK prototypes, without
+        // redeclaring the toolchain's C library and private dependencies.
+        if (nativeHeaderOnly(module, fn.name)) continue;
         const auto prototype = prototypes.find(fn.cppName);
         if (fn.macroOperator || prototype == prototypes.end() ||
             !prepareFacadeFunction(lib, module, fn, prototype->second)) {

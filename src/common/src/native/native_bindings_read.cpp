@@ -151,40 +151,41 @@ NativeReadResult readNativeBinding(const fs::path& dir) {
 const NativeFunction* findNativeFunction(const NativeModule& module,
                                          const std::string& name) {
     for (const NativeFunction& fn : module.functions) {
-        if (fn.name == name) return &fn;
+        if (fn.name == name && !nativeHeaderOnly(module, fn.name)) return &fn;
     }
     for (const NativeFunction& fn : module.functions) {
-        if (fn.cppName == name) return &fn;
+        if (fn.cppName == name && !nativeHeaderOnly(module, fn.name)) return &fn;
     }
     if (occupiedNativeName(module, name)) return nullptr;
     const NativeFunction* alias = nullptr;
     for (const auto& fn : module.functions) {
-        if (!fn.macroOperator || !legacyMacroName(fn.cppName, name)) continue;
+        if (!fn.macroOperator || nativeHeaderOnly(module, fn.name) || !legacyMacroName(fn.cppName, name)) continue;
         if (alias) return nullptr;
         alias = &fn;
     }
     if (alias && std::any_of(module.globals.begin(), module.globals.end(), [&](const auto& global) {
-            return global.macroConstant && legacyMacroName(global.cppName, name);
+            return global.macroConstant && !nativeHeaderOnly(module, global.name) && legacyMacroName(global.cppName, name);
         })) return nullptr;
     return alias;
 }
 
 const NativeGlobal* findNativeGlobal(const NativeModule& module, const std::string& name) {
     for (const auto& global : module.globals) {
-        if (global.name == name) return &global;
+        if (global.name == name && !nativeHeaderOnly(module, global.name)) return &global;
     }
     for (const auto& global : module.globals) {
-        if (global.macroConstant && global.cppName == name) return &global;
+        if (global.macroConstant && global.cppName == name && !nativeHeaderOnly(module, global.name)) return &global;
     }
     if (occupiedNativeName(module, name)) return nullptr;
     const NativeGlobal* alias = nullptr;
     for (const auto& global : module.globals) {
-        if (!global.macroConstant || !legacyMacroName(global.cppName, name)) continue;
+        if (!global.macroConstant || nativeHeaderOnly(module, global.name) ||
+            !legacyMacroName(global.cppName, name)) continue;
         if (alias) return nullptr;
         alias = &global;
     }
     if (alias && std::any_of(module.functions.begin(), module.functions.end(), [&](const auto& fn) {
-            return fn.macroOperator && legacyMacroName(fn.cppName, name);
+            return fn.macroOperator && !nativeHeaderOnly(module, fn.name) && legacyMacroName(fn.cppName, name);
         })) return nullptr;
     return alias;
 }
@@ -192,7 +193,7 @@ const NativeGlobal* findNativeGlobal(const NativeModule& module, const std::stri
 const NativeBoundClass* findNativeClass(const NativeModule& module,
                                          const std::string& name) {
     for (const NativeBoundClass& cls : module.classes) {
-        if (cls.name == name) return &cls;
+        if (cls.name == name && !nativeHeaderOnly(module, cls.name)) return &cls;
     }
     return nullptr;
 }
@@ -200,9 +201,60 @@ const NativeBoundClass* findNativeClass(const NativeModule& module,
 const NativeEnum* findNativeEnum(const NativeModule& module,
                                  const std::string& name) {
     for (const NativeEnum& en : module.enums) {
-        if (en.name == name) return &en;
+        if (en.name == name && !nativeHeaderOnly(module, en.name)) return &en;
     }
     return nullptr;
+}
+
+namespace {
+template<class Entry>
+const Entry* findHeaderMember(NativeScopeRef scope, const std::string& name,
+                              const std::vector<Entry>& entries) {
+    if (const auto* node = scope.scope()) {
+        for (const auto& member : node->members) {
+            if (member.name != name) continue;
+            for (const auto& entry : entries) {
+                if (entry.name == member.bindingName) return &entry;
+            }
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+const NativeFunction* findNativeFunction(NativeScopeRef scope, const std::string& name) {
+    if (!scope) return nullptr;
+    return scope.index == 0 ? findNativeFunction(*scope.module, name) :
+        findHeaderMember(scope, name, scope.module->functions);
+}
+const NativeGlobal* findNativeGlobal(NativeScopeRef scope, const std::string& name) {
+    if (!scope) return nullptr;
+    return scope.index == 0 ? findNativeGlobal(*scope.module, name) :
+        findHeaderMember(scope, name, scope.module->globals);
+}
+const NativeBoundClass* findNativeClass(NativeScopeRef scope, const std::string& name) {
+    if (!scope) return nullptr;
+    return scope.index == 0 ? findNativeClass(*scope.module, name) :
+        findHeaderMember(scope, name, scope.module->classes);
+}
+const NativeEnum* findNativeEnum(NativeScopeRef scope, const std::string& name) {
+    if (!scope) return nullptr;
+    return scope.index == 0 ? findNativeEnum(*scope.module, name) :
+        findHeaderMember(scope, name, scope.module->enums);
+}
+
+const NativeEnum* findNativeEnumerator(NativeScopeRef scope, const std::string& name) {
+    if (!scope || scope.index != 0) return nullptr;
+    const NativeEnum* match = nullptr;
+    for (const auto& en : scope.module->enums) {
+        if (nativeHeaderOnly(*scope.module, en.name)) continue;
+        for (const auto& member : en.members) {
+            if (member.name != name) continue;
+            if (match) return nullptr;
+            match = &en;
+        }
+    }
+    return match;
 }
 
 }  // namespace cp3

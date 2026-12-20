@@ -1,0 +1,13 @@
+import native "header_tree" as sdk;
+import console from "std/console";
+
+console.log(sdk.header.header_tree.fixture_tree_root(1));
+console.log(sdk.header.network.fixture_tree_port(1));
+console.log(sdk.header.network.header.tcp.fixture_tree_send(1));
+console.log(sdk.header.extra.packet_info.fixture_tree_packet(1));
+const offset = sdk.header.network.header.tcp.TCP_OFFSET;
+console.log(offset, sdk.header.network.header.tcp.TcpStatus.TcpReady === sdk.TcpReady);
+sdk.header.network.header.tcp.fixture_tree_count = 8;
+console.log(sdk.header.network.header.tcp.fixture_tree_count);
+console.log(sdk.header.network.header.tcp.header.network.fixture_tree_port(5));
+console.log(sdk.header.string.strlen("text"));

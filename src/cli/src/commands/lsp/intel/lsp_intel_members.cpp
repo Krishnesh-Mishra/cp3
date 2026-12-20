@@ -719,32 +719,106 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
         return candidates;
     }
     if (document.graph && document.entry && document.entry->ast &&
-        isAmbientSurface(nativeReceiver) && receiver == lastIdentifier(receiver)) {
-        for (const auto& stmt : document.entry->ast->body) {
-            if (!stmt || stmt->kind != NodeKind::ImportDeclaration) continue;
-            const auto& import = static_cast<const ImportDeclaration&>(*stmt);
-            if (import.kind != ImportKind::Native ||
-                (import.alias.empty() ? import.source : import.alias) != receiver) continue;
-            const auto* binding = document.graph->findNativeBinding(import.source);
-            if (!binding) break;
-            auto add = [&](const std::string& name, std::string detail, int kind) {
-                lsp::CompletionCandidate candidate;
-                candidate.label = name;
-                candidate.detail = std::move(detail);
-                candidate.kind = kind;
-                candidates.push_back(std::move(candidate));
-            };
-            for (const auto& global : binding->module.globals) {
-                add(global.name, (global.readOnly ? "readonly " : "") + describe(global.type), 5);
+        (!nativeReceiver || isAmbientSurface(nativeReceiver))) {
+        // A header path is a static chain of identifiers. Check the root
+        // binding just as for the existing import-alias completion path.
+        std::vector<std::string> parts;
+        std::string component;
+        bool valid = true;
+        for (const auto c : receiver) {
+            if (c == '.') {
+                if (component.empty()) { valid = false; break; }
+                parts.push_back(std::move(component));
+                component.clear();
+            } else if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') {
+                component += c;
+            } else if (!std::isspace(static_cast<unsigned char>(c))) {
+                valid = false;
+                break;
             }
-            for (const auto& fn : binding->module.functions) {
-                std::vector<Type> params;
-                for (const auto& param : fn.params) params.push_back(param.type);
-                add(fn.name, describe(Type::function(std::move(params), fn.returnType)), 3);
+        }
+        if (valid && !component.empty()) parts.push_back(std::move(component));
+        if (valid && !parts.empty()) {
+            const auto* root = document.file ? nearestSymbolAt(document.sema, parts.front(),
+                *document.file, context.dot) : nullptr;
+            if (root && isAmbientSurface(&root->type)) {
+                for (const auto& stmt : document.entry->ast->body) {
+                    if (!stmt || stmt->kind != NodeKind::ImportDeclaration) continue;
+                    const auto& import = static_cast<const ImportDeclaration&>(*stmt);
+                    if (import.kind != ImportKind::Native ||
+                        (import.alias.empty() ? import.source : import.alias) != parts.front()) continue;
+                    const auto* binding = document.graph->findNativeBinding(import.source);
+                    if (!binding) break;
+                    NativeScopeRef scope{&binding->module};
+                    for (std::size_t i = 1; i < parts.size(); ++i) scope = scope.child(parts[i]);
+                    if (!scope) break;
+                    auto add = [&](const std::string& name, std::string detail, int kind) {
+                        lsp::CompletionCandidate candidate;
+                        candidate.label = name;
+                        candidate.detail = std::move(detail);
+                        candidate.kind = kind;
+                        candidates.push_back(std::move(candidate));
+                    };
+                    auto addFn = [&](const std::string& name, const NativeFunction& fn) {
+                        std::vector<Type> params;
+                        for (const auto& param : fn.params) params.push_back(param.type);
+                        add(name, describe(Type::function(std::move(params), fn.returnType)), 3);
+                    };
+                    if (const auto* node = scope.scope()) {
+                        for (const auto& edge : node->children) add(edge.name, "Native header namespace", 9);
+                        if (scope.index != 0) {
+                            for (const auto& member : node->members) {
+                                if (const auto* global = findNativeGlobal(scope, member.name)) {
+                                    add(member.name, (global->readOnly ? "readonly " : "") + describe(global->type), 5);
+                                } else if (const auto* fn = findNativeFunction(scope, member.name)) {
+                                    addFn(member.name, *fn);
+                                } else if (findNativeClass(scope, member.name)) {
+                                    add(member.name, "Native record", 7);
+                                } else if (findNativeEnum(scope, member.name)) {
+                                    add(member.name, "Native enum", 13);
+                                }
+                            }
+                            return candidates;
+                        }
+                    }
+                    for (const auto& global : binding->module.globals) {
+                        if (!nativeHeaderOnly(binding->module, global.name)) add(global.name,
+                            (global.readOnly ? "readonly " : "") + describe(global.type), 5);
+                    }
+                    for (const auto& fn : binding->module.functions) {
+                        if (!nativeHeaderOnly(binding->module, fn.name)) addFn(fn.name, fn);
+                    }
+                    for (const auto& cls : binding->module.classes) {
+                        if (!nativeHeaderOnly(binding->module, cls.name)) add(cls.name, "Native record", 7);
+                    }
+                    for (const auto& en : binding->module.enums) {
+                        if (nativeHeaderOnly(binding->module, en.name)) continue;
+                        add(en.name, "Native enum", 13);
+                        for (const auto& member : en.members) {
+                            if (findNativeEnumerator(scope, member.name) == &en)
+                                add(member.name, en.name, 20);
+                        }
+                    }
+                    return candidates;
+                }
             }
-            for (const auto& cls : binding->module.classes) add(cls.name, "Native record", 7);
-            for (const auto& en : binding->module.enums) add(en.name, "Native enum", 13);
-            return candidates;
+        }
+    }
+    if (nativeReceiver && isNativeEnumType(*nativeReceiver) && document.graph) {
+        for (const auto& binding : document.graph->nativeBindings()) {
+            if (nativeTypeModule(*nativeReceiver) != binding.module.id) continue;
+            const auto cpp = nativeTypeCpp(nativeReceiver->name, kNativeEnumTypePrefix);
+            for (const auto& en : binding.module.enums) {
+                if (en.cppQualified != cpp) continue;
+                for (const auto& member : en.members) {
+                    lsp::CompletionCandidate candidate;
+                    candidate.label = member.name;
+                    candidate.detail = en.name;
+                    candidate.kind = 20;
+                    candidates.push_back(std::move(candidate));
+                }
+                return candidates;
+            }
         }
     }
     // Namespace functions can have ambient types. The probe deliberately

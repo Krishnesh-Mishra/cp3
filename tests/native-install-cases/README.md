@@ -34,6 +34,10 @@ Failed runs are retained under `build/scratch/native-install-cases/`. Use `--kee
 | `record-layout` | Packed and bit-field access, an opaque flexible-array allocation, and opt-in `long double` conversion. |
 | `pointer-contracts` | Pointer-contract checks formerly in `borrowed-image-record`, `copied-native-buffer`, `retained-native-buffer`, and `scalar-pointer-outputs`: an inline CP3 object supplies a buffer view and scalar fields to a native record; borrowed native bytes are copied into an owned CP3 buffer; C can write through a saved view and CP3 releases its pin after unregister; exact native scalar output slots and explicit cleanup of a handle from a `void` function. |
 | `queued-callback` | A C thread enqueues a scalar, and CP3 dispatches it, reports listener errors, and unregisters. |
+| `registration-manual`, `registration-group`, `registration-thread` | Transfer a registration and its result, reuse released slots, pair SDK operations, forward C function pointers, and deliver copied strings from a C thread. |
+| `registration-reject`, `registration-branch`, `registration-signature` | Diagnose a missing release, an early exit, an incomplete registration pair or an incompatible callback. |
+| `native-types`, `native-types-reject` | Check sized arrays, views, wide text, string tables, enum statuses, handle outputs and file ownership. |
+| `header-tree`, `header-tree-reject` | Follow nested includes and cycles, resolve a system declaration, and reject an unavailable path or a dependency used at the wrong level. |
 | `general-tagged-union` | A four-way scalar union, including an exact unsigned 64-bit value. |
 | `scalar-expression-macros`, `scalar-macro-rejects-call` | Supported scalar expressions and rejection of a macro that calls a function. |
 | `abi-target-mismatch` | The build rejects a binding installed for an incompatible target. |

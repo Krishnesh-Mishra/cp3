@@ -103,6 +103,18 @@ private:
     std::string cursorUSR(CXCursor cursor) const;
     std::string cursorFile(CXCursor cursor) const;
     bool inBoundHeader(CXCursor cursor) const;
+    bool inPublicHeader(CXCursor cursor) const;
+    void collectHeaderGraph(CXCursor root, const std::string& sourceName);
+    void rememberDeclaration(CXCursor cursor, const std::string& key);
+    void finishHeaderMembers();
+    std::size_t headerNode(const std::string& file);
+    std::size_t includeScope(std::size_t header);
+    void addInclude(std::size_t parent, const std::string& spelling, std::size_t target);
+    struct DeclarationSite {
+        std::string file;
+        std::string spelling;
+        bool publicHeader = false;
+    };
     bool isStdString(CXType type) const;
     std::vector<Type> convertingObjectTypes(CXType type) const;
 
@@ -125,6 +137,9 @@ private:
     std::unordered_set<std::string> usedNames_;
     std::unordered_set<std::string> emittedGlobals_;
     std::unordered_set<std::string> rejectedCursors_;
+    std::unordered_map<std::string, std::size_t> headerNodes_;
+    std::unordered_map<std::string, std::vector<DeclarationSite>> declarationSites_;
+    bool dependencyPass_ = false;
     // Candidate declarations pass 1 skipped because they live in a system
     // header or a transitive header outside the public roots. Reported as
     // one named summary entry at the end of `run`, never per declaration:

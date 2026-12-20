@@ -2,6 +2,7 @@
 """Check CP3 types and original declarations in native hover responses."""
 
 import argparse
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,12 +24,17 @@ def main():
         (work / "guarded.h").write_bytes((fixtures / "guarded.h").read_bytes())
         (work / "layout.h").write_bytes((fixtures / "layout.h").read_bytes())
         (work / "registrations.h").write_bytes((fixtures / "registrations.h").read_bytes())
-        for name in ("guarded", "layout", "registrations"):
+        for header in ("header_tree.h", "network.h", "tcp.h"):
+            shutil.copyfile(fixtures / header, work / header)
+        shutil.copytree(fixtures / "extra", work / "extra")
+        for name in ("guarded", "layout", "registrations", "header_tree"):
             subprocess.run([str(compiler), "native-install", str(work / f"{name}.h"), "--name", name],
                            cwd=work, check=True, timeout=60, capture_output=True)
         source = ('import native "guarded" as sdk;\n'
                   'import native "layout" as layout;\n'
                   'import native "registrations" as events;\n'
+                  'import native "header_tree" as tree;\n'
+                  'const sent = tree.header.network.header.tcp.fixture_tree_send(1);\n'
                   'const listener = events.register_transform((n: i32): i32 => n);\n'
                   'events.unregister_transform();\n'
                   'listener.release();\n'
@@ -50,6 +56,7 @@ def main():
                 "uri": uri, "languageId": "cp3", "version": 1, "text": source,
             }})
             for token, offset, expected in (
+                ("tcp.fixture_tree_send", 4, ("fixture_tree_send(", "int fixture_tree_send(int value)")),
                 ("events.register_transform", 7, ("NativeCallbackRegistration<i32>", "int register_transform")),
                 ("const listener", 6, ("NativeCallbackRegistration<i32>",)),
                 ("sdk.sum", 4, ("sum(", "int fixture_sum(int left, int right)")),
@@ -72,6 +79,12 @@ def main():
             labels = {item["label"] for item in completion_items(items)}
             if not {"result", "release"}.issubset(labels):
                 raise AssertionError(f"Missing callback registration members: {labels}")
+            response = session.request("textDocument/completion", {
+                "textDocument": {"uri": uri}, "position": position(source, "tcp.fixture_tree_send", 4),
+            })
+            labels = {item["label"] for item in completion_items(response)}
+            if not {"fixture_tree_send", "TcpStatus", "TCP_OFFSET"}.issubset(labels):
+                raise AssertionError(f"Missing nested header declarations: {labels}")
         finally:
             session.shutdown()
     print("PASS native declaration hover")

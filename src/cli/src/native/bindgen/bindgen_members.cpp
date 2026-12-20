@@ -115,6 +115,7 @@ void Binder::collectDefinitions(CXCursor cursor,
 void Binder::collectFunction(CXCursor cursor,
                              const std::vector<std::string>& ns) {
     if (!inBoundHeader(cursor)) return;
+    rememberDeclaration(cursor, "function:" + qualifiedName(cursor));
     const auto usr = cursorUSR(cursor);
     if (!usr.empty() && !seenFunctions_.insert(usr).second) return;
     const std::string name = cursorSpelling(cursor);
@@ -155,7 +156,7 @@ void Binder::collectFunction(CXCursor cursor,
         overload->overloads.push_back(std::move(fn));
         return;
     }
-    if (usedNames_.count(fn.name) != 0) {
+    if (dependencyPass_ || usedNames_.count(fn.name) != 0) {
         std::string flattened;
         for (const std::string& part : ns) flattened += part + "_";
         fn.name = uniqueName(flattened + cp3SafeIdent(name), "function");
@@ -168,6 +169,7 @@ void Binder::collectFunction(CXCursor cursor,
 void Binder::collectGlobal(CXCursor cursor) {
     if (!inBoundHeader(cursor) || lib_.clang_getCursorLinkage(cursor) != CXLinkage_External) return;
     const std::string cpp = qualifiedName(cursor);
+    rememberDeclaration(cursor, "global:" + cpp);
     if (cpp.empty() || !emittedGlobals_.insert(cpp).second) return;
     const CXType type = lib_.clang_getCanonicalType(lib_.clang_getCursorType(cursor));
     const MappedType mapped = mapType(type, false);
@@ -191,6 +193,7 @@ void Binder::collectGlobal(CXCursor cursor) {
 void Binder::collectTemplate(CXCursor cursor) {
     if (!inBoundHeader(cursor)) return;
     const std::string cpp = qualifiedName(cursor);
+    rememberDeclaration(cursor, "function:" + cpp);
     const CXType signature = lib_.clang_getCursorType(cursor);
     const int count = lib_.clang_getNumArgTypes(signature);
     struct TemplateInfo {
@@ -282,6 +285,7 @@ void Binder::collectTemplate(CXCursor cursor) {
 
 void Binder::collectMacro(CXCursor cursor) {
     if (!inBoundHeader(cursor)) return;
+    rememberDeclaration(cursor, "macro:" + cursorSpelling(cursor));
     CXToken* tokens = nullptr;
     unsigned int count = 0;
     lib_.clang_tokenize(translationUnit_, lib_.clang_getCursorExtent(cursor), &tokens, &count);

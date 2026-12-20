@@ -2,6 +2,14 @@
 title: Binding generation
 ---
 
+## Header namespaces
+
+The installer reads inclusion directives from the detailed preprocessing record. A graph node describes a header, an include directory or the namespace of a file's direct includes. The graph begins at the import. Repeated includes share a physical header node, so a cycle needs no recursive expansion. The metadata reader validates edge indices and rejects duplicate property names within a scope.
+
+The binder processes public declarations first and gives dependency declarations separate internal names. A header member holds an alias to a bound declaration. The analyzer, editor and code generator resolve the path from the imported symbol and follow the same edges. The generated call names the target declaration directly. The header path creates no runtime objects.
+
+The installer reports public counts separately from dependency functions. Bindings written without a header graph retain their original root namespace.
+
 `src/cli/src/native/bindgen/bindgen.cpp` builds an unsaved translation unit that includes the selected headers and gives it to libclang. The binder picks C or C++ mode for the input and retries the other language after a parse error. If the selected headers parse successfully, the declaration walk determines which parts of that translation unit enter the public binding.
 
 ## Collect declarations, then signatures

@@ -23,6 +23,7 @@
 namespace cp3 {
 
 struct ObjectProperty;
+struct Expr;
 
 // Type-name prefixes carried in `Type::name`. The module id after the first
 // prefix is how a type finds its binding again:
@@ -191,6 +192,24 @@ struct NativeEnum {
     std::string cppDeclaration;
 };
 
+// A compact graph of compile-time namespaces. Header nodes may be shared
+// by several include edges (including cycles); no runtime objects are built.
+struct NativeHeaderMember {
+    std::string name;
+    std::string bindingName;
+};
+
+struct NativeHeaderEdge {
+    std::string name;
+    std::size_t target = 0;
+};
+
+struct NativeHeaderScope {
+    std::string label;
+    std::vector<NativeHeaderEdge> children;
+    std::vector<NativeHeaderMember> members;
+};
+
 struct NativeModule {
     std::string id;
     std::string source;
@@ -213,6 +232,10 @@ struct NativeModule {
     std::vector<NativeEnum> enums;
     // Declarations bindgen deliberately did not expose, each with the reason.
     std::vector<std::string> rejected;
+    // Index zero stands for the existing import namespace. Other nodes
+    // contain aliases for declarations in a physical header or include path.
+    std::vector<NativeHeaderScope> headerScopes;
+    std::vector<std::string> headerOnly;
 };
 
 // --- type-name helpers -------------------------------------------------------
@@ -280,6 +303,24 @@ const NativeBoundClass* findNativeClass(const NativeModule& module,
                                          const std::string& name);
 const NativeEnum* findNativeEnum(const NativeModule& module,
                                  const std::string& name);
+
+struct NativeScopeRef {
+    const NativeModule* module = nullptr;
+    std::size_t index = 0;
+    explicit operator bool() const { return module != nullptr; }
+    NativeScopeRef child(const std::string& name) const;
+    const NativeHeaderScope* scope() const;
+};
+
+// Peel a static property chain from outside to inside, then reverse it.
+// The caller verifies the root identifier against its own resolved imports.
+const Expr* nativeAccessPath(const Expr& expression, std::vector<std::string>& path);
+bool nativeHeaderOnly(const NativeModule& module, const std::string& bindingName);
+const NativeFunction* findNativeFunction(NativeScopeRef scope, const std::string& name);
+const NativeGlobal* findNativeGlobal(NativeScopeRef scope, const std::string& name);
+const NativeBoundClass* findNativeClass(NativeScopeRef scope, const std::string& name);
+const NativeEnum* findNativeEnum(NativeScopeRef scope, const std::string& name);
+const NativeEnum* findNativeEnumerator(NativeScopeRef scope, const std::string& name);
 
 // --- the reader (compiler half) ----------------------------------------------
 

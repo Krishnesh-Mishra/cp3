@@ -52,10 +52,18 @@ std::string jsonArray(const std::vector<std::string>& values) {
     return out;
 }
 
+template<class Entries>
+std::size_t countPublic(const NativeModule& module, const Entries& entries) {
+    std::size_t count = 0;
+    for (const auto& entry : entries)
+        if (!nativeHeaderOnly(module, entry.name)) ++count;
+    return count;
+}
+
 std::size_t countMethods(const NativeModule& module) {
     std::size_t count = 0;
     for (const NativeBoundClass& cls : module.classes) {
-        count += cls.methods.size();
+        if (!nativeHeaderOnly(module, cls.name)) count += cls.methods.size();
     }
     return count;
 }
@@ -210,6 +218,9 @@ bool prepareBinding(const InstallContext& ctx,
 void reportInstall(const NativeOptions& options, const native::SdkResolution& sdk,
                    const PreparedBinding& prepared, const InstallContext& ctx) {
     const NativeModule& module = prepared.result.module;
+    const auto functions = countPublic(module, module.functions);
+    const auto classes = countPublic(module, module.classes);
+    const auto enums = countPublic(module, module.enums);
     if (options.json) {
         std::printf("{\"ok\": true, \"id\": %s, \"source\": %s, ",
                     jsonQuote(ctx.id).c_str(), jsonQuote(sdk.source).c_str());
@@ -222,9 +233,9 @@ void reportInstall(const NativeOptions& options, const native::SdkResolution& sd
         std::printf("\"target\": %s, ", jsonQuote(module.target).c_str());
         std::printf("\"counts\": {\"functions\": %zu, \"classes\": %zu, "
                     "\"methods\": %zu, \"enums\": %zu, \"rejected\": %zu}, ",
-                    module.functions.size(), module.classes.size(),
-                    countMethods(module), module.enums.size(),
+                    functions, classes, countMethods(module), enums,
                     module.rejected.size());
+        std::printf("\"headerFunctions\": %zu, ", module.functions.size() - functions);
         std::printf("\"includeDirs\": %s, ",
                     jsonArray(module.includeDirs).c_str());
         std::printf("\"libDirs\": %s, ", jsonArray(module.libDirs).c_str());
@@ -239,8 +250,7 @@ void reportInstall(const NativeOptions& options, const native::SdkResolution& sd
         std::printf("  binding: %s\n", ctx.target.string().c_str());
         std::printf("  declarations: %zu functions, %zu classes (%zu methods), "
                     "%zu enums\n",
-                    module.functions.size(), module.classes.size(),
-                    countMethods(module), module.enums.size());
+                    functions, classes, countMethods(module), enums);
         if (!module.rejected.empty()) {
             std::printf("  rejected: %zu (listed in index.cp3)\n",
                         module.rejected.size());

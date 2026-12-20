@@ -22,6 +22,12 @@ A native SDK supplies headers that describe its API. A separately compiled SDK a
 16. [Transfer callback ownership](./16-transfer-callbacks.md)
 17. [Receive events from C threads](./17-thread-callbacks.md)
 18. [Drain a queued subscription](./18-queued-subscriptions.md)
-19. [Wrap a native binding in a package](../02-authoring-packages/01-create-a-package.md#wrap-a-native-binding)
+19. [Find declarations in included headers](./19-included-headers.md)
+20. [Check a native status code](./20-enum-status.md)
+21. [Pass a function supplied by C](./21-sdk-function-pointers.md)
+22. [Keep a buffer alive across calls](./22-buffer-lifetimes.md)
+23. [Diagnose a native call](./23-diagnose-calls.md)
+24. [Avoid unnecessary data copies](./24-native-performance.md)
+25. [Wrap a native binding in a package](../02-authoring-packages/01-create-a-package.md#wrap-a-native-binding)
 
 Use a direct call for work that returns promptly. If the library works in nonblocking steps, blocks until done, calls back on completion, or reports status, match it to a `std/io` pattern in the asynchronous native I/O sub-chapter. If a call may block and you need the main event loop to stay responsive, use `io.runBlocking` for capture-free scalar jobs or give the work to a worker file and send results back over its message channel.
