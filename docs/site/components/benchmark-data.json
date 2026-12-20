@@ -41,8 +41,8 @@
   ]
  },
  "totals": {
-  "total": 159,
-  "withResults": 151,
+  "total": 161,
+  "withResults": 153,
   "counted": 149,
   "firstCount": 29,
   "medianRank": 4,
@@ -1772,8 +1772,8 @@
  },
  "reports": {
   "home": {
-   "total": 159,
-   "withResults": 151,
+   "total": 161,
+   "withResults": 153,
    "counted": 149,
    "firstCount": 29,
    "medianRank": 4,
@@ -5888,8 +5888,8 @@
    ]
   },
   "customHome": {
-   "total": 133,
-   "withResults": 125,
+   "total": 135,
+   "withResults": 127,
    "counted": 124,
    "firstCount": 27,
    "medianRank": 4,
@@ -13615,6 +13615,31 @@
      "rssRatio": 0.42
     }
    ]
+  },
+  "native-install": {
+   "total": 2,
+   "withResults": 2,
+   "counted": 0,
+   "firstCount": 0,
+   "medianRank": null,
+   "medianDeficit": null,
+   "rankDist": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "strongest": [],
+   "weakest": [],
+   "coverage": [],
+   "ramCounted": 0,
+   "lowestRssCount": 0,
+   "medianCp3Rss": null,
+   "medianRssRatio": null,
+   "medianRssByLang": [],
+   "lowestRss": [],
+   "highestRss": [],
+   "casesTable": []
   },
   "network": {
    "total": 9,

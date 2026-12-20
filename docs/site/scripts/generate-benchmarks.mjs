@@ -31,6 +31,11 @@ const CAT_TITLES = {
   stdlib: 'Standard library',
 };
 
+function customCategoryTitle(cat) {
+  if (cat === 'native-install') return 'Native Install';
+  return CAT_TITLES[cat] || cat.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
 function findReadme(dir) {
   if (!fs.existsSync(dir)) return null;
   const hit = fs.readdirSync(dir, { withFileTypes: true })
@@ -644,7 +649,7 @@ export function generateBenchmarks() {
       put(path.join('custom', cat, fname),
         frontmatter(caseName, desc || null) + resultsImport + body + '\n\n## Results\n\n' + resultsComponent + resultsBody(caseName, sections) + '\n');
     });
-    const catTitle = CAT_TITLES[cat] || cat.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+    const catTitle = customCategoryTitle(cat);
     const catReadme = findReadme(catDir);
     let catBody = '';
     if (catReadme) catBody = sanitize(dropFirstH1(fs.readFileSync(catReadme, 'utf8'))).trim();
@@ -727,7 +732,7 @@ export function generateBenchmarks() {
   const catListing = cats.map((cat) => {
     const n = fs.readdirSync(path.join(SRC, cat), { withFileTypes: true })
       .filter((e) => e.isDirectory() && !EXCLUDED_CASES.has(e.name)).length;
-    return `- [${CAT_TITLES[cat] || cat}](./${cat}/index.md) — ${n} cases`;
+    return `- [${customCategoryTitle(cat)}](./${cat}/index.md) — ${n} cases`;
   });
   put(path.join('custom', 'index.md'),
     frontmatter('Custom Benchmarks', 'Custom benchmark cases grouped by category, with the latest recorded result for each case.')

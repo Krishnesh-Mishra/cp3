@@ -1,0 +1,9 @@
+{
+  "title": "Native Install",
+  "defaultOpen": false,
+  "pagesIndex": "index",
+  "pages": [
+    "01-compatibility.mdx",
+    "02-speed.mdx"
+  ]
+}

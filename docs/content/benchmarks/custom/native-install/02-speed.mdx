@@ -1,0 +1,60 @@
+---
+title: "speed"
+description: "The case builds one shared C library with the host C compiler at -O3. CP3 uses native-install and a release build. Go uses cgo, JavaScript uses Bun's built-in bun:ffi, and..."
+---
+```sh
+python benchmarks/custom/runner/run_benchmark.py --only native-install/speed --reps 15 --results build/native-speed
+```
+
+The case builds one shared C library with the host C
+compiler at `-O3`. CP3 uses `native-install` and a release build. Go uses
+cgo, JavaScript uses Bun's built-in `bun:ffi`, and Python uses
+`ctypes` with explicit signatures. Run on a 64-bit host with GCC or
+Clang (`CC`), libclang, and the relevant language tools. Windows needs
+a MinGW-compatible C compiler. Missing tools are listed in the report.
+
+Each trial starts a fresh process, prepares its inputs, warms up each
+loop with 16,384 calls, then measures 524,288 calls per loop. Entry
+order rotates between trials. Each client times its own loop with
+the same C monotonic clock. Build, load and process startup fall outside
+the timer. The median is in nanoseconds per call, including the caller's
+loop, conversions, C body, return and checksum. The result directory's
+`speed.json` contains every sample.
+
+| Operation | Work in each call |
+| --- | --- |
+| `scalar` | Pass a varying 32-bit integer and add the low byte of `17 * i + 3`. |
+| `label` | Read one byte from a constant 36-byte ASCII string. |
+| `names` | Read the first byte of a name in a four-element `const char *const *` table. |
+| `point` | Read one field of a reused, two-integer `Point` through a pointer. |
+| `write_byte` | Increment one of 32 bytes in a reusable zero-filled buffer, wrapping at 256. |
+| `response` | Get one of two static C strings and add the length of the resulting language string or byte string. |
+
+Clients prepare reusable storage once outside the timed loop. CP3 passes
+a named `string[]` directly. Go, Bun and Python prepare their C pointer
+tables explicitly. Bun keeps the buffers alive while C reads their
+addresses. Go copies each returned string with `C.GoString`, Python uses
+`c_char_p` and Bun uses `cstring`. Each binding may optimize how it
+produces the length. The benchmark checks that all six sums agree with
+independent formulas in both phases. A bad checksum, failed build or
+runtime error fails the run. Compare repeated samples on an idle machine
+before attributing a difference to the bridge.
+
+## Results
+
+_Updated 2026-12-20T20:53:04 by `python benchmarks/custom/runner/run_benchmark.py --cp3c build/scratch/native-interop-clean/build/windows-release/bin/cp3c.exe --only native-install/compatibility,native-install/speed --reps 15 --results build/scratch/native-bench-probe/verified`._
+
+```text
+  * speed  Native Install / C call speed
+  Median ns/call across 15 processes, 524,288 calls per operation
+  operation   checksum     cp3       go       js   python
+  -------------------------------------------------------
+  scalar      66846720   1.369   60.773   26.051  436.836
+  label       51609600   1.094   68.182   51.696  491.449
+  names       57147392  23.410  119.560   97.159  792.143
+  point        6815744   0.920   62.382   38.051  635.908
+  write_byte  66846720   1.287   68.513   89.871  880.325
+  response    10747904   4.618  102.918  442.625  545.403
+  gcc (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r2) 16.1.0
+  JavaScript uses Bun 1.3.14
+```

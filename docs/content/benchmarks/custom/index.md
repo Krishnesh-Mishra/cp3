@@ -10,5 +10,6 @@ description: "Custom benchmark cases grouped by category, with the latest record
 - [DSA: object](./dsa-object/index.md) — 13 cases
 - [DSA: string](./dsa-string/index.md) — 19 cases
 - [Memory](./memory/index.md) — 7 cases
+- [Native Install](./native-install/index.md) — 2 cases
 - [Network](./network/index.md) — 9 cases
 - [Standard library](./stdlib/index.md) — 20 cases
