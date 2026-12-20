@@ -287,10 +287,12 @@
 .columns {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  row-gap: 3.75rem;
   margin-top: 3.25rem;
 }
 .columns a { display: flex; flex-direction: column; padding-inline: 2rem; }
-.columns a + a { border-left: 1px solid var(--line); }
+.columns a:not(:nth-child(3n + 1)) { border-left: 1px solid var(--line); }
+.columns strong { font-weight: 600; color: var(--ink); }
 .art {
   height: 6rem;
   width: 9.375rem;
@@ -344,9 +346,9 @@
   .chart { border-top: 1px solid var(--line); border-left: none; }
   .code { flex: none; font-size: .8125rem; }
   .features { padding: 4rem 0; }
-  .columns { margin-top: 1.25rem; }
+  .columns { margin-top: 1.25rem; row-gap: 0; }
   .columns a { padding: 1.75rem 0; }
-  .columns a + a { border-left: none; border-top: 1px solid var(--line); }
+  .columns a:nth-child(n + 2) { border-left: none; border-top: 1px solid var(--line); }
   .art { margin: 0 0 1rem -1rem; width: 7rem; height: auto; }
   .home :global(#nd-nav) nav { padding-inline: 1.25rem; }
   .home :global(#nd-nav) nav > ul { gap: .25rem; padding-inline: 1.25rem; }
@@ -505,7 +507,7 @@
 .steps {
   margin: 2rem auto 1.25rem;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
   background: var(--chrome);
   padding: .375rem;
   border-radius: 1.375rem;
@@ -540,7 +542,7 @@
   backdrop-filter: blur(12px);
   box-shadow: inset 0 1px 0 var(--highlight), 0 1px 4px #0002, 0 0 0 1px #00000005;
 }
-.steps > span { --inset: .375rem; --count: 5; border-radius: 1rem; }
+.steps > span { --inset: .375rem; border-radius: 1rem; }
 .switcher > span { --inset: .25rem; --count: 2; border-radius: .625rem; }
 :global(.dark) :is(.categories, .switcher) > span { background: #515155; }
 .languages > span { width: 25%; bottom: -1px; left: 0; height: 2px; background: var(--accent); }
@@ -607,7 +609,7 @@
 @media (max-width: 680px) {
   .steps { margin-top: 2rem; }
   .steps { margin-inline: -.5rem; }
-  .steps button { flex-direction: column; height: 4rem; gap: .375rem; font-size: .75rem; }
+  .steps button { flex-direction: column; height: 4rem; gap: .375rem; font-size: clamp(.65rem, 3vw, .75rem); }
   .workload { min-height: 3.2em; font-size: .9375rem; }
   .benchmarkLinks { flex-wrap: wrap; gap: .875rem; }
   .benchmarkLinks a { font-size: .8125rem; }

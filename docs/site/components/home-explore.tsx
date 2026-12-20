@@ -6,7 +6,8 @@ import {
   Regex, Settings2, Sigma, Terminal, TextCursorInput, Timer, Workflow,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { highlights } from './home-results';
 import { CopyButton } from './home-comparison';
 import styles from '@/app/home.module.css';
 
@@ -86,105 +87,132 @@ export function Library({ groups }: { groups: Group[] }) {
   );
 }
 
-// A single dated run of the suite keeps comparisons independent of partial
-// reruns. Values are median milliseconds and peak RSS in MiB, respectively.
-function result(name: string, time: number, rss: number) {
-  return { name, time, rss };
+const descriptions: Record<string, { title: string; icon: typeof Braces; description: string }> = {
+  'json-roundtrip': {
+    title: 'JSON', icon: Braces,
+    description: 'Parse and serialize a 310-byte JSON record 20,000 times.',
+  },
+  'array-growth': {
+    title: 'Arrays', icon: Brackets,
+    description: 'Append and sum 20 million integers, then pop the last 10 million.',
+  },
+  'object-churn': {
+    title: 'Objects', icon: Boxes,
+    description: 'Create 5 million temporary objects and store a second object on every other iteration.',
+  },
+  'regex-scan': {
+    title: 'Regex', icon: Regex,
+    description: 'Find and sum the numbers in 240,000 bytes of text over eight passes.',
+  },
+  'date-format': {
+    title: 'Dates', icon: CalendarDays,
+    description: 'Format UTC timestamps and combine the results into a checksum.',
+  },
+};
+
+const languages: Record<string, string> = {
+  cp3: 'CP3', cpp: 'C++', rust: 'Rust', js: 'Node.js', bun: 'Bun', go: 'Go', java: 'Java', python: 'Python',
+};
+
+type Metric = {
+  title: string;
+  unit: string;
+  rows: { lang: string; value: number | null }[];
+};
+
+function Chart({ title, unit, rows }: Metric) {
+  const entries = rows.filter((row): row is { lang: string; value: number } => row.value != null && row.value > 0)
+    .sort((a, b) => a.value - b.value);
+  const cp3 = entries.find(row => row.lang === 'cp3')?.value;
+  if (!cp3) return <div><h3>{title}</h3><p>No CP3 measurement recorded.</p></div>;
+  const max = Math.max(...entries.map(row => row.value));
+  const savings = entries.filter(row => row.lang !== 'cp3').map(row => Math.round(100 * (1 - cp3 / row.value)));
+  const low = Math.min(...savings);
+  const high = Math.max(...savings);
+  // A range of savings makes sense only when CP3 leads every comparison.
+  const showSavings = savings.length > 0 && low > 0 && high < 100;
+  const range = low === high ? low : `${low}–${high}`;
+  return (
+    <div>
+      <h3>{showSavings ? title : `CP3 · ${title}`}</h3>
+      <strong>{showSavings ? `${range}% less` : `${cp3} ${unit}`}</strong>
+      {entries.map(({ lang, value }) => (
+        <div className={styles.row} key={lang} data-cp3={lang === 'cp3'}>
+          <span>{languages[lang] ?? lang}</span>
+          <span className={styles.track} aria-hidden="true">
+            <span style={{ transform: `scaleX(${value / max})` }} />
+          </span>
+          <span>{value} {unit}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-const workloads = [
-  {
-    title: 'JSON', icon: Braces, path: 'stdlib/08-json-roundtrip',
-    description: 'Parse and serialize a 310-byte JSON record 20,000 times.',
-    cp3: result('CP3', 78.38, 6.3),
-    others: [
-      result('Node.js', 105.9, 40.8), result('Go', 145.7, 13.1),
-      result('Java', 226.7, 155.7), result('Python', 276.5, 12.7),
+type Tab = typeof descriptions[string] & {
+  url: string; date: string | null; note: string; metrics: Metric[];
+};
+
+function performanceTabs({ workloads, native }: typeof highlights) {
+  const tabs: Tab[] = workloads.map(({ name, url, date, reps, rows }) => ({
+    ...descriptions[name], url, date,
+    note: [reps && `${reps} ${reps === 1 ? 'run' : 'runs'} per language`, 'Verified output', 'Lower is better'].filter(Boolean).join(' · '),
+    metrics: [
+      { title: 'Median time', unit: 'ms', rows: rows.map(row => ({ lang: row.lang, value: row.medianMs })) },
+      { title: 'Peak memory', unit: 'MiB', rows: rows.map(row => ({ lang: row.lang, value: row.rss })) },
     ],
-  },
-  {
-    title: 'Arrays', icon: Brackets, path: 'dsa-array/01-array-growth',
-    description: 'Append and sum 20 million integers, then pop the last 10 million.',
-    cp3: result('CP3', 80.95, 158.7),
-    others: [
-      result('Node.js', 338.9, 363.4), result('Go', 216.9, 625.2),
-      result('Java', 222.6, 554.8), result('Python', 1735.5, 830.7),
-    ],
-  },
-  {
-    title: 'Objects', icon: Boxes, path: 'dsa-object/08-object-churn',
-    description: 'Create 5 million objects and keep every second one in an array.',
-    cp3: result('CP3', 50.57, 25.2),
-    others: [
-      result('Node.js', 428.7, 307.2), result('Go', 94.02, 46.2),
-      result('Java', 205.9, 131), result('Python', 1845.9, 234.3),
-    ],
-  },
-  {
-    title: 'Regex', icon: Regex, path: 'dsa-string/05-regex-scan',
-    description: 'Find and sum the numbers in 240,000 bytes of text over eight passes.',
-    cp3: result('CP3', 33.93, 9),
-    others: [
-      result('Node.js', 73.06, 44.3), result('Go', 89.5, 12),
-      result('Java', 127.4, 55), result('Python', 92.53, 15.5),
-    ],
-  },
-  {
-    title: 'Dates', icon: CalendarDays, path: 'stdlib/03-date-format',
-    description: 'Format UTC timestamps and combine the results into a checksum.',
-    cp3: result('CP3', 24.36, 6),
-    others: [
-      result('Node.js', 89.67, 40.8), result('Go', 31.27, 7.4),
-      result('Java', 127.8, 55.1), result('Python', 202.3, 11.3),
-    ],
-  },
-];
+  }));
+  if (native) {
+    tabs.push({
+      title: 'C calls', icon: Cpu, url: native.url, date: native.date,
+      description: 'Pass an integer to C or read the length of a string returned by C.',
+      note: `${native.processes} ${native.processes === 1 ? 'process' : 'processes'} · ${native.calls} calls per operation · Median time per call includes the loop and conversions`,
+      metrics: [
+        { title: 'Integer argument', unit: 'ns', rows: native.rows.map(row => ({ lang: row.lang, value: row.scalar })) },
+        { title: 'String return', unit: 'ns', rows: native.rows.map(row => ({ lang: row.lang, value: row.response })) },
+      ],
+    });
+  }
+  return tabs;
+}
+
+const workloads = performanceTabs(highlights);
 
 export function Performance() {
-  const [selected, setSelected] = useState(0);
-  const { cp3, others, path, description } = workloads[selected];
-  const entries = [cp3, ...others];
+  const [active, setActive] = useState(0);
+  if (!workloads.length) return null;
+  const selected = active < workloads.length ? active : 0;
+  const { url, date, note, description, metrics } = workloads[selected];
+  const recorded = date && new Date(`${date}T00:00:00Z`).toLocaleDateString(
+    'en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' },
+  );
 
   return (
     <section className={styles.performance} aria-labelledby="comparison-heading">
       <h2 id="comparison-heading">Performance highlights.</h2>
-      <div className={styles.steps} role="group" aria-label="Benchmark workload">
+      <div className={styles.steps} role="group" aria-label="Benchmark workload"
+        style={{ '--count': workloads.length } as CSSProperties}>
         <span aria-hidden="true" style={{ transform: `translateX(${selected * 100}%)` }} />
         {workloads.map(({ title, icon: Icon }, index) => (
-          <button key={title} type="button" onClick={() => setSelected(index)} aria-pressed={index === selected}>
+          <button key={title} type="button" onClick={() => setActive(index)} aria-pressed={index === selected}>
             <Icon size={19} />{title}
           </button>
         ))}
       </div>
       <div aria-live="polite" aria-atomic="true">
-        <p className={styles.workload} key={path}>{description}</p>
+        <p className={styles.workload} key={url}>{description}</p>
         <div className={styles.metrics}>
-          {(['time', 'rss'] as const).map(metric => {
-            const max = Math.max(...entries.map(entry => entry[metric]));
-            const savings = others.map(entry => Math.round(100 * (1 - cp3[metric] / entry[metric])));
-            return (
-              <div key={metric}>
-                <h3>{metric === 'time' ? 'Median time' : 'Peak memory'}</h3>
-                <strong key={path}>
-                  {Math.min(...savings)}–{Math.max(...savings)}% less
-                </strong>
-                {entries.map(entry => (
-                  <div className={styles.row} key={entry.name} data-cp3={entry === cp3}>
-                    <span>{entry.name}</span>
-                    <span className={styles.track}>
-                      <span style={{ transform: `scaleX(${entry[metric] / max})` }} />
-                    </span>
-                    <span key={path}>{entry[metric]} {metric === 'time' ? 'ms' : 'MiB'}</span>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
+          {metrics.map(metric => <Chart key={metric.title} {...metric} />)}
         </div>
+        <p className={styles.note}>{[recorded, note].filter(Boolean).join(' · ')}</p>
       </div>
-      <p className={styles.note}>December 3, 2026 · 10 runs per language · Matching outputs. Timings varied substantially.</p>
       <div className={styles.benchmarkLinks}>
-        <Link href={`/benchmarks/custom/${path}`} className={styles.more}>
+        {url === highlights.native?.url && (
+          <Link href="/package-management/03-native-libraries/01-install-and-call" className={styles.more}>
+            Connect a native library <ArrowRight size={16} />
+          </Link>
+        )}
+        <Link href={url} className={styles.more}>
           Test details <ArrowRight size={16} />
         </Link>
         <Link href="/benchmarks/overview" className={styles.more}>

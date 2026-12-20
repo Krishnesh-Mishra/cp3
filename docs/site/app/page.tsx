@@ -7,6 +7,7 @@ import { FeatureArt } from '@/components/home-art';
 import { HomeCodeWindow, LibraryExamples } from '@/components/home-code-window';
 import { Performance } from '@/components/home-explore';
 import { HomeInteractions } from '@/components/home-interactions';
+import { highlights } from '@/components/home-results';
 import styles from './home.module.css';
 
 const navigation = [
@@ -16,20 +17,41 @@ const navigation = [
   { text: 'Releases', url: '/releases/00-overview' },
 ];
 
+function bindingSummary(stats: typeof highlights.bindings) {
+  if (!stats) return 'CP3 reads your library’s headers and generates typed bindings for supported functions.';
+  const count = stats.bound === stats.external
+    ? `all ${stats.bound.toLocaleString('en-US')}`
+    : `${stats.bound.toLocaleString('en-US')} of ${stats.external.toLocaleString('en-US')}`;
+  return <>CP3 generated bindings for <strong>{count} C functions</strong> in our sample of {stats.sdks} {stats.sdks === 1 ? 'SDK' : 'SDKs'}.</>;
+}
+
+const arrays = highlights.workloads.find(run => run.name === 'array-growth');
+const arrayTime = (lang: string) => arrays?.rows.find(row => row.lang === lang)?.medianMs;
+const [cp3, cpp, rust] = ['cp3', 'cpp', 'rust'].map(arrayTime);
+
 const features = [
   {
-    art: 'layers',
-    title: 'No tracing GC',
-    body: 'Use objects, arrays, and closures freely. CP3 manages their lifetimes automatically without a tracing garbage collector.',
-    link: 'Memory management',
-    url: '/internal-engineering/02-no-garbage-collector',
+    art: 'syntax',
+    title: 'TypeScript syntax',
+    body: 'Define data with interfaces, reuse code with generics, and write asynchronous functions with async and await.',
+    link: 'Coming from TypeScript',
+    url: '/for-js-developers',
   },
   {
     art: 'bridge',
     title: 'C and C++ interop',
-    body: 'Keep the SDKs you already rely on. Generate typed bindings from supported headers and call native functions directly from CP3.',
-    link: 'Connect a native library',
-    url: '/package-management/03-native-libraries/01-install-and-call',
+    body: <>Call libraries like OpenSSL and CUDA directly. {bindingSummary(highlights.bindings)}</>,
+    link: 'See compatibility results',
+    url: '/benchmarks/custom/native-install/01-compatibility',
+  },
+  {
+    art: 'speed',
+    title: 'Native performance',
+    body: cp3 && cpp && rust
+      ? <>On our 20-million-element array benchmark, CP3 took <strong>{cp3} ms</strong>, compared with {cpp} ms for C++ and {rust} ms for Rust.</>
+      : 'Write ordinary loops over typed arrays. The compiler turns them into optimized machine code for your processor.',
+    link: 'Compare performance',
+    url: arrays?.url ?? '/benchmarks/overview',
   },
   {
     art: 'blocks',
@@ -37,6 +59,20 @@ const features = [
     body: 'Serve HTTP, open WebSockets, and parse typed JSON with the standard library, powered by uWebSockets, libuv, and simdjson.',
     link: 'Explore the standard library',
     url: '/api-reference/standard-library/00-overview',
+  },
+  {
+    art: 'layers',
+    title: 'No tracing GC',
+    body: 'Use objects, arrays, and closures freely. CP3 manages their lifetimes automatically without a tracing garbage collector.',
+    link: 'Memory management',
+    url: '/internal-engineering/06-optimization-inventory/03-ownership-and-garbage-collection',
+  },
+  {
+    art: 'chip',
+    title: 'No virtual machine',
+    body: 'Build a native executable with one command. Run it on the target machine without installing Node.js or a virtual machine.',
+    link: 'Build an executable',
+    url: '/cli-and-compiler/01-cli-commands/01-run-build-and-warm',
   },
 ] as const;
 
