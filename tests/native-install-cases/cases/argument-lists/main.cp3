@@ -8,6 +8,7 @@ import console from "std/console";
 
   const empty: string[] = [];
   console.log(sdk.fixture_check_names(empty, 0));
+  console.log(sdk.fixture_check_names(["red", "", "green\nblue"], 3));
 }
 
 // A later argument cannot

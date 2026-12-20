@@ -9,6 +9,7 @@ A native SDK supplies headers that describe its API. A separately compiled SDK a
 3. [Adapt pointers, handles, and callbacks](./03-adapt-native-apis.md)
 4. [Asynchronous native I/O with std/io](./04-async-native-io/index.md)
 5. [Run blocking libraries on a worker](./05-blocking-libraries-and-workers.md)
-6. [Wrap a native binding in a package](../02-authoring-packages/01-create-a-package.md#wrap-a-native-binding)
+6. [Macros and constants](./06-macros-and-constants.md)
+7. [Wrap a native binding in a package](../02-authoring-packages/01-create-a-package.md#wrap-a-native-binding)
 
 Use a direct call for work that returns promptly. If the library works in nonblocking steps, blocks until done, calls back on completion, or reports status, match it to a `std/io` pattern in the asynchronous native I/O sub-chapter. If a call may block and you need the main event loop to stay responsive, use `io.runBlocking` for capture-free scalar jobs or give the work to a worker file and send results back over its message channel.

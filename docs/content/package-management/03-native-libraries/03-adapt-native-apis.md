@@ -326,7 +326,7 @@ const before: i32 = sdk.debugLevel;
 sdk.debugLevel = 2;
 ```
 
-A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` can be imported as `sdk.add`. CP3 evaluates each argument once before invoking the macro. Supported scalar expressions can also use numeric literals, arithmetic, comparisons, logical operators, conditional expressions, and bitwise operations with native integer arguments. Object-like macros that contain a supported scalar literal become read-only values, for example `#define VERSION "1.0"` is `sdk.version`. Macros that expand into statements or declarations, call other functions, or use token pasting need an adapter.
+A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` is available as `sdk.ADD`. CP3 evaluates each argument once before invoking the macro. Read-only constants keep their original names, so `#define VERSION "1.0"` is `sdk.VERSION`. See [Macros and constants](./06-macros-and-constants.md) for inference, evaluation order, forwarding and unsupported forms.
 
 A C++ function template such as `template<class T> T add(T a, T b) { return a + b; }` has one public name. The arguments and result use the same type parameter. Use `sdk.add<i32>(2, 3)` to choose a mapped type, or supply arguments from which CP3 can infer it. The template definition must be available to the C++ compiler, and that compiler checks whether the specialization works for the chosen type.
 

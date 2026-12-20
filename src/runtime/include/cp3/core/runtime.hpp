@@ -546,6 +546,31 @@ Length nativeLength(std::size_t length) {
     return static_cast<Length>(length);
 }
 
+// Borrow the storage of an immutable, call-scoped scalar when its machine
+// type agrees with a read-only C parameter. Other cases keep the independent
+// native input slot, so writing through a C pointer cannot change a CP3 scalar.
+template <class Pointer, class Source>
+class NativeConstScalarInput {
+    using Native = std::remove_cv_t<std::remove_pointer_t<Pointer>>;
+    static constexpr bool borrows = std::is_const_v<std::remove_pointer_t<Pointer>> &&
+                                    std::is_same_v<Native, std::remove_cv_t<Source>>;
+public:
+    explicit NativeConstScalarInput(const Source& source) {
+        if constexpr (borrows) {
+            pointer_ = std::addressof(source);
+        } else {
+            converted_ = static_cast<Native>(source);
+            pointer_ = std::addressof(converted_);
+        }
+    }
+    NativeConstScalarInput(const NativeConstScalarInput&) = delete;
+    NativeConstScalarInput& operator=(const NativeConstScalarInput&) = delete;
+    Pointer data() const noexcept { return pointer_; }
+private:
+    Native converted_{};
+    Pointer pointer_ = nullptr;
+};
+
 // Borrowed storage remains owned by the SDK. A bounded view adds a checked
 // length without copying or extending the native allocation's lifetime.
 template <class Native, class Element, bool Bounded>

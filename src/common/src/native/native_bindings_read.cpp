@@ -13,6 +13,8 @@
 // =============================================================================
 #include "cp3/host/native_bindings.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -38,6 +40,27 @@ bool readTextFile(const fs::path& path, std::string& out) {
     buffer << stream.rdbuf();
     out = buffer.str();
     return true;
+}
+
+// Older bindings exposed macro names in lower case. Keep that spelling as
+// an unambiguous compatibility alias while preferring the original spelling.
+bool legacyMacroName(std::string_view spelling, std::string_view name) {
+    return spelling.size() == name.size() &&
+        std::equal(spelling.begin(), spelling.end(), name.begin(), [](unsigned char c, char n) {
+            return static_cast<char>(std::tolower(c)) == n;
+        });
+}
+
+bool occupiedNativeName(const NativeModule& module, const std::string& name) {
+    return std::any_of(module.functions.begin(), module.functions.end(), [&](const auto& fn) {
+        return fn.name == name || fn.cppName == name;
+    }) || std::any_of(module.globals.begin(), module.globals.end(), [&](const auto& global) {
+        return global.name == name || (global.macroConstant && global.cppName == name);
+    }) || std::any_of(module.classes.begin(), module.classes.end(), [&](const auto& cls) {
+        return cls.name == name;
+    }) || std::any_of(module.enums.begin(), module.enums.end(), [&](const auto& en) {
+        return en.name == name;
+    });
 }
 
 }  // namespace
@@ -133,14 +156,37 @@ const NativeFunction* findNativeFunction(const NativeModule& module,
     for (const NativeFunction& fn : module.functions) {
         if (fn.cppName == name) return &fn;
     }
-    return nullptr;
+    if (occupiedNativeName(module, name)) return nullptr;
+    const NativeFunction* alias = nullptr;
+    for (const auto& fn : module.functions) {
+        if (!fn.macroOperator || !legacyMacroName(fn.cppName, name)) continue;
+        if (alias) return nullptr;
+        alias = &fn;
+    }
+    if (alias && std::any_of(module.globals.begin(), module.globals.end(), [&](const auto& global) {
+            return global.macroConstant && legacyMacroName(global.cppName, name);
+        })) return nullptr;
+    return alias;
 }
 
 const NativeGlobal* findNativeGlobal(const NativeModule& module, const std::string& name) {
     for (const auto& global : module.globals) {
         if (global.name == name) return &global;
     }
-    return nullptr;
+    for (const auto& global : module.globals) {
+        if (global.macroConstant && global.cppName == name) return &global;
+    }
+    if (occupiedNativeName(module, name)) return nullptr;
+    const NativeGlobal* alias = nullptr;
+    for (const auto& global : module.globals) {
+        if (!global.macroConstant || !legacyMacroName(global.cppName, name)) continue;
+        if (alias) return nullptr;
+        alias = &global;
+    }
+    if (alias && std::any_of(module.functions.begin(), module.functions.end(), [&](const auto& fn) {
+            return fn.macroOperator && legacyMacroName(fn.cppName, name);
+        })) return nullptr;
+    return alias;
 }
 
 const NativeBoundClass* findNativeClass(const NativeModule& module,

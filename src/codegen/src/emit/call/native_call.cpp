@@ -398,6 +398,49 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             args.push_back("&" + record);
             continue;
         }
+        // C can directly borrow a static UTF-8 literal. Materializing a CP3
+        // string solely to call c_str() would allocate for longer literals.
+        if (!generic && param.kind == NativeParamKind::CStr && takesCharPointer(param.cppType) &&
+            arg->kind == NodeKind::StringLiteral) {
+            args.push_back(cppStringLiteral(static_cast<const StringLiteral&>(*arg).value));
+            continue;
+        }
+        // A short, fresh argument list has a known size. Build the actual C
+        // pointer table in stack storage without constructing a CP3 vector or
+        // a second vector of C pointers. Evaluate nonliteral elements once,
+        // in source order, and keep their values alive through the call.
+        if (!generic && (param.kind == NativeParamKind::StringArray || param.kind == NativeParamKind::HandleArray) &&
+            arg->kind == NodeKind::ArrayLiteral) {
+            const auto& literal = static_cast<const ArrayLiteral&>(*arg);
+            constexpr std::size_t stackPointerSlots = 32;
+            if (literal.elements.size() <= stackPointerSlots &&
+                std::all_of(literal.elements.begin(), literal.elements.end(), [](const auto& element) {
+                    return element && element->kind != NodeKind::SpreadElement;
+                })) {
+                const bool strings = param.kind == NativeParamKind::StringArray;
+                const auto elementCpp = classify(param.type.parts.front()).cpp;
+                const auto table = nativeTempName(i) + "_pointers";
+                std::vector<std::string> values;
+                for (const auto& element : literal.elements) {
+                    if (strings && element->kind == NodeKind::StringLiteral) {
+                        values.push_back(cppStringLiteral(static_cast<const StringLiteral&>(*element).value));
+                        continue;
+                    }
+                    const auto slot = table + "_value" + std::to_string(values.size());
+                    expected_ = param.type.parts.front();
+                    const auto value = expr(*element);
+                    expected_ = saved;
+                    prologue += elementCpp + " " + slot + " = " + value + "; ";
+                    values.push_back(strings ? slot + ".c_str()" : slot);
+                }
+                if (!values.empty()) {
+                    prologue += (strings ? "const char*" : elementCpp) + " " + table + "[] = {" +
+                        joinStrings(values, ", ") + "}; ";
+                }
+                args.push_back(values.empty() ? "nullptr" : table);
+                continue;
+            }
+        }
         const Type actual = effectiveType(*arg);
         const bool convertsObject = std::find(param.implicitFrom.begin(), param.implicitFrom.end(),
                                               actual) != param.implicitFrom.end();
@@ -455,6 +498,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             case NativeParamKind::HandleArray: {
                 const auto slots = nativeTempName(i) + "_handles";
                 const auto element = classify(param.type.parts.front()).cpp;
+                if (arg->kind == NodeKind::ArrayLiteral && actual == param.type) {
+                    prologue += "const auto " + slots + " = " + value + "; ";
+                    value = slots + "->data()";
+                    break;
+                }
                 prologue += "const auto " + slots + " = [&] { auto cp3_array = " + value +
                             "; return std::vector<" + element + ">(cp3_array->begin(), cp3_array->end()); }(); ";
                 value = slots + ".data()";
@@ -465,10 +513,11 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 const auto pointers = nativeTempName(i) + "_pointers";
                 // Another argument expression can mutate the CP3 array. Own
                 // the argument's text independently until the C call returns.
-                prologue += "const auto " + strings + " = *(" + value + "); " +
+                const bool fresh = arg->kind == NodeKind::ArrayLiteral;
+                prologue += "const auto " + strings + " = " + (fresh ? "(" : "*(") + value + "); " +
                             "std::vector<const char*> " + pointers + "; " +
-                            pointers + ".reserve(" + strings + ".size()); " +
-                            "for (const auto& cp3_string : " + strings + ") " +
+                            pointers + ".reserve(" + strings + (fresh ? "->" : ".") + "size()); " +
+                            "for (const auto& cp3_string : " + (fresh ? "*" : "") + strings + ") " +
                             pointers + ".push_back(cp3_string.c_str()); ";
                 value = pointers + ".data()";
                 break;
@@ -544,8 +593,20 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                             scalarPointerOwners.push_back(slot);
                             value = slot + ".get()";
                         } else {
-                            prologue += storage + " " + slot + " = " + value + "; ";
-                            value = "&" + slot;
+                            const auto binding = sema_.resolvedBindings.find(arg->nodeId);
+                            const auto symbol = binding == sema_.resolvedBindings.end() ? sema_.symbols.end() :
+                                sema_.symbols.find(binding->second);
+                            if (arg->kind == NodeKind::Identifier && symbol != sema_.symbols.end() &&
+                                symbol->second.isConst && actual.literalBaseType() == param.type.parts.front()) {
+                                const auto source = slot + "_source";
+                                prologue += "const auto& " + source + " = " + value + "; " +
+                                    "::cp3::runtime::NativeConstScalarInput<" + param.cppType +
+                                    ", std::remove_cvref_t<decltype(" + source + ")>> " + slot + "(" + source + "); ";
+                                value = slot + ".data()";
+                            } else {
+                                prologue += storage + " " + slot + " = " + value + "; ";
+                                value = "&" + slot;
+                            }
                         }
                     } else if (actual.isNull()) {
                         value = "nullptr";
@@ -575,6 +636,10 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             if (!isNativeVariadicArgument(type)) return {};
             if (type.kind == TypeKind::Null) {
                 args.push_back("static_cast<void*>(nullptr)");
+                continue;
+            }
+            if (type.isString() && arg.kind == NodeKind::StringLiteral) {
+                args.push_back(cppStringLiteral(static_cast<const StringLiteral&>(arg).value));
                 continue;
             }
             const auto temp = nativeTempName(i) + "_extra";

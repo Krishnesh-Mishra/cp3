@@ -39,6 +39,47 @@ std::string annotationGroup(const std::string& comment, std::string_view annotat
     return comment.substr(begin, end - begin);
 }
 
+std::span<const std::string> unparenthesized(std::span<const std::string> tokens) {
+    while (tokens.size() >= 3 && tokens.front() == "(" && tokens.back() == ")") {
+        int depth = 0;
+        std::size_t end = 0;
+        for (; end < tokens.size(); ++end) {
+            if (tokens[end] == "(") ++depth;
+            else if (tokens[end] == ")" && --depth == 0) break;
+        }
+        if (end + 1 != tokens.size()) break;
+        tokens = tokens.subspan(1, tokens.size() - 2);
+    }
+    return tokens;
+}
+
+// An exact forwarding macro can use the already validated declaration of its
+// target. Reject casts, repeated/reordered arguments and additional operands.
+std::string_view forwardedFunction(std::span<const std::string> expression,
+                                   std::span<const std::string> parameters) {
+    expression = unparenthesized(expression);
+    if (expression.size() < 3 || expression[1] != "(" || expression.back() != ")") return {};
+    const auto arguments = expression.subspan(2, expression.size() - 3);
+    std::size_t start = 0;
+    for (std::size_t p = 0; p < parameters.size(); ++p) {
+        std::size_t end = start;
+        int depth = 0;
+        for (; end < arguments.size(); ++end) {
+            if (arguments[end] == "(") ++depth;
+            else if (arguments[end] == ")") --depth;
+            else if (arguments[end] == "," && depth == 0) break;
+        }
+        const auto arg = unparenthesized(arguments.subspan(start, end - start));
+        if (arg.size() != 1 || arg.front() != parameters[p]) return {};
+        if (p + 1 == parameters.size()) {
+            if (end != arguments.size()) return {};
+        } else if (end == arguments.size()) return {};
+        start = end + 1;
+    }
+    if (parameters.empty() && !arguments.empty()) return {};
+    return expression.front();
+}
+
 }  // namespace
 
 // -----------------------------------------------------------------------------
@@ -252,6 +293,27 @@ void Binder::collectMacro(CXCursor cursor) {
         lib_.clang_disposeString(value);
     }
     if (tokens != nullptr) lib_.clang_disposeTokens(translationUnit_, tokens, count);
+    if (spellings.empty()) return;
+    const auto registerAlias = [&](std::string_view target, bool functionLike, std::size_t count) {
+        const auto found = std::find_if(module_.functions.begin(), module_.functions.end(),
+            [&](const auto& fn) { return fn.cppName == target && !fn.macroOperator; });
+        if (found == module_.functions.end()) return false;
+        if (functionLike && (found->params.size() != count || found->variadic || !found->outputs.empty() ||
+            found->scalarOutput || found->handleOutputZeroSuccess || found->handleOutputVoid ||
+            found->copiesByteResult || !found->pointerLengthType.empty() || !found->unionOutput.empty() ||
+            !found->queuedCallbackStopCpp.empty() || !found->overloads.empty() ||
+            std::any_of(found->params.begin(), found->params.end(), [](const auto& param) {
+                return param.cppArgCount != 1 || param.hasDefault;
+            }))) return false;
+        if (std::any_of(module_.functions.begin(), module_.functions.end(), [&](const auto& fn) {
+                return fn.name == spellings.front() || fn.cppName == spellings.front();
+            })) return false;
+        NativeFunction alias = *found;
+        alias.name = uniqueName(cp3SafeIdent(spellings.front()), "macro");
+        alias.cppDeclaration = cursorDeclaration(cursor);
+        module_.functions.push_back(std::move(alias));
+        return true;
+    };
     if (!lib_.clang_Cursor_isMacroFunctionLike(cursor)) {
         if (spellings.size() < 2) return;
         std::size_t begin = 1;
@@ -260,11 +322,14 @@ void Binder::collectMacro(CXCursor cursor) {
             ++begin;
             --end;
         }
+        const bool unarySign = end == begin + 2 && (spellings[begin] == "+" || spellings[begin] == "-");
+        if (unarySign) ++begin;
         if (end != begin + 1) return;
         const auto& literal = spellings[begin];
+        if (!unarySign && registerAlias(literal, false, 0)) return;
         Type type = Type::unknown();
-        if (literal == "true" || literal == "false") type = Type::boolean();
-        else if (literal.size() >= 2 && literal.front() == '"' && literal.back() == '"') type = Type::string();
+        if (!unarySign && (literal == "true" || literal == "false")) type = Type::boolean();
+        else if (!unarySign && literal.size() >= 2 && literal.front() == '"' && literal.back() == '"') type = Type::string();
         else if (!literal.empty() && (std::isdigit(static_cast<unsigned char>(literal.front())) || literal.front() == '.')) {
             std::string text = literal;
             std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
@@ -308,20 +373,22 @@ void Binder::collectMacro(CXCursor cursor) {
                 else if (!unsignedValue && magnitude <= INT64_MAX) type = Type::native("i64");
                 else if (unsignedValue || hexadecimal || binary || text.starts_with("0o")) type = Type::native("u64");
             }
+        } else if (!unarySign) {
+            const auto alias = std::find_if(module_.globals.begin(), module_.globals.end(), [&](const auto& global) {
+                return global.macroConstant && global.cppName == literal;
+            });
+            if (alias != module_.globals.end()) type = alias->type;
         }
         if (type.isUnknown() || !emittedGlobals_.insert(spellings.front()).second) return;
-        std::string name = spellings.front();
-        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        module_.globals.push_back({uniqueName(cp3SafeIdent(name), "constant"), spellings.front(),
+        module_.globals.push_back({uniqueName(cp3SafeIdent(spellings.front()), "constant"), spellings.front(),
                                    type, true, cursorDeclaration(cursor), true});
         return;
     }
-    if (spellings.size() < 5 || spellings[1] != "(") return;
+    if (spellings.size() < 4 || spellings[1] != "(") return;
     std::vector<std::string> parameters;
     std::size_t position = 2;
-    while (position + 1 < spellings.size()) {
+    if (spellings[position] == ")") ++position;
+    else while (position + 1 < spellings.size()) {
         const auto& name = spellings[position++];
         const auto identifier = [](unsigned char c) { return std::isalpha(c) || c == '_'; };
         if (name.empty() || !identifier(name.front()) ||
@@ -333,31 +400,25 @@ void Binder::collectMacro(CXCursor cursor) {
         if (separator == ")") break;
         if (separator != ",") return;
     }
-    if (parameters.empty() || spellings[position - 1] != ")" || position >= spellings.size()) return;
+    if (spellings[position - 1] != ")" || position >= spellings.size()) return;
     const auto expression = std::span<const std::string>(spellings).subspan(position);
-    if (!ScalarMacroExpression(expression, parameters).valid()) return;
-
-    // Preserve the existing string-compatible binary-plus case. Other
-    // expressions use only scalar numeric arguments and a numeric result.
-    const bool simplePlus = parameters.size() == 2 && expression.size() == 9 &&
-        expression[0] == "(" && expression[1] == "(" && expression[2] == parameters[0] &&
-        expression[3] == ")" && expression[4] == "+" && expression[5] == "(" &&
-        expression[6] == parameters[1] && expression[7] == ")" && expression[8] == ")";
+    if (const auto target = forwardedFunction(expression, parameters); !target.empty()) {
+        if (registerAlias(target, true, parameters.size())) return;
+    }
+    if (parameters.empty()) return;
+    ScalarMacroExpression parsed(expression, parameters);
+    if (!parsed.valid()) return;
     NativeFunction fn;
     fn.cppName = spellings.front();
     fn.cppDeclaration = cursorDeclaration(cursor);
     if (std::any_of(module_.functions.begin(), module_.functions.end(),
                     [&](const auto& other) { return other.cppName == fn.cppName; })) return;
-    std::string name = fn.cppName;
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    fn.name = uniqueName(cp3SafeIdent(name), "macro");
+    fn.name = uniqueName(cp3SafeIdent(fn.cppName), "macro");
     const bool integerOnly = std::any_of(expression.begin(), expression.end(), [](const auto& token) {
         return token == "&" || token == "|" || token == "^" || token == "~" ||
                token == "<<" || token == ">>" || token == "%";
     });
-    fn.macroOperator = simplePlus ? '+' : integerOnly ? 'i' : 'e';
+    fn.macroOperator = parsed.supportsStrings() ? '+' : integerOnly ? 'i' : 'e';
     fn.returnType = Type::named(TypeKind::TypeParam, "T");
     for (const auto& name : parameters) {
         NativeParam param;

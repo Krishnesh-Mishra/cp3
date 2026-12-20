@@ -6,6 +6,7 @@
     "02-pass-values-and-bytes",
     "03-adapt-native-apis",
     "04-async-native-io",
-    "05-blocking-libraries-and-workers"
+    "05-blocking-libraries-and-workers",
+    "06-macros-and-constants"
   ]
 }

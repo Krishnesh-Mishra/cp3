@@ -2,5 +2,5 @@
   "binding": "pointer_contracts",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "8\n"
+  "stdout": "8\n8\n"
 }

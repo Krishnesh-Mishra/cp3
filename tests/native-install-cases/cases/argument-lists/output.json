@@ -6,5 +6,5 @@
     "fixture_check_slots:args",
     "fixture_check_slots:extra"
   ],
-  "stdout": "93\n90\n93\n123\n93\nchanged\n-2\n1\n"
+  "stdout": "93\n90\n93\n93\n123\n93\nchanged\n-2\n1\n"
 }
