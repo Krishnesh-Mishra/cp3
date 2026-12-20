@@ -77,6 +77,10 @@
 #include <utility>
 #include <vector>
 
+#if defined(__SSSE3__)
+#include <tmmintrin.h>
+#endif
+
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
 #endif
@@ -111,17 +115,9 @@ inline int hexValue(char c) {
 }
 
 // --- bulk hex codec ---------------------------------------------------------
-// simdutf (the vendored SIMD library this header already links for Base64)
-// has no hex API, and hand-written ISA intrinsics would need a runtime
-// CPU-dispatch scheme this header does not have. The bulk path below is
-// the portable word-at-a-time equivalent: encode expands each byte through
-// a generated two-character pair table into a pre-sized buffer, and decode
-// validates eight digits per word with the exact per-lane SWAR range mask
-// used by `strings::detail::asciiRangeMask` (cp3/std/string.hpp, copied
-// here because this header does not include the string header), then
-// converts through a generated value table. Below the threshold the
-// original scalar loops run unchanged, so small inputs keep their exact
-// cost profile and the bulk path can never change a small-input result.
+// Use SSSE3 only when the compilation target guarantees it. The portable
+// path uses a pair table for encoding and validates eight digits at once
+// before decoding via the value table. Short inputs use scalar loops.
 inline constexpr std::size_t kHexBulkMin = 16;
 
 inline constexpr std::array<std::array<char, 2>, 256> makeHexPairs() {
@@ -205,16 +201,33 @@ inline std::string hexEncode(std::string_view bytes) {
 // The bulk decode, or `nullopt` when any digit is invalid. On a decline
 // the caller reruns the original scalar loop from the start, which fails
 // at the first invalid pair with the original message - so the bulk path
-// accepting is the only way it can change anything, and it accepts only
-// input the SWAR mask proved entirely hex (eight digits per word, the
-// sub-word tail through the same generated table the scalar values are
-// checked against).
+// accepting is the only way it can change anything. All lanes must be
+// valid, including the final pairs checked via the generated table.
 template <class Output>
 inline std::optional<Output> hexDecodeBulk(std::string_view text) {
     Output out;
     out.resize(text.size() / 2);
     char* dst = out.data();
     std::size_t i = 0;
+#if defined(__SSSE3__)
+    // Unsigned subtraction maps each valid range to [0,9] or [0,5].
+    // Check every lane before merging the high and low nibbles.
+    for (; i + 16 <= text.size(); i += 16) {
+        __m128i chars;
+        std::memcpy(&chars, text.data() + i, sizeof(chars));
+        const auto digits = _mm_sub_epi8(chars, _mm_set1_epi8('0'));
+        const auto letters = _mm_sub_epi8(_mm_or_si128(chars, _mm_set1_epi8(32)),
+                                          _mm_set1_epi8('a'));
+        const auto invalid = _mm_min_epu8(_mm_subs_epu8(digits, _mm_set1_epi8(9)),
+                                           _mm_subs_epu8(letters, _mm_set1_epi8(5)));
+        if (_mm_movemask_epi8(_mm_cmpeq_epi8(invalid, _mm_setzero_si128())) != 0xffff)
+            return std::nullopt;
+        const auto values = _mm_min_epu8(digits, _mm_add_epi8(letters, _mm_set1_epi8(10)));
+        const auto pairs = _mm_maddubs_epi16(values, _mm_set1_epi16(0x0110));
+        const auto packed = _mm_packus_epi16(pairs, pairs);
+        std::memcpy(dst + i / 2, &packed, 8);
+    }
+#endif
     for (; i + 8 <= text.size(); i += 8) {
         std::uint64_t word;
         std::memcpy(&word, text.data() + i, sizeof(word));
