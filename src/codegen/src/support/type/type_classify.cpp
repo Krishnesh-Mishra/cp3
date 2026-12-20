@@ -409,6 +409,12 @@ CppInfo classify(const Type& raw) {
             return classifyObjectValue(t);
         }
         case TypeKind::Class:
+            if (isNativeCallbackRegistrationType(t)) {
+                auto result = classify(t.parts.front());
+                return {Shape::ClassRef, result.representable,
+                    "::cp3::runtime::Ref<::cp3::runtime::NativeCallbackRegistration<" +
+                    result.cpp + ">>", t};
+            }
             if (isNativePointerType(t)) {
                 return {Shape::ClassRef, true, "::cp3::runtime::NativePointer<" +
                     nativeTypeCpp(t.name, kNativePointerTypePrefix) + ", " +

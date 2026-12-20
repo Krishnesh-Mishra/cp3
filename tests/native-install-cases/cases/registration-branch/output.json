@@ -1,0 +1,10 @@
+{
+  "binding": "registrations",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": [
+      "native callback lifetime is unknown"
+    ]
+  }
+}

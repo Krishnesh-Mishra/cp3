@@ -1,0 +1,25 @@
+import native "registrations" as sdk;
+import console from "std/console";
+
+function listen(factor: i32) {
+    const callback = sdk.register_transform(x => x * factor);
+    return callback;
+}
+const listener = listen(7);
+const alias = listener;
+console.log(listener.result, sdk.trigger_transform(6));
+sdk.unregister_transform();
+alias.release();
+listener.release();
+console.log(sdk.trigger_transform(6));
+
+const nativeFn = sdk.get_transform();
+console.log(sdk.register_transform(nativeFn), sdk.trigger_transform(6));
+console.log(sdk.register_transform(null), sdk.trigger_transform(1));
+
+for (let i = 0; i < 300; i++) {
+    const callback = sdk.register_transform((x: i32): i32 => x);
+    sdk.unregister_transform();
+    callback.release();
+}
+console.log("reused");

@@ -175,11 +175,28 @@ Type Analyzer::nativeMemberTypeOf(const NativeModule& module,
 void Analyzer::checkNativeArgument(const NativeFunction& fn,
                                    const NativeArgSite& site) {
     const NativeParam& param = *site.param;
-    if (param.kind == NativeParamKind::Callback && site.type.kind == TypeKind::Function &&
-        site.type.parts.size() != param.type.parts.size()) {
-        report(diagcode::kNativeArgumentType, site.span,
-               "native callbacks must declare exactly the number of arguments C supplies");
-        return;
+    if (param.kind == NativeParamKind::Callback) {
+        if (site.type.isNull() && fn.queuedCallbackStopCpp.empty()) return;
+        if (site.type.kind == TypeKind::Function) {
+            // Function assignability elsewhere permits differing signatures.
+            // The C ABI bridge cannot silently narrow callback arguments or
+            // change their result, so compare every position here.
+            if (site.type.parts.size() == param.type.parts.size()) {
+                bool matches = true;
+                for (std::size_t i = 0; i < site.type.parts.size(); ++i) {
+                    const auto& expected = param.type.parts[i];
+                    const auto& actual = site.type.parts[i];
+                    const bool voidResult = i + 1 == site.type.parts.size() &&
+                        (expected.isVoid() || expected.isUndefined()) &&
+                        (actual.isVoid() || actual.isUndefined());
+                    if (!voidResult && actual != expected && !actual.isError()) matches = false;
+                }
+                if (matches) return;
+            }
+            report(diagcode::kNativeArgumentType, site.span,
+                   "native callback parameters and result must match the SDK's C signature");
+            return;
+        }
     }
     const auto typedArray = nativeTypedArrayName(param);
     if (!typedArray.empty() && site.type.kind == TypeKind::Class && site.type.name == typedArray) return;
@@ -312,7 +329,18 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
 }
 
 // The member-call hook: `alias.f(...)` is a call into the binding.
-Type Analyzer::nativeCallResult(const NativeFunction& fn) {
+Type Analyzer::nativeCallResult(const NativeFunction& fn, const CallExpr* call, std::size_t skip) {
+    if (fn.manualCallbacks) {
+        bool retained = call == nullptr;
+        if (call) {
+            for (std::size_t i = 0; i < call->arguments.size() && i + skip < fn.params.size(); ++i) {
+                if (fn.params[i + skip].kind != NativeParamKind::Callback || !call->arguments[i]) continue;
+                const auto* actual = out_.typeOf(call->arguments[i]->nodeId);
+                if (actual && !actual->isNull() && !isNativeFunctionPointerType(*actual)) retained = true;
+            }
+        }
+        if (retained) return nativeCallbackRegistrationType(fn.returnType);
+    }
     if (fn.outputs.empty()) return fn.returnType;
     std::vector<Field> fields;
     fields.reserve(fn.outputs.size() + (fn.preserveOutputStatus ? 1 : 0));
@@ -369,7 +397,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             for (std::size_t arg = 0; arg < arguments.size(); ++arg) {
                 const auto& actual = arguments[arg];
                 const auto& param = fn.params[arg + skip];
-                if (actual == param.type) match.ranks.push_back(0);
+                if (actual == param.type || (actual.isNull() && param.kind == NativeParamKind::Callback)) match.ranks.push_back(0);
                 else if (actual.isLiteral() && defaultLiteralType(actual) == param.type) match.ranks.push_back(1);
                 else if (wouldAccept(actual, param.type, false)) match.ranks.push_back(2);
                 else if (acceptsNativeHandle(param, actual) || acceptsNativeArrayView(param, actual) ||
@@ -424,7 +452,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
                             inferExpr(*m.object);
                             const auto* selected = selectOverload(*method, method->overloads);
                             if (selected) checkNativeCall(call, *selected);
-                            out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
+                            out = withType(call, selected ? nativeCallResult(*selected, &call) : Type::error());
                             return true;
                         }
                     }
@@ -466,7 +494,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             if (!method) continue;
             const auto* selected = selectOverload(*method, method->overloads, 0, true, readOnly);
             if (selected) checkNativeCall(call, *selected);
-            out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
+            out = withType(call, selected ? nativeCallResult(*selected, &call) : Type::error());
             return true;
         }
         if (isNativeClassType(receiverType->second)) return false;
@@ -484,7 +512,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
             inferExpr(*m.object);
             const auto* selected = selectOverload(*method, method->overloads, 1);
             if (selected) checkNativeCall(call, *selected, 1);
-            out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
+            out = withType(call, selected ? nativeCallResult(*selected, &call, 1) : Type::error());
             return true;
         }
         if (m.property == "isNull" && call.arguments.empty()) {
@@ -691,7 +719,7 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
     }
     const auto* selected = selectOverload(*fn, fn->overloads);
     if (selected) checkNativeCall(call, *selected);
-    out = withType(call, selected ? nativeCallResult(*selected) : Type::error());
+    out = withType(call, selected ? nativeCallResult(*selected, &call) : Type::error());
     return true;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <deque>
 #include <exception>
@@ -10,8 +11,11 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <unordered_map>
+#include <vector>
 
 #include "cp3/core/runtime.hpp"
+#include "cp3/async/eventloop.hpp"
 
 namespace cp3::runtime {
 
@@ -152,6 +156,244 @@ std::shared_ptr<NativeCallbackSubscription> startQueuedNativeCallback(
     auto result = std::make_shared<Callback>(stop, std::forward<Listener>(listener));
     result->start(start);
     return result;
+}
+
+
+// The SDK owns a raw function address until its documented termination call.
+// A live slot holds a reference regardless of the CP3 handle's lexical scope.
+// release() is valid only once the SDK has stopped invoking that address.
+class RetainedNativeCallbackBase {
+public:
+    virtual ~RetainedNativeCallbackBase() = default;
+    virtual void release() noexcept = 0;
+    virtual void rethrowIfFailed() = 0;
+};
+
+template <class Pointer>
+class RetainedNativeCallback;
+
+template <class R, class... Args>
+class RetainedNativeCallback<R (*)(Args...)> final : public RetainedNativeCallbackBase {
+    using Bridge = RetainedNativeCallback;
+    using Pointer = R (*)(Args...);
+    // Only copied C scalars and NUL-terminated C strings can survive a foreign
+    // thread's callback frame. Opaque addresses and output pointers need an
+    // explicit SDK contract instead of deferred execution.
+    static constexpr bool kQueueable = std::is_void_v<R> &&
+        ((std::is_same_v<Args, const char*> || (!std::is_pointer_v<Args> &&
+                                              std::is_trivially_copyable_v<Args>)) && ...);
+    static constexpr std::size_t kSlots = 128;
+
+public:
+    template <class Callback>
+    static std::shared_ptr<Bridge> create(Callback&& callback) {
+        auto bridge = std::shared_ptr<Bridge>(new Bridge(std::forward<Callback>(callback)));
+        {
+            const std::lock_guard lock(slotsMutex_);
+            for (std::size_t i = 0; i < slots_.size(); ++i) {
+                if (!slots_[i]) {
+                    bridge->slot_ = i;
+                    slots_[i] = bridge;
+                    return bridge;
+                }
+            }
+        }
+        bridge->release();
+        throw TypeError("too many active retained native callbacks with this signature");
+    }
+
+    Pointer pointer() const { return trampolines_[slot_]; }
+
+    void release() noexcept override {
+        if (!active_) return;
+        active_ = false;
+        {
+            const std::lock_guard lock(slotsMutex_);
+            if (slot_ < slots_.size() && slots_[slot_].get() == this) {
+                slots_[slot_].reset();
+            }
+        }
+        if (producer_) producer_->release();
+        // Owner-only destruction of CP3 captures. An executing owner callback
+        // has its own shared copy of the listener until its invocation ends.
+        call_.reset();
+    }
+
+    void rethrowIfFailed() override {
+        std::exception_ptr failure;
+        {
+            const std::lock_guard lock(errorMutex_);
+            failure = std::exchange(error_, nullptr);
+        }
+        if (failure) std::rethrow_exception(failure);
+    }
+
+private:
+    using Listener = std::function<R(Args...)>;
+    template <class Callback>
+    explicit RetainedNativeCallback(Callback&& callback)
+        : call_(std::make_shared<Listener>(std::forward<Callback>(callback))) {
+        if constexpr (kQueueable) producer_ = currentLoop().bindThreadProducer();
+    }
+
+    void rememberFailure(std::exception_ptr error) noexcept {
+        const std::lock_guard lock(errorMutex_);
+        if (!error_) error_ = std::move(error);
+    }
+
+    template <class Original, class Value>
+    static decltype(auto) restorePayload(Value& value) {
+        if constexpr (std::is_same_v<Original, const char*>) return value.c_str();
+        else return value;
+    }
+
+    R invokeOwner(Args... args) noexcept {
+        const auto listener = call_;
+        if (listener) {
+            try {
+                if constexpr (std::is_void_v<R>) {
+                    (*listener)(std::forward<Args>(args)...);
+                    return;
+                } else {
+                    return (*listener)(std::forward<Args>(args)...);
+                }
+            } catch (...) {
+                rememberFailure(std::current_exception());
+            }
+        }
+        if constexpr (!std::is_void_v<R>) return R{};
+    }
+
+    template <std::size_t Index>
+    static R invoke(Args... args) noexcept {
+        return deliver(Index, std::forward<Args>(args)...);
+    }
+
+    // Only the tiny entry point needs a distinct address for each live slot.
+    static R deliver(std::size_t index, Args... args) noexcept {
+        std::shared_ptr<Bridge> bridge;
+        {
+            const std::lock_guard lock(slotsMutex_);
+            bridge = slots_[index];
+        }
+        if (bridge) {
+            if (bridge->owner_ == std::this_thread::get_id()) {
+                return bridge->invokeOwner(std::forward<Args>(args)...);
+            }
+            try {
+                if constexpr (kQueueable) {
+                    auto payload = std::tuple<detail::QueuedPayloadValue<Args>...>(
+                        detail::snapshotQueuedPayload(args)...);
+                    bridge->producer_->post(Task([bridge, payload = std::move(payload)]() mutable {
+                        std::apply([&](auto&... values) {
+                            bridge->invokeOwner(restorePayload<Args>(values)...);
+                        }, payload);
+                    }));
+                } else {
+                    throw TypeError("native callback requires its owning thread or a queued scalar notification");
+                }
+            } catch (...) {
+                bridge->rememberFailure(std::current_exception());
+            }
+        }
+        if constexpr (!std::is_void_v<R>) return R{};
+    }
+
+    template <std::size_t... Index>
+    static constexpr auto trampolines(std::index_sequence<Index...>) {
+        return std::array<Pointer, sizeof...(Index)>{&invoke<Index>...};
+    }
+    static inline std::mutex slotsMutex_;
+    static inline std::array<std::shared_ptr<Bridge>, kSlots> slots_{};
+    static inline constexpr auto trampolines_ = trampolines(std::make_index_sequence<kSlots>{});
+    std::size_t slot_ = kSlots;
+    const std::thread::id owner_ = std::this_thread::get_id();
+    std::shared_ptr<Listener> call_;
+    std::shared_ptr<EventLoop::ThreadBinding> producer_;
+    bool active_ = true;
+    std::mutex errorMutex_;
+    std::exception_ptr error_;
+};
+
+class NativeCallbackRegistrationState {
+public:
+    NativeCallbackRegistrationState() = default;
+    NativeCallbackRegistrationState(const NativeCallbackRegistrationState&) = delete;
+    NativeCallbackRegistrationState& operator=(const NativeCallbackRegistrationState&) = delete;
+
+    ~NativeCallbackRegistrationState() {
+        // C never received the callback if argument preparation failed.
+        if (!committed_) {
+            for (const auto& bridge : bridges_) bridge->release();
+        }
+    }
+
+    template <class Pointer, class Callback>
+    auto add(Callback&& callback) {
+        auto bridge = RetainedNativeCallback<Pointer>::create(std::forward<Callback>(callback));
+        try {
+            bridges_.push_back(bridge);
+        } catch (...) {
+            bridge->release();
+            throw;
+        }
+        return bridge->pointer();
+    }
+
+    void commit() noexcept { committed_ = true; }
+
+    void release() {
+        if (owner_ != std::this_thread::get_id())
+            throw TypeError("native callback registrations belong to their creating thread");
+        auto releasing = std::move(bridges_);
+        bridges_.clear();
+        for (const auto& bridge : releasing) bridge->release();
+        for (const auto& bridge : releasing) bridge->rethrowIfFailed();
+    }
+
+private:
+    std::vector<std::shared_ptr<RetainedNativeCallbackBase>> bridges_;
+    const std::thread::id owner_ = std::this_thread::get_id();
+    bool committed_ = false;
+};
+
+template <class Result>
+class NativeCallbackRegistration : public NativeCallbackRegistrationState {
+public:
+    Result result;
+};
+
+template <>
+class NativeCallbackRegistration<void> : public NativeCallbackRegistrationState {};
+
+// A validated lifetime group describes all outstanding registrations cleared by
+// the release operation. The SDK must guarantee quiescence before it returns.
+inline auto& nativeCallbackGroups() {
+    static thread_local std::unordered_map<std::string,
+        std::vector<std::shared_ptr<NativeCallbackRegistrationState>>> groups;
+    return groups;
+}
+
+inline void retainNativeCallbacks(const std::string& group,
+                                  std::shared_ptr<NativeCallbackRegistrationState> registration) {
+    nativeCallbackGroups()[group].push_back(std::move(registration));
+}
+
+inline void releaseNativeCallbacks(const std::string& group) {
+    auto& groups = nativeCallbackGroups();
+    const auto found = groups.find(group);
+    if (found == groups.end()) return;
+    auto registrations = std::move(found->second);
+    groups.erase(found);
+    std::exception_ptr failure;
+    for (const auto& registration : registrations) {
+        try {
+            registration->release();
+        } catch (...) {
+            if (!failure) failure = std::current_exception();
+        }
+    }
+    if (failure) std::rethrow_exception(failure);
 }
 
 }  // namespace cp3::runtime

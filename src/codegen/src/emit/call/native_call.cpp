@@ -252,6 +252,10 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             }
             if (m.property == "isNull" && c.arguments.empty()) return "(" + expr(*m.object) + ").isNull()";
         }
+        if (isNativeCallbackRegistrationType(receiver) && c.arguments.empty() && m.property == "release") {
+            return "[&]() { const auto cp3_registration = " + expr(*m.object) +
+                   "; cp3_registration->release(); }()";
+        }
         if (isNativeCallbackSubscriptionType(receiver) && c.arguments.empty() &&
             (m.property == "dispatch" || m.property == "close")) {
             // The listener can release aliases to its subscription while it runs.
@@ -318,6 +322,12 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                ", &::" + fn->queuedCallbackStopCpp + ", " + callback + ")";
     }
 
+    if (fn->releasesCallbacks) {
+        const auto group = cppStringLiteral(module->id + ":" + fn->callbackRetentionGroup);
+        return "[&]() { ::" + fn->cppName + "(); ::cp3::runtime::releaseNativeCallbacks(" + group + "); }()";
+    }
+    const bool retainedCallback = isNativeCallbackRegistrationType(effectiveType(c)) ||
+        !fn->callbackRetentionGroup.empty();
     const bool generic = fn->functionTemplate || fn->macroOperator;
     const bool expandedTemplate = fn->functionTemplate && !fn->templateParameters.empty();
     const std::vector<Type>* templateArgs = nullptr;
@@ -333,6 +343,14 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         std::string receiver = expr(*m.object);
         if (isNativeHandleType(effectiveType(*m.object))) receiver = "::cp3::runtime::requireNativeRecord(" + receiver + ")";
         prologue = "auto cp3_native_receiver = " + receiver + "; ";
+    }
+    if (retainedCallback) {
+        // Registration bridges can receive notifications on foreign threads
+        // even when the importing file contains no explicit async code.
+        needsEventLoop_ = true;
+        const auto result = classify(fn->returnType).cpp;
+        prologue += "auto cp3_registration = std::make_shared<::cp3::runtime::NativeCallbackRegistration<" +
+                    result + ">>(); ";
     }
     std::string callbackChecks;
     std::vector<std::string> args;
@@ -485,16 +503,30 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
         switch (param.kind) {
             case NativeParamKind::Callback: {
+                if (actual.isNull()) {
+                    value = "static_cast<" + param.cppPointer + ">(nullptr)";
+                    break;
+                }
+                if (isNativeFunctionPointerType(actual)) {
+                    value = "::cp3::runtime::unwrapNativeFunction<" + param.cppPointer + ">(" + value + ")";
+                    break;
+                }
                 const auto temp = nativeTempName(i);
                 std::vector<std::string> inputs;
                 for (std::size_t j = 0; j + 1 < param.type.parts.size(); ++j) {
                     inputs.push_back(classify(param.type.parts[j]).cpp);
                 }
                 value = "::cp3::runtime::adaptNativeCallback<" + joinStrings(inputs, ", ") + ">(" + value + ")";
-                prologue += "::cp3::runtime::NativeCallback<" + param.cppPointer +
-                            "> " + temp + "(" + value + "); ";
-                callbackChecks += temp + ".rethrowIfFailed(); ";
-                value = temp + ".pointer()";
+                if (retainedCallback) {
+                    prologue += "auto " + temp + " = cp3_registration->add<" +
+                                param.cppPointer + ">(" + value + "); ";
+                    value = temp;
+                } else {
+                    prologue += "::cp3::runtime::NativeCallback<" + param.cppPointer +
+                                "> " + temp + "(" + value + "); ";
+                    callbackChecks += temp + ".rethrowIfFailed(); ";
+                    value = temp + ".pointer()";
+                }
                 break;
             }
             case NativeParamKind::CStr:
@@ -748,6 +780,20 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             keepAlive = ".keepAlive(cp3_scalar_owners)";
         }
     }
+    if (retainedCallback) {
+        std::string body = prologue;
+        if (!fn->callbackRetentionGroup.empty()) {
+            const auto group = cppStringLiteral(module->id + ":" + fn->callbackRetentionGroup);
+            // Install the ownership record before entering native code so an
+            // allocation failure cannot lose the release responsibility.
+            body += "::cp3::runtime::retainNativeCallbacks(" + group + ", cp3_registration); ";
+        }
+        body += "cp3_registration->commit(); ";
+        if (fn->returnType.isVoid()) body += call + "; ";
+        else body += "cp3_registration->result = " + nativeResultText(*fn, call) + keepAlive + "; ";
+        if (fn->callbackRetentionGroup.empty()) body += "return cp3_registration; ";
+        return "[&]() { " + body + "}()";
+    }
     if (generic) return "[&]() -> " + concreteCpp + " { " + prologue + "return " + call + "; }()";
     if (!fn->outputs.empty()) {
         std::string result;
@@ -866,6 +912,9 @@ std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
     const Type receiver = effectiveType(*m.object);
     if (isNativePointerType(receiver) && nativePointerBounded(receiver) && m.property == "length") {
         return "(" + expr(*m.object) + ").size()";
+    }
+    if (isNativeCallbackRegistrationType(receiver) && m.property == "result") {
+        return "(" + expr(*m.object) + ")->result";
     }
     const bool record = isNativeRecordType(receiver);
     if (record || isNativeHandleType(receiver)) {

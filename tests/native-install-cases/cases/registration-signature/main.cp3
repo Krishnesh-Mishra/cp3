@@ -1,0 +1,3 @@
+import native "registrations" as sdk;
+const invalid = sdk.register_transform((text: string): string => text);
+invalid.release();

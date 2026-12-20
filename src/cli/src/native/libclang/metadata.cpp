@@ -38,6 +38,7 @@ std::string typeJson(const Type& t) {
         case TypeKind::Union: {
             std::string out = t.kind == TypeKind::Function ? "{\"kind\": \"function\""
                                                           : "{\"kind\": \"union\"";
+            if (isNativeFunctionPointerType(t)) out += ", \"nativePointer\": " + jsonQuote(t.name);
             out += ", \"parts\": [";
             for (std::size_t i = 0; i < t.parts.size(); ++i) {
                 if (i != 0) out += ", ";
@@ -189,6 +190,11 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
             out += functionJson(fn.overloads[i], inner + "  ");
         }
         out += "\n" + inner + "],\n";
+    }
+    if (fn.manualCallbacks) out += inner + "\"manualCallbacks\": true,\n";
+    if (!fn.callbackRetentionGroup.empty()) {
+        out += inner + "\"callbackRetentionGroup\": " + jsonQuote(fn.callbackRetentionGroup) + ",\n";
+        if (fn.releasesCallbacks) out += inner + "\"releasesCallbacks\": true,\n";
     }
     if (!fn.queuedCallbackStopCpp.empty()) {
         out += inner + "\"queuedCallbackStopCpp\": " + jsonQuote(fn.queuedCallbackStopCpp) + ",\n";

@@ -814,6 +814,21 @@ BindResult bindHeaders(const LibClang& lib, const BindRequest& request) {
             fn.bufferRetentionGroup + "' needs one retain and one release declaration");
         return true;
     });
+    std::unordered_map<std::string, BufferPair> callbackPairs;
+    for (const auto& fn : result.module.functions) {
+        if (fn.callbackRetentionGroup.empty()) continue;
+        auto& pair = callbackPairs[fn.callbackRetentionGroup];
+        if (fn.releasesCallbacks) ++pair.release;
+        else ++pair.retain;
+    }
+    std::erase_if(result.module.functions, [&](const NativeFunction& fn) {
+        if (fn.callbackRetentionGroup.empty()) return false;
+        const auto& pair = callbackPairs.at(fn.callbackRetentionGroup);
+        if (pair.retain == 1 && pair.release == 1 && fn.overloads.empty()) return false;
+        result.module.rejected.push_back("function '" + fn.cppName + "': callback retention group '" +
+            fn.callbackRetentionGroup + "' needs one non-overloaded retain and release declaration");
+        return true;
+    });
     for (const auto& selection : request.pointerArguments) {
         const auto split = selection.rfind(':');
         const auto functionName = selection.substr(0, split);

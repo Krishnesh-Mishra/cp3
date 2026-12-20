@@ -1,0 +1,5 @@
+import native "registrations" as sdk;
+sdk.register_transform((x: i32): i32 => x);
+const forgotten = sdk.register_transform((x: i32): i32 => x);
+sdk.unregister_transform();
+sdk.orphan_callback((x: i32) => {});

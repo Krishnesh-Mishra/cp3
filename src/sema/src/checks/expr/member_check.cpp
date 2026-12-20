@@ -40,6 +40,12 @@ Type Analyzer::inferMember(MemberExpr& m) {
         }
     }
     Type ot = m.object ? inferExpr(*m.object) : Type::unknown();
+    if (isNativeCallbackRegistrationType(ot) && m.property == "result" &&
+        m.object && m.object->kind == NodeKind::CallExpr) {
+        report(diagcode::kNativeArgumentType, m.span,
+               "save the native callback registration before reading .result so you can call .release()");
+        return withType(m, Type::error());
+    }
     if (ot.name == kAtomicsNamespace) return withType(m, ambient());
     if (assignTarget_ && isSharedMemoryType(ot)) {
         report(diagcode::kTypeMismatch, m.span, "Shared memory dimensions are read-only");
@@ -281,6 +287,16 @@ Type Analyzer::memberOfProbe(const Type& ot, const std::string& prop,
         }
         report(diagcode::kMemberNotFound, span, "native object has no method '" + prop + "'");
         return Type::unknown();
+    }
+    if (isNativeCallbackRegistrationType(ot)) {
+        if (prop == "release") return Type::function({}, Type::voidType());
+        if (prop == "result" && !ot.parts.front().isVoid() && !ot.parts.front().isUndefined()) {
+            if (assignTarget_) {
+                report(diagcode::kInvalidAssignmentTarget, span, "native callback registration result is read-only");
+                return Type::error();
+            }
+            return ot.parts.front();
+        }
     }
     if (isNativeCallbackSubscriptionType(ot)) {
         if (prop == "dispatch") return Type::function({}, Type::native("usize"));

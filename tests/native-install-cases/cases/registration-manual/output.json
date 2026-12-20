@@ -1,0 +1,6 @@
+{
+  "binding": "registrations",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "17 42\n-1\n17 18\n0 -1\nreused\n"
+}

@@ -1,0 +1,12 @@
+import native "registrations" as sdk;
+import console from "std/console";
+
+const prefix = "event";
+const listener = sdk.watch_text((text: string) => {
+    console.log(prefix, text);
+});
+console.log(sdk.post_text());
+await sleep(20);
+sdk.unwatch_text();
+listener.release();
+console.log(sdk.post_text());

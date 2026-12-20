@@ -1,0 +1,8 @@
+import native "registrations" as sdk;
+function setup(done: boolean): void {
+    const listener = sdk.register_transform((x: i32): i32 => x);
+    if (done) return;
+    sdk.unregister_transform();
+    listener.release();
+}
+setup(false);

@@ -129,6 +129,11 @@ struct NativeFunction {
     bool releasesBuffer = false;
     bool variadic = false;
     std::string queuedCallbackStopCpp;
+    // Unannotated callback arguments may be retained by the SDK. A call
+    // accepting a CP3 closure then returns an explicitly released registration.
+    bool manualCallbacks = false;
+    std::string callbackRetentionGroup;
+    bool releasesCallbacks = false;
     // The bounded generic surface is one type parameter, used by all inputs and the result.
     bool functionTemplate = false;
     std::vector<NativeTemplateParameter> templateParameters;
@@ -234,6 +239,21 @@ inline constexpr const char* kNativeCallbackSubscriptionCppName =
 inline bool isNativeCallbackSubscriptionType(const Type& t) {
     return isNativeRecordType(t) &&
            nativeTypeCpp(t.name, kNativeRecordTypePrefix) == kNativeCallbackSubscriptionCppName;
+}
+inline constexpr const char* kNativeCallbackRegistrationCppName =
+    "cp3::runtime::NativeCallbackRegistration";
+inline Type nativeCallbackRegistrationType(Type result) {
+    auto type = nativeRecordType("runtime", kNativeCallbackRegistrationCppName);
+    type.parts.push_back(std::move(result));
+    return type;
+}
+inline bool isNativeCallbackRegistrationType(const Type& type) {
+    return isNativeRecordType(type) && type.parts.size() == 1 &&
+        nativeTypeCpp(type.name, kNativeRecordTypePrefix) == kNativeCallbackRegistrationCppName;
+}
+inline constexpr const char* kNativeFunctionPointerTypePrefix = "$nativeFunctionPointer:";
+inline bool isNativeFunctionPointerType(const Type& type) {
+    return type.kind == TypeKind::Function && type.name.starts_with(kNativeFunctionPointerTypePrefix);
 }
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual);
 std::string_view nativeTypedArrayName(const NativeParam& param);

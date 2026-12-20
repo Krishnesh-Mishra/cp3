@@ -1,0 +1,12 @@
+{
+  "binding": "registrations",
+  "mode": "check",
+  "exitCode": 1,
+  "error": {
+    "contains": [
+      "discarded native callback registration",
+      "native callback lifetime is unknown",
+      "orphan_callback"
+    ]
+  }
+}

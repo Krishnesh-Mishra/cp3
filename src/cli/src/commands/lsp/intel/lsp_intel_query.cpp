@@ -1907,6 +1907,9 @@ Type hoverPublicType(const AnalyzedDocument& document, Type type) {
 }
 
 std::string nativeHoverTypeText(const AnalyzedDocument& document, const Type& type) {
+    if (isNativeCallbackRegistrationType(type)) {
+        return "NativeCallbackRegistration<" + nativeHoverTypeText(document, type.parts.front()) + ">";
+    }
     return describeHoverType(hoverPublicType(document, type));
 }
 
@@ -1965,11 +1968,19 @@ std::string nativeFunctionLabel(const AnalyzedDocument& document, const NativeFu
         }
         return label + "}";
     }
-    return label + "): " + nativeHoverTypeText(document, fn.returnType);
+    return label + "): " + nativeHoverTypeText(document, fn.manualCallbacks
+        ? nativeCallbackRegistrationType(fn.returnType) : fn.returnType);
 }
 
 std::optional<lsp::HoverAnswer> nativeTypeHover(const AnalyzedDocument& document,
                                                const Type& type, const std::string& name) {
+    if (isNativeCallbackRegistrationType(type)) {
+        lsp::HoverAnswer answer;
+        answer.contents = (name.empty() ? "" : name + ": ") + nativeHoverTypeText(document, type);
+        answer.documentation = "Call `.release()` after the SDK stops invoking the callback. "
+                               "Returning the registration transfers that responsibility to the caller.";
+        return answer;
+    }
     const auto* module = hoverNativeTypeModule(document, type);
     if (!module) return std::nullopt;
     lsp::HoverAnswer answer;

@@ -563,6 +563,8 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
     }
     const std::string comment = cursorComment(cursor);
     const bool synchronous = comment.find("@cp3 synchronous_callback") != std::string::npos;
+    const bool retainCallback = comment.find("@cp3 retain_callback") != std::string::npos;
+    const bool releaseCallback = comment.find("@cp3 release_callback") != std::string::npos;
     const bool taggedUnion = comment.find("@cp3 tagged_union") != std::string::npos;
     const bool byteBuffer = comment.find("@cp3 byte_buffer") != std::string::npos;
     const bool handleOutput = comment.find("@cp3 handle_output_zero_success") != std::string::npos;
@@ -833,9 +835,6 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                 hasVoidBuffer = true;
             }
         }
-        if (!mapped.ok && synchronous && canonical.kind == CXType_Pointer) {
-            mapped = mapCallback(canonical);
-        }
         if (!mapped.ok) {
             rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                          "parameter " + std::to_string(i) + ": " + mapped.reason);
@@ -913,6 +912,30 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
                      "buffer_record needs a C record with byte data and size fields and no borrowed pointer result");
         return false;
+    }
+    const bool callbacks = std::any_of(out.params.begin(), out.params.end(),
+        [](const NativeParam& param) { return param.kind == NativeParamKind::Callback; });
+    if (retainCallback || releaseCallback) {
+        const auto group = annotationGroup(comment, retainCallback ? "@cp3 retain_callback" : "@cp3 release_callback");
+        if (group.empty() || retainCallback == releaseCallback || synchronous || out.variadic ||
+            !ret.type.isVoid() || (retainCallback ? !callbacks : count != 0) ||
+            lib_.clang_getCursorKind(cursor) != CXCursor_FunctionDecl) {
+            rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                         "callback retention needs a named group, void registration, and void release()");
+            return false;
+        }
+        out.callbackRetentionGroup = group;
+        out.releasesCallbacks = releaseCallback;
+    }
+    if (callbacks && !synchronous) {
+        if (!out.outputs.empty() || out.scalarOutput || out.handleOutputVoid ||
+            out.handleOutputZeroSuccess || out.copiesByteResult || !out.pointerLengthType.empty() ||
+            !out.unionOutput.empty()) {
+            rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
+                         "retained callbacks with hidden output slots need a native adapter");
+            return false;
+        }
+        out.manualCallbacks = !retainCallback;
     }
     if (out.params.size() == static_cast<std::size_t>(count) && !out.variadic) {
         for (int i = count - 1; i >= 0; --i) {

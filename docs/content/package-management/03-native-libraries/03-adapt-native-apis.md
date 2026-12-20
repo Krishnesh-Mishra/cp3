@@ -229,6 +229,8 @@ CP3 keeps the backing storage alive from registration until unregister returns. 
 
 ## Understand which side calls a callback
 
+Start with [Choose a callback lifetime](./12-callback-contracts.md). With an unannotated callback parameter, save the [registration](./15-manual-registration.md) and call `.release()` once C has finished with it. A binding author can also [pair two SDK calls](./14-callback-pairs.md) to manage that lifetime.
+
 In this C declaration, `handler` is a function pointer. The C library can invoke it during the current call or store it to invoke later, according to its API.
 
 ```c
@@ -250,7 +252,7 @@ const result = sdk.apply(input, x => x * factor);
 
 The binding keeps the CP3 functions alive for the call and rethrows a callback error after C returns. Each callback can take supported scalars, strings, handles, or numeric pointers and return a supported scalar, handle, or `void`. Each thread supports up to 32 active callbacks of the same signature, including callbacks in nested calls. Use this feature only when the library calls each callback on the calling thread and finishes using it before returning. Any borrowed pointer passed into the callback follows the SDK's lifetime rules.
 
-For a callback that the library retains or invokes on another thread, use `@cp3 queued_callback` followed by the exact C name of the unregister function. The callback takes scalar or C string arguments followed by its `void *` context and returns `void`. String payloads are copied when C calls the callback, so the original text can expire before CP3 dispatches the event. Unregister must prevent future invocations and wait for any native calls already in progress.
+For a callback that needs explicit dispatch, use `@cp3 queued_callback` followed by the exact C name of the unregister function. The callback takes scalar or C string arguments followed by its `void *` context and returns `void`. String payloads are copied when C calls the callback, so the original text can expire before CP3 dispatches the event. Unregister must prevent future invocations and wait for any native calls already in progress.
 
 ```c
 /** @cp3 queued_callback stop_events */

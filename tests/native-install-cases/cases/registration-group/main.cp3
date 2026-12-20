@@ -1,0 +1,21 @@
+import native "registrations" as sdk;
+import console from "std/console";
+
+const prefix = "audit";
+sdk.on_audit((n: i32) => { console.log(prefix, n); });
+sdk.audit(23);
+sdk.stop_audit();
+sdk.audit(24);
+sdk.stop_audit();
+const key: i32 = 12;
+const cb = sdk.register_transform((n: i32): i32 => {
+    if (n === key) throw new Error("transform failed");
+    return n;
+});
+console.log(sdk.trigger_transform(key));
+sdk.unregister_transform();
+try {
+    cb.release();
+} catch (e) {
+    console.log(e.message);
+}

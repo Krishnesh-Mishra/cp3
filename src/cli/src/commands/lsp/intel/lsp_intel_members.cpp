@@ -702,6 +702,22 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
     const std::string receiver =
         text.substr(context.receiverBegin, context.dot - context.receiverBegin);
     const Type* nativeReceiver = receiverTypeForCompletion(document, receiver, context.dot);
+    if (nativeReceiver && isNativeCallbackRegistrationType(*nativeReceiver)) {
+        lsp::CompletionCandidate release;
+        release.label = "release";
+        release.detail = "release(): void";
+        release.kind = 2;
+        candidates.push_back(std::move(release));
+        const auto& type = nativeReceiver->parts.front();
+        if (!type.isVoid() && !type.isUndefined()) {
+            lsp::CompletionCandidate result;
+            result.label = "result";
+            result.detail = "readonly result: " + describe(type);
+            result.kind = 5;
+            candidates.push_back(std::move(result));
+        }
+        return candidates;
+    }
     if (document.graph && document.entry && document.entry->ast &&
         isAmbientSurface(nativeReceiver) && receiver == lastIdentifier(receiver)) {
         for (const auto& stmt : document.entry->ast->body) {

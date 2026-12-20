@@ -34,6 +34,7 @@ HEADERS = {
     "native_types": "native_types.h",
     "pointer_contracts": "pointer_contracts.h",
     "queued_callbacks": "queued_callbacks.h",
+    "registrations": "registrations.h",
     "templates": "templates.hpp",
 }
 HEADER_ONLY_BINDINGS = {"cpp_values", "templates"}

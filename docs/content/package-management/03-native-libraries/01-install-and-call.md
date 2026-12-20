@@ -111,6 +111,7 @@ Some headers written for C can be imported directly. For a declaration the insta
 | `--target <triple>` | Selects the target used to parse declarations and resolve type widths. The build checks for known mismatches with the selected toolchain before linking. |
 | `--long-double-as-f64` | Exposes supported `long double` scalar arguments and results as `f64`. The C prototype keeps `long double`, and results can lose precision. |
 | `--pointer-args <function:parameter>` | Enables [a typed argument list](./03-adapt-native-apis.md#pass-a-list-of-typed-arguments) for that `void **` parameter. Repeat for more than one function or parameter. |
+| `--handle-output <function:parameter>` | Exposes a writable output slot as a [field alongside the status](./11-status-and-handles.md). Repeat for additional outputs. |
 | `--out <dir>` | Chooses an output root. The normal import location is `.cp3/native/`. |
 | `--dry-run`, `--verbose`, `--json` | Previews the binding, reports discovery details, or emits machine-readable output. |
 | `--force` | Allows replacing an existing binding. |

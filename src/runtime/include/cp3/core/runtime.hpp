@@ -513,23 +513,43 @@ decltype(auto) nativeFunctionArgument(Value& value) {
     }
 }
 
+template <class Signature, class Pointer>
+struct NativeFunctionTarget;
+
+template <class R, class... Args, class NativeResult, class... NativeArgs>
+struct NativeFunctionTarget<std::function<R(Args...)>, NativeResult (*)(NativeArgs...)> {
+    using Pointer = NativeResult (*)(NativeArgs...);
+    Pointer pointer;
+
+    R operator()(Args... args) const {
+        if (pointer == nullptr) throw TypeError("cannot call a null native function pointer");
+        if constexpr (std::is_void_v<R>) {
+            pointer(nativeFunctionArgument<NativeArgs>(args)...);
+        } else {
+            return nativeCallbackValue<R>(pointer(nativeFunctionArgument<NativeArgs>(args)...));
+        }
+    }
+};
+
 template <class Signature>
 struct NativeFunctionAdapter;
 
 template <class R, class... Args>
 struct NativeFunctionAdapter<std::function<R(Args...)>> {
-    template <class NativeResult, class... NativeArgs>
-    static std::function<R(Args...)> wrap(NativeResult (*pointer)(NativeArgs...)) {
+    template <class Pointer>
+    static std::function<R(Args...)> wrap(Pointer pointer) {
         if (pointer == nullptr) return {};
-        return [pointer](Args... args) -> R {
-            if constexpr (std::is_void_v<R>) {
-                pointer(nativeFunctionArgument<NativeArgs>(args)...);
-            } else {
-                return nativeCallbackValue<R>(pointer(nativeFunctionArgument<NativeArgs>(args)...));
-            }
-        };
+        return NativeFunctionTarget<std::function<R(Args...)>, Pointer>{pointer};
     }
 };
+
+template <class Pointer, class Signature>
+Pointer unwrapNativeFunction(const Signature& function) {
+    if (!function) return nullptr;
+    const auto* target = function.template target<NativeFunctionTarget<Signature, Pointer>>();
+    if (!target) throw TypeError("native function pointer has a different C ABI signature");
+    return target->pointer;
+}
 
 template <class Signature, class Pointer>
 Signature wrapNativeFunction(Pointer pointer) {

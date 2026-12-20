@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from intel_check import REPO, Session, hover_value, position
+from intel_check import REPO, Session, completion_items, hover_value, position
 
 
 def main():
@@ -22,11 +22,16 @@ def main():
         (work / "package.json").write_text('{"name":"native-hover","main":"main.cp3"}', encoding="utf-8")
         (work / "guarded.h").write_bytes((fixtures / "guarded.h").read_bytes())
         (work / "layout.h").write_bytes((fixtures / "layout.h").read_bytes())
-        for name in ("guarded", "layout"):
+        (work / "registrations.h").write_bytes((fixtures / "registrations.h").read_bytes())
+        for name in ("guarded", "layout", "registrations"):
             subprocess.run([str(compiler), "native-install", str(work / f"{name}.h"), "--name", name],
                            cwd=work, check=True, timeout=60, capture_output=True)
         source = ('import native "guarded" as sdk;\n'
                   'import native "layout" as layout;\n'
+                  'import native "registrations" as events;\n'
+                  'const listener = events.register_transform((n: i32): i32 => n);\n'
+                  'events.unregister_transform();\n'
+                  'listener.release();\n'
                   'const total = sdk.sum(1, 2);\n'
                   'const point = sdk.FixturePoint({x: 1.0, y: 2.0});\n'
                   'const x = point.x;\n'
@@ -45,6 +50,8 @@ def main():
                 "uri": uri, "languageId": "cp3", "version": 1, "text": source,
             }})
             for token, offset, expected in (
+                ("events.register_transform", 7, ("NativeCallbackRegistration<i32>", "int register_transform")),
+                ("const listener", 6, ("NativeCallbackRegistration<i32>",)),
                 ("sdk.sum", 4, ("sum(", "int fixture_sum(int left, int right)")),
                 ("const total", 6, ("total: i32", "int fixture_sum")),
                 ("const point", 6, ("FixturePoint", "struct FixturePoint")),
@@ -59,6 +66,12 @@ def main():
                 value = hover_value(result)
                 if any(text not in value for text in expected):
                     raise AssertionError(f"Hover for {token!r} should include {expected!r}, got {value!r}")
+            items = session.request("textDocument/completion", {
+                "textDocument": {"uri": uri}, "position": position(source, "listener.release", 9),
+            })
+            labels = {item["label"] for item in completion_items(items)}
+            if not {"result", "release"}.issubset(labels):
+                raise AssertionError(f"Missing callback registration members: {labels}")
         finally:
             session.shutdown()
     print("PASS native declaration hover")

@@ -39,6 +39,7 @@ std::string parameterText(const NativeModule& module, const NativeParam& param) 
     }
     if (const auto view = nativeTypedArrayName(param); !view.empty()) out += " | " + std::string(view);
     if (param.kind == NativeParamKind::PointerArguments) out += " | null";
+    if (param.kind == NativeParamKind::Callback) out = "(" + out + ") | null";
     for (const auto& source : param.implicitFrom) {
         if (source != param.type) out += " | " + cp3TypeText(module, source);
     }
@@ -46,6 +47,8 @@ std::string parameterText(const NativeModule& module, const NativeParam& param) 
 }
 
 std::string returnText(const NativeModule& module, const NativeFunction& fn) {
+    if (fn.manualCallbacks)
+        return "NativeCallbackRegistration<" + cp3TypeText(module, fn.returnType) + ">";
     if (fn.outputs.empty()) return cp3TypeText(module, fn.returnType);
     std::string out = "{ ";
     if (fn.preserveOutputStatus) out += "status: " + cp3TypeText(module, fn.returnType) + "; ";
@@ -105,6 +108,15 @@ std::string renderIndexModule(const NativeModule& module) {
         out += "export class NativeCallbackSubscription {\n"
                "    function dispatch(): usize;\n"
                "    function close(): undefined;\n"
+               "}\n\n";
+    }
+
+    if (std::any_of(module.functions.begin(), module.functions.end(), [](const auto& fn) {
+            return fn.manualCallbacks;
+        })) {
+        out += "export class NativeCallbackRegistration<T> {\n"
+               "    result: T;\n"
+               "    function release(): undefined;\n"
                "}\n\n";
     }
 

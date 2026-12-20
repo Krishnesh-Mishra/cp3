@@ -1,0 +1,6 @@
+{
+  "binding": "registrations",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "audit 23\n0\ntransform failed\n"
+}

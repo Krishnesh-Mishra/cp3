@@ -1,0 +1,6 @@
+{
+  "binding": "registrations",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "1\nevent first\nevent First\n0\n"
+}

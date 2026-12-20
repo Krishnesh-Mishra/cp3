@@ -18,6 +18,7 @@
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_types.hpp"
+#include "native_callback_flow.h"
 
 namespace cp3 {
 
@@ -61,6 +62,19 @@ void Analyzer::checkStmts(StmtList& body) {
     hoistVars(body);
     for (auto& s : body) {
         if (s) visitStmt(*s);
+    }
+    if (options_.nativeBindings.empty()) return;
+    const detail::CallbackFlow ownership(out_);
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (!body[i] || body[i]->kind != NodeKind::VariableDeclaration) continue;
+        for (const auto& decl : static_cast<const VariableDeclaration&>(*body[i]).declarations) {
+            if (!decl || !ownership.registered(decl->init.get())) continue;
+            if (!ownership.settled(body, i, decl->nodeId)) {
+                report(diagcode::kNativeArgumentType, decl->span,
+                       "native callback lifetime is unknown: call .release() after C stops using it "
+                       "on every path, or return the registration to transfer ownership");
+            }
+        }
     }
 }
 
@@ -106,6 +120,11 @@ void Analyzer::visitExecStmt(Stmt& s) {
         case NodeKind::expressionstatement: {
             auto& es = static_cast<expressionstatement&>(s);
             if (es.expression) inferExpr(*es.expression);
+            if (detail::CallbackFlow(out_).registered(es.expression.get())) {
+                report(diagcode::kNativeArgumentType, es.span,
+                       "discarded native callback registration: save the result and call .release() "
+                       "after the library stops using the callback");
+            }
             return;
         }
         case NodeKind::BlockStatement: {
@@ -1432,6 +1451,17 @@ void Analyzer::analyzeFunctionBody(FunctionDeclaration& fn) {
     }
     updateFunctionReturnType(fn.nodeId,
                              sig.isAsync ? promiseOf(inferredRet) : inferredRet);
+    // A local helper can hand a registration to its caller. Publish the
+    // inferred type on the hoisted binding too, so the caller inherits the
+    // obligation to release it even without a return annotation.
+    if (!sig.annotatedReturn && !sig.isAsync && isNativeCallbackRegistrationType(inferredRet)) {
+        if (auto* binding = findBindingByDeclId(fn.nodeId)) {
+            binding->sig.ret = inferredRet;
+            sigs_[fn.nodeId].ret = inferredRet;
+            binding->type = Type::function(sig.params, inferredRet);
+            setType(fn, binding->type);
+        }
+    }
     if (sig.annotatedReturn && !inferredRet.isVoid() && !inferredRet.isUndefined() &&
         inferredRet.kind != TypeKind::Unknown) {
         if (fn.body && !allPathsReturn(fn.body.get())) {

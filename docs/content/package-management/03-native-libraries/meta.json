@@ -12,6 +12,13 @@
     "08-array-parameters",
     "09-wide-text",
     "10-string-tables",
-    "11-status-and-handles"
+    "11-status-and-handles",
+    "12-callback-contracts",
+    "13-synchronous-callbacks",
+    "14-callback-pairs",
+    "15-manual-registration",
+    "16-transfer-callbacks",
+    "17-thread-callbacks",
+    "18-queued-subscriptions"
   ]
 }

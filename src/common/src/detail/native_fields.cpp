@@ -10,6 +10,7 @@
 #include "detail/native_fields.hpp"
 #include "cp3/host/native_types.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -124,6 +125,11 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
             Type result = std::move(types.back());
             types.pop_back();
             out = Type::function(std::move(types), std::move(result));
+            stringField(node, "nativePointer", out.name);
+            if (!out.name.empty() && !isNativeFunctionPointerType(out)) {
+                err.message = "invalid native callable pointer type";
+                return false;
+            }
         }
         return true;
     }
@@ -361,6 +367,9 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "variadic", out.variadic);
     stringField(node, "queuedCallbackStopCpp", out.queuedCallbackStopCpp);
     boolFlag(node, "preserveOutputStatus", out.preserveOutputStatus);
+    boolFlag(node, "manualCallbacks", out.manualCallbacks);
+    stringField(node, "callbackRetentionGroup", out.callbackRetentionGroup);
+    boolFlag(node, "releasesCallbacks", out.releasesCallbacks);
     if (const auto* outputs = node.find("outputs")) {
         const bool statusType = isNativeInteger(out.returnType) || isNativeEnumType(out.returnType);
         if (!outputs->isArray() || outputs->items.size() < (out.preserveOutputStatus ? 1u : 2u) || out.variadic || out.scalarOutput ||
@@ -494,6 +503,21 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
             }
             candidate.name = out.name;
             out.overloads.push_back(std::move(candidate));
+        }
+    }
+    if (out.manualCallbacks || !out.callbackRetentionGroup.empty()) {
+        const bool hasCallback = std::any_of(out.params.begin(), out.params.end(),
+            [](const NativeParam& param) { return param.kind == NativeParamKind::Callback; });
+        if ((out.manualCallbacks && (!out.callbackRetentionGroup.empty() || !hasCallback ||
+                                     out.releasesCallbacks)) ||
+            (!out.callbackRetentionGroup.empty() &&
+             (!out.returnType.isVoid() || out.variadic ||
+              (out.releasesCallbacks ? !out.params.empty() : !hasCallback))) ||
+            !out.queuedCallbackStopCpp.empty() || !out.outputs.empty() || out.scalarOutput ||
+            out.handleOutputZeroSuccess || out.handleOutputVoid || out.copiesByteResult ||
+            !out.pointerLengthType.empty() || !out.unionOutput.empty()) {
+            err.message = "a retained native callback has inconsistent lifetime metadata";
+            return false;
         }
     }
     if (isNativeCallbackSubscriptionType(out.returnType) != !out.queuedCallbackStopCpp.empty() ||
