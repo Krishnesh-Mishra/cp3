@@ -80,7 +80,7 @@ std::string lowerExtension(const std::string& path) {
 
 // Comments and string/character literals blanked out, so a marker mentioned
 // in prose does not decide the language.
-std::string stripCommentsAndStrings(const std::string& raw) {
+std::string stripCommentsAndStrings(const std::string& raw, bool keepStrings = false) {
     std::string out;
     out.reserve(raw.size());
     for (std::size_t i = 0; i < raw.size();) {
@@ -96,13 +96,15 @@ std::string stripCommentsAndStrings(const std::string& raw) {
             out.push_back(' ');
         } else if (c == '"' || c == '\'') {
             const char quote = c;
+            const auto start = i;
             ++i;
             while (i < raw.size() && raw[i] != quote) {
                 if (raw[i] == '\\' && i + 1 < raw.size()) ++i;
                 ++i;
             }
             if (i < raw.size()) ++i;
-            out.push_back(' ');
+            if (keepStrings) out.append(raw, start, i - start);
+            else out.push_back(' ');
         } else {
             out.push_back(c);
             ++i;
@@ -111,13 +113,44 @@ std::string stripCommentsAndStrings(const std::string& raw) {
     return out;
 }
 
+// A forwarding .h may contain only aliases and a local include. A C++
+// linkage guard in that include must remain in control of its own headers:
+// an outer extern "C" would also cover its C++ templates.
+bool forwardsGuardedHeader(const std::string& path, const std::string& raw) {
+    std::string_view file;
+    const auto source = stripCommentsAndStrings(raw, true);
+    std::string_view rest(source);
+    while (!rest.empty()) {
+        const auto end = rest.find('\n');
+        auto line = rest.substr(0, end);
+        rest.remove_prefix(end == rest.npos ? rest.size() : end + 1);
+        const auto start = line.find_first_not_of(" \t\r");
+        if (start == line.npos) continue;
+        if (line[start] != '#') return false;
+        const auto word = line.find_first_not_of(" \t", start + 1);
+        if (word == line.npos || !line.substr(word).starts_with("include")) continue;
+        const auto quote = line.find_first_not_of(" \t", word + 7);
+        if (!file.empty() || quote == line.npos || line[quote] != '"') return false;
+        const auto close = line.find('"', quote + 1);
+        if (close == line.npos) return false;
+        file = line.substr(quote + 1, close - quote - 1);
+    }
+    if (file.empty() || fs::path(file).is_absolute()) return false;
+    const auto include = fs::path(path).parent_path() / file;
+    std::error_code ec;
+    if (!fs::is_regular_file(include, ec)) return false;
+    std::ifstream in(include, std::ios::binary);
+    const std::string body{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return stripCommentsAndStrings(body, true).find("extern \"C\"") != std::string::npos;
+}
+
 bool headerLooksCpp(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
     const std::string raw{std::istreambuf_iterator<char>(in),
                           std::istreambuf_iterator<char>()};
     // Checked on the raw text: stripping would blank the string literal.
-    if (raw.find("extern \"C\"") != std::string::npos) return true;
+    if (raw.find("extern \"C\"") != std::string::npos || forwardsGuardedHeader(path, raw)) return true;
     const std::string text = stripCommentsAndStrings(raw);
     if (text.find("::") != std::string::npos) return true;
     // `#include <string>` / `<cstddef>` (no `.h`) is a C++ system header.
@@ -531,6 +564,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
             bool hasField = false;
             bool flexible = false;
             bool opaqueFields = false;
+            bool conversions = false;
         } check{this, lib_.clang_getCursorType(cursor), recordKind == CXCursor_UnionDecl};
         lib_.clang_visitChildren(
             cursor,
@@ -539,9 +573,10 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 auto& binder = *record.binder;
                 const auto kind = binder.lib_.clang_getCursorKind(child);
                 if (kind != CXCursor_FieldDecl) {
-                    if (kind == CXCursor_CXXBaseSpecifier || kind == CXCursor_CXXMethod ||
+                    if (kind == CXCursor_ConversionFunction || kind == CXCursor_FunctionTemplate) {
+                        record.conversions = true;
+                    } else if (kind == CXCursor_CXXBaseSpecifier || kind == CXCursor_CXXMethod ||
                         kind == CXCursor_Constructor || kind == CXCursor_Destructor ||
-                        kind == CXCursor_ConversionFunction || kind == CXCursor_FunctionTemplate ||
                         kind == CXCursor_StructDecl || kind == CXCursor_UnionDecl) {
                         record.valid = false;
                     }
@@ -572,8 +607,9 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                 }
                 return CXChildVisit_Continue;
             }, &check);
-        decl.arrayElement = check.valid && check.hasField && !check.flexible;
-        decl.model.plainRecord = check.valid && check.hasField && !check.opaqueFields;
+        decl.arrayElement = check.valid && check.hasField && !check.flexible &&
+                            (!check.conversions || lib_.clang_isPODType(check.type));
+        decl.model.plainRecord = check.valid && check.hasField && !check.opaqueFields && !check.conversions;
         decl.model.unionRecord = decl.model.plainRecord && check.isUnion;
         decl.model.flexibleRecord = decl.model.plainRecord && check.flexible;
         if (decl.model.flexibleRecord) {

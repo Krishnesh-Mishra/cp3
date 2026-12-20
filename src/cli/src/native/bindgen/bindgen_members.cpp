@@ -920,7 +920,9 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         return false;
     }
     const bool callbacks = std::any_of(out.params.begin(), out.params.end(),
-        [](const NativeParam& param) { return param.kind == NativeParamKind::Callback; });
+        [](const NativeParam& param) {
+            return param.kind == NativeParamKind::Callback && !isNativeFunctionPointerType(param.type);
+        });
     if (retainCallback || releaseCallback) {
         const auto group = annotationGroup(comment, retainCallback ? "@cp3 retain_callback" : "@cp3 release_callback");
         if (group.empty() || retainCallback == releaseCallback || synchronous || out.variadic ||

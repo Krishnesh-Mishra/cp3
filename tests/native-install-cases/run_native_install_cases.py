@@ -28,6 +28,7 @@ HEADERS = {
     "cpp_values": "cpp_values.hpp",
     "extensions": "extensions.h",
     "expression_macros": "expression_macros.h",
+    "forward": "forward.h",
     "general_union": "general_union.h",
     "guarded": "guarded.h",
     "header_tree": "header_tree.h",

@@ -1,0 +1,4 @@
+import native "forward" as sdk;
+sdk.scale_rows([sdk.readonly_row(), sdk.readonly_row()]);
+sdk.lookup_size((id: i32): string => "cannot escape", 0);
+sdk.lookup_first(() => sdk.first_row());

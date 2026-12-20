@@ -1958,6 +1958,9 @@ std::string nativeFunctionLabel(const AnalyzedDocument& document, const NativeFu
         if (i != skip) label += ", ";
         const auto& p = fn.params[i];
         label += p.name + ": " + nativeHoverTypeText(document, p.type);
+        if (p.kind == NativeParamKind::Callback && isNativeFunctionPointerType(p.type)) {
+            label += " (native function pointer or null)";
+        }
     }
     if (fn.variadic) label += fn.params.size() == skip ? "...args: unknown[]" : ", ...args: unknown[]";
     if (!fn.outputs.empty()) {

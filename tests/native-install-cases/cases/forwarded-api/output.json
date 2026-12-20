@@ -1,0 +1,6 @@
+{
+  "binding": "forward",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "7\n9\n6 18 24\n10\nnative array is shorter than its declared minimum length\nabc 3 -1\n6\n"
+}

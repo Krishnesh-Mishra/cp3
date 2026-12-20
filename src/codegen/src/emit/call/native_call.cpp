@@ -429,6 +429,18 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m, bo
             args.push_back(cppStringLiteral(static_cast<const StringLiteral&>(*arg).value));
             continue;
         }
+        if (!generic && param.kind == NativeParamKind::HandleArray &&
+            isNativePointerType(param.type.parts.front())) {
+            const auto table = nativeTempName(i) + "_views";
+            const auto actual = effectiveType(*arg);
+            expected_ = acceptsNativeArrayView(param, actual) ? actual : param.type;
+            const auto value = expr(*arg);
+            expected_ = saved;
+            prologue += "::cp3::runtime::NativePointerTable " + table + "(" + value + ", " +
+                        std::to_string(param.arrayLength) + "); ";
+            args.push_back(table + ".data()");
+            continue;
+        }
         // A short, fresh argument list has a known size. Build the actual C
         // pointer table in stack storage without constructing a CP3 vector or
         // a second vector of C pointers. Evaluate nonliteral elements once,

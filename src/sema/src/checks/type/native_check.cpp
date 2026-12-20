@@ -191,6 +191,11 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
     const NativeParam& param = *site.param;
     if (param.kind == NativeParamKind::Callback) {
         if (site.type.isNull() && fn.queuedCallbackStopCpp.empty()) return;
+        if (isNativeFunctionPointerType(param.type) && site.type.name != param.type.name) {
+            report(diagcode::kNativeArgumentType, site.span,
+                   "this callback returns native storage and requires a matching function pointer from C");
+            return;
+        }
         if (site.type.kind == TypeKind::Function) {
             // Function assignability elsewhere permits differing signatures.
             // The C ABI bridge cannot silently narrow callback arguments or

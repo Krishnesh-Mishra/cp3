@@ -24,16 +24,18 @@ def main():
         (work / "guarded.h").write_bytes((fixtures / "guarded.h").read_bytes())
         (work / "layout.h").write_bytes((fixtures / "layout.h").read_bytes())
         (work / "registrations.h").write_bytes((fixtures / "registrations.h").read_bytes())
-        for header in ("header_tree.h", "network.h", "tcp.h"):
+        for header in ("header_tree.h", "network.h", "tcp.h", "forward.h", "forward_api.h"):
             shutil.copyfile(fixtures / header, work / header)
         shutil.copytree(fixtures / "extra", work / "extra")
-        for name in ("guarded", "layout", "registrations", "header_tree"):
+        for name in ("guarded", "layout", "registrations", "header_tree", "forward"):
             subprocess.run([str(compiler), "native-install", str(work / f"{name}.h"), "--name", name],
                            cwd=work, check=True, timeout=60, capture_output=True)
         source = ('import native "guarded" as sdk;\n'
                   'import native "layout" as layout;\n'
                   'import native "registrations" as events;\n'
                   'import native "header_tree" as tree;\n'
+                  'import native "forward" as provider;\n'
+                  'const size = provider.lookup_size(provider.get_lookup(), 1);\n'
                   'const sent = tree.header.network.header.tcp.fixture_tree_send(1);\n'
                   'const listener = events.register_transform((n: i32): i32 => n);\n'
                   'events.unregister_transform();\n'
@@ -57,6 +59,7 @@ def main():
             }})
             for token, offset, expected in (
                 ("tcp.fixture_tree_send", 4, ("fixture_tree_send(", "int fixture_tree_send(int value)")),
+                ("provider.lookup_size", 9, ("native function pointer or null", "int lookup_size(Lookup")),
                 ("events.register_transform", 7, ("NativeCallbackRegistration<i32>", "int register_transform")),
                 ("const listener", 6, ("NativeCallbackRegistration<i32>",)),
                 ("sdk.sum", 4, ("sum(", "int fixture_sum(int left, int right)")),

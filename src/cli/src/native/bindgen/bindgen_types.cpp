@@ -207,7 +207,7 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
                 if (found == classIndex_.end() || !classes_[found->second].arrayElement) break;
                 mapped.kind = NativeParamKind::RecordArray;
                 mapped.cppType = (readOnly ? "const ::" : "::") + cpp + "*";
-            } else if (isNativeHandleType(item.type)) {
+            } else if (isNativeHandleType(item.type) || (readOnly && isNativePointerType(item.type))) {
                 mapped.kind = NativeParamKind::HandleArray;
             } else if (item.returnsCStr && readOnly) {
                 mapped.kind = NativeParamKind::StringArray;
@@ -253,10 +253,14 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     const CXType canonical = lib_.clang_getCanonicalType(pointee);
     const bool readOnly = lib_.clang_isConstQualifiedType(canonical) != 0;
     if (canonical.kind == CXType_FunctionProto) {
-        mapped = mapCallback(type, parameter);
+        mapped = mapCallback(type);
         if (mapped.ok) {
-            if (!parameter) {
-                mapped.kind = NativeParamKind::Value;
+            // C can return storage with a lifetime a CP3 closure cannot
+            // promise. These callbacks can only be forwarded from C.
+            const auto& result = mapped.type.parts.back();
+            if (!parameter || result.isString() || isNativePointerType(result) ||
+                isNativeFunctionPointerType(result)) {
+                if (!parameter) mapped.kind = NativeParamKind::Value;
                 mapped.cppType = spelling;
                 mapped.type.name = kNativeFunctionPointerTypePrefix +
                     typeSpelling(lib_.clang_getCanonicalType(type));
@@ -444,7 +448,7 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     return mapped;
 }
 
-MappedType Binder::mapCallback(CXType pointer, bool adaptArguments) const {
+MappedType Binder::mapCallback(CXType pointer) const {
     const CXType signature = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(pointer));
     if (signature.kind != CXType_FunctionProto || lib_.clang_isFunctionTypeVariadic(signature)) {
         return {};
@@ -458,8 +462,7 @@ MappedType Binder::mapCallback(CXType pointer, bool adaptArguments) const {
     const auto result = mapType(lib_.clang_getResultType(signature), false);
     if (result.returnsReference || result.returnsWideCStr) return {};
     if (!scalar(result) && !(result.ok && (result.type.isVoid() || isNativeHandleType(result.type) ||
-        (!adaptArguments && (result.type.isString() || isNativePointerType(result.type) ||
-                             isNativeFunctionPointerType(result.type)))))) return {};
+        result.type.isString() || isNativePointerType(result.type) || isNativeFunctionPointerType(result.type)))) return {};
     const int count = lib_.clang_getNumArgTypes(signature);
     std::vector<Type> params;
     for (int i = 0; i < count; ++i) {

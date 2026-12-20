@@ -138,6 +138,15 @@ Type nativePointerCastType(const Type& type, Type element, const std::string& cp
 }
 
 bool acceptsNativeArrayView(const NativeParam& param, const Type& actual) {
+    if (param.kind == NativeParamKind::HandleArray && param.type.parts.size() == 1 &&
+        actual.kind == TypeKind::Array && actual.parts.size() == 1 &&
+        isNativePointerType(param.type.parts.front()) && isNativePointerType(actual.parts.front())) {
+        const auto& target = param.type.parts.front();
+        const auto& source = actual.parts.front();
+        const auto expected = nativeTypeCpp(target.name, kNativePointerTypePrefix);
+        const auto provided = nativeTypeCpp(source.name, kNativePointerTypePrefix);
+        return target.parts == source.parts && (expected == provided || expected == provided + " const");
+    }
     if (!isNativePointerType(actual)) return false;
     if (param.kind == NativeParamKind::StringArray &&
         actual.parts.front().isString() && nativePointerReadOnly(actual)) {

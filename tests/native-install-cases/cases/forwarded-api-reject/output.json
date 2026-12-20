@@ -1,0 +1,6 @@
+{
+  "binding": "forward",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["scale_rows", "requires a matching function pointer from C"] }
+}

@@ -758,6 +758,28 @@ private:
     Array<T> source_;
 };
 
+// Keep the owners of bounded and unbounded views alive even if the caller
+// replaces an element while evaluating another argument. Never dereference
+// the pointees here: a table may contain device addresses.
+template <class View>
+class NativePointerTable {
+    using Pointer = decltype(std::declval<View>().data());
+public:
+    NativePointerTable(const Array<View>& source, std::size_t minimum)
+        : views_(source->size()), slots_(source->size()), count_(source->size()) {
+        nativeRequireArraySize(count_, minimum);
+        for (std::size_t i = 0; i < count_; ++i) {
+            views_.data()[i] = (*source)[i];
+            slots_.data()[i] = views_.data()[i].data();
+        }
+    }
+    Pointer const* data() noexcept { return count_ ? slots_.data() : nullptr; }
+private:
+    NativeCallStorage<View, 8> views_;
+    NativeCallStorage<Pointer, 8> slots_;
+    std::size_t count_;
+};
+
 // Store one snapshot of the text in contiguous storage. A pointer into
 // the source array could dangle if another argument changes that array.
 template <class Strings>

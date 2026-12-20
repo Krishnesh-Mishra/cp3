@@ -79,7 +79,7 @@ private:
     bool collectUnionOutput(CXType output, CXType result, NativeFunction& fn);
     bool collectBufferRecord(CXType pointer, NativeParam& param);
     bool isBytePointer(CXType pointer) const;
-    MappedType mapCallback(CXType type, bool adaptArguments = true) const;
+    MappedType mapCallback(CXType type) const;
     std::string cursorComment(CXCursor cursor) const;
     void collectClassMembers(ClassDecl& decl);
     void collectField(ClassDecl& decl, CXCursor cursor);
