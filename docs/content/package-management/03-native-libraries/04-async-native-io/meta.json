@@ -1,11 +1,12 @@
 {
-  "title": "Asynchronous native I/O with std/io",
+  "title": "Asynchronous native I/O",
   "defaultOpen": false,
   "pages": [
     "01-poll-until-done",
     "02-run-blocking",
     "03-from-callback",
     "04-wait-until",
-    "05-low-level-and-lifecycle"
+    "05-low-level-and-lifecycle",
+    "06-worker-modules"
   ]
 }

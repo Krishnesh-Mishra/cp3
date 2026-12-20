@@ -1,0 +1,10 @@
+{
+  "title": "Structs and unions",
+  "defaultOpen": false,
+  "pages": [
+    "01-structs",
+    "02-pixel-data",
+    "03-unions",
+    "04-record-arrays"
+  ]
+}

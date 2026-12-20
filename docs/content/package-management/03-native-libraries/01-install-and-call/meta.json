@@ -1,0 +1,12 @@
+{
+  "title": "Installation and calls",
+  "defaultOpen": false,
+  "pages": [
+    "01-compiled-libraries",
+    "02-header-names",
+    "03-scalar-types",
+    "04-status-and-globals",
+    "05-macros",
+    "06-argument-lists"
+  ]
+}

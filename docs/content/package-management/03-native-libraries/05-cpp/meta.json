@@ -1,0 +1,10 @@
+{
+  "title": "C++ libraries",
+  "defaultOpen": false,
+  "pages": [
+    "01-constructors-and-methods",
+    "02-ownership",
+    "03-sequences",
+    "04-templates"
+  ]
+}

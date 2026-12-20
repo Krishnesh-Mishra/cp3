@@ -116,7 +116,7 @@ const right: i32 = 22;
 const sum: i32 = sdk.demo_add(left, right);
 ```
 
-Use the [included header paths](./docs/content/package-management/03-native-libraries/19-included-headers.md) to find declarations from another header. The guide shows how to [pass an open file](./docs/content/package-management/03-native-libraries/07-file-handles.md), [read a status and handle](./docs/content/package-management/03-native-libraries/11-status-and-handles.md), and [choose a callback lifetime](./docs/content/package-management/03-native-libraries/12-callback-contracts.md).
+Use the [included header paths](./docs/content/package-management/03-native-libraries/01-install-and-call/02-header-names.md) to find declarations from another header. The guide shows how to [pass an open file](./docs/content/package-management/03-native-libraries/02-native-data/04-handles/03-open-files.md), [read a status and handle](./docs/content/package-management/03-native-libraries/02-native-data/04-handles/02-status-and-outputs.md), and [choose a callback lifetime](./docs/content/package-management/03-native-libraries/03-callbacks/index.md).
 
 Publish a `.cp3pak` with a CP3 API so other developers can use the SDK through a regular import. The package can carry the binding and SDK assets. Document any libraries or drivers users need to install separately.
 

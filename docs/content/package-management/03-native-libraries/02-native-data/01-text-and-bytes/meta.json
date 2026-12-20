@@ -1,0 +1,10 @@
+{
+  "title": "Text and bytes",
+  "defaultOpen": false,
+  "pages": [
+    "01-strings",
+    "02-string-tables",
+    "03-buffers",
+    "04-retained-buffers"
+  ]
+}

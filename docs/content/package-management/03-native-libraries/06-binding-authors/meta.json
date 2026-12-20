@@ -1,0 +1,10 @@
+{
+  "title": "Writing a binding",
+  "defaultOpen": false,
+  "pages": [
+    "01-adapters",
+    "02-annotations",
+    "03-diagnostics",
+    "04-performance"
+  ]
+}

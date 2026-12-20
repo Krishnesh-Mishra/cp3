@@ -1,0 +1,10 @@
+{
+  "title": "Data and resources",
+  "defaultOpen": false,
+  "pages": [
+    "01-text-and-bytes",
+    "02-arrays-and-pointers",
+    "03-structs-and-unions",
+    "04-handles"
+  ]
+}

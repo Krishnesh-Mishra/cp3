@@ -1,0 +1,9 @@
+{
+  "title": "Resource handles",
+  "defaultOpen": false,
+  "pages": [
+    "01-open-and-close",
+    "02-status-and-outputs",
+    "03-open-files"
+  ]
+}

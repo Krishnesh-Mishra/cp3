@@ -3,28 +3,10 @@
   "defaultOpen": false,
   "pages": [
     "01-install-and-call",
-    "02-pass-values-and-bytes",
-    "03-adapt-native-apis",
+    "02-native-data",
+    "03-callbacks",
     "04-async-native-io",
-    "05-blocking-libraries-and-workers",
-    "06-macros-and-constants",
-    "07-file-handles",
-    "08-array-parameters",
-    "09-wide-text",
-    "10-string-tables",
-    "11-status-and-handles",
-    "12-callback-contracts",
-    "13-synchronous-callbacks",
-    "14-callback-pairs",
-    "15-manual-registration",
-    "16-transfer-callbacks",
-    "17-thread-callbacks",
-    "18-queued-subscriptions",
-    "19-included-headers",
-    "20-enum-status",
-    "21-sdk-function-pointers",
-    "22-buffer-lifetimes",
-    "23-diagnose-calls",
-    "24-native-performance"
+    "05-cpp",
+    "06-binding-authors"
   ]
 }

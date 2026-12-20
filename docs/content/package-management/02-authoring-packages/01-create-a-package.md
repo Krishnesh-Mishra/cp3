@@ -49,7 +49,7 @@ export function answer(): i32 {
 }
 ```
 
-Consumers install your package and use a regular import. For a package named `native-demo`, call `answer()` after `import { answer } from "native-demo"`. An exported `i32` remains `i32` in every importing package. Choose widths that match the values your API represents, and document resources the caller must close, SDK status codes to handle, and operations that can block. [Types across a package boundary](../03-native-libraries/02-pass-values-and-bytes.md#types-across-a-package-boundary)
+Consumers install your package and use a regular import. For a package named `native-demo`, call `answer()` after `import { answer } from "native-demo"`. An exported `i32` remains `i32` in every importing package. Choose widths that match the values your API represents, and document resources the caller must close, SDK status codes to handle, and operations that can block. [Types across a package boundary](../03-native-libraries/01-install-and-call/03-scalar-types.md#types-across-a-package-boundary)
 
 If your package wraps a connection pool or client that consumers in multi-loop programs should share deliberately, see [Sharing one resource between loops](./03-sharing-a-resource.md) for the `shared: true` shape (`SharedResource` from `std/concurrency`), its key rules, and its `close`/`quit` adapter discipline.
 

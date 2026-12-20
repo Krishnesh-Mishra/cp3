@@ -9,6 +9,6 @@ A CP3 package is a library that another project imports by name. You can install
 | --- | --- |
 | [Using packages](./01-using-packages/index.md) | Install and import a dependency, reproduce a project's dependencies, update it, and remove it. |
 | [Authoring packages](./02-authoring-packages/index.md) | Define a public API, build an archive, publish it on GitHub, and try it from a second project. |
-| [Native libraries](./03-native-libraries/index.md) | Install a binding, pass values and bytes, adapt C APIs, and run native work through socket readiness or a worker. |
+| [Native libraries](./03-native-libraries/index.md) | Install a binding, pass values and resources, use callbacks and asynchronous I/O, work with C++ objects and write a package adapter. |
 
 The commands use `cp3c`. Installations that provide the `cp3` launcher accept the same commands. For the compiler's native binding pipeline, see [Native bindings in Internal Engineering](/internal-engineering/12-native-bindings/).

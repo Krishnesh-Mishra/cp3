@@ -1,0 +1,10 @@
+{
+  "title": "Arrays and pointers",
+  "defaultOpen": false,
+  "pages": [
+    "01-scalar-outputs",
+    "02-numeric-arrays",
+    "03-pointer-views",
+    "04-casts-and-nesting"
+  ]
+}

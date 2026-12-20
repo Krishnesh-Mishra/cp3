@@ -1,186 +1,68 @@
 ---
-title: Low-level readiness waits and lifecycle events
+title: "Readiness, deadlines and cancellation"
 ---
 
-`io.pollUntilDone` drives the common socket loop for you, but sometimes you want the waits themselves: custom logic between steps, several sockets, or a lifecycle contract shared by every `std/io` API. This page is the reference for the three low-level waits — `waitReadable`, `waitWritable`, and `waitReadWrite` — and for the options, lifecycle events, error messages, and signal composition they share with the higher-level APIs.
+## Readiness
 
-## The three waits
+A socket is **ready** when the program can attempt a read or write. One read may produce only part of the response. Let the library determine whether another step is required.
 
 ```ts
 import io from "std/io";
 
-await io.waitReadable(fd);    // resolves when the socket becomes readable
-await io.waitWritable(fd);    // resolves when the socket becomes writable
-await io.waitReadWrite(fd);   // resolves when either happens first
+await io.waitReadable(fd);  // Wait for input.
+await io.waitWritable(fd);  // Wait for output capacity.
+await io.waitReadWrite(fd); // Wait for either condition.
 ```
 
-Each call suspends only the awaiting function. On POSIX use the socket descriptor. On Windows use the socket value supplied by the library. The API takes an `f64`, so the descriptor must fit in its exact-integer range.
+These are three independent choices. Use the descriptor from the library on POSIX and the socket value provided by the library on Windows. The value must fit exactly in `f64`. Re-read the descriptor after each progress step if the library can replace the socket.
 
-Readiness means the next step can try to make progress, even if a full reply has not arrived. Wait, take one step, and let the library say whether it needs more.
+For multiple sockets, consult the SDK's active set after every step. A loop that awaits each socket in turn can stall on the first idle socket while another has data ready. Use the SDK's own multiplexing facility or an adapter when any of several sockets should wake the operation.
+
+## Deadlines and signals
+
+Each readiness wait accepts an optional second argument. A positive `timeout` sets a deadline in milliseconds. A `signal` provides a way to withdraw the wait.
 
 ```ts
-import io from "std/io";
+const controller = new AbortController();
+setTimeout((): undefined => {
+  controller.abort("Request cancelled");
+  return undefined;
+}, 100);
 
-async function advanceOnce(fd: f64): Promise<void> {
-  await io.waitReadable(fd);
-  // The socket is readable: take exactly one step now.
-  stepOnce();
+try {
+  await io.waitReadable(fd, { timeout: 5000, signal: controller.signal });
+} catch (error) {
+  console.log(error.message);
 }
 ```
 
-## Options object
+Whichever happens first determines the result. If the socket becomes readable within 100 milliseconds, this wait can complete before the abort. A later abort has no effect on the completed wait.
 
-All three waits accept the same optional second argument:
-
-```ts
-await io.waitReadable(fd, {
-  timeout: 5000,       // optional, milliseconds
-  signal: deadline,    // optional AbortSignal
-  onStart: () => { /* ... */ },
-  onDone: () => { /* ... */ },
-  onError: (error) => { /* ... */ },
-  onTimeout: () => { /* ... */ },
-  onAbort: () => { /* ... */ },
-  onFinally: () => { /* ... */ },
-});
-```
-
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `timeout` | No | Deadline in milliseconds for this wait. On expiry: `onTimeout`, then rejection with `std/io: timed out after N ms`. |
-| `signal` | No | An `AbortSignal`. Aborting cancels the wait, fires `onAbort`, and rejects with `AbortError: <reason>`. A pre-aborted signal means the wait never starts. |
-| `onStart` | No | Runs once when the wait actually starts. Does not run for a pre-aborted signal. |
-| `onDone` | No | Terminal: readiness arrived (readable, writable, or either, per the wait used). The promise resolves. |
-| `onError` | No | Terminal: the wait failed (invalid descriptor, closure or hangup while waiting, poll failure). Receives the error. |
-| `onTimeout` | No | Terminal: the `timeout` deadline passed. |
-| `onAbort` | No | Terminal: the signal aborted. |
-| `onFinally` | No | Exactly once, after the terminal callback. |
-
-The step-oriented callbacks — `onPoll`, `onReading`, `onWriting` — belong to `pollUntilDone` and `waitUntil`, where there are steps to report. A single readiness wait has no steps, so it exposes the terminal set above.
-
-For the higher-level APIs, the full option sets are in their own pages: [pollUntilDone options](./01-poll-until-done.md#option-fields), [runBlocking options](./02-run-blocking.md#signature), [fromCallback options](./03-from-callback.md#lifecycle-callbacks), and [waitUntil options](./04-wait-until.md#signature).
+`AbortSignal.timeout(ms)` starts counting at creation. `AbortSignal.any([first, second])` lets either signal end the wait. Create a deadline signal when the time budget begins. Pass it directly to the I/O operation so CP3 can withdraw the underlying wait. Racing an unrelated timer promise against the operation leaves that wait active. See [network errors and timeouts](/standard-library/13-network/01-fetch/05-errors-and-timeouts/).
 
 ## The shared lifecycle events
 
-Every `std/io` waiting API — `pollUntilDone`, `runBlocking`, `fromCallback`, `waitUntil`, and the three waits on this page — speaks the same lifecycle vocabulary. All callbacks are optional; no event emitter is needed. The contract:
+The object forms of the waiting APIs share the following optional callbacks.
 
-1. **`onStart`** runs once, before any work, when the operation actually starts.
-2. **Progress callbacks** (`onPoll`, `onReading`, `onWriting`) run as the operation advances, where the API has steps or states to report.
-3. **Exactly one terminal event** fires: `onDone`, `onError`, `onTimeout`, or `onAbort`.
-4. **`onFinally`** runs exactly once after the terminal event, however the operation ended.
-
-| Event | Fires when | Terminal? | Which APIs |
-| --- | --- | --- | --- |
-| `onStart` | The operation actually starts. Never runs for a pre-aborted signal. | No | All |
-| `onPoll` | After each step or status check. | No | `pollUntilDone`, `waitUntil` |
-| `onReading` | A step was classified as reading; the loop now waits for readability. Not fired for a `readWrite` wait. | No | `pollUntilDone` |
-| `onWriting` | A step was classified as writing; the loop now waits for writability. Not fired for a `readWrite` wait. | No | `pollUntilDone` |
-| `onDone` | The operation completed successfully. The promise resolves. | Yes | All |
-| `onError` | The operation failed: a failed status, an unknown or ambiguous code, a throw, or a descriptor error. Receives the error. | Yes | All |
-| `onTimeout` | The `timeout` deadline passed. | Yes | All |
-| `onAbort` | The `signal` aborted. | Yes | All |
-| `onFinally` | After the terminal event, exactly once. Means "the wait terminated". | No (follows terminal) | All |
-
-Three consequences follow from the contract:
-
-- **Exactly-once settlement.** Timeout, abort, completion, and failure race into a single outcome. Whichever terminal event fires first wins; nothing after it has any effect on the settled promise.
-- **No resurrection.** After `onTimeout` or `onAbort`, no further progress callbacks fire for that call, even if the underlying native work later completes. Its result is discarded.
-- **`onFinally` is not a cleanup guarantee for native state.** It means the wait terminated. After a timeout or abort, a `runBlocking` call or a callback job may still be running inside the library; after a `pollUntilDone` timeout, the connection may still be mid-request. Release native objects only under the library's own quiescence rules, as each API page explains.
-
-### Pre-aborted signals
-
-If the `signal` passed to any of these APIs is already aborted at call time, the operation never starts: no step, check, executor, or descriptor wait runs, no traffic is generated, and `onStart` does not fire. The promise rejects immediately with `AbortError: <reason>`, the terminal event is `onAbort`, and `onFinally` still runs exactly once. Check `signal.aborted` yourself if you also need to skip CP3-side setup.
-
-### Error message formats
-
-| Cause | Rejection |
+| Callback | When it runs |
 | --- | --- |
-| `timeout` elapsed | `std/io: timed out after N ms` (terminal `onTimeout`) |
-| `signal` aborted | `AbortError: <reason>`, where `<reason>` is the reason passed to `abort(reason)` (terminal `onAbort`) |
-| Native step, check, or closure threw | The thrown error, unchanged (terminal `onError`) |
-| Invalid descriptor, closure while waiting, hangup, poll failure | A descriptor error naming the problem (terminal `onError`) |
-| `pollUntilDone` unknown, ambiguous, or failed status code | `std/io: unknown poll status code <code>`; `std/io: ambiguous poll status code <code> matches multiple states`; `std/io: poll failed with code <code>` (terminal `onError`); see page 1 |
+| `onStart()` | The operation begins. In `runBlocking` this is the start of execution after any queue wait. |
+| `onPoll(result)` | Each progress code from `pollUntilDone` or boolean from `waitUntil`. |
+| `onReading()`, `onWriting()` | The corresponding single-direction wait in `pollUntilDone`. Neither runs for `readWrite`. |
+| `onDone(...)` | Completion. Receives the final code for `pollUntilDone`, the value for `fromCallback` or `runBlocking`, and no arguments for status or readiness waits. |
+| `onError(message)` | Failure, with the error message. |
+| `onTimeout()` | The deadline expires. |
+| `onAbort()` | The signal aborts the wait. |
+| `onFinally()` | Once, following the event that ends the wait. |
 
-Timeout and abort share one cancellation mechanism internally: the wait is withdrawn and the promise settles once. They differ only in which terminal event fires and which message the rejection carries, so all of your code paths can treat them symmetrically.
+One of `onDone`, `onError`, `onTimeout` and `onAbort` describes the outcome. `onFinally` follows that event even for a pre-aborted signal. A pre-aborted signal prevents `onStart` and the work itself.
 
-## Combining signals
+## Reading a failure
 
-Signals are the same objects the network chapter uses — see [Errors and timeouts](/standard-library/13-network/01-fetch/05-errors-and-timeouts/) for the full treatment. The two compositions worth repeating here:
+A timeout rejects with `std/io: timed out after N ms`. An explicit abort reports `AbortError: <reason>`. An invalid socket or a failed readiness wait reports a descriptor error. A step that throws rejects with its error. For a poll code, check whether it matched zero, one or several [status rules](./01-poll-until-done.md#status-codes).
 
-- **`AbortSignal.timeout(ms)`** — a signal that aborts itself after a duration. Its clock starts when you create it, so create it just before the call.
-- **`AbortSignal.any([a, b, ...])`** — aborts when any ingredient aborts, carrying that ingredient's reason. The classic shape is a hard deadline *or* a user cancel, whichever comes first:
-
-```ts
-import { AbortController, AbortSignal } from "std/network";
-import io from "std/io";
-
-const controller = new AbortController();
-const combined = AbortSignal.any([
-  AbortSignal.timeout(30000),
-  controller.signal,
-]);
-
-await io.pollUntilDone({
-  socket: () => pg.socket(conn),
-  poll: () => pg.query_progress(conn),
-  signal: combined,
-});
-// Later, from anywhere: controller.abort("user gave up");
-```
-
-If you pass both `timeout` and a signal here, the earlier deadline wins. Passing a signal **into** an `io` call is what makes cancellation real; racing a timeout promise *outside* the call abandons your function but leaves the underlying wait pending (see page 1, [Timeouts, signals, and the race distinction](./01-poll-until-done.md#timeouts-signals-and-the-race-distinction)).
-
-Callbacks passed to `io.pollUntilDone()` or `thread.on()` are invoked by the CP3 runtime on the event loop; native-thread completions delivered through `io.fromCallback` are likewise marshalled there (page 3).
-
-## The multi-socket recipe
-
-`pollUntilDone` drives one socket: its `socket` thunk names a single descriptor per iteration. Libraries in the libcurl style instead multiplex several transfers, each with its own socket, and the library reports the *set* of active sockets after every step. There is deliberately no multi-socket option on `pollUntilDone`; write the loop from the low-level waits:
-
-```ts
-import io from "std/io";
-
-// Illustrative pattern modelled on a libcurl-style library; not a
-// shipped integration. The library reports its active sockets and a
-// progress step that returns the number still running.
-async function driveTransfers(lib, sockets: () => f64[], step: () => number): Promise<void> {
-  while (true) {
-    // (Re)ask which sockets are active: the set changes between steps.
-    for (const fd of sockets()) {
-      await io.waitReadWrite(fd, { signal: lib.signal });
-    }
-    const running = step();
-    if (running === 0) return;   // all transfers finished
-  }
-}
-```
-
-The shape is the same loop as `pollUntilDone`, with the socket set re-read each round:
-
-1. Ask the library which sockets are active **now** — never cache the set across steps.
-2. Wait for readiness on each. `waitReadWrite` suits transfers that may proceed in either direction; use `waitReadable`/`waitWritable` when your step distinguishes them.
-3. Take one progress step for the whole library, then repeat until it reports nothing running.
-
-Because the waits are sequential in this sketch, each socket is awaited in turn and the step runs as soon as the current wait returns. That is the honest manual-loop trade-off: full control over the socket set, in exchange for owning the scheduling. For the single-socket case, `pollUntilDone` does this bookkeeping for you and adds timeout, signal, and lifecycle handling.
-
-## Performance notes
-
-Design goals of the implementation (not measurements):
-
-- **Event-driven readiness** via libuv — IOCP on Windows, `epoll` on Linux, `kqueue` on BSD systems and macOS — instead of periodic polling of descriptors.
-- **No per-operation thread creation**, except `io.runBlocking` in ephemeral mode, where a fresh thread is created for the one running job and gone after it finishes; concurrent calls queue FIFO (ephemeral mode runs one job at a time — `workers` is a maximum-concurrency bound, never a thread spawn per call), and pooled mode reuses its threads instead.
-- **Status mapping normalized once per operation**: `pollUntilDone` compiles its `status` option at startup rather than re-interpreting it on every step.
-- **Optional callbacks cost nothing when absent.**
-- **Race-safe, exactly-once settlement** across completion, failure, timeout, and abort.
-
-## Gotchas
-
-- **Waiting on a stale descriptor.** Re-ask the library for the current socket each round; descriptors change during connect and across transfers.
-- **Treating readiness as completion.** Readiness means "try a step". The library may still report reading or writing afterwards.
-- **Freeing in `onFinally`.** Termination of the wait is not proof the native operation quiesced. Follow the library's cancel/reset rules first.
-- **Racing a timeout outside the call.** That abandons your function, not the wait. Pass `timeout` or `signal` into the `io` call.
-- **Creating `AbortSignal.timeout(ms)` early.** Its clock starts at creation. Build it just before the operation.
-- **Expecting `onPoll` before the first step.** `onPoll` reports steps already taken. `onStart` is the "operation began" signal.
+Use `onFinally` to finish reporting on the wait. Before releasing native resources, check the SDK's completion requirements. A job that was already running when the wait ended can still be using them.
 
 ## Next step
 
-Back to the [sub-chapter overview](./index.md), or onward to [Run blocking libraries on a worker](../05-blocking-libraries-and-workers.md) for the general escape hatch when none of the four patterns fits.
+[Worker modules and message queues](./06-worker-modules.md) — Send a series of file names and receive a reply for each job.
