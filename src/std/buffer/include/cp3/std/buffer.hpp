@@ -1130,7 +1130,8 @@ public:
     double writeUInt8(double value, double offset = 0) const {
         const double v = detail::checkedInteger(value, 0, 255, "Buffer.writeUInt8");
         const std::size_t at = detail::checkedOffset(offset, 1, length_, "Buffer.writeUInt8");
-        mutableData()[at] = static_cast<char>(v);
+        // Values above CHAR_MAX must first convert to an unsigned byte.
+        mutableData()[at] = static_cast<char>(static_cast<std::uint8_t>(v));
         return static_cast<double>(at + 1);
     }
     double writeInt8(double value, double offset = 0) const {
@@ -1169,6 +1170,13 @@ public:
     }
 
     // ---- numeric readers -----------------------------------------------------
+    template <class I>
+        requires (std::is_integral_v<I> && sizeof(I) <= sizeof(std::size_t))
+    double readUInt8(I offset) const {
+        const auto at = static_cast<std::size_t>(offset);
+        if (at >= length_) detail::fail("Buffer.readUInt8: offset out of range");
+        return static_cast<double>(static_cast<unsigned char>(data()[at]));
+    }
     double readUInt8(double offset = 0) const {
         const std::size_t at = detail::checkedOffset(offset, 1, length_, "Buffer.readUInt8");
         return static_cast<double>(static_cast<unsigned char>(data()[at]));
