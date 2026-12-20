@@ -2477,6 +2477,107 @@ gate: BIG WARN (fix this): zero-copy-buffer-slice: cp3 461 ms is 3.01x java (153
 ```
 <!-- test:zero-copy-buffer-slice:end -->
 
+<!-- test:compatibility:start -->
+### compatibility
+_Updated 2026-12-20T20:52:03 by `python benchmarks/custom/runner/run_benchmark.py --cp3c build/scratch/native-interop-clean/build/windows-release/bin/cp3c.exe --only native-install/compatibility,native-install/speed --reps 15 --results build/scratch/native-bench-probe/verified`._
+
+```text
+  * compatibility  Native Install / C API compatibility
+  CP3 native-install, distinct accepted or rejected public function names
+  SDK           accepted  reported  accepted %
+  --------------------------------------------
+  brotli              17        17     100.00%
+  libsodium          753       753     100.00%
+  libuv              319       319     100.00%
+  mimalloc           229       229     100.00%
+  openssl           4672      4672     100.00%
+  pcre2              237       237     100.00%
+  xxhash              42        42     100.00%
+  zlib                89        89     100.00%
+  libpq              183       183     100.00%
+  cuda_driver        452       452     100.00%
+  cuda_runtime       317       317     100.00%
+  nvrtc               26        26     100.00%
+  cublas             530       530     100.00%
+  cudnn              228       228     100.00%
+  opencv             395       395     100.00%
+  torch              304       304     100.00%
+  cpython           1125      1125     100.00%
+  numpy_random        68        68     100.00%
+  all               9986      9986     100.00%
+  C++ only, cv::cuda free function names (excluded from C totals)
+  SDK          accepted  reported  accepted %
+  -------------------------------------------
+  opencv_cuda        17        54      31.48%
+  CP3 direct bindings against independent Clang external C names
+  SDK           bound  rejected  unreported  external  bound %
+  ------------------------------------------------------------
+  brotli           17         0           0        17  100.00%
+  libsodium       753         0           0       753  100.00%
+  libuv           319         0           0       319  100.00%
+  mimalloc        220         0           0       220  100.00%
+  openssl        4165         0           0      4165  100.00%
+  pcre2           237         0           0       237  100.00%
+  xxhash           42         0           0        42  100.00%
+  zlib             89         0           0        89  100.00%
+  libpq           183         0           0       183  100.00%
+  cuda_driver     452         0           0       452  100.00%
+  cuda_runtime    317         0           0       317  100.00%
+  nvrtc            26         0           0        26  100.00%
+  cublas          529         0           0       529  100.00%
+  cudnn           228         0           0       228  100.00%
+  opencv          350         0           0       350  100.00%
+  torch           303         0           0       303  100.00%
+  cpython        1037         0           0      1037  100.00%
+  numpy_random     68         0           0        68  100.00%
+  all            9335         0           0      9335  100.00%
+  Fixed ABI prototypes (1027 distinct shapes, pointers treated as opaque)
+  SDK           excluded  tested   cp3    go    js  python
+  --------------------------------------------------------
+  brotli               0      17    17    17    17      17
+  libsodium            0     753   753   753   753     753
+  libuv                2     317   317   317   317     317
+  mimalloc             6     214   214   214   214     214
+  openssl             20    4145  4145  4145  4145    4145
+  pcre2                0     237   237   237   237     237
+  xxhash               7      35    35    35    35      35
+  zlib                 1      88    88    88    88      88
+  libpq                0     183   183   183   183     183
+  cuda_driver          4     448   448   448   448     448
+  cuda_runtime        12     305   305   305   305     305
+  nvrtc                0      26    26    26    26      26
+  cublas               0     529   529   529   529     529
+  cudnn                0     228   228   228   228     228
+  opencv              73     277   277   277   277     277
+  torch                2     301   301   301   301     301
+  cpython             47     990   990   990   990     990
+  numpy_random         0      68    68    68    68      68
+  all                174    9161  9161  9161  9161    9161
+  Header acceptance excludes unreported declarations. No SDK binaries are invoked.
+  Matched probes use generated symbols. They measure ABI binding construction only.
+```
+<!-- test:compatibility:end -->
+
+<!-- test:speed:start -->
+### speed
+_Updated 2026-12-20T20:53:04 by `python benchmarks/custom/runner/run_benchmark.py --cp3c build/scratch/native-interop-clean/build/windows-release/bin/cp3c.exe --only native-install/compatibility,native-install/speed --reps 15 --results build/scratch/native-bench-probe/verified`._
+
+```text
+  * speed  Native Install / C call speed
+  Median ns/call across 15 processes, 524,288 calls per operation
+  operation   checksum     cp3       go       js   python
+  -------------------------------------------------------
+  scalar      66846720   1.369   60.773   26.051  436.836
+  label       51609600   1.094   68.182   51.696  491.449
+  names       57147392  23.410  119.560   97.159  792.143
+  point        6815744   0.920   62.382   38.051  635.908
+  write_byte  66846720   1.287   68.513   89.871  880.325
+  response    10747904   4.618  102.918  442.625  545.403
+  gcc (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r2) 16.1.0
+  JavaScript uses Bun 1.3.14
+```
+<!-- test:speed:end -->
+
 <!-- test:binary-serialization:start -->
 ### binary-serialization
 _Updated 2026-12-13T16:33:32 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._

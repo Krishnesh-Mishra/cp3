@@ -38,6 +38,19 @@ See the [industry benchmark index](../industry/README.md) for upstream-oriented
 launchers, input and license requirements, and verification scope.
 Standalone industry reports are separate from the custom suite.
 
+### Native Install
+
+[Speed](cases/native-install/speed/README.md) measures six C call patterns
+in CP3, Go, Bun JavaScript and Python. [Compatibility](cases/native-install/compatibility/README.md)
+checks CP3 header imports and can compare bindings for a common set of
+signatures across the same languages. Both use case-specific units and
+report failures through the suite gate. They have no C++ or Rust reference
+timing. Additional SDK headers stay outside the compiler distribution.
+
+```sh
+python benchmarks/custom/runner/run_benchmark.py --only native-install/speed,native-install/compatibility --results build/native-report
+```
+
 A case is a folder `cases/<category>/<case>/` containing:
 
 - `runner.py` — declares the case config (languages present, expected
