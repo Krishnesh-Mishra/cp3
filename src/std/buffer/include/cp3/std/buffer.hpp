@@ -283,7 +283,7 @@ inline std::optional<std::string> decodeBase64Simd(std::string_view text,
 }
 #endif
 
-inline std::string base64Encode(const std::string& bytes) {
+inline std::string base64Encode(std::string_view bytes) {
 #if defined(CP3_BUFFER_SIMDUTF)
     if (bytes.size() >= kMinSimdBase64) return encodeBase64Simd(bytes, simdutf::base64_default);
 #endif
@@ -369,7 +369,7 @@ inline std::string base64Decode(const std::string& text) {
 // Same 6-bit packing as base64, with '-'/'_' in place of '+'/'/' and no
 // trailing '=' padding on encode. Decode accepts both padded and unpadded
 // input and still rejects '+'/'/'.
-inline std::string base64UrlEncode(const std::string& bytes) {
+inline std::string base64UrlEncode(std::string_view bytes) {
 #if defined(CP3_BUFFER_SIMDUTF)
     if (bytes.size() >= kMinSimdBase64) return encodeBase64Simd(bytes, simdutf::base64_url);
 #endif
@@ -596,9 +596,9 @@ inline std::string decodeBytesToString(std::string_view bytes,
                                        const std::string& encoding) {
     if (encoding == "utf8" || encoding == "utf-8") return std::string(bytes);
     if (encoding == "hex") return hexEncode(bytes);
-    if (encoding == "base64") return base64Encode(std::string(bytes));
+    if (encoding == "base64") return base64Encode(bytes);
     if (encoding == "base64url" || encoding == "base64Url")
-        return base64UrlEncode(std::string(bytes));
+        return base64UrlEncode(bytes);
     if (encoding == "ascii") {
         std::string out;
         out.reserve(bytes.size());
@@ -1083,10 +1083,10 @@ public:
 
     // ---- rendering ----------------------------------------------------------
     std::string toHex() const { return detail::hexEncode(view()); }
-    std::string toBase64() const { return detail::base64Encode(bytes()); }
+    std::string toBase64() const { return detail::base64Encode(view()); }
     // Node `toBase64({ alphabet, omitPadding })` lowered by codegen.
     std::string toBase64With(bool urlAlphabet, bool omitPadding) const {
-        std::string out = detail::base64Encode(bytes());
+        std::string out = detail::base64Encode(view());
         if (urlAlphabet) {
             for (char& c : out) {
                 if (c == '+') c = '-';

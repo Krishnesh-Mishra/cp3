@@ -50,6 +50,7 @@ In ten paired Windows release runs, `closure-capture` fell from 86.9 to 47.1 ms 
 | Word-at-a-time ASCII scans | UTF-8 code-point scans can skip runs of ASCII bytes using word-sized checks. Multi-byte character boundaries still use the Unicode path. |
 | Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `f64` arithmetic, and native lengths use `usize`. |
 | Bulk Base64 and UTF-8 validation | simdutf handles bulk Base64 and text decoder validation. CP3 preserves the public codec and invalid-input behavior. |
+| Borrowed Base64 input | Both scalar and simdutf encoders read the current Buffer range synchronously, including slices. Only the encoded string escapes. A Windows release probe encoding a 7,999,998-byte slice 64 times took 89.2 → 45.9 ms median over nine paired runs. Peak working set stayed at 30.9 MiB. The handwritten `base64-hex` case does not use these APIs. |
 | Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `f64` can represent. |
 | Native JSON engines | simdjson parses, and glaze supports writing. Typed builders and JSON regression cases cover exact numeric values and record construction. |
 | Hot regex JIT | PCRE2 prepares JIT code after 32 match attempts. Cold patterns and cases that cannot use the JIT use the interpreter. |
