@@ -286,11 +286,11 @@ def _run_suite(root_name: str) -> int:
     parser.add_argument("--seconds", type=float, default=10.0,
                         help="How long each HTTP throughput measurement runs, in seconds (default: 10).")
     parser.add_argument("--concurrency", type=int, default=8,
-                        help="Concurrent HTTP load (k6 virtual users or client connections, default: 8).")
+                        help="Concurrent load (k6 virtual users, default: 8; custom cases apply the client multiplier).")
     parser.add_argument("--clients", type=int, default=4,
-                        help="Load-generator processes for custom multicore HTTP cases (default: 4).")
+                        help="k6 VU multiplier for custom multicore HTTP cases (default: 4).")
     parser.add_argument("--single-clients", type=int, default=2,
-                        help="Load-generator processes for custom single-core HTTP cases (default: 2).")
+                        help="k6 VU multiplier for custom single-core server cases (default: 2).")
     parser.add_argument("--latency", type=int, default=300,
                         help="Requests sent separately to measure HTTP latency (default: 300).")
     parser.add_argument("--warmup", type=int, default=100,

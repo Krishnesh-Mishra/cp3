@@ -139,8 +139,8 @@ tree they created; no unrelated process is touched.
 | `--strict` | exit code 1 on performance warnings. CP3002 blockers and output mismatches always exit 1 |
 | `--results DIR` | tee the raw output to `DIR/run.txt` plus `DIR/meta.txt` (provenance, incl. the cp3c SHA-256) |
 | `--seconds S`, `--concurrency C`, `--latency N`, `--warmup N` | server load phases (defaults 10 s, 8 connections, 300 latency requests, 100 warmup) |
-| `--clients N` | client OS processes for multicore server cases (default 4); each owns `--concurrency` connections |
-| `--single-clients N` | client OS processes for single-core server cases (default 2); each owns `--concurrency` sessions |
+| `--clients N` | k6 VU multiplier for multicore server cases (default 4) |
+| `--single-clients N` | k6 VU multiplier for single-core server cases (default 2) |
 | `--show-runs` | also show raw repetitions, build details and variants |
 
 ## Reading the tables

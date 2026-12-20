@@ -84,18 +84,11 @@ Python row's worker processes are terminated with the parent by the suite's
 
 ## How the suite measures this row
 
-`../../runner/run_suite.py` runs the single-core row and this row from the same
-registry. For this row it drives the server from **`--clients` separate client
-OS processes** (default 4), each owning `--concurrency` keep-alive connections
-(default 8), because one Python client process is often the bottleneck before a
-20-loop server is. The load workers use raw sockets and parse Content-Length or
-chunked bodies, so client parsing is not the limiting factor. `req/s` is total
-successful requests divided by the fixed load window.
-
-The single-core `../health-server` row uses the diagnosis quiet-probe shape:
-`--single-clients` separate client OS processes (default 2), each owning
-`--concurrency` `http.client` sessions. The two rows are compared within their
-own table, not against each other's different client shapes.
+The suite runs each HTTP load phase in k6 with persistent connections.
+This case uses `--clients * --concurrency` virtual users (32 by default).
+The single-core case uses `--single-clients * --concurrency` (16 by default).
+Throughput is the number of successful requests divided by the fixed load
+window. Set the two multipliers to the same value to use equal concurrency.
 
 ## Verification record (2026-10-28)
 

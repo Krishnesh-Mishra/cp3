@@ -293,7 +293,6 @@ if _REGISTRY_OK:
 
 GATE_WARNINGS: list[str] = []   # tier lines (BIG WARN / WARN), printed at the end
 GATE_NOTES: list[str] = []      # noise-scale notes, printed with the gate block
-LOAD_PROCS: list = []   # live load-client processes, killed on Ctrl+C
 TASK_SECTIONS: dict = {}   # task -> (stamp, text) for results.md
 GATE_BLOCKERS: list[str] = []   # compiler blockers and incorrect results
 GATE_NOT_RUN: list[str] = []    # attempted rows that produced no measurement
@@ -1120,53 +1119,37 @@ def kill_process_tree(process: subprocess.Popen) -> None:
         process.kill()
 
 
-def run_multi_client_load(port: int, seconds: float, concurrency: int,
-                          clients: int, path: str = "/healthz",
-                          client: str = "raw", method: str = "GET",
-                          body: bytes = b"") -> tuple[int, int, list[str]]:
-    """Drive the server from several separate client OS processes.
-
-    Each process owns `concurrency` keep-alive connections and runs for the
-    same fixed window, starting at a shared epoch time. `client` is "raw" (the
-    multicore row) or "http" (the single-core row's established http.client
-    probe). Returns (ok, err, failure_notes); the caller divides ok by
-    `seconds`.
-    """
-    script = HERE / "server_load.py"
-    start_at = time.time() + 0.8
-    procs: list[subprocess.Popen] = []
-    for _ in range(max(1, clients)):
-        procs.append(subprocess.Popen(
-            [sys.executable, str(script), "--port", str(port),
-             "--seconds", f"{seconds:g}", "--concurrency", str(concurrency),
-             "--start-at", f"{start_at:.6f}", "--path", path,
-             "--client", client, "--method", method,
-             "--body", body.decode("ascii")],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
-    LOAD_PROCS[:] = procs
-    ok = err = 0
-    failures: list[str] = []
-    deadline = start_at + seconds + 60.0
-    for process in procs:
+def run_network_driver(argv: list[str], timeout: float, env: dict | None = None):
+    """Collect a load driver's output and always reap the process."""
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, encoding="utf-8", errors="replace", env=env) as process:
         try:
-            out, error_text = process.communicate(
-                timeout=max(1.0, deadline - time.time()))
-        except subprocess.TimeoutExpired:
-            kill_process_tree(process)
-            out, error_text = "", "[runner] load process timed out and was killed"
-        payload = None
-        for line in reversed((out or "").strip().splitlines()):
-            try:
-                payload = json.loads(line)
-                break
-            except json.JSONDecodeError:
-                continue
-        if payload is None:
-            failures.append(first_diagnostic(error_text or out or "load process failed"))
-            continue
-        ok += int(payload.get("ok", 0))
-        err += int(payload.get("err", 0))
-    return ok, err, failures
+            out, err = process.communicate(timeout=timeout)
+        finally:
+            if process.poll() is None:
+                process.kill()
+        if process.returncode:
+            raise ValueError(first_diagnostic(err or out or f"exit {process.returncode}"))
+        return out
+
+
+def run_k6_load(port: int, seconds: float, vus: int, *, mode: str = "http",
+                method: str = "GET", path: str = "/healthz", body: bytes = b"",
+                warmup: int = 0) -> dict:
+    k6 = find_k6()
+    if not k6:
+        raise ValueError("k6 required (set K6_PATH or install it on PATH)")
+    with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
+        summary = Path(tmp) / "summary.json"
+        env = {key: value for key, value in os.environ.items() if not key.startswith("K6_")}
+        env.update(BENCH_URL=f"http://127.0.0.1:{port}", BENCH_SUMMARY=str(summary),
+                   BENCH_MODE=mode, BENCH_VUS=str(vus),
+                   BENCH_MS=str(max(1, round(seconds * 1000))),
+                   BENCH_METHOD=method, BENCH_PATH=path, BENCH_BODY=body.decode("ascii"),
+                   BENCH_WARMUP=str(warmup))
+        run_network_driver([k6, "run", "--quiet", "--no-color", "--address", "",
+                            str(HERE / "network_load.js")], seconds + 90, env)
+        return json.loads(summary.read_text(encoding="utf-8"))
 
 
 def prepare_new_server_entry(language: str, task: str, port: int,
@@ -1434,49 +1417,6 @@ def ws_probe(port: int) -> tuple[int, str]:
     return len(fails), "; ".join(fails[:4])
 
 
-def websocket_load_phase(port: int, seconds: float):
-    """Echo round-trips on one connection for `seconds`; latencies capped."""
-    latencies: list[float] = []
-    ok = err = 0
-    start = time.perf_counter()
-    try:
-        sock, buf, status, _headers, _key = _ws_connect(port)
-    except (OSError, ConnectionError, ValueError):
-        return 0, 1, [], time.perf_counter() - start
-    if status != 101:
-        sock.close()
-        return 0, 1, [], time.perf_counter() - start
-    deadline = start + seconds
-    i = 0
-    try:
-        while time.perf_counter() < deadline:
-            payload = f"msg{i}".encode("ascii")
-            t0 = time.perf_counter()
-            _ws_send(sock, 0x1, payload)
-            opcode, data = _ws_read_message(sock, buf)
-            ms = (time.perf_counter() - t0) * 1000.0
-            if opcode == 0x1 and data == payload:
-                ok += 1
-                if len(latencies) < 5000:
-                    latencies.append(ms)
-            else:
-                err += 1
-                break
-            i += 1
-        try:
-            _ws_send(sock, 0x8, b"")
-        except OSError:
-            pass
-    except (OSError, ConnectionError, ValueError):
-        err += 1
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
-    return ok, err, latencies, time.perf_counter() - start
-
-
 def server_contract_probe(task: str, port: int) -> tuple[int, str]:
     """Task-specific correctness checks beyond GET /healthz (new server tasks)."""
     fails: list[str] = []
@@ -1560,32 +1500,16 @@ def server_contract_probe(task: str, port: int) -> tuple[int, str]:
     return len(fails), "; ".join(fails[:4])
 
 
-def keepalive_load(port: int, count: int = 10000):
-    """Open `count` simultaneous keep-alive connections, sample /count while
-    all are open, then read the first response on each. Returns
-    (ok, err, max_count_observed, elapsed_seconds, note).
+def prepare_keepalive_driver() -> Path:
+    source = HERE / "keepalive_load.go"
+    output = BUILD / f"keepalive-load{EXE}"
+    if not up_to_date(output, source):
+        run_network_driver(["go", "build", "-o", str(output), str(source)], 180)
+    return output
 
-    `elapsed_seconds` covers the open+probe+read phase only. Before opening,
-    if the Windows TIME_WAIT count is congested (>= 2000), wait bounded (30s,
-    polling time_wait_count()) for ephemeral ports to drain: earlier
-    languages' 10k-connection phases leave ~10k client sockets in TIME_WAIT
-    for 120s, so opening immediately can fail with WSAEADDRINUSE (10048)
-    through no fault of the server under test. On timeout, proceed anyway
-    (partial results) and say so in `note`.
 
-    If opening fails partway (OSError from create_connection/sendall), the
-    already-opened sockets are still probed and read and counted; the
-    never-opened remainder counts in `err` and is reported separately in
-    `note` ("" when everything opened)."""
-    socks: list[socket.socket] = []
-    ok = err = 0
-    max_count = 0
-    open_failure: OSError | None = None
-    notes: list[str] = []
-
-    # Bounded TIME_WAIT drain wait (Windows only; time_wait_count() is None
-    # elsewhere). The wait itself is harness setup, not load, so the timer
-    # starts after it.
+def keepalive_load(port: int, driver: Path, count: int = 10000) -> dict:
+    # Give Windows ephemeral ports from earlier trials time to drain.
     tw = time_wait_count()
     if tw is not None and tw >= 2000:
         wait_start = time.perf_counter()
@@ -1599,65 +1523,8 @@ def keepalive_load(port: int, count: int = 10000):
                f"{first_tw} -> {tw} in {waited_s:.1f}s"
                + ("" if drained else " (bounded wait exhausted; proceeding anyway)"))
         print(f"[runner] keepalive_load: {msg}", flush=True)
-        notes.append(msg)
 
-    start = time.perf_counter()
-    try:
-        for _ in range(count):
-            sock: socket.socket | None = None
-            try:
-                sock = socket.create_connection(("127.0.0.1", port), timeout=15.0)
-                sock.settimeout(20.0)
-                sock.sendall(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                             b"Connection: keep-alive\r\n\r\n")
-            except OSError as exc:
-                # Partial open: stop opening (remaining attempts would each
-                # risk a long timeout against an exhausted port pool), but
-                # keep and read back the sockets already opened below.
-                if open_failure is None:
-                    open_failure = exc
-                if sock is not None:
-                    try:
-                        sock.close()
-                    except OSError:
-                        pass
-                break
-            socks.append(sock)
-        try:
-            status, body, _ms = http_get(port, "/count", timeout=15.0)
-            if status == 200:
-                max_count = int(body.strip())
-        except (OSError, http.client.HTTPException, ValueError):
-            pass
-        for sock in socks:
-            try:
-                stream = sock.makefile("rb")
-                status_line = stream.readline().decode("latin1")
-                headers = {}
-                while True:
-                    line = stream.readline()
-                    if line in (b"\r\n", b"\n", b""):
-                        break
-                    name, _, value = line.decode("latin1").partition(":")
-                    headers[name.strip().lower()] = value.strip()
-                data = stream.read(int(headers.get("content-length", "0")))
-                if " 200 " in status_line and data == b"ok":
-                    ok += 1
-                else:
-                    err += 1
-            except (OSError, ValueError):
-                err += 1
-    finally:
-        for sock in socks:
-            try:
-                sock.close()
-            except OSError:
-                pass
-    unopened = max(0, count - len(socks))
-    err += unopened
-    if unopened:
-        notes.append(f"open failures: {unopened} ({open_failure!r})")
-    return ok, err, max_count, time.perf_counter() - start, "; ".join(notes)
+    return json.loads(run_network_driver([str(driver), str(port), str(count)], 150))
 
 
 def _process_memory_mb(pid: int):
@@ -1698,12 +1565,6 @@ def _process_memory_mb(pid: int):
 
 def latency_soak(port: int, pid: int, seconds: float = 120.0, conns: int = 8,
                  warmup_per: int = 200):
-    """Sustained-load soak: `conns` keep-alive workers loop GET /healthz for
-    `seconds` after per-connection warmup, recording latencies; a sampler
-    thread records working set every 5 s. Returns the trial fragment."""
-    latencies: list[float] = []
-    counts = {"ok": 0, "err": 0}
-    lock = threading.Lock()
     samples: list[tuple[float, float, float]] = []
     stop = threading.Event()
     started = time.perf_counter()
@@ -1715,74 +1576,28 @@ def latency_soak(port: int, pid: int, seconds: float = 120.0, conns: int = 8,
                 samples.append((time.perf_counter() - started, values[0], values[1]))
             stop.wait(5.0)
 
-    barrier = threading.Barrier(conns + 1)
-    begin = threading.Event()
-    deadline: list[float] = [0.0]
-
-    def worker() -> None:
-        session = Session(port, timeout=30.0)
-        try:
-            for _ in range(warmup_per):
-                try:
-                    session.get("/healthz")
-                except (OSError, http.client.HTTPException):
-                    pass
-            barrier.wait()
-            begin.wait()
-            local_ok = local_err = 0
-            while time.perf_counter() < deadline[0]:
-                try:
-                    status, _body, ms = session.get("/healthz")
-                    latencies.append(ms)
-                    if status == 200:
-                        local_ok += 1
-                    else:
-                        local_err += 1
-                except (OSError, http.client.HTTPException):
-                    local_err += 1
-            with lock:
-                counts["ok"] += local_ok
-                counts["err"] += local_err
-        finally:
-            session.close()
-
-    sampler_thread = threading.Thread(target=sampler, daemon=True)
-    sampler_thread.start()
-    threads = [threading.Thread(target=worker) for _ in range(conns)]
-    for thread in threads:
-        thread.start()
-    barrier.wait()
-    deadline[0] = time.perf_counter() + seconds
-    begin.set()
-    for thread in threads:
-        thread.join(timeout=seconds + 180)
-    stop.set()
-    sampler_thread.join(timeout=10)
+    thread = threading.Thread(target=sampler, daemon=True)
+    thread.start()
+    try:
+        load = run_k6_load(port, seconds, conns, mode="soak", warmup=warmup_per)
+    finally:
+        stop.set()
+        thread.join()
     final = _process_memory_mb(pid)
     if final is not None:
         samples.append((time.perf_counter() - started, final[0], final[1]))
-    steady = [mb for (elapsed, mb, _pk) in samples if elapsed >= 30.0] or [mb for (_t, mb, _p) in samples]
+    steady = [mb for elapsed, mb, _ in samples if elapsed >= 30.0]
     rss_start = samples[0][1] if samples else None
     rss_end = samples[-1][1] if samples else None
-    rss_peak = max((pk for (_t, _m, pk) in samples), default=None)
-    if final is not None:
-        rss_peak = max(rss_peak or 0.0, final[1])
-    return {
-        "seconds": seconds,
-        "latencies": latencies,
-        "p50": median(latencies) if latencies else None,
-        "p95": percentile(latencies, 95) if latencies else None,
-        "p99": percentile(latencies, 99) if latencies else None,
-        "p999": percentile(latencies, 99.9) if latencies else None,
-        "requests": counts["ok"],
-        "errors": counts["err"],
-        "rps": counts["ok"] / seconds if seconds > 0 else float("nan"),
-        "rss_start_mb": rss_start,
-        "rss_median_mb": median(steady) if steady else None,
-        "rss_peak_mb": rss_peak,
-        "rss_end_mb": rss_end,
-        "rss_growth_mb": (rss_end - rss_start) if (rss_start is not None and rss_end is not None) else None,
-    }
+    load.update(
+        seconds=seconds, rps=load["requests"] / seconds,
+        rss_start_mb=rss_start,
+        rss_median_mb=median(steady or [mb for _, mb, _ in samples]),
+        rss_peak_mb=max((peak for _, _, peak in samples), default=None),
+        rss_end_mb=rss_end,
+        rss_growth_mb=rss_end - rss_start if samples else None,
+    )
+    return load
 
 
 def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
@@ -1791,6 +1606,16 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
     base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
     port = SERVER_PORTS[task][language]
     row = dict(prepared)
+    if seconds <= 0 or min(concurrency, clients, single_clients) < 1:
+        row["note"] = "load duration and concurrency must be positive"
+        return row
+    try:
+        driver = prepare_keepalive_driver() if task == "keepalive-connections" else None
+        if driver is None and not find_k6():
+            raise ValueError("k6 required (set K6_PATH or install it on PATH)")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        row["note"] = f"load failed: {exc}"
+        return row
     log_path = BUILD / f"{task}-{language}.log"
     with open(log_path, "wb") as log:
         started = time.perf_counter()
@@ -1821,15 +1646,13 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
             if task == "latency-rss":
                 session.close()
                 frag = latency_soak(port, process.pid)
-                latencies = frag.pop("latencies")
-                row["latencies"] = latencies
                 row.update(frag)
                 row["errors"] = probe_errors + frag["errors"]
 
                 def _num(value, fmt="{:.3f}"):
                     return fmt.format(value) if value is not None else "-"
 
-                details = (f"probe errors={probe_errors} ({probe_detail}); soak {frag.get('seconds', 120):g}s x 8 conns, "
+                details = (f"load=k6; probe errors={probe_errors} ({probe_detail}); soak {frag.get('seconds', 120):g}s x 8 conns, "
                            f"p99={_num(frag.get('p99'))}ms p99.9={_num(frag.get('p999'))}ms, "
                            f"rss start={_num(frag.get('rss_start_mb'), '{:.1f}')} "
                            f"median={_num(frag.get('rss_median_mb'), '{:.1f}')} "
@@ -1839,15 +1662,12 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
                 row["note"] = f"{row['note']}, {details}" if row["note"] else details
             elif task == "websocket-echo":
                 session.close()
-                ws_ok, ws_err, ws_lat, _ws_elapsed = websocket_load_phase(port, seconds)
-                row["latencies"] = ws_lat
-                row["p50"] = median(ws_lat) if ws_lat else None
-                row["p95"] = percentile(ws_lat, 95) if ws_lat else None
-                row["requests"] = ws_ok
-                row["errors"] = probe_errors + ws_err
-                row["rps"] = ws_ok / seconds if seconds > 0 else float("nan")
-                details = (f"probe errors={probe_errors} ({probe_detail}); ws echo load {seconds:g}s, "
-                           f"{len(ws_lat)} latency echoes")
+                load = run_k6_load(port, seconds, single_clients * concurrency, mode="ws")
+                row.update(load)
+                row["errors"] += probe_errors
+                row["rps"] = row["requests"] / seconds
+                details = (f"load=k6; {single_clients * concurrency} WebSocket VUs x {seconds:g}s; "
+                           f"probe errors={probe_errors} ({probe_detail})")
                 row["note"] = f"{row['note']}, {details}" if row["note"] else details
             else:
                 method, path, body = NEW_SERVER_ENDPOINTS.get(task, ("GET", "/healthz", b""))
@@ -1872,38 +1692,33 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
                 row["p50"] = median(latencies)
                 row["p95"] = percentile(latencies, 95)
 
-                if task == "keepalive-connections":
-                    k_ok, k_err, k_max, k_elapsed, k_note = keepalive_load(port, 10000)
-                    row["requests"] = k_ok
-                    row["errors"] = probe_errors + errors + k_err
-                    row["rps"] = k_ok / k_elapsed if k_elapsed > 0 else float("nan")
-                    details = (f"probe errors={probe_errors} ({probe_detail}); warmup {warmup}, "
-                               f"{len(latencies)} latency reqs, keepalive 10000 conns "
-                               f"maxCount={k_max} in {k_elapsed:.1f}s")
-                    if k_note:
-                        details += f"; {k_note}"
-                    row["note"] = f"{row['note']}, {details}" if row["note"] else details
-                else:
-                    if task.endswith("-multi"):
-                        load_clients = clients
-                        load_client = "raw"
+                if driver is not None:
+                    load = keepalive_load(port, driver)
+                    row["requests"] = load["requests"]
+                    row["errors"] = probe_errors + errors + load["errors"]
+                    details = (f"load=go; keepalive 10000 conns maxCount={load['count']} "
+                               f"in {load['elapsed_ms'] / 1000:.1f}s")
+                    if load.get("failure"):
+                        details += f"; load failed: {load['failure']}"
                     else:
-                        load_clients = single_clients
-                        load_client = "http"
-                    load_ok, load_err, failures = run_multi_client_load(
-                        port, seconds, concurrency, load_clients, path=path,
-                        client=load_client, method=method, body=body)
-                    row["requests"] = load_ok
-                    row["errors"] = probe_errors + errors + load_err
-                    row["rps"] = load_ok / seconds if seconds > 0 else float("nan")
-                    details = (f"warmup {warmup}, {len(latencies)} latency reqs, "
-                               f"{load_clients} client procs x {concurrency} conns x "
-                               f"{seconds:g}s ({load_client})")
-                    if probe_errors:
-                        details = f"probe errors={probe_errors} ({probe_detail}); " + details
-                    if failures:
-                        details += f", load failures: {'; '.join(failures[:2])}"
-                    row["note"] = f"{row['note']}, {details}" if row["note"] else details
+                        row["rps"] = load["requests"] * 1000 / load["elapsed_ms"]
+                else:
+                    vus = (clients if task.endswith("-multi") else single_clients) * concurrency
+                    load = run_k6_load(port, seconds, vus, path=path, method=method, body=body)
+                    row["requests"] = load["requests"]
+                    row["errors"] = probe_errors + errors + load["errors"]
+                    row["rps"] = row["requests"] / seconds
+                    details = f"load=k6; {vus} VUs x {seconds:g}s"
+                details += f", warmup {warmup}, {len(latencies)} latency reqs"
+                if probe_errors:
+                    details += f"; probe errors={probe_errors} ({probe_detail})"
+                row["note"] = f"{row['note']}, {details}" if row["note"] else details
+            if row["requests"] == 0:
+                row["rps"] = None
+                row["note"] += "; load failed: no successful requests"
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            row["note"] += f"; load failed: {exc}"
+            row["rps"] = None
         finally:
             sampler.stop()
             sampler.join(timeout=5)
@@ -1919,9 +1734,8 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
                         clients: int = 4, single_clients: int = 2) -> dict:
     """Run independent server processes and combine their measured trials.
 
-    Boot and throughput use medians across trials. Latency percentiles are
-    calculated over the pooled latency requests from every successful trial,
-    which uses all samples instead of averaging percentiles. A failed attempt
+    Boot and throughput use medians across trials. Sequential latency samples
+    are pooled. k6 latency percentiles use the median of per-trial percentiles. A failed attempt
     remains visible in the attempt/error counts rather than disappearing.
     """
     prepared, argv = prepare_server_trial(language, task)
@@ -1935,15 +1749,8 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
             clients=clients, single_clients=single_clients)
         trials.append(trial)
 
-    # Preserve the last diagnostic when nothing ran; otherwise use the first
-    # successful trial as the template for static fields such as the variant.
-    # A partial-open trial (keepalive_load could not open every socket,
-    # e.g. ephemeral-port exhaustion) has a boot time and an rps, but its
-    # rps counts only the connections that opened over a shorter elapsed
-    # window, so it must not enter the median as a good run.
     good = [trial for trial in trials
-            if trial["boot_ms"] is not None and trial["rps"] is not None
-            and "open failures:" not in trial.get("note", "")]
+            if trial["boot_ms"] is not None and trial["rps"] is not None]
     row = dict(good[0] if good else trials[-1])
     row["attempts"] = len(trials)
     row["successful_runs"] = len(good)
@@ -1956,21 +1763,17 @@ def run_server_repeated(language: str, task: str, reps: int, latency_count: int,
     if good:
         row["boot_ms"] = median(row["runs_boot_ms"])
         row["rps"] = median(row["runs_rps"])
-        row["p50"] = median(row["latencies"])
-        row["p95"] = percentile(row["latencies"], 95)
-        rss_values = [trial["peak_rss_mb"] for trial in good
-                      if trial["peak_rss_mb"] is not None]
-        row["peak_rss_mb"] = median(rss_values)
-        detail = next((trial["note"] for trial in reversed(good)
-                       if "warmup " in trial["note"]), "")
-        prefix = detail.split(", warmup ", 1)[0] if ", warmup " in detail else ""
-        run_detail = "warmup " + detail.split(", warmup ", 1)[1] if ", warmup " in detail else detail
-        row["note"] = (f"{prefix}, " if prefix else "") + run_detail
+        if row["latencies"]:
+            row["p50"] = median(row["latencies"])
+            row["p95"] = percentile(row["latencies"], 95)
+        else:
+            for key in ("p50", "p95", "p99", "p999"):
+                if key in row:
+                    row[key] = median([trial[key] for trial in good if trial.get(key) is not None])
+        row["peak_rss_mb"] = median([trial["peak_rss_mb"] for trial in good
+                                     if trial["peak_rss_mb"] is not None])
         if len(good) != len(trials):
-            failure = next((trial["note"] for trial in trials
-                            if trial["boot_ms"] is None
-                            or "open failures:" in trial.get("note", "")),
-                           "trial failed")
+            failure = next(trial["note"] for trial in trials if trial not in good)
             row["note"] += f"; {len(trials) - len(good)} failed attempt(s): {failure}"
     return row
 
@@ -3451,9 +3254,9 @@ def main() -> int:
     parser.add_argument("--seconds", type=float, default=10.0, help="throughput phase seconds per server")
     parser.add_argument("--concurrency", type=int, default=8, help="throughput phase connections")
     parser.add_argument("--clients", type=int, default=4,
-                        help="client OS processes for the multicore server row (default 4)")
+                        help="VU multiplier for the multicore server row (default 4)")
     parser.add_argument("--single-clients", type=int, default=2,
-                        help="client OS processes for the single-core server row (default 2)")
+                        help="VU multiplier for the single-core server row (default 2)")
     parser.add_argument("--latency", type=int, default=300, help="latency phase request count")
     parser.add_argument("--warmup", type=int, default=100, help="warmup requests before measuring")
     parser.add_argument("--reps", type=positive_int, default=15,
@@ -3715,11 +3518,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt:
-        for proc in LOAD_PROCS:
-            try:
-                proc.kill()
-            except OSError:
-                pass
         live_clear()
         print("\n  interrupted (Ctrl+C): servers and load clients stopped; finished tests were saved to results.md")
         sys.exit(130)
