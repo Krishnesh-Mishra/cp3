@@ -209,8 +209,9 @@ inline std::string hexEncode(std::string_view bytes) {
 // input the SWAR mask proved entirely hex (eight digits per word, the
 // sub-word tail through the same generated table the scalar values are
 // checked against).
-inline std::optional<std::string> hexDecodeBulk(std::string_view text) {
-    std::string out;
+template <class Output>
+inline std::optional<Output> hexDecodeBulk(std::string_view text) {
+    Output out;
     out.resize(text.size() / 2);
     char* dst = out.data();
     std::size_t i = 0;
@@ -233,14 +234,15 @@ inline std::optional<std::string> hexDecodeBulk(std::string_view text) {
     return out;
 }
 
-inline std::string hexDecode(std::string_view text) {
+template <class Output = std::string>
+inline Output hexDecode(std::string_view text) {
     if (text.size() % 2 != 0) {
         fail("Buffer.from: hex input must have an even number of digits");
     }
     if (text.size() >= kHexBulkMin) {
-        if (auto bulk = hexDecodeBulk(text)) return std::move(*bulk);
+        if (auto bulk = hexDecodeBulk<Output>(text)) return std::move(*bulk);
     }
-    std::string out;
+    Output out;
     out.reserve(text.size() / 2);
     for (std::size_t i = 0; i < text.size(); i += 2) {
         const int hi = hexValue(text[i]);
@@ -1837,6 +1839,7 @@ Buffer fromDataView(const View& input) {
 /// `base64Url` is accepted as an alias spelling.
 inline Buffer from(const std::string& input, const std::string& encoding) {
     if (encoding == "utf8" || encoding == "utf-8") return from(input);
+    if (encoding == "hex") return Buffer(detail::hexDecode<detail::BufferString>(input));
     if (encoding == "base64" || encoding == "base64url" || encoding == "base64Url") {
         auto bytes = encoding == "base64"
             ? detail::base64Decode<detail::BufferString>(input)
