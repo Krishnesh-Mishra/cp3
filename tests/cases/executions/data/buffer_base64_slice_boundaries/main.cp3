@@ -1,0 +1,16 @@
+import console from "std/console";
+
+let n: isize = 254;
+while (n <= 258) {
+  const buf = Buffer.from("00" + "fbff".repeat(130), "hex").slice(1, n + 1);
+  const padded = buf.toBase64();
+  const url = buf.toBase64({ alphabet: "base64url", omitPadding: true });
+  const pad = n % 3 === 0 ? "" : (n % 3 === 1 ? "==" : "=");
+  console.log(padded === buf.toString("base64") &&
+              url === buf.toString("base64url") &&
+              buf.toBase64({ alphabet: "base64url" }) === url + pad &&
+              buf.toBase64({ omitPadding: true }) + pad === padded &&
+              Buffer.from(url, "base64url").equals(buf) &&
+              Buffer.from(padded, "base64").equals(buf));
+  n = n + 1;
+}

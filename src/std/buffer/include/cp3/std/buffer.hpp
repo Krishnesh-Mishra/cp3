@@ -1086,6 +1086,14 @@ public:
     std::string toBase64() const { return detail::base64Encode(view()); }
     // Node `toBase64({ alphabet, omitPadding })` lowered by codegen.
     std::string toBase64With(bool urlAlphabet, bool omitPadding) const {
+#if defined(CP3_BUFFER_SIMDUTF)
+        if (length_ >= detail::kMinSimdBase64) {
+            const auto options = urlAlphabet
+                ? (omitPadding ? simdutf::base64_url : simdutf::base64_url_with_padding)
+                : (omitPadding ? simdutf::base64_default_no_padding : simdutf::base64_default);
+            return detail::encodeBase64Simd(view(), options);
+        }
+#endif
         std::string out = detail::base64Encode(view());
         if (urlAlphabet) {
             for (char& c : out) {
