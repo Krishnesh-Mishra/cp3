@@ -265,12 +265,13 @@ inline std::string encodeBase64Simd(std::string_view bytes, simdutf::base64_opti
     return output;
 }
 
-inline std::optional<std::string> decodeBase64Simd(std::string_view text,
+template <class Output>
+inline std::optional<Output> decodeBase64Simd(std::string_view text,
                                                   simdutf::base64_options options) {
     // The scalar decoder accepts only spaces, tabs and line breaks as
     // whitespace. Leave alternate whitespace and errors to that decoder.
     if (text.find('\f') != text.npos || text.find('\v') != text.npos) return std::nullopt;
-    std::string output;
+    Output output;
     bool valid = false;
     output.resize_and_overwrite(simdutf::maximal_binary_length_from_base64(text.data(), text.size()),
         [&](char* data, std::size_t) {
@@ -332,13 +333,14 @@ inline int base64Value(char c) {
 
 // Whitespace is ignored (PEM-style wrapped input); `=` is accepted only as the
 // trailing padding, and the final group must not leave a dangling 6-bit unit.
-inline std::string base64Decode(const std::string& text) {
+template <class Output = std::string>
+inline Output base64Decode(const std::string& text) {
 #if defined(CP3_BUFFER_SIMDUTF)
     if (text.size() >= kMinSimdBase64) {
-        if (auto decoded = decodeBase64Simd(text, simdutf::base64_default)) return std::move(*decoded);
+        if (auto decoded = decodeBase64Simd<Output>(text, simdutf::base64_default)) return std::move(*decoded);
     }
 #endif
-    std::string out;
+    Output out;
     out.reserve(text.size() / 4 * 3 + 3);
     unsigned acc = 0;
     int bits = 0;
@@ -413,13 +415,14 @@ inline int base64UrlValue(char c) {
     return -1;
 }
 
-inline std::string base64UrlDecode(const std::string& text) {
+template <class Output = std::string>
+inline Output base64UrlDecode(const std::string& text) {
 #if defined(CP3_BUFFER_SIMDUTF)
     if (text.size() >= kMinSimdBase64) {
-        if (auto decoded = decodeBase64Simd(text, simdutf::base64_url)) return std::move(*decoded);
+        if (auto decoded = decodeBase64Simd<Output>(text, simdutf::base64_url)) return std::move(*decoded);
     }
 #endif
-    std::string out;
+    Output out;
     out.reserve(text.size() / 4 * 3 + 3);
     unsigned acc = 0;
     int bits = 0;
@@ -1834,6 +1837,17 @@ Buffer fromDataView(const View& input) {
 /// `base64Url` is accepted as an alias spelling.
 inline Buffer from(const std::string& input, const std::string& encoding) {
     if (encoding == "utf8" || encoding == "utf-8") return from(input);
+    if (encoding == "base64" || encoding == "base64url" || encoding == "base64Url") {
+        auto bytes = encoding == "base64"
+            ? detail::base64Decode<detail::BufferString>(input)
+            : detail::base64UrlDecode<detail::BufferString>(input);
+        // Wrapped input can contain arbitrarily much whitespace. Avoid
+        // pinning a large decode reservation behind a tiny returned view.
+        if (bytes.capacity() > bytes.size() &&
+            bytes.capacity() > detail::BufferString{}.capacity())
+            return Buffer(detail::BufferString(bytes.data(), bytes.size()));
+        return Buffer(std::move(bytes));
+    }
     return Buffer(detail::encodeStringToBytes(input, encoding));
 }
 
