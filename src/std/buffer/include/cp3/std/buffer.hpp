@@ -991,7 +991,7 @@ public:
         return indexOfBytes(detail::encodeStringToBytes(value, encoding), byteOffset, false);
     }
     double indexOf(const Buffer& value, double byteOffset = 0) const {
-        return indexOfBytes(std::string(value.view()), byteOffset, false);
+        return indexOfBytes(value.view(), byteOffset, false);
     }
 
     double lastIndexOf(double value,
@@ -1005,7 +1005,7 @@ public:
     }
     double lastIndexOf(const Buffer& value,
                        double byteOffset = std::numeric_limits<double>::quiet_NaN()) const {
-        return indexOfBytes(std::string(value.view()), byteOffset, true);
+        return indexOfBytes(value.view(), byteOffset, true);
     }
 
     // ---- mutation -----------------------------------------------------------
@@ -1245,7 +1245,7 @@ private:
         return static_cast<std::uint8_t>(static_cast<std::int64_t>(std::trunc(value)) & 0xff);
     }
 
-    double indexOfBytes(const std::string& needleBytes, double byteOffset, bool reverse) const {
+    double indexOfBytes(std::string_view needleBytes, double byteOffset, bool reverse) const {
         const std::string_view hay = view();
         const std::size_t from = detail::searchStart(byteOffset, hay.size());
         if (needleBytes.empty()) {
@@ -1254,7 +1254,7 @@ private:
         if (hay.size() < needleBytes.size()) return -1.0;
         if (!reverse) {
             if (from > hay.size() - needleBytes.size()) return -1.0;
-            const std::size_t pos = hay.find(std::string_view(needleBytes), from);
+            const std::size_t pos = hay.find(needleBytes, from);
             return pos == std::string_view::npos ? -1.0 : static_cast<double>(pos);
         }
         // Node's lastIndexOf starts the backward search AT byteOffset: the
