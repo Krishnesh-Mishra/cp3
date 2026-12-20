@@ -2831,6 +2831,25 @@ def print_time_wait_warning(waiting: int) -> None:
               "clean numbers.", ("yellow",), indent=2)
 
 
+def print_report(task: str, report: dict) -> None:
+    """Render case-defined units that do not fit a wall-time or server table."""
+    banner(task, report["header"])
+    for table in report["tables"]:
+        if table.get("title"):
+            print("  " + table["title"])
+        columns = [Col(key, key, "l" if i == 0 else "r")
+                   for i, key in enumerate(table["columns"])]
+        rows = [{"label": str(values[0]),
+                 "cells": {col.key: cell(str(value))
+                           for col, value in zip(columns, values, strict=True)}}
+                for values in table["values"]]
+        render_table(columns, rows)
+    for note in report.get("notes", []):
+        print("  " + note)
+    for failure in report.get("failures", []):
+        GATE_BLOCKERS.append(f"FAIL {task}: {failure}")
+
+
 def print_server_table(task: str, rows: list[dict]) -> None:
     live_clear()
     banner(task, "median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %")

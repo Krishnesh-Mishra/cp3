@@ -466,7 +466,17 @@ def _run_suite(root_name: str) -> int:
             header = result.get("header") or ""
             expected = result.get("expected")
             table = result.get("table") or "compute"
-            if table == "server":
+            if table == "report":
+                report_path = (case_cache / ".bench-build" / "report.json")
+                report_path.parent.mkdir(exist_ok=True)
+                # Cached files from the previous run can be hard links.
+                temp = report_path.with_suffix(".tmp")
+                temp.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+                temp.replace(report_path)
+                if args.results:
+                    shutil.copyfile(report_path, results_dir / f"{case.name}.json")
+                bl.record_task(case.name, lambda: bl.print_report(case.name, result))
+            elif table == "server":
                 bl.record_task(case.name, lambda rows=rows: bl.print_server_table(case.name, rows))
             elif table == "hello":
                 bl.record_task(case.name, lambda rows=rows: bl.print_hello_table(

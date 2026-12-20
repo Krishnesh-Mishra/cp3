@@ -1,0 +1,52 @@
+import native "bridge" as sdk;
+import console from "std/console";
+
+function run(n: i32) {
+    const point = sdk.Point({ x: 7, y: 19 });
+    const data = Buffer.alloc(32);
+    const items: string[] = ["red", "green", "blue", "yellow"];
+    let sum: i32 = 0;
+    let start = sdk.now_ms();
+    for (let i: i32 = 0; i < n; i++) {
+        sum += sdk.scalar(i);
+    }
+    console.log("scalar", sum, sdk.now_ms() - start);
+
+    sum = 0;
+    start = sdk.now_ms();
+    for (let i: i32 = 0; i < n; i++) {
+        sum += sdk.label(i, "abcdefghijklmnopqrstuvwxyz0123456789");
+    }
+    console.log("label", sum, sdk.now_ms() - start);
+
+    sum = 0;
+    start = sdk.now_ms();
+    for (let i: i32 = 0; i < n; i++) {
+        sum += sdk.names(i, items, 4);
+    }
+    console.log("names", sum, sdk.now_ms() - start);
+
+    sum = 0;
+    start = sdk.now_ms();
+    for (let i: i32 = 0; i < n; i++) {
+        sum += sdk.point(i, point);
+    }
+    console.log("point", sum, sdk.now_ms() - start);
+
+    sum = 0;
+    start = sdk.now_ms();
+    for (let i: i32 = 0; i < n; i++) {
+        sum += sdk.write_byte(i, data);
+    }
+    console.log("write_byte", sum, sdk.now_ms() - start);
+
+    sum = 0;
+    start = sdk.now_ms();
+    for (let i: i32 = 0; i < n; i++) {
+        sum += parseTo<i32>(sdk.response(i).length);
+    }
+    console.log("response", sum, sdk.now_ms() - start);
+}
+
+run(16384);
+run(524288);
