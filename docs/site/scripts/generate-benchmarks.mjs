@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { homeHighlights } from './home-highlights.mjs';
 
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(siteDir, '..', '..');
@@ -709,6 +710,8 @@ export function generateBenchmarks() {
     fs.renameSync(tmp, dataFile);
   }
   const healthSection = sections.get('health-server');
+  files.set(path.join(siteDir, 'components', 'home-highlights.json'),
+    JSON.stringify(homeHighlights(allCases, sections), null, 2) + '\n');
   const homeHttp = {
     date: healthSection?.match(/_Updated (\d{4}-\d{2}-\d{2})/)?.[1] ?? null,
     url: allCases.find(c => c.name === 'health-server')?.url ?? '/benchmarks/custom/network/01-health-server/',

@@ -1,0 +1,232 @@
+{
+  "workloads": [
+    {
+      "name": "json-roundtrip",
+      "url": "/benchmarks/custom/stdlib/08-json-roundtrip/",
+      "date": "2026-12-13",
+      "reps": 5,
+      "rows": [
+        {
+          "lang": "cp3",
+          "medianMs": 69.56,
+          "rss": 6.9
+        },
+        {
+          "lang": "js",
+          "medianMs": 126.8,
+          "rss": 42.9
+        },
+        {
+          "lang": "go",
+          "medianMs": 159.1,
+          "rss": 12.6
+        },
+        {
+          "lang": "java",
+          "medianMs": 267.1,
+          "rss": 152.8
+        },
+        {
+          "lang": "python",
+          "medianMs": 295.4,
+          "rss": 12.6
+        }
+      ]
+    },
+    {
+      "name": "array-growth",
+      "url": "/benchmarks/custom/dsa-array/01-array-growth/",
+      "date": "2026-12-03",
+      "reps": 10,
+      "rows": [
+        {
+          "lang": "cp3",
+          "medianMs": 80.95,
+          "rss": 158.7
+        },
+        {
+          "lang": "cpp",
+          "medianMs": 123.6,
+          "rss": 261.3
+        },
+        {
+          "lang": "rust",
+          "medianMs": 143,
+          "rss": 261.2
+        },
+        {
+          "lang": "go",
+          "medianMs": 216.9,
+          "rss": 625.2
+        },
+        {
+          "lang": "java",
+          "medianMs": 222.6,
+          "rss": 554.8
+        },
+        {
+          "lang": "js",
+          "medianMs": 338.9,
+          "rss": 363.4
+        },
+        {
+          "lang": "python",
+          "medianMs": 1735.5,
+          "rss": 830.7
+        }
+      ]
+    },
+    {
+      "name": "object-churn",
+      "url": "/benchmarks/custom/dsa-object/08-object-churn/",
+      "date": "2026-12-03",
+      "reps": 10,
+      "rows": [
+        {
+          "lang": "cp3",
+          "medianMs": 50.57,
+          "rss": 25.2
+        },
+        {
+          "lang": "go",
+          "medianMs": 94.02,
+          "rss": 46.2
+        },
+        {
+          "lang": "rust",
+          "medianMs": 149.8,
+          "rss": 62
+        },
+        {
+          "lang": "java",
+          "medianMs": 205.9,
+          "rss": 131
+        },
+        {
+          "lang": "cpp",
+          "medianMs": 351.3,
+          "rss": 62.1
+        },
+        {
+          "lang": "js",
+          "medianMs": 428.7,
+          "rss": 307.2
+        },
+        {
+          "lang": "python",
+          "medianMs": 1845.9,
+          "rss": 234.3
+        }
+      ]
+    },
+    {
+      "name": "regex-scan",
+      "url": "/benchmarks/custom/dsa-string/05-regex-scan/",
+      "date": "2026-12-13",
+      "reps": 5,
+      "rows": [
+        {
+          "lang": "cp3",
+          "medianMs": 32.36,
+          "rss": 9.6
+        },
+        {
+          "lang": "js",
+          "medianMs": 89.42,
+          "rss": 46.7
+        },
+        {
+          "lang": "go",
+          "medianMs": 93.13,
+          "rss": 12.1
+        },
+        {
+          "lang": "python",
+          "medianMs": 101.3,
+          "rss": 15.3
+        },
+        {
+          "lang": "cpp",
+          "medianMs": 124.8,
+          "rss": 5.1
+        },
+        {
+          "lang": "java",
+          "medianMs": 142.5,
+          "rss": 56
+        }
+      ]
+    },
+    {
+      "name": "date-format",
+      "url": "/benchmarks/custom/stdlib/03-date-format/",
+      "date": "2026-12-03",
+      "reps": 10,
+      "rows": [
+        {
+          "lang": "cp3",
+          "medianMs": 24.36,
+          "rss": 6
+        },
+        {
+          "lang": "cpp",
+          "medianMs": 27.49,
+          "rss": 4.8
+        },
+        {
+          "lang": "go",
+          "medianMs": 31.27,
+          "rss": 7.4
+        },
+        {
+          "lang": "js",
+          "medianMs": 89.67,
+          "rss": 40.8
+        },
+        {
+          "lang": "java",
+          "medianMs": 127.8,
+          "rss": 55.1
+        },
+        {
+          "lang": "python",
+          "medianMs": 202.3,
+          "rss": 11.3
+        }
+      ]
+    }
+  ],
+  "native": {
+    "processes": 15,
+    "calls": "524,288",
+    "rows": [
+      {
+        "lang": "cp3",
+        "scalar": 1.369,
+        "response": 4.618
+      },
+      {
+        "lang": "go",
+        "scalar": 60.773,
+        "response": 102.918
+      },
+      {
+        "lang": "bun",
+        "scalar": 26.051,
+        "response": 442.625
+      },
+      {
+        "lang": "python",
+        "scalar": 436.836,
+        "response": 545.403
+      }
+    ],
+    "date": "2026-12-20",
+    "url": "/benchmarks/custom/native-install/02-speed/"
+  },
+  "bindings": {
+    "bound": 9335,
+    "external": 9335,
+    "sdks": 18
+  }
+}
