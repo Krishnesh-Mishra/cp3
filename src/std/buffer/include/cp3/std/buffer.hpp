@@ -1833,6 +1833,7 @@ Buffer fromDataView(const View& input) {
 /// `utf16le`/`ucs2`). `base64url` is the RFC 4648 §5 unpadded variant;
 /// `base64Url` is accepted as an alias spelling.
 inline Buffer from(const std::string& input, const std::string& encoding) {
+    if (encoding == "utf8" || encoding == "utf-8") return from(input);
     return Buffer(detail::encodeStringToBytes(input, encoding));
 }
 
