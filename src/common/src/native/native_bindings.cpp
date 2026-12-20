@@ -122,7 +122,10 @@ bool nativePointerBounded(const Type& type) {
 }
 
 bool nativePointerReadOnly(const Type& type) {
-    return type.name.ends_with(" const");
+    // C may replace a slot through its original pointer. CP3 cannot store
+    // temporary text or a closure into memory of unknown lifetime.
+    return type.name.ends_with(" const") || (isNativePointerType(type) &&
+        (type.parts.front().isString() || isNativeFunctionPointerType(type.parts.front())));
 }
 
 Type boundedNativePointerType(const Type& type) {

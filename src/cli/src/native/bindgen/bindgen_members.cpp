@@ -629,11 +629,11 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
         }
     }
     if (!namedHandleOutputs.empty()) {
-        if (out.variadic || (!isNativeEnumType(ret.type) && !isNativeInteger(ret.type)) ||
+        if (out.variadic || (!ret.type.isVoid() && !isNativeEnumType(ret.type) && !isNativeInteger(ret.type)) ||
             pointerLength || taggedUnion || bufferRecord || retainBuffer || releaseBuffer ||
             copyBytes || handleOutput || handleOutputVoid || scalarOutput) {
             rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
-                         "handle_output_status needs an integer or enum status and no incompatible output annotation");
+                         "named outputs need a void return or an integer or enum status and no incompatible output annotation");
             return false;
         }
         std::unordered_set<std::string> fields{"status"};
@@ -642,17 +642,19 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
             if (!namedHandleOutputs.contains(name)) continue;
             const auto argument = lib_.clang_getCanonicalType(lib_.clang_getArgType(signature, i));
             const auto slot = lib_.clang_getCanonicalType(lib_.clang_getPointeeType(argument));
-            const auto value = slot.kind == CXType_Pointer ? mapPointer(slot, false) : MappedType{};
+            const auto value = mapType(slot, false);
             const auto field = cp3SafeIdent(name);
-            if (argument.kind != CXType_Pointer || slot.kind != CXType_Pointer ||
+            const bool scalar = value.type.isNative() || value.type.isNumber() || value.type.isBoolean();
+            if (argument.kind != CXType_Pointer ||
                 lib_.clang_isConstQualifiedType(slot) || lib_.clang_isVolatileQualifiedType(slot) ||
-                !value.ok || !(isNativeHandleType(value.type) || value.returnsCStr) ||
+                !value.ok || !(isNativeHandleType(value.type) || value.returnsCStr ||
+                               isNativeFunctionPointerType(value.type) || scalar) ||
                 !fields.insert(field).second) {
                 rejectCursor(cursor, "function '" + qualifiedName(cursor) + "'",
-                             "handle_output_status requires a distinct writable pointer-to-pointer parameter");
+                             "named outputs require distinct writable scalar, handle, text or callable slots");
                 return false;
             }
-            out.outputs.push_back({field, value.type, typeSpelling(slot), static_cast<std::size_t>(i)});
+            out.outputs.push_back({field, value.type, scalar ? value.cppType : typeSpelling(slot), static_cast<std::size_t>(i)});
             namedHandleOutputs.erase(name);
         }
         if (!namedHandleOutputs.empty()) {
@@ -660,9 +662,9 @@ bool Binder::collectSignature(CXCursor cursor, NativeFunction& out) {
                          "handle_output_status parameter does not exist");
             return false;
         }
-        out.preserveOutputStatus = true;
+        out.preserveOutputStatus = !ret.type.isVoid();
     }
-    if (!out.preserveOutputStatus && !pointerLength && !taggedUnion && !bufferRecord && !retainBuffer && !releaseBuffer &&
+    if (out.outputs.empty() && !pointerLength && !taggedUnion && !bufferRecord && !retainBuffer && !releaseBuffer &&
         !copyBytes && !handleOutput && !handleOutputVoid && !out.variadic &&
         (ret.type.isVoid() || (scalarOutput && intStatus))) {
         std::vector<NativeOutput> outputs;

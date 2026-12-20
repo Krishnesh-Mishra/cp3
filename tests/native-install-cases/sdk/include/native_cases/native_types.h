@@ -1,6 +1,7 @@
 #pragma once
 #include <stdio.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,6 +28,24 @@ int last_label(const char *const labels[], size_t count);
 int sample_handles(Sample *const handles[2]);
 Sample *sample_handle(void);
 int status_count(const enum DeviceStatus items[], size_t count);
+void replace_sample(Sample *items[2]);
+int sample_x(const Sample *sample);
+
+typedef int (*Apply)(int);
+typedef int (*UseApply)(Apply, int);
+Apply *operation_slot(void);
+void replace_operation(Apply *slot);
+void get_op(int (**op)(int));
+int query_op(int id, Apply *op, bool *available, const char **label);
+UseApply get_runner(void);
+/** @cp3 synchronous_callback */
+int pass_operation(UseApply visitor);
+const char **text_slot(void);
+int set_text(const char **slot);
+bool *flag_slot(void);
+bool test_flag(const bool *flag);
+const char *text_result(const char *text);
+int text_calls(void);
 const wchar_t *wide_echo(const wchar_t *input);
 const wchar_t *wide_null(void);
 const char *const *get_labels(void);

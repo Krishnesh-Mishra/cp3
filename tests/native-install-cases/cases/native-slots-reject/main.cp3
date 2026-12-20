@@ -1,0 +1,5 @@
+import native "native_types" as sdk;
+sdk.text_slot()[0] = "unsafe";
+sdk.operation_slot()[0] = (n: i32): i32 => n;
+sdk.set_text(["unsafe"]);
+sdk.replace_operation(sdk.text_slot());

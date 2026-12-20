@@ -50,6 +50,7 @@ Each SDK contributes one entry per distinct public C function name reported as a
 | `registration-reject`, `registration-branch`, `registration-signature` | Diagnose a missing release, an early exit, an incomplete registration pair or an incompatible callback. |
 | `native-types`, `native-types-reject` | Check sized arrays, views, wide text, string tables, enum statuses, handle outputs and file ownership. |
 | `native-tables`, `native-tables-reject` | Check record arrays, write-back through aliases, factory-created records with pointer fields, enum arrays, fixed table lengths, element types and large string and handle lists. |
+| `native-slots`, `native-slots-reject` | Check writable handle tables, SDK-owned text and function slots, nested callables, boolean pointers, named outputs with and without a status, null results and UTF-8 byte counts. |
 | `stdio-file-owners` | Use a C stream from the included standard header, then close an existing CP3 file through C and check its alias. |
 | `header-tree`, `header-tree-reject` | Follow nested includes and cycles, resolve a system declaration, and reject an unavailable path or a dependency used at the wrong level. |
 | `general-tagged-union` | A four-way scalar union, including an exact unsigned 64-bit value. |

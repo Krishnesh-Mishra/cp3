@@ -207,7 +207,7 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
                 if (found == classIndex_.end() || !classes_[found->second].arrayElement) break;
                 mapped.kind = NativeParamKind::RecordArray;
                 mapped.cppType = (readOnly ? "const ::" : "::") + cpp + "*";
-            } else if (isNativeHandleType(item.type) && readOnly) {
+            } else if (isNativeHandleType(item.type)) {
                 mapped.kind = NativeParamKind::HandleArray;
             } else if (item.returnsCStr && readOnly) {
                 mapped.kind = NativeParamKind::StringArray;
@@ -328,6 +328,12 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
             return mapped;
         }
     }
+    if (canonical.kind == CXType_Bool && !lib_.clang_isVolatileQualifiedType(canonical)) {
+        mapped.ok = true;
+        mapped.type = nativePointerType(Type::boolean(), readOnly ? "bool const" : "bool", false);
+        mapped.cppType = spelling;
+        return mapped;
+    }
     if (canonical.kind == CXType_Enum && !lib_.clang_isVolatileQualifiedType(canonical)) {
         const auto element = mapRecord(canonical);
         if (element.ok) {
@@ -373,9 +379,19 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     if (canonical.kind == CXType_Pointer && !lib_.clang_isVolatileQualifiedType(canonical)) {
         const auto element = mapPointer(canonical, false);
-        if (element.ok && element.returnsCStr && readOnly) {
+        if (element.ok && element.returnsCStr) {
             mapped.ok = true;
-            mapped.type = nativePointerType(Type::string(), "const char* const", false);
+            mapped.type = nativePointerType(Type::string(), readOnly ? "const char* const" : "const char*", false);
+            mapped.cppType = spelling;
+            return mapped;
+        }
+        if (element.ok && isNativeFunctionPointerType(element.type)) {
+            // A pointer to a function slot is storage supplied by C. Keep
+            // its ABI separate from a CP3 closure passed as a callback.
+            mapped.ok = true;
+            auto cpp = typeSpelling(canonical);
+            if (readOnly && cpp.ends_with("*const")) cpp.insert(cpp.size() - 5, " ");
+            mapped.type = nativePointerType(element.type, cpp, false);
             mapped.cppType = spelling;
             return mapped;
         }
@@ -442,14 +458,15 @@ MappedType Binder::mapCallback(CXType pointer, bool adaptArguments) const {
     const auto result = mapType(lib_.clang_getResultType(signature), false);
     if (result.returnsReference || result.returnsWideCStr) return {};
     if (!scalar(result) && !(result.ok && (result.type.isVoid() || isNativeHandleType(result.type) ||
-        (!adaptArguments && (result.type.isString() || isNativePointerType(result.type)))))) return {};
+        (!adaptArguments && (result.type.isString() || isNativePointerType(result.type) ||
+                             isNativeFunctionPointerType(result.type)))))) return {};
     const int count = lib_.clang_getNumArgTypes(signature);
     std::vector<Type> params;
     for (int i = 0; i < count; ++i) {
         const auto param = mapType(lib_.clang_getArgType(signature, i), false);
         if (param.returnsReference || param.returnsWideCStr) return {};
         if (!scalar(param) && !(param.ok && (isNativeHandleType(param.type) || param.type.isString() ||
-            isNativePointerType(param.type)))) return {};
+            isNativePointerType(param.type) || isNativeFunctionPointerType(param.type)))) return {};
         params.push_back(param.type);
     }
     MappedType out;

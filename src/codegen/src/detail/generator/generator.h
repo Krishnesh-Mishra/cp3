@@ -480,7 +480,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string nativeResultText(const NativeFunction& fn,
                                   const std::string& call);
     // `alias.f(...)` -> the recorded C++ call; "" when it is not one.
-    std::string emitNativeCall(const CallExpr& c, const MemberExpr& m);
+    std::string emitNativeCall(const CallExpr& c, const MemberExpr& m, bool cStringLength = false);
     NativeScopeRef nativeScopeFor(const Expr& receiver) const;
     // `dm.Color` / `dm.Color.Red` -> the enum's C++ name / member.
     const NativeGlobal* nativeGlobalFor(const MemberExpr& m) const;

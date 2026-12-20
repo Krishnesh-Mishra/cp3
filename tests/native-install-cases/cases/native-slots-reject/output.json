@@ -1,0 +1,6 @@
+{
+  "binding": "native_types",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["cannot write through a read-only native pointer", "set_text", "replace_operation"] }
+}

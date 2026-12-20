@@ -1,0 +1,38 @@
+import native "native_types" as sdk;
+import console from "std/console";
+
+const list = [sdk.sample_handle(), sdk.sample_handle()];
+sdk.replace_sample(list);
+console.log(sdk.sample_x(list[0]), sdk.sample_x(list[1]));
+
+const slot = sdk.operation_slot();
+const initial = slot[0];
+sdk.replace_operation(slot);
+const changed = slot[0];
+console.log(initial(4), changed(4));
+const runner = sdk.get_runner();
+console.log(runner(initial, 5), sdk.pass_operation((op, x) => op(x) + 1));
+const entry = sdk.get_op();
+console.log(entry.op(7));
+const result = sdk.query_op(1);
+console.log(result.status, result.available, result.label, result.op(11));
+const missing = sdk.query_op(2);
+console.log(missing.status, missing.available, missing.label.length);
+try {
+    missing.op(1);
+} catch (err) {
+    console.log("empty operation");
+}
+const text = sdk.text_slot();
+console.log(text[0].length, sdk.set_text(null));
+sdk.set_text(text);
+console.log(text[0]);
+const flag = sdk.flag_slot();
+flag[0] = true;
+console.log(sdk.test_flag(flag), sdk.test_flag(false));
+function makeText(): string {
+    return "Hello 🌱 to the native library";
+}
+console.log(sdk.text_result(makeText()).length, sdk.text_result("").length);
+const saved = sdk.text_result("plain");
+console.log(saved, sdk.text_calls());

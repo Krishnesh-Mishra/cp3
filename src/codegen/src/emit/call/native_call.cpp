@@ -172,7 +172,7 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
 
 // The call itself: the recorded C++ name, the recorded arguments, and the
 // result mapping.
-std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
+std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m, bool cStringLength) {
     if (!m.object) return {};
     const auto scope = nativeScopeFor(*m.object);
     const NativeModule* module = scope.module;
@@ -288,6 +288,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         if (overloadIndex > fn->overloads.size()) return {};
         fn = &fn->overloads[overloadIndex - 1];
     }
+    if (cStringLength && !fn->returnsCStr) return {};
 
     if (!fn->bufferRetentionGroup.empty()) {
         if (module == nullptr || c.arguments.size() != 1 || !c.arguments.front()) return {};
@@ -569,7 +570,9 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                     value = slots + "->data()";
                     break;
                 }
-                prologue += "::cp3::runtime::NativeHandleTable<" + element + "> " + slots +
+                const auto writable = param.arrayParameter
+                    ? ", !std::is_const_v<std::remove_pointer_t<" + param.cppPointer + ">>" : "";
+                prologue += "::cp3::runtime::NativeHandleTable<" + element + writable + "> " + slots +
                             "(" + value + ", " + std::to_string(param.arrayLength) + "); ";
                 value = slots + ".data()";
                 break;
@@ -762,7 +765,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     for (const auto& output : fn->outputs) {
         if (output.cppIndex > args.size()) return {};
         const auto slot = "cp3_native_out" + std::to_string(outputSlots.size());
-        prologue += output.cppType + " " + slot + "{}; ";
+        prologue += "std::type_identity_t<" + output.cppType + "> " + slot + "{}; ";
         args.insert(args.begin() + static_cast<std::ptrdiff_t>(output.cppIndex), "&" + slot);
         outputSlots.push_back(slot);
     }
@@ -834,9 +837,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 [&](const NativeOutput& output) { return output.name == field.name; });
             if (slot == fn->outputs.end()) return {};
             const auto index = static_cast<std::size_t>(slot - fn->outputs.begin());
-            values.push_back(slot->type.isString()
-                ? "::cp3::runtime::nativeString(" + outputSlots[index] + ")"
-                : "static_cast<" + field.cpp + ">(" + outputSlots[index] + ")");
+            values.push_back("::cp3::runtime::nativeCallbackValue<" + field.cpp + ">(" + outputSlots[index] + ")");
         }
         std::string body = prologue;
         if (fn->preserveOutputStatus) body += "const auto cp3_status = ";
@@ -899,13 +900,14 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                " cp3_native_out = nullptr; " + call + "; " + callbackChecks +
                "return cp3_native_out; }()";
     }
+    const auto result = cStringLength ? "::cp3::runtime::nativeStringLength(" + call + ")" : nativeResultText(*fn, call);
     if (!callbackChecks.empty()) {
         if (fn->returnType.isVoid()) return "[&]() { " + prologue + call + "; " + callbackChecks + "}()";
-        return "[&]() { " + prologue + "auto cp3_result = " + nativeResultText(*fn, call) + keepAlive +
+        return "[&]() { " + prologue + "auto cp3_result = " + result + keepAlive +
                "; " + callbackChecks + "return cp3_result; }()";
     }
-    if (prologue.empty()) return nativeResultText(*fn, call);
-    return "[&]() { " + prologue + "return " + nativeResultText(*fn, call) + keepAlive + "; }()";
+    if (prologue.empty()) return result;
+    return "[&]() { " + prologue + "return " + result + keepAlive + "; }()";
 }
 
 // A member read of a native binding: `dm.Color` is the enum's C++ name and
@@ -938,6 +940,18 @@ std::string Generator::emitNativeMember(const MemberExpr& m, bool asTarget) {
         return "::" + global->cppName;
     }
     const Type receiver = effectiveType(*m.object);
+    // The byte count is the only observable result. Read it while the call's
+    // temporaries still own the text, including when C returns an input alias.
+    if (!asTarget && !m.optional && receiver.isString() && m.property == "length" &&
+        m.object->kind == NodeKind::CallExpr) {
+        const auto& call = static_cast<const CallExpr&>(*m.object);
+        if (!call.optional && call.callee && call.callee->kind == NodeKind::MemberExpr) {
+            const auto& callee = static_cast<const MemberExpr&>(*call.callee);
+            if (!callee.optional && callee.object && nativeScopeFor(*callee.object)) {
+                return emitNativeCall(call, callee, true);
+            }
+        }
+    }
     if (isNativePointerType(receiver) && nativePointerBounded(receiver) && m.property == "length") {
         return "(" + expr(*m.object) + ").size()";
     }

@@ -152,7 +152,8 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
             !readNativeType(*elem, id, element, err) ||
             !(element.isNative() || element.isNumber() || element.isBoolean() ||
               isNativePointerType(element) || isNativeHandleType(element) || isNativeEnumType(element) ||
-              (element.isString() && cpp == "const char* const"))) {
+              isNativeFunctionPointerType(element) ||
+              (element.isString() && (cpp == "const char* const" || cpp == "const char*")))) {
             err.message = "a native pointer needs a C pointee and a supported element type";
             return false;
         }
@@ -383,7 +384,7 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "releasesCallbacks", out.releasesCallbacks);
     if (const auto* outputs = node.find("outputs")) {
         const bool statusType = isNativeInteger(out.returnType) || isNativeEnumType(out.returnType);
-        if (!outputs->isArray() || outputs->items.size() < (out.preserveOutputStatus ? 1u : 2u) || out.variadic || out.scalarOutput ||
+        if (!outputs->isArray() || outputs->items.empty() || out.variadic || out.scalarOutput ||
             !out.pointerLengthType.empty() || out.copiesByteResult || out.returnsCStr ||
             out.handleOutputZeroSuccess || out.handleOutputVoid || !out.queuedCallbackStopCpp.empty() ||
             !(out.preserveOutputStatus ? statusType && !out.scalarOutputZeroSuccess :
@@ -400,9 +401,9 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
                 !numberField(item, "cppIndex", index) || index < 0 || index > 65535 ||
                 static_cast<double>(static_cast<std::size_t>(index)) != index || !type ||
                 !readNativeType(*type, id, output.type, err) ||
-                !(out.preserveOutputStatus
-                      ? (isNativeHandleType(output.type) || output.type.isString()) && output.name != "status"
-                      : output.type.isNative() || output.type.isNumber() || output.type.isBoolean())) {
+                (out.preserveOutputStatus && output.name == "status") ||
+                !(output.type.isNative() || output.type.isNumber() || output.type.isBoolean() ||
+                  isNativeHandleType(output.type) || output.type.isString() || isNativeFunctionPointerType(output.type))) {
                 err.message = "a native function has a malformed output slot";
                 return false;
             }

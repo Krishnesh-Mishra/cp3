@@ -53,6 +53,49 @@ Sample *sample_handle(void) {
     return &sample;
 }
 int sample_handles(Sample *const handles[2]) { return handles[0]->x + handles[1]->y; }
+void replace_sample(Sample *items[2]) {
+    static Sample replacement = { 31, 37 };
+    items[1] = &replacement;
+}
+int sample_x(const Sample *sample) { return sample->x; }
+static int times_two(int x) { return 2 * x; }
+static int times_three(int x) { return 3 * x; }
+Apply *operation_slot(void) {
+    static Apply operation = times_two;
+    return &operation;
+}
+void replace_operation(Apply *slot) { if (slot) *slot = times_three; }
+void get_op(int (**op)(int)) { *op = times_two; }
+int query_op(int id, Apply *op, bool *available, const char **label) {
+    if (id != 1) return -1;
+    *op = times_three;
+    *available = true;
+    *label = "triple";
+    return 0;
+}
+static int run_op(Apply fn, int x) { return fn(x); }
+UseApply get_runner(void) { return run_op; }
+int pass_operation(UseApply visitor) { return visitor(times_two, 7); }
+const char **text_slot(void) {
+    static const char *text;
+    return &text;
+}
+int set_text(const char **slot) {
+    if (!slot) return -1;
+    *slot = "new text";
+    return 0;
+}
+bool *flag_slot(void) {
+    static bool flag = false;
+    return &flag;
+}
+bool test_flag(const bool *flag) { return flag && *flag; }
+static int calls;
+const char *text_result(const char *text) {
+    ++calls;
+    return text[0] ? text : NULL;
+}
+int text_calls(void) { return calls; }
 int status_count(const enum DeviceStatus items[], size_t count) {
     int failures = 0;
     for (size_t i = 0; i < count; ++i) failures += items[i] == DeviceFailure;

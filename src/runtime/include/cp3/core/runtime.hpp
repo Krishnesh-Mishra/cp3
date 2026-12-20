@@ -486,9 +486,21 @@ inline std::string nativeString(const char* text) {
     return text == nullptr ? std::string() : std::string(text);
 }
 
+inline std::size_t nativeStringLength(const char* text) {
+    return text == nullptr ? 0 : std::strlen(text);
+}
+
+template <class Signature, class Pointer>
+Signature wrapNativeFunction(Pointer pointer);
+
+template <class Pointer, class Signature>
+Pointer unwrapNativeFunction(const Signature& function);
+
 template <class Expected, class Actual>
 Expected nativeCallbackValue(Actual value) {
-    if constexpr (std::is_same_v<Expected, std::string> && std::is_convertible_v<Actual, const char*>) {
+    if constexpr (std::is_function_v<std::remove_pointer_t<Actual>>) {
+        return wrapNativeFunction<Expected>(value);
+    } else if constexpr (std::is_same_v<Expected, std::string> && std::is_convertible_v<Actual, const char*>) {
         return nativeString(value);
     } else {
         return static_cast<Expected>(value);
@@ -504,7 +516,9 @@ auto adaptNativeCallback(Callback callback) {
 
 template <class Native, class Value>
 decltype(auto) nativeFunctionArgument(Value& value) {
-    if constexpr (std::is_same_v<std::remove_cvref_t<Value>, std::string> &&
+    if constexpr (std::is_function_v<std::remove_pointer_t<Native>>) {
+        return unwrapNativeFunction<Native>(value);
+    } else if constexpr (std::is_same_v<std::remove_cvref_t<Value>, std::string> &&
                   std::is_same_v<Native, const char*>) {
         return value.c_str();
     } else if constexpr (std::is_pointer_v<Native> && requires { value.data(); }) {
@@ -640,9 +654,7 @@ public:
 
     template <class Index>
     Element read(Index index) const {
-        if constexpr (std::is_same_v<Element, std::string> &&
-                      std::is_convertible_v<Native, const char*>) return nativeString(at(index));
-        else return static_cast<Element>(at(index));
+        return nativeCallbackValue<Element>(at(index));
     }
 
     template <class Index>
@@ -726,19 +738,24 @@ private:
     std::unique_ptr<T[]> overflow_;
 };
 
-template <class T>
+template <class T, bool Writable = false>
 class NativeHandleTable {
 public:
     template <class E>
     explicit NativeHandleTable(const Array<E>& source, std::size_t minimum)
-        : slots_(source->size()), empty_(source->empty()) {
+        : slots_(source->size()), count_(source->size()) {
         nativeRequireArraySize(source->size(), minimum);
-        if (!empty_) std::copy(source->begin(), source->end(), slots_.data());
+        if (count_) std::copy(source->begin(), source->end(), slots_.data());
+        if constexpr (Writable) source_ = source;
     }
-    T* data() noexcept { return empty_ ? nullptr : slots_.data(); }
+    ~NativeHandleTable() {
+        if constexpr (Writable) std::copy_n(slots_.data(), (std::min)(count_, source_->size()), source_->begin());
+    }
+    T* data() noexcept { return count_ ? slots_.data() : nullptr; }
 private:
     NativeCallStorage<T, 16> slots_;
-    bool empty_;
+    std::size_t count_;
+    Array<T> source_;
 };
 
 // Store one snapshot of the text in contiguous storage. A pointer into

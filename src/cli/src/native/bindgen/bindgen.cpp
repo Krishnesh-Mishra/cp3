@@ -1082,7 +1082,7 @@ BindResult bindHeaders(const LibClang& lib, const BindRequest& request) {
         const auto parameterName = cp3SafeIdent(selection.substr(split + 1));
         const bool bound = std::any_of(result.module.functions.begin(), result.module.functions.end(),
             [&](const NativeFunction& fn) {
-                return fn.cppName == functionName && fn.preserveOutputStatus &&
+                return fn.cppName == functionName && (fn.preserveOutputStatus || fn.returnType.isVoid()) &&
                     std::any_of(fn.outputs.begin(), fn.outputs.end(), [&](const NativeOutput& output) {
                         return output.name == parameterName;
                     });
