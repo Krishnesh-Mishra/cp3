@@ -7,6 +7,7 @@ import { FeatureArt } from '@/components/home-art';
 import { HomeCodeWindow, LibraryExamples } from '@/components/home-code-window';
 import { Performance } from '@/components/home-explore';
 import { HomeInteractions } from '@/components/home-interactions';
+import { Optimizations } from '@/components/home-optimizations';
 import { highlights } from '@/components/home-results';
 import styles from './home.module.css';
 
@@ -56,7 +57,7 @@ const features = [
   {
     art: 'blocks',
     title: 'Batteries included',
-    body: 'Serve HTTP, open WebSockets, and parse typed JSON with the standard library, powered by uWebSockets, libuv, and simdjson.',
+    body: 'Serve HTTP, open WebSockets, parse typed JSON, and work with files using the standard library. No extra packages to install.',
     link: 'Explore the standard library',
     url: '/api-reference/standard-library/00-overview',
   },
@@ -117,8 +118,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      <LibraryExamples />
+      <Optimizations />
       <Performance />
+      <LibraryExamples />
       <section className={styles.start}>
         <h2>Build your first native app.</h2>
         <div className={styles.actions}>

@@ -1,0 +1,171 @@
+import { ArrowRight } from 'lucide-react';
+import Link from 'next/link';
+import { OptimizationList } from './home-optimization-list';
+import styles from '@/app/home.module.css';
+
+const inventory = '/internal-engineering/06-optimization-inventory';
+const libraries = [
+  ['uWebSockets', 'libuv', 'OpenSSL'],
+  ['simdjson', 'Glaze', 'Dragonbox'],
+  ['libsodium', 'xxHash', 'oneTBB'],
+];
+
+function Box({ x, y, width, label, accent = false }: {
+  x: number; y: number; width: number; label: string; accent?: boolean;
+}) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect width={width} height="28" rx="6" fill={accent ? 'var(--tint)' : 'var(--surface)'}
+        stroke={accent ? 'currentColor' : 'var(--bar)'} />
+      <text x={width / 2} y="18">{label}</text>
+    </g>
+  );
+}
+
+const topics = [
+  {
+    title: 'Escape analysis',
+    body: 'When a point never leaves a function, CP3 can store it on the stack and skip a separate allocation on the heap.',
+    link: 'How CP3 places objects',
+    href: `${inventory}/01-escape-analysis`,
+    diagram: (
+      <>
+        <Box x={4} y={42} width={122} label="new Point(x, y)" />
+        <path d="M126 56h21m-5 -5 5 5-5 5" />
+        <rect x="154" y="9" width="96" height="94" rx="10" fill="var(--surface)" stroke="var(--bar)" />
+        <text x="202" y="29">stack</text>
+        <Box x={162} y={42} width={80} label="x, y" accent />
+        <path d="M168 82h68m-68 9h45" stroke="var(--bar)" />
+      </>
+    ),
+  },
+  {
+    title: 'SIMD loop vectorization',
+    body: 'When CP3 can prove an array sum won’t overflow, the compiler can use SIMD to add several pairs of numbers with one CPU instruction.',
+    link: 'How CP3 vectorizes sums',
+    href: `${inventory}/04-numeric-fast-paths#widening-sums-over-growable-arrays`,
+    diagram: (
+      <>
+        <path d="M21 53h10m-5 -5v10M16 73h224" />
+        {[1, 2, 3, 4].map((n, i) => (
+          <g key={n} transform={`translate(${42 + i * 50} 0)`}>
+            <Box x={0} y={5} width={42} label={String(n)} />
+            <Box x={0} y={39} width={42} label={String(n + 4)} />
+            <Box x={0} y={79} width={42} label={String(n * 2 + 4)} accent />
+          </g>
+        ))}
+      </>
+    ),
+  },
+  {
+    title: 'Native runtime libraries',
+    body: 'CP3 uses specialized libraries for networking, JSON, hashing, and parallel work. The compiler links them as your program needs them.',
+    link: 'See all runtime libraries',
+    href: '/internal-engineering/05-runtime-libraries#libraries-in-use',
+    diagramLabel: libraries.flat().join(', '),
+    diagram: libraries.map((row, i) => (
+      <g key={row[0]} transform={`translate(0 ${7 + i * 35})`}>
+        <Box x={2} y={0} width={96} label={row[0]} accent={i === 1} />
+        <Box x={105} y={0} width={62} label={row[1]} accent={i === 1} />
+        <Box x={174} y={0} width={84} label={row[2]} accent={i === 1} />
+      </g>
+    )),
+  },
+  {
+    title: 'Callback fusion',
+    body: 'Calibrate a million sensor readings, discard noise, then total the rest. CP3 can fuse those steps into one loop without building two temporary arrays.',
+    link: 'How callbacks combine',
+    href: `${inventory}/04-numeric-fast-paths#numeric-callback-fusion`,
+    diagram: (
+      <>
+        <path d="M63 45h26m-5-5 5 5-5 5m79-5h22m-5-5 5 5-5 5" />
+        <text x="35" y="21">map</text>
+        <text x="128" y="21">filter</text>
+        <text x="221" y="21">reduce</text>
+        <Box x={7} y={31} width={56} label="x − 2" />
+        <Box x={93} y={31} width={70} label="x &gt; 0" />
+        <Box x={189} y={31} width={64} label="sum + x" accent />
+        <path d="M221 59v9q0 17-17 17H52q-17 0-17-17v-5m-5 5 5-5 5 5" strokeDasharray="3 3" />
+      </>
+    ),
+  },
+  {
+    title: 'Non-blocking I/O',
+    body: 'While one connection waits for data, your server can handle others. libuv tells the CP3 event loop when a socket is ready.',
+    link: 'How the event loop works',
+    href: `${inventory}/02-async-and-promises`,
+    diagram: (
+      <>
+        <Box x={5} y={13} width={76} label="waiting" />
+        <Box x={5} y={71} width={76} label="ready" accent />
+        <path d="M81 27h22q23 0 23 15" strokeDasharray="3 4" />
+        <path d="M81 85h22q23 0 23-15m-5 5 5-5 5 5M154 56h15m-5-5 5 5-5 5" />
+        <Box x={98} y={42} width={56} label="libuv" accent />
+        <Box x={174} y={42} width={84} label="event loop" />
+      </>
+    ),
+  },
+  {
+    title: 'AVX2 text processing',
+    body: 'On CPUs with AVX2, a native release build can change the case of 32 ASCII characters at once. Shorter strings use a smaller loop.',
+    link: 'Text processing',
+    href: `${inventory}/04-numeric-fast-paths#text-kernels`,
+    diagram: (
+      <>
+        <Box x={4} y={5} width={252} label="abcdefghijklmnopqrstuvwxyz012345" />
+        <path d="M21 40v28m-5-5 5 5 5-5M239 40v28m-5-5 5 5 5-5" />
+        <text x="130" y="60">32 bytes · AVX2</text>
+        <Box x={4} y={78} width={252} label="ABCDEFGHIJKLMNOPQRSTUVWXYZ012345" accent />
+      </>
+    ),
+  },
+  {
+    title: 'Zero-copy worker messages',
+    body: 'When you create a message just to send it to a worker, CP3 can transfer ownership directly if it proves the sender keeps no references.',
+    link: 'How ownership transfers',
+    href: `${inventory}/decisions#transformations`,
+    diagram: (
+      <>
+        <Box x={6} y={42} width={64} label="main" />
+        <Box x={190} y={42} width={64} label="worker" />
+        <path d="M70 56h113m-5-5 5 5-5 5" />
+        <rect x="107" y="41" width="46" height="30" rx="4" fill="var(--tint)" />
+        <path d="M109 44l21 15 21-15" />
+        <text x="130" y="95">0 copies</text>
+      </>
+    ),
+  },
+  {
+    title: 'Regex JIT compilation',
+    body: 'Scan a log with the same pattern and CP3 can compile it to native code on the 32nd match attempt. One-off searches skip that cost.',
+    link: 'How regex JIT works',
+    href: `${inventory}/05-collections-and-text#strings-and-data-codecs`,
+    diagram: (
+      <>
+        <Box x={4} y={42} width={84} label="/[0-9]+/" />
+        <path d="M88 56h62m-5-5 5 5-5 5" />
+        <text x="119" y="41">JIT</text>
+        <Box x={156} y={42} width={100} label="native code" accent />
+      </>
+    ),
+  },
+];
+
+export function Optimizations() {
+  return (
+    <OptimizationList>
+      {topics.map(({ title, body, link, href, diagram, diagramLabel }) => (
+        <Link key={title} href={href}>
+          <div className={styles.diagram}>
+            <svg role="img" aria-hidden={!diagramLabel} aria-label={diagramLabel}
+              viewBox="0 0 260 112" fill="none" stroke="currentColor" textAnchor="middle"
+              strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{diagram}</svg>
+          </div>
+          <h3>{title}</h3>
+          <p>{body}</p>
+          <span className={styles.more}>{link} <ArrowRight size={16} /></span>
+        </Link>
+      ))}
+    </OptimizationList>
+  );
+}
