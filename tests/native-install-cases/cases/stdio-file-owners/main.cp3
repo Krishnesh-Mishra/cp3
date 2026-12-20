@@ -1,0 +1,21 @@
+import native "native_types" as sdk;
+import fs from "std/fs";
+import console from "std/console";
+
+const stream = sdk.header.stdio.fopen("native.txt", "w");
+if (!stream.isNull()) {
+    console.log(sdk.write_number(stream, 42));
+    console.log(sdk.header.stdio.fclose(stream));
+    console.log(fs.readFileSync("native.txt"));
+}
+const file = fs.openSync("managed.txt", "w");
+const alias = file;
+console.log(sdk.write_number(file, 33));
+console.log(sdk.header.stdio.fclose(alias));
+console.log(fs.readFileSync("managed.txt"));
+try {
+    sdk.write_number(file, 0);
+} catch (err) {
+    console.log("closed");
+}
+file.closeSync();

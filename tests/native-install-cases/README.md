@@ -37,6 +37,7 @@ Failed runs are retained under `build/scratch/native-install-cases/`. Use `--kee
 | `registration-manual`, `registration-group`, `registration-thread` | Transfer a registration and its result, reuse released slots, pair SDK operations, forward C function pointers, and deliver copied strings from a C thread. |
 | `registration-reject`, `registration-branch`, `registration-signature` | Diagnose a missing release, an early exit, an incomplete registration pair or an incompatible callback. |
 | `native-types`, `native-types-reject` | Check sized arrays, views, wide text, string tables, enum statuses, handle outputs and file ownership. |
+| `stdio-file-owners` | Use a C stream from the included standard header, then close an existing CP3 file through C and check its alias. |
 | `header-tree`, `header-tree-reject` | Follow nested includes and cycles, resolve a system declaration, and reject an unavailable path or a dependency used at the wrong level. |
 | `general-tagged-union` | A four-way scalar union, including an exact unsigned 64-bit value. |
 | `scalar-expression-macros`, `scalar-macro-rejects-call` | Supported scalar expressions and rejection of a macro that calls a function. |

@@ -23,6 +23,27 @@ try {
 
 The function borrows the stream. Both sides use the same file position. Wait for outstanding writes to finish before passing the file across the boundary. Closing the stream flushes buffered output.
 
+## Open a stream through the SDK's includes
+
+An SDK that includes `stdio.h` may expose the C library's own `fopen` and `fclose` through its [header namespace](./19-included-headers.md).
+
+```c
+#include <stdio.h>
+int write_number(FILE *file, int value);
+```
+
+```ts
+const stream = sdk.header.stdio.fopen("report.txt", "w");
+if (stream.isNull()) throw new Error("Could not open report.txt");
+try {
+    sdk.write_number(stream, 42);
+} finally {
+    sdk.header.stdio.fclose(stream);
+}
+```
+
+The result of `fopen` is a native stream pointer. Check whether it is null before using it. Close it once and stop using all copies of the pointer. Only a CP3 `FileHandle` shares a closed state with its aliases. Prefer `fs.openSync` when the SDK supplies no function for opening a file.
+
 ## When C closes the file
 
 A binding author can mark a function that always takes ownership of the stream. The built-in rule for the C function `fclose` also consumes its stream.

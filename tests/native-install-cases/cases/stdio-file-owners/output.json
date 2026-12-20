@@ -1,0 +1,6 @@
+{
+  "binding": "native_types",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "2\n0\n42\n2\n0\n33\nclosed\n"
+}
