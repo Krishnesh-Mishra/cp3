@@ -170,7 +170,23 @@ inline std::string hexEncode(std::string_view bytes) {
     if (bytes.size() >= kHexBulkMin) {
         std::string out;
         auto fill = [&bytes](char* dst) {
-            for (std::size_t i = 0; i < bytes.size(); ++i) {
+            std::size_t i = 0;
+#if defined(__SSSE3__)
+            const auto digits = _mm_setr_epi8('0', '1', '2', '3', '4', '5', '6', '7',
+                                               '8', '9', 'a', 'b', 'c', 'd', 'e', 'f');
+            const auto mask = _mm_set1_epi8(15);
+            for (; i + 16 <= bytes.size(); i += 16) {
+                __m128i block;
+                std::memcpy(&block, bytes.data() + i, sizeof(block));
+                const auto hi = _mm_shuffle_epi8(digits, _mm_and_si128(_mm_srli_epi16(block, 4), mask));
+                const auto lo = _mm_shuffle_epi8(digits, _mm_and_si128(block, mask));
+                const auto first = _mm_unpacklo_epi8(hi, lo);
+                const auto last = _mm_unpackhi_epi8(hi, lo);
+                std::memcpy(dst + i * 2, &first, 16);
+                std::memcpy(dst + i * 2 + 16, &last, 16);
+            }
+#endif
+            for (; i < bytes.size(); ++i) {
                 std::memcpy(dst + i * 2,
                             kHexPairs[static_cast<unsigned char>(bytes[i])].data(), 2);
             }
