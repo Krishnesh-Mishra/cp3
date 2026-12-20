@@ -201,6 +201,7 @@ struct SemaResult {
     // Resolved declaration node for each identifier use. Consumers such as
     // escape analysis must distinguish shadowed names with the same spelling.
     std::unordered_map<std::uint32_t, std::uint32_t> resolvedBindings;
+    std::unordered_map<std::uint32_t, std::vector<Type>> nativeTemplateArguments;
     std::unordered_map<std::uint32_t, SymbolInfo> symbols;
     std::unordered_map<std::uint32_t, FunctionInfo> functions;
 
@@ -323,6 +324,7 @@ struct SemaResult {
     void clear() {
         nodeTypes.clear();
         resolvedBindings.clear();
+        nativeTemplateArguments.clear();
         symbols.clear();
         functions.clear();
         docs.clear();

@@ -579,6 +579,66 @@ bool Analyzer::tryInferNativeCall(CallExpr& call, MemberExpr& m, Type& out) {
         out = withType(call, Type::error());
         return true;
     }
+    if (fn->functionTemplate && !fn->templateParameters.empty()) {
+        const auto& parameters = fn->templateParameters;
+        if (call.typeArgs.size() > parameters.size() || call.arguments.size() != fn->params.size()) {
+            report(diagcode::kArityMismatch, call.span, "incorrect native template argument count for '" + fn->name + "'");
+            inferArgs(call);
+            out = withType(call, Type::error());
+            return true;
+        }
+        std::vector<Type> selected(parameters.size(), Type::unknown());
+        for (std::size_t i = 0; i < call.typeArgs.size(); ++i) selected[i] = resolveType(*call.typeArgs[i]);
+        std::vector<Type> actual;
+        for (const auto& arg : call.arguments) actual.push_back(arg ? inferExpr(*arg) : Type::error());
+        const auto find = [&](const Type& type) {
+            return std::find_if(parameters.begin(), parameters.end(), [&](const auto& parameter) {
+                return parameter.valueType.isUnknown() && parameter.name == type.name;
+            });
+        };
+        bool valid = true;
+        for (std::size_t i = 0; i < actual.size(); ++i) {
+            const auto& type = fn->params[i].type;
+            if (type.kind != TypeKind::TypeParam) continue;
+            const auto parameter = find(type);
+            if (parameter == parameters.end()) { valid = false; continue; }
+            auto& deduction = selected[static_cast<std::size_t>(parameter - parameters.begin())];
+            if (deduction.isUnknown() && !actual[i].isError()) deduction = defaultLiteralType(actual[i]);
+        }
+        for (std::size_t i = 0; i < selected.size(); ++i) {
+            const auto& type = selected[i];
+            const auto& parameter = parameters[i];
+            const bool matches = parameter.valueType.isUnknown()
+                ? (type.isNative() || type.isNumber() || type.isBoolean() || type.isString())
+                : (type.isLiteral() && nativeCanRepresentLiteral(parameter.valueType, type));
+            if (!matches) {
+                report(diagcode::kNativeArgumentType, call.span,
+                       "native template parameter '" + parameter.name + "' requires " +
+                       (parameter.valueType.isUnknown() ? "a supported type" : "an integral literal of type " + pretty(parameter.valueType)));
+                valid = false;
+            }
+        }
+        const auto substitute = [&](const Type& type) {
+            if (type.kind != TypeKind::TypeParam) return type;
+            const auto parameter = find(type);
+            return parameter == parameters.end() ? Type::error() : selected[static_cast<std::size_t>(parameter - parameters.begin())];
+        };
+        if (valid) {
+            for (std::size_t i = 0; i < actual.size(); ++i) {
+                const auto expected = substitute(fn->params[i].type);
+                if (!wouldAccept(actual[i], expected, false)) {
+                    report(diagcode::kNativeArgumentType, call.arguments[i]->span,
+                           "native template argument expects '" + pretty(expected) + "'");
+                    valid = false;
+                }
+            }
+        }
+        const Type result = substitute(fn->returnType);
+        if (result.isError()) valid = false;
+        if (valid) out_.nativeTemplateArguments[call.nodeId] = std::move(selected);
+        out = withType(call, valid ? result : Type::error());
+        return true;
+    }
     if (fn->functionTemplate || fn->macroOperator) {
         Type selected = Type::unknown();
         if (call.typeArgs.size() == 1) selected = resolveType(*call.typeArgs.front());

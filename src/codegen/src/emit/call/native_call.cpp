@@ -21,6 +21,7 @@
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_bindings.hpp"
+#include "cp3/host/native_types.hpp"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/family.h"
 #include "detail/generator/mangle.h"
@@ -314,6 +315,13 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     }
 
     const bool generic = fn->functionTemplate || fn->macroOperator;
+    const bool expandedTemplate = fn->functionTemplate && !fn->templateParameters.empty();
+    const std::vector<Type>* templateArgs = nullptr;
+    if (expandedTemplate) {
+        const auto found = sema_.nativeTemplateArguments.find(c.nodeId);
+        if (found == sema_.nativeTemplateArguments.end() || found->second.size() != fn->templateParameters.size()) return {};
+        templateArgs = &found->second;
+    }
     const Type concrete = generic ? effectiveType(c) : Type::unknown();
     const std::string concreteCpp = generic ? classify(concrete).cpp : std::string();
     std::string prologue;
@@ -398,7 +406,17 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         const bool borrowedView = acceptsNativeArrayView(param, actual);
         const bool scalarPointer = isNativePointerType(param.type) && !isNativePointerType(actual) && !actual.isNull() &&
             (param.type.parts.front().isNative() || param.type.parts.front().isNumber() || param.type.parts.front().isBoolean());
-        expected_ = generic ? concrete : scalarPointer ? param.type.parts.front() :
+        Type genericParam = concrete;
+        if (expandedTemplate) {
+            genericParam = param.type;
+            if (param.type.kind == TypeKind::TypeParam) {
+                const auto parameter = std::find_if(fn->templateParameters.begin(), fn->templateParameters.end(),
+                    [&](const NativeTemplateParameter& item) { return item.name == param.type.name; });
+                if (parameter == fn->templateParameters.end()) return {};
+                genericParam = (*templateArgs)[static_cast<std::size_t>(parameter - fn->templateParameters.begin())];
+            }
+        }
+        expected_ = generic ? genericParam : scalarPointer ? param.type.parts.front() :
             (typedView || convertsObject || isNativePointerType(actual)) ? actual : param.type;
         std::string value = expr(*arg);
         expected_ = saved;
@@ -413,7 +431,7 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         }
         if (generic) {
             const auto temp = nativeTempName(i);
-            prologue += concreteCpp + " " + temp + " = " + value + "; ";
+            prologue += classify(genericParam).cpp + " " + temp + " = " + value + "; ";
             args.push_back(temp);
             continue;
         }
@@ -586,7 +604,31 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
     if (classMethod) qualified = "cp3_native_receiver->" + qualified;
     else if (!staticOwner.empty()) qualified = "::" + staticOwner + "::" + qualified;
     else if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
-    if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
+    if (expandedTemplate) {
+        std::vector<std::string> instantiated;
+        for (std::size_t i = 0; i < templateArgs->size(); ++i) {
+            const auto& selected = (*templateArgs)[i];
+            const auto& parameter = fn->templateParameters[i];
+            if (parameter.valueType.isUnknown()) {
+                instantiated.push_back(classify(selected).cpp);
+                continue;
+            }
+            bool negative = false;
+            unsigned __int128 magnitude = 0;
+            if (!parseExactIntegerLiteral(selected.numberRaw, negative, magnitude)) return {};
+            const auto token = [](unsigned __int128 value) {
+                const auto high = static_cast<unsigned long long>(value >> 64);
+                const auto low = static_cast<unsigned long long>(value);
+                if (high == 0) return std::to_string(low) + "ULL";
+                return "((static_cast<unsigned __int128>(" + std::to_string(high) + "ULL) << 64) | " +
+                    std::to_string(low) + "ULL)";
+            };
+            const std::string value = negative && magnitude != 0
+                ? "(-static_cast<__int128>(" + token(magnitude - 1) + ") - 1)" : token(magnitude);
+            instantiated.push_back("static_cast<" + classify(parameter.valueType).cpp + ">(" + value + ")");
+        }
+        qualified += "<" + joinStrings(instantiated, ", ") + ">";
+    } else if (fn->functionTemplate) qualified += "<" + concreteCpp + ">";
     const std::string call = qualified + "(" + joinStrings(args, ", ") + ")";
     std::string keepAlive;
     if (isNativePointerType(fn->returnType) && !scalarPointerOwners.empty()) {

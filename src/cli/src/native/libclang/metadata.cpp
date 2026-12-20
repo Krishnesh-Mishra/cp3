@@ -33,7 +33,7 @@ std::string typeJson(const Type& t) {
     switch (t.kind) {
         case TypeKind::Native:
             return "{\"kind\": \"native\", \"name\": " + jsonQuote(t.name) + "}";
-        case TypeKind::TypeParam: return "{\"kind\": \"typeParam\"}";
+        case TypeKind::TypeParam: return "{\"kind\": \"typeParam\", \"name\": " + jsonQuote(t.name) + "}";
         case TypeKind::Function:
         case TypeKind::Union: {
             std::string out = t.kind == TypeKind::Function ? "{\"kind\": \"function\""
@@ -126,6 +126,15 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     out += inner + "\"returnsCStr\": " +
            (fn.returnsCStr ? "true" : "false") + ",\n";
     if (fn.functionTemplate) out += inner + "\"functionTemplate\": true,\n";
+    if (!fn.templateParameters.empty()) {
+        out += inner + "\"templateParameters\": [";
+        for (std::size_t i = 0; i < fn.templateParameters.size(); ++i) {
+            if (i != 0) out += ", ";
+            const auto& param = fn.templateParameters[i];
+            out += "{\"name\": " + jsonQuote(param.name) + ", \"valueType\": " + typeJson(param.valueType) + "}";
+        }
+        out += "],\n";
+    }
     if (fn.macroOperator) {
         out += inner + "\"macroOperator\": " + jsonQuote(std::string(1, fn.macroOperator)) + ",\n";
     }

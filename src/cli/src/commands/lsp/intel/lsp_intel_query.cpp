@@ -1940,7 +1940,17 @@ const Node* hoverResolvedDeclaration(const AnalyzedDocument& document, const Nod
 
 std::string nativeFunctionLabel(const AnalyzedDocument& document, const NativeFunction& fn,
                                 const std::string& name, std::size_t skip = 0) {
-    std::string label = name + (fn.functionTemplate || fn.macroOperator ? "<T>(" : "(");
+    std::string label = name;
+    if (!fn.templateParameters.empty()) {
+        label += "<";
+        for (std::size_t i = 0; i < fn.templateParameters.size(); ++i) {
+            const auto& parameter = fn.templateParameters[i];
+            if (i != 0) label += ", ";
+            label += parameter.name;
+            if (!parameter.valueType.isUnknown()) label += " extends " + nativeHoverTypeText(document, parameter.valueType);
+        }
+        label += ">(";
+    } else label += fn.functionTemplate || fn.macroOperator ? "<T>(" : "(";
     for (std::size_t i = skip; i < fn.params.size(); ++i) {
         if (i != skip) label += ", ";
         const auto& p = fn.params[i];

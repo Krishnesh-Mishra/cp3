@@ -1,0 +1,5 @@
+import native "templates" as sdk;
+
+sdk.scale<i32>(1);
+sdk.scale<1.5>(2);
+sdk.convert(2);

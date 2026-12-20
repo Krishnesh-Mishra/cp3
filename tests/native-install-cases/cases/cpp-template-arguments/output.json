@@ -1,0 +1,6 @@
+{
+  "binding": "templates",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": "7 f64\ntrue\n28\n21\n"
+}

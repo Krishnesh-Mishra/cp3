@@ -8,6 +8,7 @@
 // "cp3-native-binding/1" schema is rejected, never half-read.
 // =============================================================================
 #include "detail/native_fields.hpp"
+#include "cp3/host/native_types.hpp"
 
 #include <cstddef>
 #include <string>
@@ -98,7 +99,9 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
         return true;
     }
     if (kind == "typeParam") {
-        out = Type::named(TypeKind::TypeParam, "T");
+        std::string name = "T";
+        stringField(node, "name", name);
+        out = Type::named(TypeKind::TypeParam, std::move(name));
         return true;
     }
     if (kind == "function" || kind == "union") {
@@ -377,6 +380,23 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
         return false;
     }
     boolFlag(node, "functionTemplate", out.functionTemplate);
+    if (const auto* params = node.find("templateParameters")) {
+        if (!out.functionTemplate || !params->isArray() || params->items.empty()) {
+            err.message = "native template parameters require a function template";
+            return false;
+        }
+        for (const auto& item : params->items) {
+            NativeTemplateParameter parameter;
+            const auto* valueType = item.find("valueType");
+            if (!stringField(item, "name", parameter.name) || parameter.name.empty() || !valueType ||
+                !readNativeType(*valueType, id, parameter.valueType, err) ||
+                (!parameter.valueType.isUnknown() && !isNativeInteger(parameter.valueType))) {
+                err.message = "invalid native template parameter";
+                return false;
+            }
+            out.templateParameters.push_back(std::move(parameter));
+        }
+    }
     std::string op;
     if (stringField(node, "macroOperator", op) &&
         op.size() == 1 && std::string_view("+-*/ei").find(op.front()) != std::string_view::npos) {

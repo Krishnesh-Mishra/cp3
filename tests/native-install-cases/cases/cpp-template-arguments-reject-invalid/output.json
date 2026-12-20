@@ -1,0 +1,6 @@
+{
+  "binding": "templates",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["native template parameter 'Scale' requires an integral literal", "native template parameter 'T' requires a supported type"] }
+}

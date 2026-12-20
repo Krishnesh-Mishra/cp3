@@ -55,7 +55,17 @@ std::string returnText(const NativeModule& module, const NativeFunction& fn) {
 }
 
 std::string signatureText(const NativeModule& module, const NativeFunction& fn) {
-    std::string out = fn.functionTemplate || fn.macroOperator ? "<T>(" : "(";
+    std::string out;
+    if (!fn.templateParameters.empty()) {
+        out = "<";
+        for (std::size_t i = 0; i < fn.templateParameters.size(); ++i) {
+            const auto& parameter = fn.templateParameters[i];
+            if (i != 0) out += ", ";
+            out += parameter.name;
+            if (!parameter.valueType.isUnknown()) out += " extends " + cp3TypeText(module, parameter.valueType);
+        }
+        out += ">(";
+    } else out = fn.functionTemplate || fn.macroOperator ? "<T>(" : "(";
     for (std::size_t i = 0; i < fn.params.size(); ++i) {
         if (i != 0) out += ", ";
         const auto& param = fn.params[i];

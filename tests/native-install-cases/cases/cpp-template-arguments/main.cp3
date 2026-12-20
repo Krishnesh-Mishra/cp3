@@ -1,0 +1,10 @@
+import native "templates" as sdk;
+import console from "std/console";
+
+const value: i32 = 7;
+const decimal: f64 = 7.0;
+const converted = sdk.convert<f64>(value);
+console.log(converted, typeof converted);
+console.log(sdk.compare(value, decimal));
+console.log(sdk.scale<4>(value));
+console.log(sdk.multiply<i32, 3>(value));

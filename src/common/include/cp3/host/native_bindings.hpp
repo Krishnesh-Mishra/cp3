@@ -97,6 +97,12 @@ struct NativeOutput {
     std::size_t cppIndex = 0;
 };
 
+struct NativeTemplateParameter {
+    std::string name;
+    // Unknown denotes a type parameter. Integral types denote value parameters.
+    Type valueType;
+};
+
 struct NativeFunction {
     std::string name;       // cp3 name
     std::string cppName;    // qualified free function, or method name
@@ -118,6 +124,7 @@ struct NativeFunction {
     std::string queuedCallbackStopCpp;
     // The bounded generic surface is one type parameter, used by all inputs and the result.
     bool functionTemplate = false;
+    std::vector<NativeTemplateParameter> templateParameters;
     char macroOperator = '\0';
     std::string unionOutput;
     std::vector<NativeUnionCase> unionCases;

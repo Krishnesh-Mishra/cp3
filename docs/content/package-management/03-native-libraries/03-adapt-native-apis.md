@@ -330,6 +330,14 @@ A two-argument macro of the form `#define ADD(a, b) ((a) + (b))` can be imported
 
 A C++ function template such as `template<class T> T add(T a, T b) { return a + b; }` has one public name. The arguments and result use the same type parameter. Use `sdk.add<i32>(2, 3)` to choose a mapped type, or supply arguments from which CP3 can infer it. The template definition must be available to the C++ compiler, and that compiler checks whether the specialization works for the chosen type.
 
+Supported native function templates can also take several type parameters and integral template parameters. For a template declared as `template<class T, unsigned Count> T multiply(T value)`, supply the compile-time count as a literal type argument.
+
+```ts
+const result = sdk.multiply<i32, 3>(7);
+```
+
+Type parameters that appear directly in value arguments can be inferred. Supply an explicit type when inference has no matching argument. Integral template values must be explicit literals within the declared C++ type's range.
+
 ## Call functions with `...`
 
 CP3 passes the extra arguments as ordinary arguments. A C function declared with `...` receives C's default promotions, for example `f32` becomes `double` and `i8` becomes `int`.

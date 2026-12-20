@@ -154,8 +154,7 @@ void Binder::collectTemplate(CXCursor cursor) {
     const int count = lib_.clang_getNumArgTypes(signature);
     struct TemplateInfo {
         Binder* binder;
-        std::string parameter;
-        int parameterCount = 0;
+        std::vector<NativeTemplateParameter> parameters;
         bool valid = true;
     } info{this, {}};
     lib_.clang_visitChildren(cursor,
@@ -164,10 +163,16 @@ void Binder::collectTemplate(CXCursor cursor) {
             auto& binder = *info.binder;
             switch (binder.lib_.clang_getCursorKind(child)) {
                 case CXCursor_TemplateTypeParameter:
-                    info.parameter = binder.cursorSpelling(child);
-                    ++info.parameterCount;
+                case CXCursor_NonTypeTemplateParameter: {
+                    const auto name = binder.cursorSpelling(child);
+                    const auto declaration = binder.cursorDeclaration(child);
+                    const bool value = binder.lib_.clang_getCursorKind(child) == CXCursor_NonTypeTemplateParameter;
+                    const auto type = value ? binder.mapType(binder.lib_.clang_getCursorType(child), false).type : Type::unknown();
+                    if (name.empty() || declaration.find("...") != std::string::npos ||
+                        (value && !isNativeInteger(type))) info.valid = false;
+                    else info.parameters.push_back({name, type});
                     break;
-                case CXCursor_NonTypeTemplateParameter:
+                }
                 case CXCursor_TemplateTemplateParameter:
                     info.valid = false;
                     break;
@@ -177,29 +182,56 @@ void Binder::collectTemplate(CXCursor cursor) {
             return CXChildVisit_Continue;
         }, &info);
     const auto overload = functionCounts_.find(cpp);
-    if (!info.valid || info.parameterCount != 1 || info.parameter.empty() || count < 1 ||
+    if (!info.valid || info.parameters.empty() || count < 0 ||
         lib_.clang_isFunctionTypeVariadic(signature) ||
-        (overload != functionCounts_.end() && overload->second > 1) ||
-        typeSpelling(lib_.clang_getResultType(signature)) != info.parameter) {
+        (overload != functionCounts_.end() && overload->second > 1)) {
         rejectCursor(cursor, "function template '" + cpp + "'",
-                     "expected one deduced type shared by all arguments and the result");
+                     "expected non-overloaded type and integral value template parameters");
         return;
     }
     NativeFunction fn;
     fn.cppName = cpp;
     fn.cppDeclaration = cursorDeclaration(cursor);
     fn.functionTemplate = true;
-    fn.returnType = Type::named(TypeKind::TypeParam, "T");
+    const auto mapValue = [&](CXType type) -> Type {
+        auto spelling = typeSpelling(type);
+        if (spelling.starts_with("const ")) spelling.erase(0, 6);
+        if (spelling.ends_with(" &")) spelling.resize(spelling.size() - 2);
+        for (const auto& parameter : info.parameters) {
+            if (parameter.valueType.isUnknown() && parameter.name == spelling) {
+                return Type::named(TypeKind::TypeParam, parameter.name);
+            }
+        }
+        const auto value = mapType(type, false);
+        if (value.ok && !value.returnsCStr && (value.type.isNative() || value.type.isNumber() ||
+            value.type.isBoolean() || value.type.isString() || value.type.isVoid())) return value.type;
+        return Type::error();
+    };
+    fn.returnType = mapValue(lib_.clang_getResultType(signature));
+    if (fn.returnType.isError()) {
+        rejectCursor(cursor, "function template '" + cpp + "'", "unsupported dependent return type");
+        return;
+    }
     for (int i = 0; i < count; ++i) {
-        if (typeSpelling(lib_.clang_getArgType(signature, i)) != info.parameter) {
+        const auto type = mapValue(lib_.clang_getArgType(signature, i));
+        if (type.isError() || type.isVoid()) {
             rejectCursor(cursor, "function template '" + cpp + "'",
-                         "every argument must have the same template type");
+                         "unsupported dependent parameter type");
             return;
         }
         NativeParam param;
         param.name = "arg" + std::to_string(i);
-        param.type = fn.returnType;
+        param.type = type;
         fn.params.push_back(std::move(param));
+    }
+    // Keep the original one-type generic binding shape and inference behavior.
+    if (info.parameters.size() == 1 && info.parameters.front().valueType.isUnknown() && count > 0 &&
+        fn.returnType.kind == TypeKind::TypeParam && std::all_of(fn.params.begin(), fn.params.end(),
+            [&](const NativeParam& param) { return param.type == fn.returnType; })) {
+        fn.returnType.name = "T";
+        for (auto& param : fn.params) param.type.name = "T";
+    } else {
+        fn.templateParameters = std::move(info.parameters);
     }
     if (std::any_of(module_.functions.begin(), module_.functions.end(),
                     [&](const auto& other) { return other.cppName == cpp; })) return;
