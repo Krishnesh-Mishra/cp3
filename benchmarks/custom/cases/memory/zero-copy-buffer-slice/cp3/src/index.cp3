@@ -1,16 +1,9 @@
 import console from "std/console";
-import { Buffer } from "std/data";
 
 // zero-copy-buffer-slice (cp3 entry) -- 5,000,000 Buffer slices of length 128
 // over one 8 MiB buffer; fold first/middle/last byte of each view.
 //
-// Shipped-binary spelling only (build/windows-release/bin/cp3c.exe, the
-// binary the suite runs): Buffer.slice with parseTo<isize> offsets, then
-// slice.toString() + charCodeAt for the byte values. The pattern is ASCII
-// (32..126), so char code == byte value. On the shipped binary Buffer.slice
-// has value semantics (it copies, as in dsa-array/buffer-copy), so this row
-// measures the slice+toString path, not a true zero-copy view; subarray and
-// fill are absent there (CP3305). See ../README.md "cp3 binary lag".
+// Each slice shares the backing bytes. Read the three bytes directly.
 //
 // The pattern has period 95 (31*95 is a multiple of 95), so the 8 MiB buffer
 // is built by repeating one 95-byte period and trimming with one slice,
@@ -38,11 +31,10 @@ while (v < VIEWS) {
   state = (state * 1664525 + 1013904223) % 4294967296;
   const offset: i64 = state % RANGE;
   const view = buf.slice(parseTo<isize>(offset), parseTo<isize>(offset + VIEW_LENGTH));
-  const text = view.toString();
   const viewLength: i64 = parseTo<i64>(view.length);
-  const first: i64 = parseTo<i64>(text.charCodeAt(0));
-  const middle: i64 = parseTo<i64>(text.charCodeAt(parseTo<usize>(viewLength / 2)));
-  const last: i64 = parseTo<i64>(text.charCodeAt(parseTo<usize>(viewLength - 1)));
+  const first: i64 = parseTo<i64>(view.readUInt8(0));
+  const middle: i64 = parseTo<i64>(view.readUInt8(parseTo<isize>(viewLength / 2)));
+  const last: i64 = parseTo<i64>(view.readUInt8(parseTo<isize>(viewLength - 1)));
   total = (total + first + middle + last) % MOD;
   v = v + 1;
 }

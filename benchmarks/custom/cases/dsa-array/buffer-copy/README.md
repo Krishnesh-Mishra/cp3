@@ -28,7 +28,7 @@ deterministic and integer-exact in every language.
 
 | language | buffer type | reassembly |
 | --- | --- | --- |
-| cp3 | `std/data` `Buffer` | `Buffer.from(marker + head.toString() + tail.toString())`, where `head`/`tail` are owning `buf.slice(...)` copies |
+| cp3 | built-in `Buffer` | `Buffer.from(marker + head.toString() + tail.toString())`, where `head`/`tail` are shared `buf.slice(...)` views |
 | cpp | `std::vector<std::uint8_t>` | reserve + `push_back(marker)` + two range `insert`s |
 | rust | `Vec<u8>` | `Vec::with_capacity` + `push` + two `extend_from_slice` |
 | go | `[]byte` | `make([]byte, 0, size)` + three `append`s |
@@ -37,13 +37,8 @@ deterministic and integer-exact in every language.
 
 ## Fairness notes
 
-- **cp3's Buffer is immutable.** The landed `std/data` surface is
-  `Buffer.from`, `Buffer.alloc`, `buf.toString`, `buf.slice` and `buf.length`
-  (value semantics; `slice` copies). There is no byte-write API, so the
-  one-byte overwrite is expressed while reassembling the new buffer:
-  `marker + head.toString() + tail.toString()` through `Buffer.from`. The
-  other entries overwrite `next[0]` after their reassembly; the resulting
-  bytes are identical.
+- **CP3 reassembly** uses two views of the old bytes. The compiler can
+  fuse the marker and both views into a fresh owning 64 KiB Buffer.
 - **Node's `Buffer.slice`/`subarray` are views, not copies.** The JS entry uses
   `Buffer.concat`, which allocates and copies the new 64 KiB buffer exactly
   like the other entries' reassembly. Using `slice` there would skip the copy

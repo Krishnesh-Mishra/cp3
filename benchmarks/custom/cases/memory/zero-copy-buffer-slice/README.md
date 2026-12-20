@@ -3,8 +3,7 @@
 Contrast with `dsa-array/buffer-copy`: that case builds a fresh *owning*
 64 KiB buffer on every iteration (allocation + copy + reassembly). This case
 builds one buffer, then creates 5,000,000 *views* of length 128 into it and
-reads three bytes from each. Nothing is copied (except cp3, see the binary-lag
-note below).
+reads three bytes from each. Each view shares its backing storage.
 
 ## Workload (identical in all eight entries)
 
@@ -46,41 +45,14 @@ pattern formula without any buffer at all.
 | python | `bytearray` behind a `memoryview` | `memoryview[offset : offset + 128]`: memoryview slices share the underlying buffer (slicing `bytes`/`bytearray` would copy, so the entry slices the memoryview) |
 | java | `byte[]` wrapped in a `ByteBuffer` | `parent.slice(offset, 128)`: the child buffer shares the parent's backing array at the offset |
 | goose | `u8[>..]` | `buf[offset..offset + 128]`: a range slice into the parent array (the syntax the vendored stdlib binary reader uses), typed as a slice view |
-| cp3 | `std/data` `Buffer` | `buf.slice(parseTo<isize>(offset), parseTo<isize>(offset + 128))`, then `slice.toString()` and `charCodeAt` for the three bytes - see the binary-lag note: on the shipped binary this is the closest available spelling and it is **not** a true zero-copy view |
+| cp3 | built-in `Buffer` | `buf.slice(start, end)` shares the allocation. Three `readUInt8` calls read the selected bytes. |
 
-## cp3 binary lag (shipped binary governs)
+## CP3 setup and historical results
 
-The suite builds cp3 entries with the shipped compiler,
-`build/windows-release/bin/cp3c.exe` (cp3c 0.3.1), which lags the source tree
-for buffer APIs. The cp3 entry therefore uses only APIs proven on that
-binary. Probes run against the shipped binary during authoring (the real
-entry builds and runs; the three rejected spellings fail exactly as shown):
-
-- `Buffer.slice(offset, end)` with `parseTo<isize>` offsets **runs** - this is
-  the spelling the entry uses, with byte values read back through
-  `slice.toString()` + `charCodeAt` (ASCII-safe pattern, so code == byte).
-- `buf.subarray(...)` is **absent** on the shipped binary:
-  `error: CP3305: Buffer has no method 'subarray'`.
-- `buf.fill(...)` is **absent**: `error: CP3305: Buffer has no method 'fill'`.
-- Byte index-write `buf[i] = v` is **absent**:
-  `error: CP3204: invalid assignment target: this target has no C++ write form`.
-
-Two consequences, stated plainly:
-
-1. **cp3's row is a slice+convert path, not a zero-copy view.** On the landed
-   surface `Buffer` has value semantics and `slice` copies (the
-   `dsa-array/buffer-copy` entry relies on exactly that). So this row
-   measures slice creation plus `toString()` conversion per view on cp3,
-   against true views elsewhere. That asymmetry is the current shipped
-   surface, not a choice to hide it; when `subarray` lands in the shipped
-   binary, the cp3 entry should switch to it unchanged in workload.
-2. **Setup differs.** There is no index-write on the shipped binary, so the
-   cp3 entry builds the buffer from the pattern's 95-byte period
-   (`31 * 95` is a multiple of 95, so the pattern repeats every 95 bytes):
-   one 95-char period built with `String.fromCharCode`, repeated to cover
-   8 MiB, converted with `Buffer.from`, and trimmed to exactly `BIG` with a
-   single `slice`. This is setup only, outside the 5,000,000-view loop, and
-   the bytes are identical to the direct fill every other entry runs.
+CP3 repeats the 95-byte period and trims to 8 MiB before the loop. This
+produces the same bytes as the per-index formula above. The earlier entry
+materialized a string per view to use `charCodeAt`. Timings from that entry
+include conversion work and should be reported separately.
 
 ## Omissions
 
@@ -88,7 +60,7 @@ None. All eight compute languages are present. (The suite's
 `COMPUTE_LANGUAGES` has no dotnet row for compute cases, so there is nothing
 to omit there.)
 
-## Standalone verification (authoring pass)
+## Standalone verification (original entry with string conversion)
 
 Each entry was built and run once standalone on this machine (cp3 with the
 shipped `build/windows-release/bin/cp3c.exe build src/index.cp3`; rust with

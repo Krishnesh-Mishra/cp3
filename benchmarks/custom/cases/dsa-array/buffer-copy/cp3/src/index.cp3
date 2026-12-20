@@ -1,22 +1,14 @@
 import console from "std/console";
-import { Buffer } from "std/data";
 
 // buffer-copy (cp3 entry) -- build a 64 KiB byte-pattern buffer, then reshape
-// it ITERATIONS times: rotate it by a changing offset (two owning Buffer
+// it ITERATIONS times: rotate it by a changing offset (two shared Buffer
 // slices), reassemble it through Buffer.from with the first byte overwritten by
 // a cycling marker, and fold a 96-byte window into a checksum.
 //
-// The other five entries run the same reshape with their own buffer types
-// (std::vector<uint8_t>, Vec<u8>, []byte, Node Buffer, bytearray). cp3's
-// std/data Buffer is an immutable byte sequence with value semantics and no
-// byte-write API, so the one-byte mutation is expressed while reassembling the
-// new buffer (marker + slice from offset+1 + slice before offset), which is the
-// landed surface from docs/standard-library/04 section buffer.
-//
+// The two slices share the previous storage. Reassembly produces a new
+// owning buffer with the marker in the first position.
 // Every intermediate buffer is exactly SIZE bytes, and every entry folds the
 // same two marker positions, so all six languages must print the same number.
-//
-// Source: benchmarks/cases/buffer-copy/cp3/src/index.cp3
 //
 // Buffer lengths are usize, slice offsets are isize, and the checksum is i64.
 
