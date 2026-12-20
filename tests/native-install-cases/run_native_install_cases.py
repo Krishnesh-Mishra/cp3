@@ -65,7 +65,8 @@ def command(argv: list[str], cwd: Path, timeout: float, stage: str,
     return out, err
 
 
-def build_library(cc: str, ar: str, flags: list[str], root: Path, timeout: float) -> Path:
+def build_library(cc: str, ar: str, flags: list[str], root: Path, timeout: float,
+                  standalone: bool) -> Path:
     sdk = root / "sdk"
     shutil.copytree(ROOT / "sdk", sdk)
     library_dir = sdk / "lib"
@@ -79,6 +80,9 @@ def build_library(cc: str, ar: str, flags: list[str], root: Path, timeout: float
         objects.append(str(object_path))
     archive = library_dir / f"lib{LIBRARY}.a"
     command([ar, "rcs", str(archive), *objects], sdk, timeout, "create the C archive")
+    if standalone and os.name == "nt":
+        command([cc, *flags, "-shared", str(library_dir / "bare.o"),
+                 "-o", str(library_dir / "standalone.dll")], sdk, timeout, "create standalone DLL")
     return sdk
 
 
@@ -96,8 +100,9 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     (work / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
     header = sdk / "include" / "native_cases" / HEADERS[binding]
     argv = [cp3c, "native-install", str(header), "--name", binding]
+    library = "standalone" if spec.get("standaloneDll") and os.name == "nt" else LIBRARY
     if binding not in HEADER_ONLY_BINDINGS:
-        argv += ["--lib-dir", str(sdk / "lib"), "--link", LIBRARY]
+        argv += ["--lib-dir", str(sdk / "lib"), "--link", library]
     if spec.get("longDoubleAsF64"):
         argv += ["--long-double-as-f64"]
     for pointer_args in spec.get("pointerArgs", []):
@@ -121,7 +126,7 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
         facade = "cp3-native-c_only.hpp"
         if metadata.get("headers") != [facade] or not (binding_dir / "generated" / facade).is_file():
             raise CaseFailure("native-install did not use the generated C-only facade")
-    if binding not in HEADER_ONLY_BINDINGS and LIBRARY not in metadata.get("linkNames", []):
+    if binding not in HEADER_ONLY_BINDINGS and library not in metadata.get("linkNames", []):
         raise CaseFailure("native-install did not register the compiled C archive")
 
     if consumer_source.is_file():
@@ -178,7 +183,8 @@ def main() -> int:
     print(f"Native-install work directory: {root}", flush=True)
     flags = ([f"--target={args.target}"] if args.target else []) + args.cflag
     try:
-        sdk = build_library(cc, ar, flags, root, args.timeout)
+        sdk = build_library(cc, ar, flags, root, args.timeout,
+                            any(case.name == "standalone-library" for case in cases))
     except (OSError, CaseFailure) as error:
         print(f"FAIL SDK build: {error}", file=sys.stderr)
         return 1

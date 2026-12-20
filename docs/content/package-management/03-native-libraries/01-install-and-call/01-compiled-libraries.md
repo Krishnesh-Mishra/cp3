@@ -83,6 +83,34 @@ cp3c native-install ./sdk --name demo_c --dry-run --verbose
 
 When you update the SDK, rerun the preview and check for changed signatures. Repeat the installation with `--force` to replace a changed binding. Keep the header and the linked library at compatible versions.
 
+## Link a Windows DLL
+
+Use the SDK's import library when it provides one. The import library tells Windows which DLL to load, even when the DLL's internal name differs from its filename. For example, the CUDA Toolkit supplies `cuda.lib` for applications that use the installed NVIDIA driver.
+
+```c
+CUresult CUDAAPI cuDriverGetVersion(int *driverVersion);
+```
+
+On 64-bit Windows, set `CUDA_PATH` to the toolkit directory. In PowerShell, install the driver binding and select the output parameter.
+
+```powershell
+cp3c native-install "$env:CUDA_PATH/include/cuda.h" --name cuda --lib-dir "$env:CUDA_PATH/lib/x64" --link cuda.lib --handle-output cuDriverGetVersion:driverVersion
+```
+
+```ts
+import native "cuda" as cuda;
+import console from "std/console";
+
+const version = cuda.cuDriverGetVersion();
+if (version.status === cuda.CUDA_SUCCESS) {
+    console.log(version.driverVersion);
+}
+```
+
+The return code is in `status`. Read `driverVersion` only after the call succeeds.
+
+If a vendor supplies just a DLL, a Windows GNU toolchain can link directly to its exports. For example, put `demo.dll` in `sdk/bin` and use `--lib-dir ./sdk/bin --link demo`. The loader must be able to find the DLL under the name recorded at link time. CP3 copies recorded runtime DLLs beside the executable by default. Set `"build": { "bundleNativeDlls": false }` in `package.json` when the machine already supplies them.
+
 ## Next step
 
 [Names and included headers](./02-header-names.md) — Find an imported function in a header that includes other headers.

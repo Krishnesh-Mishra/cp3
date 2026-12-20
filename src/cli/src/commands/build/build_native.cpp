@@ -155,6 +155,31 @@ bool copyRuntimeDlls(const std::vector<NativeBinding>& bindings,
     return true;
 }
 
+// MinGW linkers can consume an exported DLL directly. A bare -lfoo may
+// search only for import/static archives (in particular with -static).
+// Retain the usual linker search order whenever an archive is available.
+std::string nativeLinkInput(const NativeModule& module, const std::string& name) {
+    const auto target = targetAbi(module.target);
+    if (target.environment == "gnu" && target.platform == "windows") {
+        const auto matches = [&](const std::string& path, std::string_view extension) {
+            const auto file = fs::path(path).filename().string();
+            if (!file.ends_with(extension)) return false;
+            const auto stem = std::string_view(file).substr(0, file.size() - extension.size());
+            return stem == name || (stem.starts_with("lib") && stem.substr(3) == name);
+        };
+        const auto archive = [&](const auto& path) {
+            return matches(path, ".dll.a") || matches(path, ".a") || matches(path, ".lib");
+        };
+        if (std::none_of(module.staticLibraries.begin(), module.staticLibraries.end(), archive) &&
+            std::none_of(module.sharedLibraries.begin(), module.sharedLibraries.end(), archive)) {
+            for (const auto& path : module.sharedLibraries) {
+                if (matches(path, ".dll")) return path;
+            }
+        }
+    }
+    return "-l" + name;
+}
+
 }  // namespace
 
 bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
@@ -187,7 +212,7 @@ bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
             flags.link.push_back("-L" + dir);
         }
         for (const std::string& name : binding.module.linkNames) {
-            flags.link.push_back("-l" + name);
+            flags.link.push_back(nativeLinkInput(binding.module, name));
         }
     }
     return copyRuntimeDlls(bindings, layout);
