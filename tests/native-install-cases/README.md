@@ -20,6 +20,18 @@ The runner uses the same default compiler locations as the language runner and a
 
 Failed runs are retained under `build/scratch/native-install-cases/`. Use `--keep` to retain successful runs too. Each retained case contains its generated `.cp3/native/<binding>/index.cp3` and `native.json` after a successful install. The runner exits 0 when all selected cases pass, 1 on a build, installation, or assertion failure, and 2 for invalid arguments or missing tool executables.
 
+## Measure public header coverage
+
+Run the separate header survey with the same compiler and libclang used for the fixtures.
+
+```sh
+python tests/native-install-cases/measure_headers.py --cp3c path/to/cp3c
+```
+
+The survey installs eight vendored headers into a temporary project. Add `--libpq-header path/to/libpq-fe.h` to include PostgreSQL. Use `--json` for rejection reasons. A missing SDK or failed install fails the survey.
+
+Each SDK contributes one entry per distinct public C function name reported as accepted or rejected. Multiple names for one C symbol count once. The survey excludes macro expressions, C++ templates, methods, hidden dependencies and declarations the installer skips silently. A name with at least one accepted signature counts as accepted. The total weights libraries by their number of names. This measures the selected headers on the current target. Runtime behavior requires separate link and execution checks.
+
 ## Coverage
 
 | Case | Behavior checked |
