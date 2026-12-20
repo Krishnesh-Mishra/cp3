@@ -137,7 +137,7 @@ function flatNullableString(s: string | null): string {
 }
 
 // Cached randomNumber for world:<id>, or -1 on miss/error. Never throws.
-export async function cacheGetWorld(id: i32): Promise<i32> {
+export async function cacheGetWorld(id: i32) {
   if (!(await ensureCacheClient())) return -1 as i32;
   try {
     const raw = await client.get(`world:${id}`);

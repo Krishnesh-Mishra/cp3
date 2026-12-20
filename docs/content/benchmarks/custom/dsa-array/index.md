@@ -12,6 +12,7 @@ Benchmark cases in the `dsa-array` category. See `../README.md`.
 - [buffer-copy](./05-buffer-copy.mdx)
 - [buffer-move](./12-buffer-move.mdx)
 - [file-big](./06-file-big.mdx)
+- [rolling-rank-window](./13-rolling-rank-window.mdx)
 - [small-array-churn](./07-small-array-churn.mdx)
 - [sort-big](./08-sort-big.mdx)
 - [sparse-array-growth](./09-sparse-array-growth.mdx)

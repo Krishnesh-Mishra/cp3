@@ -41,17 +41,17 @@
   ]
  },
  "totals": {
-  "total": 161,
-  "withResults": 153,
-  "counted": 149,
-  "firstCount": 29,
+  "total": 162,
+  "withResults": 154,
+  "counted": 150,
+  "firstCount": 30,
   "medianRank": 4,
   "medianDeficit": 1.69,
   "rankDist": [
-   29,
+   30,
    13,
-   24,
-   83
+   25,
+   82
   ],
   "strongest": [
    {
@@ -120,31 +120,31 @@
   "coverage": [
    {
     "lang": "cp3",
-    "count": 149
+    "count": 150
    },
    {
     "lang": "js",
-    "count": 149
+    "count": 150
    },
    {
     "lang": "go",
-    "count": 147
+    "count": 148
    },
    {
     "lang": "python",
-    "count": 142
+    "count": 143
    },
    {
     "lang": "cpp",
-    "count": 137
+    "count": 138
    },
    {
     "lang": "java",
-    "count": 128
+    "count": 129
    },
    {
     "lang": "rust",
-    "count": 112
+    "count": 113
    },
    {
     "lang": "goose",
@@ -175,18 +175,18 @@
     "count": 1
    }
   ],
-  "ramCounted": 145,
+  "ramCounted": 146,
   "lowestRssCount": 13,
   "medianCp3Rss": 11.04,
-  "medianRssRatio": 1.83,
+  "medianRssRatio": 1.8,
   "medianRssByLang": [
    {
     "lang": "cpp",
-    "medianRss": 5.91
+    "medianRss": 5.9
    },
    {
     "lang": "rust",
-    "medianRss": 6.6
+    "medianRss": 6.5
    },
    {
     "lang": "goose",
@@ -198,7 +198,7 @@
    },
    {
     "lang": "go",
-    "medianRss": 11.7
+    "medianRss": 11.6
    },
    {
     "lang": "rust-axum",
@@ -210,7 +210,7 @@
    },
    {
     "lang": "python",
-    "medianRss": 18.1
+    "medianRss": 17.75
    }
   ],
   "lowestRss": [
@@ -1029,16 +1029,6 @@
     "rssRatio": 1.96
    },
    {
-    "name": "health-server",
-    "url": "/benchmarks/custom/network/01-health-server/",
-    "category": "network",
-    "margin": null,
-    "deficit": 1.45,
-    "cp3Rss": 18.7,
-    "minOtherRss": 6.5,
-    "rssRatio": 2.88
-   },
-   {
     "name": "records",
     "url": "/benchmarks/custom/dsa-object/10-records/",
     "category": "dsa-object",
@@ -1429,6 +1419,16 @@
     "rssRatio": 4.87
    },
    {
+    "name": "health-server",
+    "url": "/benchmarks/custom/network/01-health-server/",
+    "category": "network",
+    "margin": null,
+    "deficit": 1.06,
+    "cp3Rss": 11.3,
+    "minOtherRss": 6.3,
+    "rssRatio": 1.79
+   },
+   {
     "name": "math-kernel",
     "url": "/benchmarks/custom/stdlib/11-math-kernel/",
     "category": "stdlib",
@@ -1619,6 +1619,16 @@
     "rssRatio": 0.17
    },
    {
+    "name": "rolling-rank-window",
+    "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+    "category": "dsa-array",
+    "margin": 1.46,
+    "deficit": null,
+    "cp3Rss": 5.5,
+    "minOtherRss": 3.9,
+    "rssRatio": 1.41
+   },
+   {
     "name": "async-fanout",
     "url": "/benchmarks/custom/compute/05-async-fanout/",
     "category": "compute",
@@ -1772,17 +1782,17 @@
  },
  "reports": {
   "home": {
-   "total": 161,
-   "withResults": 153,
-   "counted": 149,
-   "firstCount": 29,
+   "total": 162,
+   "withResults": 154,
+   "counted": 150,
+   "firstCount": 30,
    "medianRank": 4,
    "medianDeficit": 1.69,
    "rankDist": [
-    29,
+    30,
     13,
-    24,
-    83
+    25,
+    82
    ],
    "strongest": [
     {
@@ -1851,31 +1861,31 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 149
+     "count": 150
     },
     {
      "lang": "js",
-     "count": 149
+     "count": 150
     },
     {
      "lang": "go",
-     "count": 147
+     "count": 148
     },
     {
      "lang": "python",
-     "count": 142
+     "count": 143
     },
     {
      "lang": "cpp",
-     "count": 137
+     "count": 138
     },
     {
      "lang": "java",
-     "count": 128
+     "count": 129
     },
     {
      "lang": "rust",
-     "count": 112
+     "count": 113
     },
     {
      "lang": "goose",
@@ -1906,18 +1916,18 @@
      "count": 1
     }
    ],
-   "ramCounted": 145,
+   "ramCounted": 146,
    "lowestRssCount": 13,
    "medianCp3Rss": 11.04,
-   "medianRssRatio": 1.83,
+   "medianRssRatio": 1.8,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 5.91
+     "medianRss": 5.9
     },
     {
      "lang": "rust",
-     "medianRss": 6.6
+     "medianRss": 6.5
     },
     {
      "lang": "goose",
@@ -1929,7 +1939,7 @@
     },
     {
      "lang": "go",
-     "medianRss": 11.7
+     "medianRss": 11.6
     },
     {
      "lang": "rust-axum",
@@ -1941,7 +1951,7 @@
     },
     {
      "lang": "python",
-     "medianRss": 18.1
+     "medianRss": 17.75
     }
    ],
    "lowestRss": [
@@ -2760,16 +2770,6 @@
      "rssRatio": 1.96
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
-    },
-    {
      "name": "records",
      "url": "/benchmarks/custom/dsa-object/10-records/",
      "category": "dsa-object",
@@ -3160,6 +3160,16 @@
      "rssRatio": 4.87
     },
     {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
+    },
+    {
      "name": "math-kernel",
      "url": "/benchmarks/custom/stdlib/11-math-kernel/",
      "category": "stdlib",
@@ -3348,6 +3358,16 @@
      "cp3Rss": 35.6,
      "minOtherRss": 207.1,
      "rssRatio": 0.17
+    },
+    {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": 1.46,
+     "deficit": null,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
     },
     {
      "name": "async-fanout",
@@ -4198,16 +4218,16 @@
    ]
   },
   "memory": {
-   "total": 145,
-   "withResults": 145,
-   "counted": 145,
+   "total": 146,
+   "withResults": 146,
+   "counted": 146,
    "firstCount": 13,
    "medianRank": 4,
    "medianDeficit": 1.88,
    "rankDist": [
     13,
     13,
-    34,
+    35,
     85
    ],
    "strongest": [
@@ -4277,31 +4297,31 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 145
+     "count": 146
     },
     {
      "lang": "js",
-     "count": 144
+     "count": 145
     },
     {
      "lang": "go",
-     "count": 142
+     "count": 143
     },
     {
      "lang": "python",
-     "count": 140
+     "count": 141
     },
     {
      "lang": "cpp",
-     "count": 132
+     "count": 133
     },
     {
      "lang": "java",
-     "count": 123
+     "count": 124
     },
     {
      "lang": "rust",
-     "count": 107
+     "count": 108
     },
     {
      "lang": "goose",
@@ -4332,18 +4352,18 @@
      "count": 1
     }
    ],
-   "ramCounted": 145,
+   "ramCounted": 146,
    "lowestRssCount": 13,
    "medianCp3Rss": 11.04,
-   "medianRssRatio": 1.83,
+   "medianRssRatio": 1.8,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 5.91
+     "medianRss": 5.9
     },
     {
      "lang": "rust",
-     "medianRss": 6.7
+     "medianRss": 6.6
     },
     {
      "lang": "goose",
@@ -4355,7 +4375,7 @@
     },
     {
      "lang": "go",
-     "medianRss": 11.6
+     "medianRss": 11.5
     },
     {
      "lang": "rust-axum",
@@ -4363,11 +4383,11 @@
     },
     {
      "lang": "python",
-     "medianRss": 17.75
+     "medianRss": 17.4
     },
     {
      "lang": "java",
-     "medianRss": 52.4
+     "medianRss": 52.25
     }
    ],
    "lowestRss": [
@@ -4634,16 +4654,6 @@
      "cp3Rss": 34.6,
      "minOtherRss": 11.9,
      "rssRatio": 2.91
-    },
-    {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
-     "category": "network",
-     "margin": null,
-     "deficit": 2.88,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
     },
     {
      "name": "parse-numbers",
@@ -5186,6 +5196,16 @@
      "rssRatio": 1.79
     },
     {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.79,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
+    },
+    {
      "name": "hash-string-int",
      "url": "/benchmarks/custom/dsa-map/04-hash-string-int/",
      "category": "dsa-map",
@@ -5546,6 +5566,16 @@
      "rssRatio": 1.41
     },
     {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": null,
+     "deficit": 1.41,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
+    },
+    {
      "name": "scene",
      "url": "/benchmarks/custom/dsa-object/11-scene/",
      "category": "dsa-object",
@@ -5888,17 +5918,17 @@
    ]
   },
   "customHome": {
-   "total": 135,
-   "withResults": 127,
-   "counted": 124,
-   "firstCount": 27,
+   "total": 136,
+   "withResults": 128,
+   "counted": 125,
+   "firstCount": 28,
    "medianRank": 4,
    "medianDeficit": 1.65,
    "rankDist": [
-    27,
+    28,
     12,
-    20,
-    65
+    21,
+    64
    ],
    "strongest": [
     {
@@ -5967,31 +5997,31 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 124
+     "count": 125
     },
     {
      "lang": "js",
-     "count": 124
+     "count": 125
     },
     {
      "lang": "go",
-     "count": 123
+     "count": 124
     },
     {
      "lang": "java",
-     "count": 123
+     "count": 124
     },
     {
      "lang": "python",
-     "count": 123
+     "count": 124
     },
     {
      "lang": "cpp",
-     "count": 112
+     "count": 113
     },
     {
      "lang": "rust",
-     "count": 107
+     "count": 108
     },
     {
      "lang": "goose",
@@ -6006,18 +6036,18 @@
      "count": 1
     }
    ],
-   "ramCounted": 123,
+   "ramCounted": 124,
    "lowestRssCount": 13,
    "medianCp3Rss": 10.2,
-   "medianRssRatio": 1.59,
+   "medianRssRatio": 1.58,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 6.25
+     "medianRss": 6.2
     },
     {
      "lang": "rust",
-     "medianRss": 6.8
+     "medianRss": 6.75
     },
     {
      "lang": "goose",
@@ -6029,15 +6059,15 @@
     },
     {
      "lang": "go",
-     "medianRss": 12.1
+     "medianRss": 12.05
     },
     {
      "lang": "python",
-     "medianRss": 20.4
+     "medianRss": 20.2
     },
     {
      "lang": "java",
-     "medianRss": 52.25
+     "medianRss": 52.1
     },
     {
      "lang": "js",
@@ -6690,16 +6720,6 @@
      "rssRatio": 1.96
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
-    },
-    {
      "name": "records",
      "url": "/benchmarks/custom/dsa-object/10-records/",
      "category": "dsa-object",
@@ -7030,6 +7050,16 @@
      "rssRatio": 1.4
     },
     {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
+    },
+    {
      "name": "math-kernel",
      "url": "/benchmarks/custom/stdlib/11-math-kernel/",
      "category": "stdlib",
@@ -7208,6 +7238,16 @@
      "cp3Rss": 35.6,
      "minOtherRss": 207.1,
      "rssRatio": 0.17
+    },
+    {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": 1.46,
+     "deficit": null,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
     },
     {
      "name": "async-fanout",
@@ -8615,14 +8655,14 @@
    ]
   },
   "customDsa": {
-   "total": 56,
-   "withResults": 50,
-   "counted": 50,
-   "firstCount": 7,
+   "total": 57,
+   "withResults": 51,
+   "counted": 51,
+   "firstCount": 8,
    "medianRank": 4,
    "medianDeficit": 1.78,
    "rankDist": [
-    7,
+    8,
     3,
     8,
     32
@@ -8694,73 +8734,73 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "cpp",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "java",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "js",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "go",
-     "count": 49
+     "count": 50
     },
     {
      "lang": "python",
-     "count": 49
+     "count": 50
     },
     {
      "lang": "rust",
-     "count": 48
+     "count": 49
     },
     {
      "lang": "goose",
      "count": 30
     }
    ],
-   "ramCounted": 50,
+   "ramCounted": 51,
    "lowestRssCount": 3,
-   "medianCp3Rss": 12.95,
-   "medianRssRatio": 1.66,
+   "medianCp3Rss": 12.3,
+   "medianRssRatio": 1.62,
    "medianRssByLang": [
+    {
+     "lang": "rust",
+     "medianRss": 8
+    },
     {
      "lang": "goose",
      "medianRss": 8.6
     },
     {
-     "lang": "rust",
-     "medianRss": 8.65
-    },
-    {
      "lang": "cpp",
-     "medianRss": 9.15
+     "medianRss": 9
     },
     {
      "lang": "go",
-     "medianRss": 12.1
+     "medianRss": 12.05
     },
     {
      "lang": "cp3",
-     "medianRss": 12.95
+     "medianRss": 12.3
     },
     {
      "lang": "python",
-     "medianRss": 22.2
+     "medianRss": 21.4
     },
     {
      "lang": "java",
-     "medianRss": 51.25
+     "medianRss": 51.1
     },
     {
      "lang": "js",
-     "medianRss": 54.55
+     "medianRss": 53
     }
    ],
    "lowestRss": [
@@ -9299,6 +9339,16 @@
      "rssRatio": 0.61
     },
     {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": 1.46,
+     "deficit": null,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
+    },
+    {
      "name": "ordered-map-churn",
      "url": "/benchmarks/custom/dsa-map/06-ordered-map-churn/",
      "category": "dsa-map",
@@ -9340,8 +9390,8 @@
    "rankDist": [
     9,
     3,
-    3,
-    11
+    4,
+    10
    ],
    "strongest": [
     {
@@ -9452,7 +9502,7 @@
    "ramCounted": 25,
    "lowestRssCount": 3,
    "medianCp3Rss": 9.6,
-   "medianRssRatio": 1.96,
+   "medianRssRatio": 1.89,
    "medianRssByLang": [
     {
      "lang": "goose",
@@ -9673,16 +9723,6 @@
      "rssRatio": 1.96
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
-    },
-    {
      "name": "prompt-context-builder",
      "url": "/benchmarks/custom/stdlib/15-prompt-context-builder/",
      "category": "stdlib",
@@ -9701,6 +9741,16 @@
      "cp3Rss": 8,
      "minOtherRss": 3.3,
      "rssRatio": 2.42
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
     },
     {
      "name": "math-kernel",
@@ -12128,14 +12178,14 @@
    ]
   },
   "dsa-array": {
-   "total": 12,
-   "withResults": 11,
-   "counted": 11,
-   "firstCount": 1,
+   "total": 13,
+   "withResults": 12,
+   "counted": 12,
+   "firstCount": 2,
    "medianRank": 4,
    "medianDeficit": 1.49,
    "rankDist": [
-    1,
+    2,
     1,
     2,
     7
@@ -12150,6 +12200,16 @@
      "cp3Rss": 158.7,
      "minOtherRss": 261.2,
      "rssRatio": 0.61
+    },
+    {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": 1.46,
+     "deficit": null,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
     }
    ],
    "weakest": [
@@ -12187,41 +12247,41 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "cpp",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "go",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "java",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "js",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "python",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "rust",
-     "count": 11
+     "count": 12
     },
     {
      "lang": "goose",
      "count": 5
     }
    ],
-   "ramCounted": 11,
+   "ramCounted": 12,
    "lowestRssCount": 1,
-   "medianCp3Rss": 13.6,
-   "medianRssRatio": 1.55,
+   "medianCp3Rss": 11.85,
+   "medianRssRatio": 1.5,
    "medianRssByLang": [
     {
      "lang": "goose",
@@ -12229,31 +12289,31 @@
     },
     {
      "lang": "cpp",
-     "medianRss": 12.8
+     "medianRss": 9.65
     },
     {
      "lang": "rust",
-     "medianRss": 12.8
+     "medianRss": 10.3
     },
     {
      "lang": "cp3",
-     "medianRss": 13.6
+     "medianRss": 11.85
     },
     {
      "lang": "go",
-     "medianRss": 15.9
+     "medianRss": 15.55
     },
     {
      "lang": "python",
-     "medianRss": 23.2
+     "medianRss": 21.7
     },
     {
      "lang": "java",
-     "medianRss": 51.4
+     "medianRss": 50.1
     },
     {
      "lang": "js",
-     "medianRss": 58.2
+     "medianRss": 54.85
     }
    ],
    "lowestRss": [
@@ -12410,6 +12470,16 @@
      "cp3Rss": 158.7,
      "minOtherRss": 261.2,
      "rssRatio": 0.61
+    },
+    {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": 1.46,
+     "deficit": null,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
     }
    ]
   },
@@ -13646,13 +13716,13 @@
    "withResults": 7,
    "counted": 6,
    "firstCount": 2,
-   "medianRank": 3.5,
-   "medianDeficit": 1.88,
+   "medianRank": 3,
+   "medianDeficit": 1.69,
    "rankDist": [
     2,
     0,
-    1,
-    3
+    2,
+    2
    ],
    "strongest": [
     {
@@ -13702,10 +13772,10 @@
      "url": "/benchmarks/custom/network/01-health-server/",
      "category": "network",
      "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
+     "deficit": 1.06,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
     }
    ],
    "coverage": [
@@ -13748,12 +13818,12 @@
    ],
    "ramCounted": 6,
    "lowestRssCount": 1,
-   "medianCp3Rss": 18.7,
-   "medianRssRatio": 2.47,
+   "medianCp3Rss": 15.85,
+   "medianRssRatio": 1.96,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 6.6
+     "medianRss": 6.55
     },
     {
      "lang": "rust",
@@ -13761,19 +13831,19 @@
     },
     {
      "lang": "cp3",
-     "medianRss": 18.7
+     "medianRss": 15.85
     },
     {
      "lang": "python",
-     "medianRss": 24.95
+     "medianRss": 24.75
     },
     {
      "lang": "go",
-     "medianRss": 64.7
+     "medianRss": 64.55
     },
     {
      "lang": "js",
-     "medianRss": 74.65
+     "medianRss": 66.5
     },
     {
      "lang": "java",
@@ -13814,14 +13884,14 @@
      "rssRatio": 2.92
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
+     "name": "http-client-concurrent",
+     "url": "/benchmarks/custom/network/03-http-client-concurrent/",
      "category": "network",
      "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
+     "deficit": 3.24,
+     "cp3Rss": 13,
+     "minOtherRss": 6.3,
+     "rssRatio": 2.06
     }
    ],
    "casesTable": [
@@ -13850,10 +13920,10 @@
      "url": "/benchmarks/custom/network/01-health-server/",
      "category": "network",
      "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
+     "deficit": 1.06,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
     },
     {
      "name": "json-post-route",
@@ -14296,14 +14366,14 @@
  },
  "groups": {
   "dsa": {
-   "total": 56,
-   "withResults": 50,
-   "counted": 50,
-   "firstCount": 7,
+   "total": 57,
+   "withResults": 51,
+   "counted": 51,
+   "firstCount": 8,
    "medianRank": 4,
    "medianDeficit": 1.78,
    "rankDist": [
-    7,
+    8,
     3,
     8,
     32
@@ -14375,73 +14445,73 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "cpp",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "java",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "js",
-     "count": 50
+     "count": 51
     },
     {
      "lang": "go",
-     "count": 49
+     "count": 50
     },
     {
      "lang": "python",
-     "count": 49
+     "count": 50
     },
     {
      "lang": "rust",
-     "count": 48
+     "count": 49
     },
     {
      "lang": "goose",
      "count": 30
     }
    ],
-   "ramCounted": 50,
+   "ramCounted": 51,
    "lowestRssCount": 3,
-   "medianCp3Rss": 12.95,
-   "medianRssRatio": 1.66,
+   "medianCp3Rss": 12.3,
+   "medianRssRatio": 1.62,
    "medianRssByLang": [
+    {
+     "lang": "rust",
+     "medianRss": 8
+    },
     {
      "lang": "goose",
      "medianRss": 8.6
     },
     {
-     "lang": "rust",
-     "medianRss": 8.65
-    },
-    {
      "lang": "cpp",
-     "medianRss": 9.15
+     "medianRss": 9
     },
     {
      "lang": "go",
-     "medianRss": 12.1
+     "medianRss": 12.05
     },
     {
      "lang": "cp3",
-     "medianRss": 12.95
+     "medianRss": 12.3
     },
     {
      "lang": "python",
-     "medianRss": 22.2
+     "medianRss": 21.4
     },
     {
      "lang": "java",
-     "medianRss": 51.25
+     "medianRss": 51.1
     },
     {
      "lang": "js",
-     "medianRss": 54.55
+     "medianRss": 53
     }
    ],
    "lowestRss": [
@@ -14980,6 +15050,16 @@
      "rssRatio": 0.61
     },
     {
+     "name": "rolling-rank-window",
+     "url": "/benchmarks/custom/dsa-array/13-rolling-rank-window/",
+     "category": "dsa-array",
+     "margin": 1.46,
+     "deficit": null,
+     "cp3Rss": 5.5,
+     "minOtherRss": 3.9,
+     "rssRatio": 1.41
+    },
+    {
      "name": "ordered-map-churn",
      "url": "/benchmarks/custom/dsa-map/06-ordered-map-churn/",
      "category": "dsa-map",
@@ -15021,8 +15101,8 @@
    "rankDist": [
     9,
     3,
-    3,
-    11
+    4,
+    10
    ],
    "strongest": [
     {
@@ -15133,7 +15213,7 @@
    "ramCounted": 25,
    "lowestRssCount": 3,
    "medianCp3Rss": 9.6,
-   "medianRssRatio": 1.96,
+   "medianRssRatio": 1.89,
    "medianRssByLang": [
     {
      "lang": "goose",
@@ -15354,16 +15434,6 @@
      "rssRatio": 1.96
     },
     {
-     "name": "health-server",
-     "url": "/benchmarks/custom/network/01-health-server/",
-     "category": "network",
-     "margin": null,
-     "deficit": 1.45,
-     "cp3Rss": 18.7,
-     "minOtherRss": 6.5,
-     "rssRatio": 2.88
-    },
-    {
      "name": "prompt-context-builder",
      "url": "/benchmarks/custom/stdlib/15-prompt-context-builder/",
      "category": "stdlib",
@@ -15382,6 +15452,16 @@
      "cp3Rss": 8,
      "minOtherRss": 3.3,
      "rssRatio": 2.42
+    },
+    {
+     "name": "health-server",
+     "url": "/benchmarks/custom/network/01-health-server/",
+     "category": "network",
+     "margin": null,
+     "deficit": 1.06,
+     "cp3Rss": 11.3,
+     "minOtherRss": 6.3,
+     "rssRatio": 1.79
     },
     {
      "name": "math-kernel",

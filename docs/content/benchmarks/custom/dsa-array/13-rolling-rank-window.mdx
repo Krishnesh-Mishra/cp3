@@ -1,0 +1,47 @@
+---
+title: "rolling-rank-window"
+description: "Maintain a fixed 4,096-item signed score table. Each of 60,000 deterministic updates promotes the last score of a selected segment to its first position, or demotes the first..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Maintain a fixed 4,096-item signed score table. Each of 60,000 deterministic
+updates promotes the last score of a selected segment to its first position,
+or demotes the first score to last. A 3 to 259 item rotating window models
+in-place reordering of neighbouring ranking buckets; alternating direction
+makes both overlap orders observable. The score ranges include positives and
+negatives. Print a weighted trace of sampled post-update scores and a different
+weighted checksum over the entire final table. The independent Python deque
+oracle emits these two lines: `473258` and `-248792`.
+
+CP3 measures regular `i32[]` via `copyWithin`, not a typed Buffer. JavaScript
+uses ordinary Array.copyWithin, Python uses ordinary list slice assignment,
+and C++, Go, Rust, and Java use their standard overlap-safe native sequence moves.
+Representation and language startup differ; use same-toolchain CP3 before/after
+as the optimization decision. Run as a targeted custom case
+(`--only rolling-rank-window`); no network or large input files are needed.
+
+Correctness preflight on the initial Linux VM matched the independent oracle
+for C++, Java, JavaScript, and Python. Go requires the genuine Go compiler;
+ Rust requires rustc, and CP3 requires the pinned freshly built compiler. These three were not checked in that
+initial preflight. No timings are recorded here.
+
+## Results
+
+<CaseResults data={[{"lang":"cp3","kind":"baseline","x":null,"medianMs":28.16,"bestMs":27.15,"p95Ms":252.7,"cv":108.7,"rss":5.5,"binKiB":511},{"lang":"rust","kind":"slower","x":1.46,"medianMs":41.07,"bestMs":38.7,"p95Ms":418.9,"cv":145.5,"rss":4.9,"binKiB":860},{"lang":"go","kind":"slower","x":1.56,"medianMs":43.95,"bestMs":39.9,"p95Ms":463.6,"cv":148.3,"rss":6.2,"binKiB":1760},{"lang":"cpp","kind":"slower","x":5.03,"medianMs":141.6,"bestMs":99.54,"p95Ms":229.8,"cv":36.5,"rss":3.9,"binKiB":21},{"lang":"java","kind":"slower","x":12.06,"medianMs":339.7,"bestMs":323.8,"p95Ms":372.1,"cv":5.3,"rss":38.3,"binKiB":1},{"lang":"python","kind":"slower","x":27.49,"medianMs":774.1,"bestMs":481.7,"p95Ms":887.7,"cv":21.3,"rss":11.5},{"lang":"js","kind":"slower","x":59.41,"medianMs":1672.7,"bestMs":1637.1,"p95Ms":1958.5,"cv":7.6,"rss":38.4}]} />
+
+_Updated 2026-12-19T16:46:24 by `python benchmarks/custom/runner/run_benchmark.py --only dsa-array/rolling-rank-window --reps 5 --cp3c C:\Users\Krishnesh\dev\cp3\build\windows-release\bin\cp3c.exe --results build/scratch/desktop-patch-rolling-quiet-1219`._
+
+```text
+  * rolling-rank-window  expected = 473258
+-248792 | cross-language checksum | median/best/p95 ms; CV = variation %
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  cp3         28.16    27.15   252.7  108.7       baseline      5.5      511
+  rust        41.07    38.70   418.9  145.5   1.46x slower      4.9      860
+  go          43.95    39.90   463.6  148.3   1.56x slower      6.2     1760
+  cpp         141.6    99.54   229.8   36.5   5.03x slower      3.9       21
+  java        339.7    323.8   372.1    5.3  12.06x slower     38.3        1
+  python      774.1    481.7   887.7   21.3  27.49x slower     11.5        -
+  js         1672.7   1637.1  1958.5    7.6  59.41x slower     38.4        -
+    +  output verified: 7/7 match oracle '473258\n-248792'
+```

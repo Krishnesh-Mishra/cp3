@@ -17,9 +17,7 @@ app.get("/healthz", (req, res) => {
   res.text("ok");
 });
 
-app.listen(8080, () => {
-  console.log("Listening on port 8080");
-});`,
+app.listen(8080);`,
   },
   {
     id: 'rust', label: 'Rust', lang: 'rust', file: 'main.rs',
@@ -40,11 +38,9 @@ async fn main() {
     id: 'go', label: 'Go', lang: 'go', file: 'main.go',
     code: `package main
 import (
-    "runtime"
     "github.com/gin-gonic/gin"
 )
-func main() {
-    runtime.GOMAXPROCS(runtime.NumCPU())
+func main() { 
     app := gin.New()
     app.GET("/healthz", func(c *gin.Context) {
         c.String(200, "ok")
@@ -54,19 +50,15 @@ func main() {
   },
   {
     id: 'js', label: 'Node.js', lang: 'js', file: 'server.mjs',
-    code: `import cluster from "node:cluster";
-import os from "node:os";
-import express from "express";
+    code: `import express from "express";
 
-if (cluster.isPrimary) {
-  for (const cpu of os.cpus()) cluster.fork();
-} else {
-  const app = express();
-  app.get("/healthz", (req, res) => {
-    res.type("text/plain").send("ok");
-  });
-  app.listen(8080, "127.0.0.1");
-}`,
+const app = express();
+
+app.get("/healthz", (req, res) => {
+  res.type("text/plain").send("ok");
+});
+
+app.listen(8080, "127.0.0.1");`,
   },
 ];
 

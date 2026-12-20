@@ -10,6 +10,7 @@
     "05-buffer-copy.mdx",
     "12-buffer-move.mdx",
     "06-file-big.mdx",
+    "13-rolling-rank-window.mdx",
     "07-small-array-churn.mdx",
     "08-sort-big.mdx",
     "09-sparse-array-growth.mdx",

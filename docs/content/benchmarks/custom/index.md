@@ -5,7 +5,7 @@ description: "Custom benchmark cases grouped by category, with the latest record
 ## Categories
 
 - [Compute](./compute/index.md) — 41 cases
-- [DSA: array](./dsa-array/index.md) — 12 cases
+- [DSA: array](./dsa-array/index.md) — 13 cases
 - [DSA: map](./dsa-map/index.md) — 12 cases
 - [DSA: object](./dsa-object/index.md) — 13 cases
 - [DSA: string](./dsa-string/index.md) — 19 cases
