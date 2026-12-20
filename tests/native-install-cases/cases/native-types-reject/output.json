@@ -1,0 +1,6 @@
+{
+  "binding": "native_types",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["write_number", "swap_values", "wide_echo"] }
+}

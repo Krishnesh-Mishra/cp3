@@ -102,7 +102,10 @@ Type nativePointerCastType(const Type& type, Type element, const std::string& cp
 }
 
 bool acceptsNativeArrayView(const NativeParam& param, const Type& actual) {
-    if (!isNativePointerType(actual) || !nativePointerBounded(actual)) return false;
+    if (!isNativePointerType(actual)) return false;
+    if (param.kind == NativeParamKind::StringArray &&
+        actual.parts.front().isString() && nativePointerReadOnly(actual)) return true;
+    if (!nativePointerBounded(actual) && (!param.arrayParameter || param.arrayLength != 0)) return false;
     const auto& element = actual.parts.front();
     switch (param.kind) {
         case NativeParamKind::ByteBuffer:
@@ -178,6 +181,10 @@ std::string_view nativeTypedArrayName(const NativeParam& param) {
 }
 
 bool acceptsNativeHandle(const NativeParam& param, const Type& actual) {
+    if (param.kind == NativeParamKind::FileHandle && isNativeHandleType(actual)) {
+        const auto& cpp = nativeTypeCpp(actual.name, kNativeHandleTypePrefix);
+        return cpp == "FILE" || (cpp == "FILE const" && param.cppType.find("const") != std::string::npos);
+    }
     if ((isNativeClassType(actual) || isNativeRecordType(actual)) && isNativeHandleType(param.type) &&
         nativeTypeModule(param.type) == nativeTypeModule(actual)) {
         const auto cpp = nativeTypeCpp(actual.name, isNativeRecordType(actual) ? kNativeRecordTypePrefix : kNativeClassTypePrefix);

@@ -48,6 +48,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <memory>
 #include <string>
@@ -528,6 +529,10 @@ public:
     void fsyncSync() const;
     void datasyncSync() const;
     void closeSync() const;
+    // Compiler-facing C stdio interoperability. Borrowing is valid only while
+    // this handle is open; ownership transfer invalidates all CP3 aliases.
+    std::FILE* nativeFile() const;
+    std::FILE* nativeReleaseFile() const;
     ReadStream createReadStream() const;
     WriteStream createWriteStream() const;
 

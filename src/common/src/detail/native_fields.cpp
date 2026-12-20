@@ -61,6 +61,8 @@ bool stringArrayField(const JsonValue& obj, std::string_view key,
 NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "callback") return NativeParamKind::Callback;
     if (name == "cstr") return NativeParamKind::CStr;
+    if (name == "wideCStr") return NativeParamKind::WideCStr;
+    if (name == "fileHandle") return NativeParamKind::FileHandle;
     if (name == "byteBuffer") return NativeParamKind::ByteBuffer;
     if (name == "mutableByteBuffer") return NativeParamKind::MutableByteBuffer;
     if (name == "recordPointer") return NativeParamKind::RecordPointer;
@@ -131,6 +133,7 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
     if (kind == "undefined") { out = Type::undefined(); return true; }
     if (kind == "void") { out = Type::voidType(); return true; }
     if (kind == "unknown") { out = Type::unknown(); return true; }
+    if (kind == "fileHandle") { out = Type::named(TypeKind::Object, "$fs:FileHandle"); return true; }
     if (kind == "buffer") { out = Type(TypeKind::Class, "Buffer"); return true; }
     if (kind == "pointer") {
         const auto* elem = node.find("elem");
@@ -140,7 +143,8 @@ bool readNativeType(const JsonValue& node, const std::string& id, Type& out,
         if (!stringField(node, "cpp", cpp) || cpp.empty() || elem == nullptr ||
             !readNativeType(*elem, id, element, err) ||
             !(element.isNative() || element.isNumber() || element.isBoolean() ||
-              isNativePointerType(element) || isNativeHandleType(element))) {
+              isNativePointerType(element) || isNativeHandleType(element) || isNativeEnumType(element) ||
+              (element.isString() && cpp == "const char* const"))) {
             err.message = "a native pointer needs a C pointee and a supported element type";
             return false;
         }
@@ -234,7 +238,21 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
                       out.kind == NativeParamKind::MutableByteBuffer ||
                       out.kind == NativeParamKind::NumberArray ||
                       out.kind == NativeParamKind::MutableInt32Array;
-    if (pair != (out.cppArgCount == 2)) {
+    boolFlag(node, "arrayParameter", out.arrayParameter);
+    double arrayLength = 0;
+    if (numberField(node, "arrayLength", arrayLength)) {
+        if (!out.arrayParameter || arrayLength < 1 || arrayLength > 9007199254740991.0 ||
+            static_cast<double>(static_cast<std::size_t>(arrayLength)) != arrayLength) {
+            err.message = "a native array parameter has an invalid minimum length";
+            return false;
+        }
+        out.arrayLength = static_cast<std::size_t>(arrayLength);
+    }
+    if (out.arrayParameter && (!pair || out.cppArgCount != 1)) {
+        err.message = "a native array parameter needs one pointer argument";
+        return false;
+    }
+    if (!out.arrayParameter && pair != (out.cppArgCount == 2)) {
         err.message = "parameter '" + out.name + "' records cppArgCount " +
                       std::to_string(out.cppArgCount) +
                       ", but a " + (pair ? "pointer-and-length" : "single-value") +
@@ -244,6 +262,11 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     stringField(node, "cppType", out.cppType);
     stringField(node, "cppPointer", out.cppPointer);
     stringField(node, "cppLength", out.cppLength);
+    boolFlag(node, "consumesFile", out.consumesFile);
+    if (out.consumesFile && out.kind != NativeParamKind::FileHandle) {
+        err.message = "a file ownership transfer needs a FileHandle parameter";
+        return false;
+    }
     if (const auto* conversions = node.find("implicitFrom")) {
         if (!conversions->isArray() || !(isNativeClassType(out.type) || isNativeRecordType(out.type))) {
             err.message = "native object conversions require an object parameter and a type list";
@@ -311,6 +334,7 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     }
     stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "returnsCStr", out.returnsCStr);
+    boolFlag(node, "returnsWideCStr", out.returnsWideCStr);
     boolFlag(node, "isStatic", out.isStatic);
     boolFlag(node, "isConst", out.isConst);
     boolFlag(node, "returnsReference", out.returnsReference);
@@ -336,11 +360,14 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     boolFlag(node, "releasesBuffer", out.releasesBuffer);
     boolFlag(node, "variadic", out.variadic);
     stringField(node, "queuedCallbackStopCpp", out.queuedCallbackStopCpp);
+    boolFlag(node, "preserveOutputStatus", out.preserveOutputStatus);
     if (const auto* outputs = node.find("outputs")) {
-        if (!outputs->isArray() || outputs->items.size() < 2 || out.variadic || out.scalarOutput ||
+        const bool statusType = isNativeInteger(out.returnType) || isNativeEnumType(out.returnType);
+        if (!outputs->isArray() || outputs->items.size() < (out.preserveOutputStatus ? 1u : 2u) || out.variadic || out.scalarOutput ||
             !out.pointerLengthType.empty() || out.copiesByteResult || out.returnsCStr ||
             out.handleOutputZeroSuccess || out.handleOutputVoid || !out.queuedCallbackStopCpp.empty() ||
-            !(out.returnType.isVoid() || (out.scalarOutputZeroSuccess && out.returnType == Type::native("i32")))) {
+            !(out.preserveOutputStatus ? statusType && !out.scalarOutputZeroSuccess :
+              out.returnType.isVoid() || (out.scalarOutputZeroSuccess && out.returnType == Type::native("i32")))) {
             err.message = "a native function has inconsistent multiple-output metadata";
             return false;
         }
@@ -353,7 +380,9 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
                 !numberField(item, "cppIndex", index) || index < 0 || index > 65535 ||
                 static_cast<double>(static_cast<std::size_t>(index)) != index || !type ||
                 !readNativeType(*type, id, output.type, err) ||
-                !(output.type.isNative() || output.type.isNumber() || output.type.isBoolean())) {
+                !(out.preserveOutputStatus
+                      ? (isNativeHandleType(output.type) || output.type.isString()) && output.name != "status"
+                      : output.type.isNative() || output.type.isNumber() || output.type.isBoolean())) {
                 err.message = "a native function has a malformed output slot";
                 return false;
             }
@@ -364,6 +393,10 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
             }
             out.outputs.push_back(std::move(output));
         }
+    }
+    if (out.preserveOutputStatus && out.outputs.empty()) {
+        err.message = "a native status result needs at least one output slot";
+        return false;
     }
     if ((out.handleOutputZeroSuccess || out.handleOutputVoid) &&
         (out.scalarOutput || out.returnsCStr || !isNativeHandleType(out.returnType))) {

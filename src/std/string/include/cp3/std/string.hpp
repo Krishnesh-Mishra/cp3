@@ -752,6 +752,55 @@ inline void appendUtf8(std::string& out, std::uint32_t cp) {
 
 }  // namespace detail
 
+// Unicode-wide C strings use the target's wchar_t width. Convert directly
+// between the final string buffers, with the same malformed-sequence
+// replacement behavior as the ordinary CP3 string codecs.
+inline std::wstring nativeWideText(const std::string& input) {
+    std::wstring out;
+    out.reserve(input.size());
+    for (std::size_t i = 0; i < input.size();) {
+        std::size_t consumed = 0;
+        const auto width = detail::utf8Sequence(input, i, consumed);
+        auto scalar = width == 0 ? std::uint32_t{0xfffd} : detail::decodeUtf8(input, i);
+        i += consumed;
+        if constexpr (sizeof(wchar_t) == 2) {
+            if (scalar >= 0x10000u) {
+                scalar -= 0x10000u;
+                out.push_back(static_cast<wchar_t>(0xd800u + (scalar >> 10)));
+                out.push_back(static_cast<wchar_t>(0xdc00u + (scalar & 0x3ffu)));
+                continue;
+            }
+        }
+        out.push_back(static_cast<wchar_t>(scalar));
+    }
+    return out;
+}
+
+template <class Unit>
+std::string nativeWideString(const Unit* input) {
+    static_assert(sizeof(Unit) == 2 || sizeof(Unit) == 4);
+    std::string out;
+    if (input == nullptr) return out;
+    while (*input) {
+        auto scalar = static_cast<std::make_unsigned_t<Unit>>(*input++);
+        std::uint32_t codePoint = scalar;
+        if constexpr (sizeof(Unit) == 2) {
+            if (scalar >= 0xd800u && scalar <= 0xdbffu) {
+                const auto next = static_cast<std::make_unsigned_t<Unit>>(*input);
+                if (next >= 0xdc00u && next <= 0xdfffu) {
+                    ++input;
+                    codePoint = 0x10000u + ((std::uint32_t(scalar) - 0xd800u) << 10) +
+                                (std::uint32_t(next) - 0xdc00u);
+                }
+            }
+        }
+        if ((codePoint >= 0xd800u && codePoint <= 0xdfffu) || codePoint > 0x10ffffu)
+            codePoint = 0xfffd;
+        detail::appendUtf8(out, codePoint);
+    }
+    return out;
+}
+
 // `s.codePointAt(i)`: the Unicode scalar value of the code point at code-
 // point position `i` (the unit `charAt` counts - NOT JS's UTF-16 code
 // units). An out-of-range, non-integer or non-finite position returns NaN,

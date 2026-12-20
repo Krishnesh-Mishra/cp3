@@ -161,6 +161,7 @@ bool prepareBinding(const InstallContext& ctx,
     bind.source = sdk.source;
     bind.clangArgs = sdk.clangArgs;
     bind.pointerArguments = options.pointerArguments;
+    bind.handleOutputs = options.handleOutputs;
     bind.longDoubleAsF64 = options.longDoubleAsF64;
 
     out.result = native::bindHeaders(lib, bind);

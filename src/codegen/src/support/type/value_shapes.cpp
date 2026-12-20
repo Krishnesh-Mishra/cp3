@@ -22,6 +22,7 @@
 // shape identically across an import graph.
 // =============================================================================
 #include "cp3/host/native_types.hpp"
+#include "cp3/host/native_bindings.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -219,6 +220,12 @@ bool parseObjectLabel(const std::string& label, std::vector<ObjectField>& out) {
             case Shape::Function:
             case Shape::Listener:
                 break;
+            case Shape::ClassRef:
+                if (!isNativeHandleType(fieldType)) return false;
+                break;
+            case Shape::Enum:
+                if (!isNativeEnumType(fieldType)) return false;
+                break;
             default:
                 return false;
         }
@@ -263,6 +270,13 @@ std::unordered_set<std::string>& excludedLabels() {
 // alternative it currently holds.
 std::string fieldTextExpr(const ObjectField& f) {
     const std::string member = mapIdent(f.name);
+    if (isNativeHandleType(f.type)) {
+        return "(" + member + " ? std::string(\"[NativeHandle]\") : std::string(\"null\"))";
+    }
+    if (isNativeEnumType(f.type)) {
+        return "std::to_string(static_cast<std::underlying_type_t<decltype(" + member +
+               ")>>(" + member + "))";
+    }
     const CppInfo ci = classify(f.type);
     switch (ci.shape) {
         case Shape::Object:

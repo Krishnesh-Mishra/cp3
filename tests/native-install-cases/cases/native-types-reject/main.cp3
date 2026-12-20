@@ -1,0 +1,4 @@
+import native "native_types" as sdk;
+sdk.write_number("result.txt", 42);
+sdk.swap_values(Buffer.alloc(8));
+sdk.wide_echo(9);

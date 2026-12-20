@@ -1,0 +1,7 @@
+{
+  "binding": "native_types",
+  "handleOutputs": ["device_allocate:devPtr"],
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": ".abcd.\nnative array is shorter than its declared minimum length\n5,3,7 15\nnative array is shorter than its declared minimum length\nहिंदी 🌱 0\none two 0 0\n84\n1 -1\n0 device\n2 0\nclosed\n42\n"
+}

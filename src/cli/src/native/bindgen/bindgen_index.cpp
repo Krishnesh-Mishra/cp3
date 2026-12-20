@@ -48,6 +48,7 @@ std::string parameterText(const NativeModule& module, const NativeParam& param) 
 std::string returnText(const NativeModule& module, const NativeFunction& fn) {
     if (fn.outputs.empty()) return cp3TypeText(module, fn.returnType);
     std::string out = "{ ";
+    if (fn.preserveOutputStatus) out += "status: " + cp3TypeText(module, fn.returnType) + "; ";
     for (const auto& output : fn.outputs) {
         out += output.name + ": " + cp3TypeText(module, output.type) + "; ";
     }

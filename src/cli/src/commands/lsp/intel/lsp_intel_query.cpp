@@ -1959,6 +1959,7 @@ std::string nativeFunctionLabel(const AnalyzedDocument& document, const NativeFu
     if (fn.variadic) label += fn.params.size() == skip ? "...args: unknown[]" : ", ...args: unknown[]";
     if (!fn.outputs.empty()) {
         label += "): { ";
+        if (fn.preserveOutputStatus) label += "status: " + nativeHoverTypeText(document, fn.returnType) + "; ";
         for (const auto& output : fn.outputs) {
             label += output.name + ": " + nativeHoverTypeText(document, output.type) + "; ";
         }

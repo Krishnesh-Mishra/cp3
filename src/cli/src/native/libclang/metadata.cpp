@@ -45,6 +45,8 @@ std::string typeJson(const Type& t) {
             }
             return out + "]}";
         }
+        case TypeKind::Object:
+            return t.name == "$fs:FileHandle" ? "{\"kind\": \"fileHandle\"}" : "{\"kind\": \"unknown\"}";
         case TypeKind::F64: return "{\"kind\": \"number\"}";
         case TypeKind::String: return "{\"kind\": \"string\"}";
         case TypeKind::Boolean: return "{\"kind\": \"boolean\"}";
@@ -91,6 +93,8 @@ std::string paramKindName(NativeParamKind kind) {
     switch (kind) {
         case NativeParamKind::Callback: return "callback";
         case NativeParamKind::CStr: return "cstr";
+        case NativeParamKind::WideCStr: return "wideCStr";
+        case NativeParamKind::FileHandle: return "fileHandle";
         case NativeParamKind::MutableByteBuffer: return "mutableByteBuffer";
         case NativeParamKind::RecordPointer: return "recordPointer";
         case NativeParamKind::ByteBuffer: return "byteBuffer";
@@ -125,6 +129,7 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     out += inner + "\"returnType\": " + typeJson(fn.returnType) + ",\n";
     out += inner + "\"returnsCStr\": " +
            (fn.returnsCStr ? "true" : "false") + ",\n";
+    if (fn.returnsWideCStr) out += inner + "\"returnsWideCStr\": true,\n";
     if (fn.functionTemplate) out += inner + "\"functionTemplate\": true,\n";
     if (!fn.templateParameters.empty()) {
         out += inner + "\"templateParameters\": [";
@@ -153,6 +158,7 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     if (!fn.pointerLengthType.empty()) {
         out += inner + "\"pointerLengthType\": " + jsonQuote(fn.pointerLengthType) + ",\n";
     }
+    if (fn.preserveOutputStatus) out += inner + "\"preserveOutputStatus\": true,\n";
     if (!fn.outputs.empty()) {
         out += inner + "\"outputs\": [";
         for (std::size_t i = 0; i < fn.outputs.size(); ++i) {
@@ -201,6 +207,11 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
                    typeJson(p.type) + ", \"cppType\": " + jsonQuote(p.cppType) +
                    ", \"cppPointer\": " + jsonQuote(p.cppPointer) +
                    ", \"cppArgCount\": " + std::to_string(p.cppArgCount);
+            if (p.arrayParameter) {
+                out += ", \"arrayParameter\": true";
+                if (p.arrayLength != 0) out += ", \"arrayLength\": " + std::to_string(p.arrayLength);
+            }
+            if (p.consumesFile) out += ", \"consumesFile\": true";
             if (!p.cppLength.empty()) out += ", \"cppLength\": " + jsonQuote(p.cppLength);
             if (p.hasDefault) out += ", \"hasDefault\": true";
             if (!p.implicitFrom.empty()) {

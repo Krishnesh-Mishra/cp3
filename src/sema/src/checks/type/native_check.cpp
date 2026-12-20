@@ -45,9 +45,11 @@ std::string nativeConversionHint(const NativeParam& param) {
         case NativeParamKind::CStr:
             return " (the C++ parameter is a `const char*`)";
         case NativeParamKind::ByteBuffer:
-            return " (the C++ parameter is a byte pointer plus a length)";
+            return param.arrayParameter ? " (the C parameter is a byte array)"
+                                        : " (the C parameter is a byte pointer plus a length)";
         case NativeParamKind::NumberArray:
-            return " (the C++ parameter is a number pointer plus a length)";
+            return param.arrayParameter ? " (the C parameter is a numeric array)"
+                                        : " (the C parameter is a number pointer plus a length)";
         case NativeParamKind::MutableInt32Array:
             return " (the C parameter needs an i32[] or Int32Array and supplies the element count)";
         default:
@@ -183,10 +185,10 @@ void Analyzer::checkNativeArgument(const NativeFunction& fn,
     if (!typedArray.empty() && site.type.kind == TypeKind::Class && site.type.name == typedArray) return;
     if (acceptsNativeArrayView(param, site.type)) return;
     if (site.type.isNull() && (isNativePointerType(param.type) || isNativeHandleType(param.type) ||
-                              param.kind == NativeParamKind::RecordPointer)) return;
+                              param.kind == NativeParamKind::RecordPointer || param.kind == NativeParamKind::FileHandle)) return;
     if (isNativePointerType(param.type) && !nativePointerBounded(param.type)) {
         const auto& element = param.type.parts.front();
-        if ((element.isNative() || element.isNumber() || element.isBoolean()) &&
+        if ((element.isNative() || element.isNumber() || element.isBoolean() || isNativeEnumType(element)) &&
             wouldAccept(site.type, element, false)) return;
     }
     if (isNativePointerType(param.type) && isNativePointerType(site.type)) {
@@ -313,7 +315,8 @@ void Analyzer::checkNativeCall(const CallExpr& call, const NativeFunction& fn, s
 Type Analyzer::nativeCallResult(const NativeFunction& fn) {
     if (fn.outputs.empty()) return fn.returnType;
     std::vector<Field> fields;
-    fields.reserve(fn.outputs.size());
+    fields.reserve(fn.outputs.size() + (fn.preserveOutputStatus ? 1 : 0));
+    if (fn.preserveOutputStatus) fields.push_back({"status", fn.returnType});
     for (const auto& output : fn.outputs) fields.push_back({output.name, output.type});
     return makeObjectType(std::move(fields), false, false, {});
 }

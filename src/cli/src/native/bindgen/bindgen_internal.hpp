@@ -42,6 +42,9 @@ struct MappedType {
     bool ok = false;
     bool rawPointer = false;
     bool returnsCStr = false;
+    bool returnsWideCStr = false;
+    bool arrayParameter = false;
+    std::size_t arrayLength = 0;
     bool returnsReference = false;
     bool returnsSmartPointer = false;
     Type type;

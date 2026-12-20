@@ -53,6 +53,8 @@ enum class NativeParamKind {
     CppSharedPointer,
     CppReference,
     PointerArguments,
+    WideCStr,     // const wchar_t* -> cp3 UTF-8 string
+    FileHandle,   // borrowed std/fs FILE*
 };
 
 struct NativeField {
@@ -82,6 +84,10 @@ struct NativeParam {
     // Source objects accepted by a public one-argument converting constructor.
     std::vector<Type> implicitFrom;
     bool hasDefault = false;
+    // A C array parameter decays to one pointer, with an optional known minimum.
+    bool arrayParameter = false;
+    std::size_t arrayLength = 0;
+    bool consumesFile = false;
 };
 
 struct NativeUnionCase {
@@ -109,6 +115,7 @@ struct NativeFunction {
     std::vector<NativeParam> params;
     Type returnType;
     bool returnsCStr = false;
+    bool returnsWideCStr = false;
     bool scalarOutput = false;
     // C storage type for the hidden scalar output. Older bindings imply int.
     std::string scalarOutputType;
@@ -137,6 +144,8 @@ struct NativeFunction {
     // The C spelling of a hidden length output for a borrowed pointer result.
     std::string pointerLengthType;
     std::vector<NativeOutput> outputs;
+    // The original return status is included alongside explicitly named output slots.
+    bool preserveOutputStatus = false;
     std::vector<NativeFunction> overloads;
     std::size_t requiredArgs() const;
 };

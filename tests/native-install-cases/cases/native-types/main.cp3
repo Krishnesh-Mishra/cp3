@@ -1,0 +1,42 @@
+import native "native_types" as sdk;
+import console from "std/console";
+import fs from "std/fs";
+
+const bytes = Buffer.from("......");
+sdk.write_bytes(bytes.subarray(1, 5));
+console.log(bytes.toString());
+try {
+    sdk.write_bytes(Buffer.alloc(3));
+} catch (err) {
+    console.log(err.message);
+}
+const samples: i32[] = [3, 5, 7];
+sdk.swap_values(samples);
+console.log(samples.join(","), sdk.read_values(samples, samples.length));
+try {
+    const short: i32[] = [3];
+    sdk.swap_values(short);
+} catch (err) {
+    console.log(err.message);
+}
+console.log(sdk.wide_echo("हिंदी 🌱"), sdk.wide_null().length);
+const labels = sdk.get_labels();
+console.log(labels[0], labels[1], labels[2].length, sdk.check_labels(labels));
+const allocation = sdk.device_allocate(1024);
+if (allocation.status === sdk.DeviceStatus.DeviceSuccess) {
+    console.log(sdk.device_read(allocation.devPtr));
+}
+const failed = sdk.device_allocate(0);
+console.log(sdk.device_status_code(failed.status), sdk.device_read(failed.devPtr));
+const name = sdk.device_name(0);
+console.log(name.status, name.name);
+const file = fs.openSync("result.txt", "w");
+const alias = file;
+console.log(sdk.write_number(file, 42), sdk.take_file(alias));
+try {
+    sdk.write_number(file, 0);
+} catch (err) {
+    console.log("closed");
+}
+await file.close();
+console.log(fs.readFileSync("result.txt"));

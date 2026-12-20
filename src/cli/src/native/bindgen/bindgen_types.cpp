@@ -193,10 +193,31 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
         }
         case CXType_ConstantArray:
         case CXType_IncompleteArray:
-        case CXType_VariableArray:
-            mapped.reason = "array types are not supported by value; use a "
-                            "pointer parameter followed by its length";
+        case CXType_VariableArray: {
+            if (!parameter) break;
+            const auto element = lib_.clang_getArrayElementType(type);
+            const auto canonical = lib_.clang_getCanonicalType(element);
+            if (lib_.clang_isVolatileQualifiedType(canonical)) break;
+            const auto item = mapType(element, false);
+            if (!item.ok || !(item.type.isNative() || item.type.isNumber() ||
+                              item.type.isBoolean()) || item.returnsCStr) break;
+            // vector<bool> has no contiguous bool storage.
+            if (item.type.isBoolean()) break;
+            const bool readOnly = lib_.clang_isConstQualifiedType(canonical);
+            const bool byte = canonical.kind == CXType_Char_S || canonical.kind == CXType_Char_U ||
+                              canonical.kind == CXType_SChar || canonical.kind == CXType_UChar;
+            mapped.ok = true;
+            mapped.arrayParameter = true;
+            const auto length = lib_.clang_getArraySize(type);
+            if (length > 0) mapped.arrayLength = static_cast<std::size_t>(length);
+            mapped.kind = byte ? (readOnly ? NativeParamKind::ByteBuffer : NativeParamKind::MutableByteBuffer)
+                               : NativeParamKind::NumberArray;
+            mapped.type = byte ? Type::named(TypeKind::Class, "Buffer") : Type::array(item.type);
+            mapped.cppType = typeSpelling(element) + "*";
+            // Clang spells const-qualified typedefs faithfully.
+            mapped.cppPointer = mapped.cppType;
             return mapped;
+        }
         case CXType_FunctionProto:
         case CXType_FunctionNoProto:
             mapped.reason = "function pointer types are not supported";
@@ -206,6 +227,8 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
                             "' is outside the beta-one native map";
             return mapped;
     }
+    mapped.reason = "unsupported native C array element type or non-parameter array";
+    return mapped;
 }
 
 MappedType Binder::mapPointer(CXType type, bool parameter) const {
@@ -256,6 +279,49 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
         mapped.cppType = spelling;
         return mapped;
     }
+    // Preserve the distinction between the CRT's FILE typedef and its
+    // platform-specific private record tag.
+    const auto pointeeName = typeSpelling(pointee);
+    const auto hasName = [&](std::string_view name) {
+        return pointeeName == name || pointeeName == std::string("const ") + std::string(name);
+    };
+    if (!lib_.clang_isVolatileQualifiedType(canonical) &&
+        (hasName("FILE") || hasName("std::FILE") || hasName("::FILE"))) {
+        mapped.ok = true;
+        mapped.type = parameter ? Type::named(TypeKind::Object, "$fs:FileHandle")
+                                : nativeHandleType(module_.id, readOnly ? "FILE const" : "FILE");
+        mapped.kind = parameter ? NativeParamKind::FileHandle : NativeParamKind::Value;
+        mapped.cppType = spelling;
+        return mapped;
+    }
+    const bool wideChar = canonical.kind == CXType_WChar || hasName("wchar_t");
+    if (wideChar && readOnly && !lib_.clang_isVolatileQualifiedType(canonical)) {
+        mapped.ok = true;
+        mapped.type = Type::string();
+        mapped.kind = NativeParamKind::WideCStr;
+        mapped.returnsWideCStr = !parameter;
+        mapped.cppType = spelling;
+        mapped.cppPointer = spelling;
+        return mapped;
+    }
+    if (wideChar && !lib_.clang_isVolatileQualifiedType(canonical)) {
+        const auto width = lib_.clang_Type_getSizeOf(canonical);
+        if (width == 2 || width == 4) {
+            mapped.ok = true;
+            mapped.type = nativePointerType(Type::native(width == 2 ? "u16" : "u32"), "wchar_t", false);
+            mapped.cppType = spelling;
+            return mapped;
+        }
+    }
+    if (canonical.kind == CXType_Enum && !lib_.clang_isVolatileQualifiedType(canonical)) {
+        const auto element = mapRecord(canonical);
+        if (element.ok) {
+            mapped.ok = true;
+            mapped.type = nativePointerType(element.type, element.cppType + (readOnly ? " const" : ""), false);
+            mapped.cppType = spelling;
+            return mapped;
+        }
+    }
     // A plain `const char*` is a string. `signed char` / `unsigned char`
     // (and the `int8_t` / `uint8_t` typedefs) are byte buffers when they are
     // followed by a length parameter.
@@ -292,6 +358,12 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     if (canonical.kind == CXType_Pointer && !lib_.clang_isVolatileQualifiedType(canonical)) {
         const auto element = mapPointer(canonical, false);
+        if (element.ok && element.returnsCStr && readOnly) {
+            mapped.ok = true;
+            mapped.type = nativePointerType(Type::string(), "const char* const", false);
+            mapped.cppType = spelling;
+            return mapped;
+        }
         if (element.ok && (isNativeHandleType(element.type) || isNativePointerType(element.type))) {
             mapped.ok = true;
             std::string cpp = typeSpelling(canonical);
@@ -353,14 +425,14 @@ MappedType Binder::mapCallback(CXType pointer, bool adaptArguments) const {
                            type.type.kind == TypeKind::Boolean || isNativeEnumType(type.type));
     };
     const auto result = mapType(lib_.clang_getResultType(signature), false);
-    if (result.returnsReference) return {};
+    if (result.returnsReference || result.returnsWideCStr) return {};
     if (!scalar(result) && !(result.ok && (result.type.isVoid() || isNativeHandleType(result.type) ||
         (!adaptArguments && (result.type.isString() || isNativePointerType(result.type)))))) return {};
     const int count = lib_.clang_getNumArgTypes(signature);
     std::vector<Type> params;
     for (int i = 0; i < count; ++i) {
         const auto param = mapType(lib_.clang_getArgType(signature, i), false);
-        if (param.returnsReference) return {};
+        if (param.returnsReference || param.returnsWideCStr) return {};
         if (!scalar(param) && !(param.ok && (isNativeHandleType(param.type) || param.type.isString() ||
             isNativePointerType(param.type)))) return {};
         params.push_back(param.type);
@@ -579,12 +651,13 @@ MappedType Binder::mapBuiltin(CXType type) const {
 }
 
 Type mappedTypeOf(const MappedType& mapped) {
-    if (mapped.returnsCStr) return Type::string();
+    if (mapped.returnsCStr || mapped.returnsWideCStr) return Type::string();
     return mapped.type;
 }
 
 std::string cp3TypeText(const NativeModule& module, const Type& type) {
     if (isNativeCallbackSubscriptionType(type)) return "NativeCallbackSubscription";
+    if (type.kind == TypeKind::Object && type.name == "$fs:FileHandle") return "FileHandle";
     switch (type.kind) {
         case TypeKind::F64: return "f64";
         case TypeKind::String: return "string";

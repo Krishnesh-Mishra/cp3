@@ -42,7 +42,7 @@ bool takesCharPointer(const std::string& cppType) {
 // Is this parameter read twice (a pointer and its length)? Then its argument
 // must be evaluated once.
 bool readTwice(const NativeParam& param) {
-    if (param.cppArgCount < 2) return false;
+    if (param.cppArgCount < 2 && !param.arrayLength) return false;
     return param.kind == NativeParamKind::ByteBuffer ||
            param.kind == NativeParamKind::MutableByteBuffer ||
            param.kind == NativeParamKind::NumberArray ||
@@ -149,6 +149,10 @@ std::string Generator::nativeResultText(const NativeFunction& fn,
                ">([&]() -> ::" + cpp + " { return " + call + "; })";
     }
     if (fn.returnsCStr) return "::cp3::runtime::nativeString(" + call + ")";
+    if (fn.returnsWideCStr) {
+        needsString_ = true;
+        return "::cp3::runtime::strings::nativeWideString(" + call + ")";
+    }
     if (fn.returnType.kind == TypeKind::Array && fn.returnType.parts.size() == 1) {
         return "::cp3::runtime::nativeSequenceResult<" + classify(fn.returnType.parts.front()).cpp +
                ">(" + call + ")";
@@ -448,7 +452,8 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         const bool typedView = !typedArray.empty() && actual.kind == TypeKind::Class && actual.name == typedArray;
         const bool borrowedView = acceptsNativeArrayView(param, actual);
         const bool scalarPointer = isNativePointerType(param.type) && !isNativePointerType(actual) && !actual.isNull() &&
-            (param.type.parts.front().isNative() || param.type.parts.front().isNumber() || param.type.parts.front().isBoolean());
+            (param.type.parts.front().isNative() || param.type.parts.front().isNumber() || param.type.parts.front().isBoolean() ||
+             isNativeEnumType(param.type.parts.front()));
         Type genericParam = concrete;
         if (expandedTemplate) {
             genericParam = param.type;
@@ -495,6 +500,21 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
             case NativeParamKind::CStr:
                 if (takesCharPointer(param.cppType)) value = "(" + value + ").c_str()";
                 break;
+            case NativeParamKind::WideCStr: {
+                // Keep transcoded code units alive until the native call returns.
+                const auto temp = nativeTempName(i) + "_wide";
+                needsString_ = true;
+                prologue += "auto " + temp + " = ::cp3::runtime::strings::nativeWideText(" + value + "); ";
+                value = "reinterpret_cast<" + param.cppPointer + ">(" + temp + ".c_str())";
+                break;
+            }
+            case NativeParamKind::FileHandle:
+                if (actual.isNull()) value = "nullptr";
+                else if (!isNativeHandleType(actual)) {
+                    needsFs_ = true;
+                    value = "(" + value + (param.consumesFile ? ").nativeReleaseFile()" : ").nativeFile()");
+                }
+                break;
             case NativeParamKind::HandleArray: {
                 const auto slots = nativeTempName(i) + "_handles";
                 const auto element = classify(param.type.parts.front()).cpp;
@@ -509,6 +529,10 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 break;
             }
             case NativeParamKind::StringArray: {
+                if (borrowedView) {
+                    value = "(" + value + ").data()";
+                    break;
+                }
                 const auto strings = nativeTempName(i) + "_strings";
                 const auto pointers = nativeTempName(i) + "_pointers";
                 // Another argument expression can mutate the CP3 array. Own
@@ -536,27 +560,41 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                 const bool writable = param.kind == NativeParamKind::MutableByteBuffer;
                 const std::string pointer = param.cppPointer.empty()
                     ? "const unsigned char*" : param.cppPointer;
-                if (borrowedView) {
-                    args.push_back("reinterpret_cast<" + pointer + ">((" + value + ").data())");
-                    value = "::cp3::runtime::nativeLength<" +
-                            (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
-                            ">((" + value + ").size())";
-                    break;
+                const std::string data = "reinterpret_cast<" + pointer + ">((" + value +
+                    (borrowedView ? ").data())" : writable ? ").nativeWritableData())" : ").nativeReadData())");
+                const std::string size = "(" + value + ").size()";
+                if (param.arrayParameter) {
+                    if (param.arrayLength != 0) prologue += "::cp3::runtime::nativeRequireArraySize(" + size + ", " +
+                        std::to_string(param.arrayLength) + "); ";
+                    value = data;
+                } else {
+                    args.push_back(data);
+                    if (borrowedView) {
+                        value = "::cp3::runtime::nativeLength<" +
+                                (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
+                                ">(" + size + ")";
+                    } else {
+                        value = "(" + value + ")" + (param.cppLength.empty() ? ".size()"
+                            : ".nativeSize<" + param.cppLength + ">()");
+                    }
                 }
-                args.push_back("reinterpret_cast<" + pointer + ">((" + value +
-                               (writable ? ").nativeWritableData())" : ").nativeReadData())"));
-                value = "(" + value + ")" + (param.cppLength.empty() ? ".size()"
-                    : ".nativeSize<" + param.cppLength + ">()");
-                needsBuffer_ = true;
+                if (!borrowedView) needsBuffer_ = true;
                 break;
             }
             case NativeParamKind::NumberArray:
             case NativeParamKind::MutableInt32Array: {
                 if (borrowedView) {
-                    args.push_back("(" + value + ").data()");
-                    value = "::cp3::runtime::nativeLength<" +
-                            (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
-                            ">((" + value + ").size())";
+                    const auto size = "(" + value + ").size()";
+                    if (param.arrayParameter) {
+                        if (param.arrayLength != 0) prologue += "::cp3::runtime::nativeRequireArraySize(" + size + ", " +
+                            std::to_string(param.arrayLength) + "); ";
+                        value = "(" + value + ").data()";
+                    } else {
+                        args.push_back("(" + value + ").data()");
+                        value = "::cp3::runtime::nativeLength<" +
+                                (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
+                                ">(" + size + ")";
+                    }
                     break;
                 }
                 const auto temp = nativeTempName(i) + "_view";
@@ -572,10 +610,16 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                     prologue += "::cp3::runtime::NativeNumberArray<" + pointer + ", " +
                                 element + "> " + temp + "(" + value + "); ";
                 }
-                args.push_back(temp + ".data()");
-                value = "::cp3::runtime::nativeLength<" +
-                        (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
-                        ">(" + temp + ".size())";
+                if (param.arrayParameter) {
+                    if (param.arrayLength != 0) prologue += "::cp3::runtime::nativeRequireArraySize(" + temp +
+                        ".size(), " + std::to_string(param.arrayLength) + "); ";
+                    value = temp + ".data()";
+                } else {
+                    args.push_back(temp + ".data()");
+                    value = "::cp3::runtime::nativeLength<" +
+                            (param.cppLength.empty() ? "std::size_t" : param.cppLength) +
+                            ">(" + temp + ".size())";
+                }
                 break;
             }
             case NativeParamKind::RecordPointer:
@@ -711,14 +755,21 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
         if (!objectShapeOf(effectiveType(c), result, fields)) return {};
         std::vector<std::string> values;
         for (const auto& field : fields) {
+            if (fn->preserveOutputStatus && field.name == "status") {
+                values.push_back("static_cast<" + field.cpp + ">(cp3_status)");
+                continue;
+            }
             const auto slot = std::find_if(fn->outputs.begin(), fn->outputs.end(),
                 [&](const NativeOutput& output) { return output.name == field.name; });
             if (slot == fn->outputs.end()) return {};
             const auto index = static_cast<std::size_t>(slot - fn->outputs.begin());
-            values.push_back("static_cast<" + field.cpp + ">(" + outputSlots[index] + ")");
+            values.push_back(slot->type.isString()
+                ? "::cp3::runtime::nativeString(" + outputSlots[index] + ")"
+                : "static_cast<" + field.cpp + ">(" + outputSlots[index] + ")");
         }
         std::string body = prologue;
-        if (fn->scalarOutputZeroSuccess) body += "const int cp3_status = ";
+        if (fn->preserveOutputStatus) body += "const auto cp3_status = ";
+        else if (fn->scalarOutputZeroSuccess) body += "const int cp3_status = ";
         body += call + "; " + callbackChecks;
         if (fn->scalarOutputZeroSuccess) {
             body += "if (cp3_status != 0) throw ::cp3::TypeError("

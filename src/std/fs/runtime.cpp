@@ -2028,6 +2028,18 @@ void FileHandle::closeSync() const {
     }
 }
 
+std::FILE* FileHandle::nativeFile() const {
+    return requireHandle(impl_, "nativeFile")->fp;
+}
+
+std::FILE* FileHandle::nativeReleaseFile() const {
+    auto impl = requireHandle(impl_, "nativeReleaseFile");
+    auto* file = impl->fp;
+    impl->fp = nullptr;
+    impl->closed = true;
+    return file;
+}
+
 ReadStream FileHandle::createReadStream() const {
     auto impl = requireHandle(impl_, "createReadStream");
     auto stream = std::make_shared<detail::ReadStreamImpl>(impl->path, 0);

@@ -571,6 +571,10 @@ private:
     Pointer pointer_ = nullptr;
 };
 
+inline void nativeRequireArraySize(std::size_t actual, std::size_t minimum) {
+    if (actual < minimum) throw RangeError("native array is shorter than its declared minimum length");
+}
+
 // Borrowed storage remains owned by the SDK. A bounded view adds a checked
 // length without copying or extending the native allocation's lifetime.
 template <class Native, class Element, bool Bounded>
@@ -614,7 +618,11 @@ public:
     std::size_t size() const requires Bounded { return length_; }
 
     template <class Index>
-    Element read(Index index) const { return static_cast<Element>(at(index)); }
+    Element read(Index index) const {
+        if constexpr (std::is_same_v<Element, std::string> &&
+                      std::is_convertible_v<Native, const char*>) return nativeString(at(index));
+        else return static_cast<Element>(at(index));
+    }
 
     template <class Index>
     Element write(Index index, Element value) const requires (!std::is_const_v<Native>) {

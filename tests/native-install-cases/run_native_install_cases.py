@@ -31,6 +31,7 @@ HEADERS = {
     "general_union": "general_union.h",
     "guarded": "guarded.h",
     "layout": "layout.h",
+    "native_types": "native_types.h",
     "pointer_contracts": "pointer_contracts.h",
     "queued_callbacks": "queued_callbacks.h",
     "templates": "templates.hpp",
@@ -98,6 +99,8 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
         argv += ["--long-double-as-f64"]
     for pointer_args in spec.get("pointerArgs", []):
         argv += ["--pointer-args", pointer_args]
+    for handle_output in spec.get("handleOutputs", []):
+        argv += ["--handle-output", handle_output]
     install_target = spec.get("installTarget", target)
     if install_target:
         argv += ["--target", install_target]

@@ -837,6 +837,23 @@ BindResult bindHeaders(const LibClang& lib, const BindRequest& request) {
             return result;
         }
     }
+    for (const auto& selection : request.handleOutputs) {
+        const auto split = selection.rfind(':');
+        const auto functionName = selection.substr(0, split);
+        const auto parameterName = cp3SafeIdent(selection.substr(split + 1));
+        const bool bound = std::any_of(result.module.functions.begin(), result.module.functions.end(),
+            [&](const NativeFunction& fn) {
+                return fn.cppName == functionName && fn.preserveOutputStatus &&
+                    std::any_of(fn.outputs.begin(), fn.outputs.end(), [&](const NativeOutput& output) {
+                        return output.name == parameterName;
+                    });
+            });
+        if (!bound) {
+            result.error = "--handle-output " + selection +
+                           " does not name a bound free function's writable pointer output";
+            return result;
+        }
+    }
     result.ok = true;
     return result;
 }
