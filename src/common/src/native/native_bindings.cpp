@@ -137,7 +137,9 @@ Type nativePointerCastType(const Type& type, Type element, const std::string& cp
 bool acceptsNativeArrayView(const NativeParam& param, const Type& actual) {
     if (!isNativePointerType(actual)) return false;
     if (param.kind == NativeParamKind::StringArray &&
-        actual.parts.front().isString() && nativePointerReadOnly(actual)) return true;
+        actual.parts.front().isString() && nativePointerReadOnly(actual)) {
+        return !param.arrayLength || nativePointerBounded(actual);
+    }
     if (!nativePointerBounded(actual) && (!param.arrayParameter || param.arrayLength != 0)) return false;
     const auto& element = actual.parts.front();
     switch (param.kind) {

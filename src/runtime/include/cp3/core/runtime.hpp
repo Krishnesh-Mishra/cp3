@@ -30,6 +30,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <initializer_list>
@@ -711,6 +712,100 @@ void initNativeArray(Native (&target)[Size], const Array<E>& source) {
     if (source->size() != Size) throw RangeError("native array field initializer has the wrong length");
     for (std::size_t i = 0; i < Size; ++i) target[i] = static_cast<Native>((*source)[i]);
 }
+
+// Temporary C arguments must survive later argument evaluation and reentrant
+// calls. Reserve a bounded amount of stack space for common short lists.
+template <class T, std::size_t Inline>
+class NativeCallStorage {
+public:
+    explicit NativeCallStorage(std::size_t size)
+        : overflow_(size > Inline ? new T[size] : nullptr) {}
+    T* data() noexcept { return overflow_ ? overflow_.get() : local_.data(); }
+private:
+    std::array<T, Inline> local_;
+    std::unique_ptr<T[]> overflow_;
+};
+
+template <class T>
+class NativeHandleTable {
+public:
+    template <class E>
+    explicit NativeHandleTable(const Array<E>& source, std::size_t minimum)
+        : slots_(source->size()), empty_(source->empty()) {
+        nativeRequireArraySize(source->size(), minimum);
+        if (!empty_) std::copy(source->begin(), source->end(), slots_.data());
+    }
+    T* data() noexcept { return empty_ ? nullptr : slots_.data(); }
+private:
+    NativeCallStorage<T, 16> slots_;
+    bool empty_;
+};
+
+// Store one snapshot of the text in contiguous storage. A pointer into
+// the source array could dangle if another argument changes that array.
+template <class Strings>
+class NativeStringTable {
+    static std::size_t byteCount(const Strings& strings, std::size_t minimum) {
+        nativeRequireArraySize(strings.size(), minimum);
+        std::size_t bytes = 0;
+        for (const auto& s : strings) {
+            if (s.size() >= (std::numeric_limits<std::size_t>::max)() - bytes)
+                throw RangeError("native string list is too large");
+            bytes += s.size() + 1;
+        }
+        return bytes;
+    }
+public:
+    NativeStringTable(const Strings& strings, std::size_t minimum)
+        : bytes_(byteCount(strings, minimum)), slots_(strings.size()), empty_(strings.empty()) {
+        auto* dst = bytes_.data();
+        auto** slot = slots_.data();
+        for (const auto& s : strings) {
+            *slot++ = dst;
+            std::memcpy(dst, s.c_str(), s.size() + 1);
+            dst += s.size() + 1;
+        }
+    }
+    NativeStringTable(const NativeStringTable&) = delete;
+    NativeStringTable& operator=(const NativeStringTable&) = delete;
+    const char* const* data() noexcept { return empty_ ? nullptr : slots_.data(); }
+private:
+    NativeCallStorage<char, 256> bytes_;
+    NativeCallStorage<const char*, 16> slots_;
+    bool empty_;
+};
+
+// CP3 holds record references. C needs adjacent records, and writable
+// elements must update the original objects even if the list changes.
+template <class Pointer>
+class NativeRecordArray {
+    using Record = std::remove_pointer_t<Pointer>;
+    using T = std::remove_const_t<Record>;
+    static constexpr bool writable = !std::is_const_v<Record>;
+    static constexpr std::size_t slots = sizeof(T) <= 64 ? 8 : 512 / sizeof(T);
+    static_assert(std::is_trivially_copyable_v<T>);
+public:
+    explicit NativeRecordArray(const Array<std::shared_ptr<T>>& source, std::size_t minimum)
+        : count_(source->size()), records_(count_), owners_(writable ? count_ : 0) {
+        nativeRequireArraySize(count_, minimum);
+        for (std::size_t i = 0; i < count_; ++i) {
+            const auto& item = (*source)[i];
+            if (!item) throw TypeError("native record array element is null");
+            records_.data()[i] = *item;
+            if constexpr (writable) owners_.data()[i] = item;
+        }
+    }
+    ~NativeRecordArray() {
+        if constexpr (writable) {
+            for (std::size_t i = 0; i < count_; ++i) *owners_.data()[i] = records_.data()[i];
+        }
+    }
+    Pointer data() noexcept { return count_ ? records_.data() : nullptr; }
+private:
+    std::size_t count_;
+    NativeCallStorage<T, slots> records_;
+    NativeCallStorage<std::shared_ptr<T>, writable ? 8 : 0> owners_;
+};
 
 // A CP3 array and a C array may have equal-width but distinct element types
 // (for example long and int on Windows). Only alias storage for identical

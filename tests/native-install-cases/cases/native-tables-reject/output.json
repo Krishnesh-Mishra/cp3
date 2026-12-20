@@ -1,0 +1,6 @@
+{
+  "binding": "native_types",
+  "mode": "check",
+  "exitCode": 1,
+  "error": { "contains": ["adjust_samples", "sample_handles", "label_count"] }
+}

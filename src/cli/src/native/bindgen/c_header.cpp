@@ -203,7 +203,7 @@ bool prepareFacadeFunction(const LibClang& lib, const NativeModule& module,
                            NativeFunction& fn, const Prototype& prototype) {
     std::size_t index = 0;
     for (NativeParam& param : fn.params) {
-        if (param.kind == NativeParamKind::BufferRecord) return false;
+        if (param.kind == NativeParamKind::BufferRecord || param.kind == NativeParamKind::RecordArray) return false;
         const std::size_t count = !fn.bufferRetentionGroup.empty() && !fn.releasesBuffer
                                       ? 2 : param.cppArgCount;
         if (index >= prototype.arguments.size() || count > prototype.arguments.size() - index) {

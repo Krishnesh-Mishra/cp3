@@ -73,6 +73,7 @@ NativeParamKind paramKindFrom(const std::string& name) {
     if (name == "bufferRecord") return NativeParamKind::BufferRecord;
     if (name == "stringArray") return NativeParamKind::StringArray;
     if (name == "handleArray") return NativeParamKind::HandleArray;
+    if (name == "recordArray") return NativeParamKind::RecordArray;
     if (name == "cppSequence") return NativeParamKind::CppSequence;
     if (name == "cppSharedPointer") return NativeParamKind::CppSharedPointer;
     if (name == "cppReference") return NativeParamKind::CppReference;
@@ -255,7 +256,9 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
         }
         out.arrayLength = static_cast<std::size_t>(arrayLength);
     }
-    if (out.arrayParameter && (!pair || out.cppArgCount != 1)) {
+    const bool table = out.kind == NativeParamKind::HandleArray || out.kind == NativeParamKind::StringArray ||
+                       out.kind == NativeParamKind::RecordArray;
+    if (out.arrayParameter && (!(pair || table) || out.cppArgCount != 1)) {
         err.message = "a native array parameter needs one pointer argument";
         return false;
     }
@@ -268,6 +271,13 @@ bool readNativeParam(const JsonValue& node, const std::string& id,
     }
     stringField(node, "cppType", out.cppType);
     stringField(node, "cppPointer", out.cppPointer);
+    if (out.kind == NativeParamKind::RecordArray &&
+        (!out.arrayParameter || out.cppPointer.empty() || out.type.kind != TypeKind::Array ||
+         out.type.parts.size() != 1 ||
+         !(isNativeRecordType(out.type.parts.front()) || isNativeClassType(out.type.parts.front())))) {
+        err.message = "a native record array needs an owned record element and a pointer type";
+        return false;
+    }
     stringField(node, "cppLength", out.cppLength);
     boolFlag(node, "consumesFile", out.consumesFile);
     if (out.consumesFile && out.kind != NativeParamKind::FileHandle) {

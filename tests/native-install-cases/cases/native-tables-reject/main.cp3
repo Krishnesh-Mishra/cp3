@@ -1,0 +1,5 @@
+import native "native_types" as sdk;
+const names: string[] = ["first", "second"];
+sdk.adjust_samples(names);
+sdk.sample_handles(names);
+sdk.label_count([sdk.Sample({ x: 0, y: 0 })]);

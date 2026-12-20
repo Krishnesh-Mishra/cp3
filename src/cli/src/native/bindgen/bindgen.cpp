@@ -530,6 +530,7 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
             bool valid = true;
             bool hasField = false;
             bool flexible = false;
+            bool opaqueFields = false;
         } check{this, lib_.clang_getCursorType(cursor), recordKind == CXCursor_UnionDecl};
         lib_.clang_visitChildren(
             cursor,
@@ -557,16 +558,22 @@ void Binder::collectClass(CXCursor cursor, const std::vector<std::string>& ns) {
                                        type.type.kind == TypeKind::Function;
                 record.hasField = true;
                 record.flexible |= field.kind == CXType_IncompleteArray;
+                // Pointer-bearing records can still be copied as complete values
+                // from SDK factories without exposing borrowed fields as setters.
+                const bool opaque = field.kind == CXType_Pointer &&
+                    (type.returnsCStr || isNativeHandleType(type.type));
+                record.opaqueFields |= opaque;
                 if (binder.cursorSpelling(child).empty() ||
                     binder.lib_.clang_isConstQualifiedType(field) ||
                     binder.lib_.clang_isVolatileQualifiedType(field) ||
                     (access != CX_CXXPublic && access != CX_CXXInvalidAccessSpecifier) ||
-                    !type.ok || !(scalar || (!record.isUnion && aggregate))) {
+                    !type.ok || !(scalar || (!record.isUnion && (aggregate || opaque)))) {
                     record.valid = false;
                 }
                 return CXChildVisit_Continue;
             }, &check);
-        decl.model.plainRecord = check.valid && check.hasField;
+        decl.arrayElement = check.valid && check.hasField && !check.flexible;
+        decl.model.plainRecord = check.valid && check.hasField && !check.opaqueFields;
         decl.model.unionRecord = decl.model.plainRecord && check.isUnion;
         decl.model.flexibleRecord = decl.model.plainRecord && check.flexible;
         if (decl.model.flexibleRecord) {

@@ -1,0 +1,46 @@
+import native "native_types" as sdk;
+import console from "std/console";
+
+const first = sdk.Sample({ x: 1, y: 2 });
+const second = sdk.Sample({ x: 3, y: 4 });
+const items = [first, second];
+console.log(sdk.sum_samples(items, items.length));
+sdk.adjust_samples(items);
+console.log(first.x, second.y, sdk.sum_samples([first, second], 2));
+try {
+    sdk.adjust_samples([first]);
+} catch (err) {
+    console.log(err.message);
+}
+for (let i: i32 = 0; i < 20; i++) {
+    items.push(sdk.Sample({ x: i, y: 0 }));
+}
+sdk.adjust_samples(items);
+console.log(first.x, second.y, sdk.sum_samples(items, items.length));
+
+const named = [sdk.make_named(21)];
+sdk.set_named(named);
+console.log(sdk.read_named(named));
+const statuses = [sdk.DeviceFailure, sdk.DeviceSuccess, sdk.DeviceFailure];
+console.log(sdk.status_count(statuses, statuses.length));
+
+const labels: string[] = ["hello", "there"];
+console.log(sdk.label_count(labels), sdk.label_count(["hi", "there"]));
+try {
+    sdk.label_count(["short"]);
+} catch (err) {
+    console.log(err.message);
+}
+const handles = [sdk.sample_handle(), sdk.sample_handle()];
+console.log(sdk.sample_handles(handles));
+for (let j: i32 = 0; j < 20; j++) {
+    labels.push("a long label beyond short string storage");
+    handles.push(sdk.sample_handle());
+}
+console.log(sdk.last_label(labels, labels.length), sdk.sample_handles(handles));
+try {
+    const short = [sdk.sample_handle()];
+    sdk.sample_handles(short);
+} catch (err) {
+    console.log(err.message);
+}

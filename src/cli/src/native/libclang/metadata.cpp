@@ -104,6 +104,7 @@ std::string paramKindName(NativeParamKind kind) {
         case NativeParamKind::BufferRecord: return "bufferRecord";
         case NativeParamKind::StringArray: return "stringArray";
         case NativeParamKind::HandleArray: return "handleArray";
+        case NativeParamKind::RecordArray: return "recordArray";
         case NativeParamKind::CppSequence: return "cppSequence";
         case NativeParamKind::CppSharedPointer: return "cppSharedPointer";
         case NativeParamKind::CppReference: return "cppReference";

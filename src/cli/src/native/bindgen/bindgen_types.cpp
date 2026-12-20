@@ -199,21 +199,32 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
             const auto canonical = lib_.clang_getCanonicalType(element);
             if (lib_.clang_isVolatileQualifiedType(canonical)) break;
             const auto item = mapType(element, false);
-            if (!item.ok || !(item.type.isNative() || item.type.isNumber() ||
-                              item.type.isBoolean()) || item.returnsCStr) break;
-            // vector<bool> has no contiguous bool storage.
-            if (item.type.isBoolean()) break;
+            if (!item.ok) break;
             const bool readOnly = lib_.clang_isConstQualifiedType(canonical);
+            if (canonical.kind == CXType_Record) {
+                const auto cpp = qualifiedName(lib_.clang_getTypeDeclaration(canonical));
+                const auto found = classIndex_.find(cpp);
+                if (found == classIndex_.end() || !classes_[found->second].arrayElement) break;
+                mapped.kind = NativeParamKind::RecordArray;
+                mapped.cppType = (readOnly ? "const ::" : "::") + cpp + "*";
+            } else if (isNativeHandleType(item.type) && readOnly) {
+                mapped.kind = NativeParamKind::HandleArray;
+            } else if (item.returnsCStr && readOnly) {
+                mapped.kind = NativeParamKind::StringArray;
+            } else if (item.type.isNative() || item.type.isNumber() || isNativeEnumType(item.type)) {
+                mapped.kind = NativeParamKind::NumberArray;
+            } else {
+                break;
+            }
             const bool byte = canonical.kind == CXType_Char_S || canonical.kind == CXType_Char_U ||
                               canonical.kind == CXType_SChar || canonical.kind == CXType_UChar;
             mapped.ok = true;
             mapped.arrayParameter = true;
             const auto length = lib_.clang_getArraySize(type);
             if (length > 0) mapped.arrayLength = static_cast<std::size_t>(length);
-            mapped.kind = byte ? (readOnly ? NativeParamKind::ByteBuffer : NativeParamKind::MutableByteBuffer)
-                               : NativeParamKind::NumberArray;
+            if (byte) mapped.kind = readOnly ? NativeParamKind::ByteBuffer : NativeParamKind::MutableByteBuffer;
             mapped.type = byte ? Type::named(TypeKind::Class, "Buffer") : Type::array(item.type);
-            mapped.cppType = typeSpelling(element) + "*";
+            if (mapped.cppType.empty()) mapped.cppType = typeSpelling(element) + "*";
             // Clang spells const-qualified typedefs faithfully.
             mapped.cppPointer = mapped.cppType;
             return mapped;

@@ -460,6 +460,10 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                     prologue += (strings ? "const char*" : elementCpp) + " " + table + "[] = {" +
                         joinStrings(values, ", ") + "}; ";
                 }
+                if (values.size() < param.arrayLength) {
+                    prologue += "::cp3::runtime::nativeRequireArraySize(" + std::to_string(values.size()) +
+                                ", " + std::to_string(param.arrayLength) + "); ";
+                }
                 args.push_back(values.empty() ? "nullptr" : table);
                 continue;
             }
@@ -548,34 +552,54 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m) {
                     value = "(" + value + (param.consumesFile ? ").nativeReleaseFile()" : ").nativeFile()");
                 }
                 break;
+            case NativeParamKind::RecordArray: {
+                const auto table = nativeTempName(i) + "_records";
+                prologue += "::cp3::runtime::NativeRecordArray<" + param.cppPointer + "> " + table +
+                            "(" + value + ", " + std::to_string(param.arrayLength) + "); ";
+                value = table + ".data()";
+                break;
+            }
             case NativeParamKind::HandleArray: {
                 const auto slots = nativeTempName(i) + "_handles";
                 const auto element = classify(param.type.parts.front()).cpp;
                 if (arg->kind == NodeKind::ArrayLiteral && actual == param.type) {
                     prologue += "const auto " + slots + " = " + value + "; ";
+                    if (param.arrayLength) prologue += "::cp3::runtime::nativeRequireArraySize(" + slots +
+                        "->size(), " + std::to_string(param.arrayLength) + "); ";
                     value = slots + "->data()";
                     break;
                 }
-                prologue += "const auto " + slots + " = [&] { auto cp3_array = " + value +
-                            "; return std::vector<" + element + ">(cp3_array->begin(), cp3_array->end()); }(); ";
+                prologue += "::cp3::runtime::NativeHandleTable<" + element + "> " + slots +
+                            "(" + value + ", " + std::to_string(param.arrayLength) + "); ";
                 value = slots + ".data()";
                 break;
             }
             case NativeParamKind::StringArray: {
                 if (borrowedView) {
+                    if (param.arrayLength) {
+                        const auto view = nativeTempName(i) + "_strings";
+                        prologue += "const auto " + view + " = " + value +
+                            "; ::cp3::runtime::nativeRequireArraySize(" + view + ".size(), " +
+                            std::to_string(param.arrayLength) + "); ";
+                        value = view;
+                    }
                     value = "(" + value + ").data()";
                     break;
                 }
                 const auto strings = nativeTempName(i) + "_strings";
                 const auto pointers = nativeTempName(i) + "_pointers";
-                // Another argument expression can mutate the CP3 array. Own
-                // the argument's text independently until the C call returns.
-                const bool fresh = arg->kind == NodeKind::ArrayLiteral;
-                prologue += "const auto " + strings + " = " + (fresh ? "(" : "*(") + value + "); " +
-                            "std::vector<const char*> " + pointers + "; " +
-                            pointers + ".reserve(" + strings + (fresh ? "->" : ".") + "size()); " +
-                            "for (const auto& cp3_string : " + (fresh ? "*" : "") + strings + ") " +
-                            pointers + ".push_back(cp3_string.c_str()); ";
+                if (arg->kind == NodeKind::ArrayLiteral) {
+                    prologue += "const auto " + strings + " = " + value + "; ";
+                    if (param.arrayLength) prologue += "::cp3::runtime::nativeRequireArraySize(" + strings +
+                        "->size(), " + std::to_string(param.arrayLength) + "); ";
+                    prologue += "std::vector<const char*> " + pointers + "; " +
+                                pointers + ".reserve(" + strings + "->size()); " +
+                                "for (const auto& cp3_string : *" + strings + ") " +
+                                pointers + ".push_back(cp3_string.c_str()); ";
+                } else {
+                    prologue += "::cp3::runtime::NativeStringTable " + pointers +
+                        "(*(" + value + "), " + std::to_string(param.arrayLength) + "); ";
+                }
                 value = pointers + ".data()";
                 break;
             }

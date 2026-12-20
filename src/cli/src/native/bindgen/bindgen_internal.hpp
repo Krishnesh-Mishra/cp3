@@ -29,6 +29,7 @@ struct ClassDecl {
     NativeBoundClass model;
     bool rejected = false;
     bool canOwn = false;
+    bool arrayElement = false;
 };
 
 struct EnumDecl {

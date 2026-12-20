@@ -50,6 +50,7 @@ enum class NativeParamKind {
     BufferRecord,
     StringArray,
     HandleArray,
+    RecordArray,  // contiguous call-scoped copies of owned C records
     CppSequence,
     CppSharedPointer,
     CppReference,
