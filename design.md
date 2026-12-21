@@ -775,3 +775,86 @@ Update the package CLI, compiler module resolver, type and symbol identities, in
 | Legacy lock, archive and SDK | Supported packages migrate or load with documented compatibility behavior. |
 
 The architecture establishes package ownership, scoped resolution, reproducibility and multi-target SDK distribution. Native linker/loader integration, migration details and the supported platform matrix require implementation and verification against the actual compiler and real SDKs before release.
+
+---
+
+# CP3 standard JSON design
+
+**Status** — Agreed scope for a future implementation. Examples show proposed syntax. Details marked open still need a decision.
+
+## Keep CP3 statically typed
+
+When the shape is known, keep using `JSON.parse<T>(text)`. It checks the whole input against `T` before returning. When the shape is unknown, omitting the type argument gives one fixed type, `JSON.Value`. Parsing still checks the entire JSON syntax. Only the application-specific shape check moves to the point of extraction.
+
+```ts
+import JSON from "std/json";
+
+const data = JSON.parse('{"users":[{"age":22}]}');
+const field = data.users[0].age;             // JSON.Value
+const same = data["users"][0]["age"];        // JSON.Value
+const age = field.as<i32>();                 // i32
+const next = age + 1;                        // valid
+const invalid: i32 = field;                  // compile-time error
+const invalidSum = field + 1;                // compile-time error
+```
+
+A JSON value represents an object, array, string, number, boolean or null. It cannot hold arbitrary CP3 values, call arbitrary methods or implicitly convert to a concrete type. No language-wide `any` or change to ordinary member checking is required.
+
+Dot access on `JSON.Value` is shorthand for a literal key. Brackets also handle computed keys, array indexes and keys like `"first.name"`. Brackets always refer to data, including keys named `"as"` or `"tryAs"`. Only declared methods can be called.
+
+- `as<T>()` checks the selected value using the same rules as typed parsing. A mismatch throws a catchable error. The string `"22"` does not satisfy `i32`.
+- `tryAs<T>()` performs the same check and returns an optional result on mismatch. It can also check a whole subtree against an interface.
+- A misspelled key on a JSON value can escape compile-time detection. On a typed interface the compiler still catches it. Prefer typed parsing for known contracts.
+
+**Open** — Decide how missing keys, invalid indexes and traversal through a scalar behave. An absent key must remain distinguishable from JSON null. If lookup throws before `tryAs` runs, that method alone cannot make a chain safe. Also settle how optional extraction represents a successful nullable result.
+
+## Stream records through the existing parser
+
+Keep `write(chunk)`, `end()`, typed callbacks and existing path selection. Allow an omitted type argument to deliver `JSON.Value`. Offer optional callback metadata for the matched value's path, byte range and source location. Use zero-based byte offsets with an exclusive end, measured from the start of the input across all chunks.
+
+```ts
+const parser = JSON.parser("$.users.*", (user, info) => {
+    console.log(info.start, info.end, user.name.as<string>());
+});
+parser.write(chunk);
+parser.end();
+```
+
+For `{"users":[{"name":"A"},{"name":"B"}]}`, `$` means the root, `.users` selects the array and `.*` delivers each immediate child. The callback runs twice. The application can store offsets for later reads.
+
+Support NDJSON and JSONL as names for the same line-delimited format through `JSON.parser`. Each nonblank line contains one complete JSON value. Handle split records, CRLF and a final record without a newline. Ordinary JSON may span lines, so line framing must be explicit. No separate line parser is needed.
+
+**Open** — Choose the parser option syntax and how callers receive malformed-line errors and opt into continuing at the next line.
+
+## Open a large file without building a tree
+
+Keep the entry point small. `const file = await JSON.open(path)` opens a read-only memory mapping. Opening must not require parsing the document or building an index. Mapping provides access to file bytes. Finding an arbitrary array element may still require scanning earlier bytes.
+
+The minimum capability is reading a bounded byte range and releasing the mapping. Reuse existing file and Buffer conventions where possible. An application can feed ranges into the parser, retain selected offsets and read just those ranges again. A text viewer can display malformed input without parsing it first.
+
+**Open** — Finalize the handle surface, ownership of returned buffers after close and whether the mapping primitive belongs in `std/fs` underneath `JSON.open`. No document, node or editor API is agreed here.
+
+## Report validation failures
+
+Keep the existing boolean `JSON.verify<T>(text)`. Add `JSON.validate(text)` for JSON syntax and `JSON.validate<T>(text)` for syntax plus shape. Return a structured result for invalid input so tools can display the first failure.
+
+```ts
+const result = JSON.validate<User>(text);
+if (!result.valid) {
+    const error = result.error;
+    console.log(error.message, error.path);
+    console.log(error.offset, error.line, error.column);
+}
+```
+
+Report a zero-based byte offset and one-based line and column. Include the path when known. For example, a type mismatch at `$.users[1].age` points to the age of the second user. Syntax errors may occur before a path is known.
+
+## Look up a path supplied at runtime
+
+Support JSON Pointer lookup for a single value. With a fixed path, write `data.users[1].age`. When the user supplies a path as text, use `data.at("/users/1/age")`. Both select the same `JSON.Value`.
+
+Split the pointer at slashes and walk one segment at a time. On an object, `1` is the key `"1"`. On an array it is index 1. The empty pointer selects the root. Within a segment, `~1` represents a slash and `~0` represents a tilde. Unlike the streaming selector, a pointer has no wildcard.
+
+## Scope boundary
+
+The library supplies checked access, parsing, diagnostics and bounded access to source bytes. Applications choose their own indexing, paging, search, editing and recovery workflows. This proposal adds no JSON constructors, mutation suite, query language, schema inference or viewer-specific commands.
