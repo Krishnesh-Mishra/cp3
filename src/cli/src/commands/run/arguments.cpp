@@ -78,6 +78,8 @@ bool matchFlag(const std::string& t, cp3::cli::CliOptions& opt, bool& sawRelease
     if (t == "--yes" || t == "-y") { opt.yes = true; return true; }
     if (t == "--once") { opt.once = true; return true; }
     if (t == "--auto") { opt.autoSelect = true; return true; }
+    if (t == "--embed") { opt.packageMode = "embedded"; return true; }
+    if (t == "--reference") { opt.packageMode = "reference"; return true; }
     if (cp3::cli::matchEditorFlag(t, opt)) return true;
     if (t == "--strict-toolchain") { opt.strictToolchain = true; return true; }
     if (t == "--force") { opt.force = true; return true; }
@@ -96,6 +98,13 @@ bool parsePackageValueOption(const std::vector<std::string>& tokens,
                              std::size_t& i, cp3::cli::CliOptions& opt,
                              std::string& err) {
     const std::string& t = tokens[i];
+    if (t == "--version" || cp3::cli::startsWith(t, "--version=")) {
+        if (t == "--version") {
+            if (i + 1 >= tokens.size()) { err = "--version requires a requirement"; return true; }
+            opt.packageRequirement = tokens[++i];
+        } else opt.packageRequirement = t.substr(std::strlen("--version="));
+        return true;
+    }
     if (t == "--type") {
         if (i + 1 >= tokens.size()) {
             err = "--type requires a value (application|package)";

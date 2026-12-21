@@ -62,6 +62,8 @@ struct CliOptions {
     std::string initAuthor;               // init --author "Name <mail@x>"
     std::string outDir;                   // publish --out <dir|file>
     std::string name;                     // link --name <name>
+    std::string packageRequirement;       // install --version <range>
+    std::string packageMode;              // install --embed or --reference
     std::string editor;                   // editor-plugin --editor <id|path>
     std::string vsix;                     // editor-plugin --vsix <path>
     std::string extensionsDir;            // editor-plugin --extensions-dir <dir>

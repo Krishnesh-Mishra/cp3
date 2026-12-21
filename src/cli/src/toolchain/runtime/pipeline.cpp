@@ -32,6 +32,7 @@
 
 #include "detail/pkg/json.hpp"
 #include "detail/pkg/lockfile.hpp"
+#include "detail/pkg/package_graph.hpp"
 #include "detail/pkg/package_json.hpp"
 
 namespace cp3::cli {
@@ -751,6 +752,9 @@ std::filesystem::path lockTarget(const std::filesystem::path& projectRoot,
 // target; normal installs land under .cp3/packages/<name>.
 std::filesystem::path packageRootFor(const std::string& specifier,
                                      const std::filesystem::path& projectRoot) {
+    std::filesystem::path scoped;
+    if (resolveScopedPackage(projectRoot, specifier, scoped) && !scoped.empty()) return scoped;
+    const bool scopedProject = packageLockExists(projectRoot);
     std::vector<LockEntry> entries;
     std::string err;
     if (readLockfile(projectRoot, entries, err)) {
@@ -763,6 +767,7 @@ std::filesystem::path packageRootFor(const std::string& specifier,
             }
         }
     }
+    if (scopedProject || std::filesystem::is_regular_file(projectRoot / "cp3pak.json")) return {};
     return projectRoot / ".cp3" / "packages" / std::filesystem::path(specifier);
 }
 

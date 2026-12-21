@@ -10,6 +10,8 @@
 #include "detail/pkg/github.hpp"
 
 #include <chrono>
+#include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -268,7 +270,8 @@ bool releaseFromJson(const std::string& text, GithubRelease& out,
         if (name == nullptr || name->empty() || url == nullptr || url->empty()) {
             continue;
         }
-        out.assets.push_back(GithubAsset{*name, *url});
+        const std::string* apiUrl = item.stringField("url");
+        out.assets.push_back(GithubAsset{*name, *url, apiUrl ? *apiUrl : ""});
     }
     return true;
 }
@@ -367,6 +370,109 @@ bool downloadGithubAsset(const std::string& url, const fs::path& dest,
         return false;
     }
     return true;
+}
+
+namespace {
+bool apiResponse(const std::string& resource, std::string& text, std::string& err) {
+    const std::string temp = tempJsonPath();
+    const bool downloaded = downloadApiJson(githubApiBase() + resource, temp, err);
+    const bool read = downloaded && readTextFile(temp, text);
+    std::error_code ec;
+    fs::remove(temp, ec);
+    if (!read && err.empty()) err = "cannot read GitHub API response for " + resource;
+    return read;
+}
+
+std::string repoResource(const GithubRepo& repo) {
+    return "/repos/" + repo.fullName();
+}
+
+std::string percentComponent(const std::string& text) {
+    constexpr char hex[] = "0123456789ABCDEF";
+    std::string result;
+    for (unsigned char c : text) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') result += c;
+        else {
+            result += '%';
+            result += hex[c >> 4];
+            result += hex[c & 15];
+        }
+    }
+    return result;
+}
+}  // namespace
+
+bool fetchGithubRepository(const GithubRepo& repo, GithubRepositoryInfo& out,
+                           std::string& err) {
+    std::string text;
+    if (!apiResponse(repoResource(repo), text, err)) return false;
+    JsonValue doc;
+    if (!JsonValue::parse(text, doc, err)) return false;
+    const auto* id = doc.find("id");
+    const auto* visibility = doc.find("private");
+    const auto* name = doc.stringField("full_name");
+    if (id && id->type == JsonValue::Type::Number && id->number > 0 &&
+        id->number <= 9007199254740991.0 && std::floor(id->number) == id->number)
+        out.id = std::to_string(static_cast<unsigned long long>(id->number));
+    else if (id && id->isString()) out.id = id->string;
+    if (out.id.empty() || out.id.find_first_not_of("0123456789") != std::string::npos ||
+        !visibility || visibility->type != JsonValue::Type::Bool || !name ||
+        !parseGithubRepoUrl("https://github.com/" + *name, out.canonical, err)) {
+        err = "cannot determine repository identity, visibility or access for " + repo.fullName();
+        return false;
+    }
+    out.privateRepository = visibility->boolean;
+    return true;
+}
+
+bool fetchGithubReleases(const GithubRepo& repo, std::vector<GithubRelease>& out,
+                         std::string& err) {
+    out.clear();
+    for (unsigned page = 1; page <= 100; ++page) {
+        std::string text;
+        if (!apiResponse(repoResource(repo) + "/releases?per_page=100&page=" +
+                         std::to_string(page), text, err)) return false;
+        JsonValue doc;
+        if (!JsonValue::parse(text, doc, err) || !doc.isArray()) {
+            err = "cannot list releases for " + repo.fullName();
+            return false;
+        }
+        for (const auto& item : doc.array) {
+            const auto* draft = item.find("draft");
+            if (draft && draft->type == JsonValue::Type::Bool && draft->boolean) continue;
+            GithubRelease release;
+            if (!releaseFromJson(item.dump(0), release, err)) return false;
+            out.push_back(std::move(release));
+        }
+        if (doc.array.size() < 100) return true;
+    }
+    err = "too many GitHub releases to resolve safely";
+    return false;
+}
+
+bool fetchGithubRelease(const GithubRepo& repo, const std::string& tag,
+                        GithubRelease& out, std::string& err) {
+    std::string text;
+    if (!apiResponse(repoResource(repo) + "/releases/tags/" + percentComponent(tag), text, err))
+        return false;
+    return releaseFromJson(text, out, err) && out.tag == tag;
+}
+
+bool downloadGithubReleaseAsset(const GithubAsset& asset, bool privateRepository,
+                                const fs::path& destination, std::string& err) {
+    if (!privateRepository) return downloadGithubAsset(asset.url, destination, err);
+    const std::string base = githubApiBase();
+    if (!asset.apiUrl.starts_with(base + "/")) {
+        err = "private release asset has no trusted GitHub API URL";
+        return false;
+    }
+    const std::string token = githubCredential();
+    if (token.empty()) { err = "GitHub authentication is required for this private asset"; return false; }
+    std::vector<std::string> args{"-o", destination.string()};
+    appendHeader(args, "Accept: application/octet-stream");
+    appendHeader(args, "User-Agent: cp3c");
+    appendHeader(args, "Authorization: Bearer " + token);
+    return runCurl(args, asset.apiUrl, true, err);
 }
 
 }  // namespace cp3::cli

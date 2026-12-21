@@ -31,6 +31,7 @@
 #include "detail/archive/scripts.hpp"
 #include "detail/toolchain/toolchain.hpp"
 #include "detail/pkg/update_banner.hpp"
+#include "detail/pkg/scoped_install.hpp"
 #include "detail/core/util.hpp"
 
 namespace fs = std::filesystem;
@@ -61,7 +62,9 @@ void printUsage(std::FILE* out) {
         "  create <example> <name>  Copy examples/<example> to ./<name> as a new project\n"
         "  toolchain          Choose the Clang compiler (list/detect/use/clear)\n"
         "  install [src]      Install a local .cp3pak (a source package) or GitHub release\n"
-        "  update [name]      Update locked GitHub dependencies to the latest release\n"
+        "  update [name]      Refresh locked dependencies within their requirements\n"
+        "  remove <name>      Remove a direct dependency\n"
+        "  tree [--json]      Show the resolved dependency graph\n"
         "  upgrade             Upgrade cp3 itself from the latest GitHub release\n"
         "  publish [dir]      Build a package and report/copy the .cp3pak (no registry)\n"
         "  recompile <pak>    Refresh a prebuilt .cp3pak's cached binary (source packages need none)\n"
@@ -112,6 +115,9 @@ void printUsage(std::FILE* out) {
         "      --author <a>      (init) record the package author (prompts otherwise)\n"
         "      --description <d> (init) record a one-line description\n"
         "      --auto            (install) auto-pick a GitHub release asset\n"
+        "      --version <range> (install) version requirement\n"
+        "      --name <alias>    (install) import alias\n"
+        "      --embed/--reference (install) private repository distribution mode\n"
         "      --force           (init/publish/link/install/recompile/editor-plugin)\n"
         "                        overwrite existing output or link\n"
         "      --dry-run         (publish) print what would be built/copied\n"
@@ -153,7 +159,8 @@ bool isBuiltinCommand(const std::string& command) {
            command == "recompile" || command == "editor-plugin" ||
            command == "editor-plugins" || command == "lsp" || command == "dap" ||
            command == "toolchain" || command == "native-install" ||
-           command == "docs" || command == "update" || command == "upgrade";
+           command == "docs" || command == "update" || command == "upgrade" ||
+           command == "remove" || command == "tree";
 }
 
 bool isReservedCommandWord(const std::string& command) {
@@ -353,11 +360,13 @@ int dispatchBuiltin(const std::string& command, cp3::cli::CliOptions& opt) {
         return cp3::cli::cmdToolchain(opt);
     }
     if (command == "install") {
-        return cp3::cli::cmdInstall(opt);
+        return cp3::cli::cmdScopedInstall(opt);
     }
     if (command == "update") {
-        return cp3::cli::cmdUpdate(opt);
+        return cp3::cli::cmdScopedUpdate(opt);
     }
+    if (command == "remove") return cp3::cli::cmdPackageRemove(opt);
+    if (command == "tree") return cp3::cli::cmdPackageTree(opt);
     if (command == "upgrade") {
         return cp3::cli::cmdUpgrade(opt);
     }

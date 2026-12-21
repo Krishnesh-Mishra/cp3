@@ -28,12 +28,28 @@ struct GithubRepo {
 struct GithubAsset {
     std::string name;
     std::string url;  // browser_download_url (or the API asset URL)
+    std::string apiUrl;
 };
 
 struct GithubRelease {
     std::string tag;
     std::vector<GithubAsset> assets;
 };
+
+struct GithubRepositoryInfo {
+    std::string id;
+    GithubRepo canonical;
+    bool privateRepository = false;
+};
+
+bool fetchGithubRepository(const GithubRepo& repo, GithubRepositoryInfo& out,
+                           std::string& err);
+bool fetchGithubReleases(const GithubRepo& repo, std::vector<GithubRelease>& out,
+                         std::string& err);
+bool fetchGithubRelease(const GithubRepo& repo, const std::string& tag,
+                        GithubRelease& out, std::string& err);
+bool downloadGithubReleaseAsset(const GithubAsset& asset, bool privateRepository,
+                                const std::filesystem::path& destination, std::string& err);
 
 // Parses `https://github.com/<owner>/<repo>` (optional `.git`, trailing slash).
 // Rejects other hosts and non-repository URLs.

@@ -86,8 +86,10 @@ int comparePrerelease(std::string_view a, std::string_view b) {
         const bool numA = isAllDigits(pa[i]);
         const bool numB = isAllDigits(pb[i]);
         if (numA && numB) {
-            const std::string_view sa = pa[i].substr(pa[i].find_first_not_of('0'));
-            const std::string_view sb = pb[i].substr(pb[i].find_first_not_of('0'));
+            const auto firstA = pa[i].find_first_not_of('0');
+            const auto firstB = pb[i].find_first_not_of('0');
+            const std::string_view sa = firstA == std::string_view::npos ? "0" : pa[i].substr(firstA);
+            const std::string_view sb = firstB == std::string_view::npos ? "0" : pb[i].substr(firstB);
             if (sa.size() != sb.size()) return sa.size() < sb.size() ? -1 : 1;
             if (sa != sb) return sa < sb ? -1 : 1;
             continue;
@@ -365,6 +367,27 @@ bool semverSatisfies(const SemVer& version, std::string_view range) {
         start = end + 2;
     }
     return !anyParsed;
+}
+
+bool validPackageRequirement(std::string_view range) {
+    range = trim(range);
+    if (range.starts_with(">=")) range.remove_prefix(2);
+    else if (range.starts_with("=") || range.starts_with("^")) range.remove_prefix(1);
+    if (range.empty() || range.find_first_of(" \t\r\n*|<>^=~") != std::string_view::npos)
+        return false;
+    Partial parsed;
+    if (!parsePartial(range, parsed) || !parsed.majorSet) return false;
+    const auto core = range.substr(0, range.find_first_of("-+"));
+    for (const auto part : splitView(core, '.')) {
+        if (!isAllDigits(part) || (part.size() > 1 && part.front() == '0')) return false;
+    }
+    if (!parsed.isFull() && range.find_first_of("-+") != std::string_view::npos) return false;
+    return true;
+}
+
+bool packageVersionSatisfies(std::string_view version, std::string_view range) {
+    const auto parsed = parseSemVer(version);
+    return parsed.valid && validPackageRequirement(range) && semverSatisfies(parsed, range);
 }
 
 }  // namespace cp3::cli

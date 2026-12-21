@@ -43,6 +43,16 @@ struct JsonValue {
 
     // First field with `key`, or nullptr (absent or not an object).
     const JsonValue* find(std::string_view key) const noexcept;
+    JsonValue* find(std::string_view key) noexcept;
+    void set(std::string key, JsonValue value);
+    bool erase(std::string_view key);
+    std::string dump(unsigned indent = 2) const;
+
+    static JsonValue object();
+    static JsonValue arrayValue();
+    static JsonValue text(std::string value);
+    static JsonValue integer(int value);
+    static JsonValue truth(bool value);
 
     // Convenience accessors: the value when it has the requested shape.
     const std::string* stringField(std::string_view key) const noexcept;

@@ -30,7 +30,9 @@ bool findPackageRoot(const fs::path& startDir, fs::path& root) {
 }
 
 bool loadPackageJson(const fs::path& root, JsonValue& out, std::string& err) {
-    const fs::path path = root / "package.json";
+    fs::path path = root / "package.json";
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec)) path = root / "cp3pak.json";
     std::string text;
     if (!readTextFile(path, text)) {
         err = "cannot read " + path.string();
@@ -93,7 +95,8 @@ bool validateProjectManifest(const fs::path& root, std::string& err) {
     if (!validateInstalledCp3pak(root, err)) return false;
     // Standalone source files can compile without a manifest.
     std::error_code ec;
-    if (!fs::is_regular_file(root / "package.json", ec)) return true;
+    if (!fs::is_regular_file(root / "package.json", ec) &&
+        !fs::is_regular_file(root / "cp3pak.json", ec)) return true;
     JsonValue manifest;
     if (!loadPackageJson(root, manifest, err)) return false;
     return validateProjectManifestFields(manifest, err);

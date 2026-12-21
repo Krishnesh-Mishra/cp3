@@ -14,6 +14,7 @@
 
 #include "detail/core/commands.hpp"
 #include "detail/core/util.hpp"
+#include "detail/pkg/package_graph.hpp"
 
 namespace cp3::cli {
 
@@ -34,6 +35,14 @@ int cmdClean(const CliOptions& opt) {
     }
 
     if (opt.all) {
+        if (packageLockExists(root)) {
+            const fs::path references = packageStore(root) / "reference";
+            if (fs::exists(references, ec)) {
+                removeTree(references);
+                std::fprintf(stderr, "cp3c: removed %s\n", references.string().c_str());
+            }
+            return kExitSuccess;
+        }
         const fs::path packages = root / ".cp3" / "packages";
         if (fs::exists(packages, ec)) {
             removeTree(packages);

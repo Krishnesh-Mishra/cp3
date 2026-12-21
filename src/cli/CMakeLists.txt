@@ -91,6 +91,9 @@ set(cp3_cli_sources
     src/pkg/manifest/signatures.cpp
     src/pkg/manifest/source_closure.cpp
     src/pkg/remote/lockfile.cpp
+    src/pkg/remote/package_graph.cpp
+    src/pkg/remote/package_payload.cpp
+    src/pkg/remote/scoped_install.cpp
     src/pkg/remote/install.cpp
     src/pkg/remote/link.cpp
     src/pkg/remote/github.cpp

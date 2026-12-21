@@ -35,4 +35,8 @@ int compareSemVer(const SemVer& a, const SemVer& b);
 // understand returns true, because the only caller is a warning.
 bool semverSatisfies(const SemVer& version, std::string_view range);
 
+// Package requirements accept exact, partial, >= and caret versions.
+bool validPackageRequirement(std::string_view range);
+bool packageVersionSatisfies(std::string_view version, std::string_view range);
+
 }  // namespace cp3::cli

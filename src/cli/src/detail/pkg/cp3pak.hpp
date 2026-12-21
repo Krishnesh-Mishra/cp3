@@ -20,18 +20,20 @@
 #include <vector>
 
 #include "detail/archive/tar.hpp"
+#include "detail/pkg/json.hpp"
 
 namespace cp3::cli {
 
 // The only container version this build reads or writes. Version 3 carries
 // source that is checked under the native-only numeric rules.
-inline constexpr int kCp3pakFormatVersion = 3;
+inline constexpr int kCp3pakFormatVersion = 4;
 
 struct Cp3pakManifest {
     int formatVersion = 0;
     std::string name;
     std::string version;
     std::string main;   // the declared `main`, exactly as authored
+    JsonValue metadata = JsonValue::object();
     // The platforms the archive carries a cached artifact for, and the
     // platform ids the package claims (CLI-README §5.4 of the prebuilt-era
     // format). Both are optional and unused by source packages: `cp3c build`
@@ -49,6 +51,7 @@ bool writeCp3pak(const std::filesystem::path& outPath,
 
 // Validates the container manifest saved alongside an installed package.
 bool validateInstalledCp3pak(const std::filesystem::path& root, std::string& err);
+std::string renderCp3pakManifest(const Cp3pakManifest& manifest);
 
 // Reads a `.cp3pak`, validating the gzip trailer, the tar checksums, the
 // manifest `formatVersion` and the presence of `package.json`. Every member

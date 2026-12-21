@@ -21,6 +21,7 @@
 #include "detail/core/util.hpp"
 #include "detail/pkg/json.hpp"
 #include "detail/pkg/lockfile.hpp"
+#include "detail/pkg/package_graph.hpp"
 #include "detail/pkg/package_json.hpp"
 
 namespace cp3::cli {
@@ -44,8 +45,16 @@ std::vector<fs::path> installedPackageDirs(const fs::path& projectRoot,
                                            std::string& err) {
     std::vector<fs::path> dirs;
     std::error_code ec;
+    if (packageLockExists(projectRoot)) {
+        PackageLock graph;
+        if (!readPackageLock(projectRoot, graph, err)) return {};
+        for (const auto& [alias, key] : graph.direct) {
+            (void)alias;
+            dirs.push_back(packageStore(projectRoot) / fs::path(key));
+        }
+    }
     const fs::path packages = projectRoot / ".cp3" / "packages";
-    if (fs::is_directory(packages, ec)) {
+    if (!packageLockExists(projectRoot) && fs::is_directory(packages, ec)) {
         for (const auto& entry : fs::directory_iterator(packages, ec)) {
             if (entry.is_directory(ec) &&
                 fs::is_regular_file(entry.path() / "package.json", ec)) {

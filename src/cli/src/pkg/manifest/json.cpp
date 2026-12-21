@@ -11,6 +11,7 @@
 #include "detail/pkg/json.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 
 namespace cp3::cli {
@@ -303,6 +304,102 @@ const JsonValue* JsonValue::find(std::string_view key) const noexcept {
         if (keys[i] == key) return &values[i];
     }
     return nullptr;
+}
+
+JsonValue* JsonValue::find(std::string_view key) noexcept {
+    return const_cast<JsonValue*>(static_cast<const JsonValue&>(*this).find(key));
+}
+
+JsonValue JsonValue::object() {
+    JsonValue value;
+    value.type = Type::Object;
+    return value;
+}
+
+JsonValue JsonValue::arrayValue() {
+    JsonValue value;
+    value.type = Type::Array;
+    return value;
+}
+
+JsonValue JsonValue::text(std::string text) {
+    JsonValue value;
+    value.type = Type::String;
+    value.string = std::move(text);
+    return value;
+}
+
+JsonValue JsonValue::integer(int n) {
+    JsonValue value;
+    value.type = Type::Number;
+    value.number = n;
+    return value;
+}
+
+JsonValue JsonValue::truth(bool b) {
+    JsonValue value;
+    value.type = Type::Bool;
+    value.boolean = b;
+    return value;
+}
+
+void JsonValue::set(std::string key, JsonValue value) {
+    if (!isObject()) *this = object();
+    if (auto* prior = find(key)) *prior = std::move(value);
+    else {
+        keys.push_back(std::move(key));
+        values.push_back(std::move(value));
+    }
+}
+
+bool JsonValue::erase(std::string_view key) {
+    if (!isObject()) return false;
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i] != key) continue;
+        keys.erase(keys.begin() + i);
+        values.erase(values.begin() + i);
+        return true;
+    }
+    return false;
+}
+
+namespace {
+void dumpJson(const JsonValue& value, unsigned indent, unsigned depth,
+              std::string& out) {
+    switch (value.type) {
+        case JsonValue::Type::Null: out += "null"; return;
+        case JsonValue::Type::Bool: out += value.boolean ? "true" : "false"; return;
+        case JsonValue::Type::Number: {
+            char buffer[64];
+            std::snprintf(buffer, sizeof(buffer), "%.17g", value.number);
+            out += buffer;
+            return;
+        }
+        case JsonValue::Type::String: out += jsonQuote(value.string); return;
+        default: break;
+    }
+    const bool object = value.isObject();
+    out += object ? '{' : '[';
+    const auto& values = object ? value.values : value.array;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i) out += ',';
+        if (indent) out += "\n" + std::string((depth + 1) * indent, ' ');
+        if (object) {
+            out += jsonQuote(value.keys[i]);
+            out += indent ? ": " : ":";
+        }
+        dumpJson(values[i], indent, depth + 1, out);
+    }
+    if (indent && !values.empty()) out += "\n" + std::string(depth * indent, ' ');
+    out += object ? '}' : ']';
+}
+}  // namespace
+
+std::string JsonValue::dump(unsigned indent) const {
+    std::string out;
+    dumpJson(*this, indent, 0, out);
+    if (indent) out += '\n';
+    return out;
 }
 
 const std::string* JsonValue::stringField(std::string_view key) const noexcept {
