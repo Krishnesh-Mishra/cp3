@@ -502,6 +502,11 @@ std::optional<ImportedBinding> linkedBinding(const ExportSurface& surface,
     return std::nullopt;
 }
 
+void collectClassTypeNames(const Type& type, std::unordered_set<std::string>& names) {
+    if (type.kind == TypeKind::Class) names.insert(type.name);
+    for (const auto& part : type.parts) collectClassTypeNames(part, names);
+}
+
 const SemaResult* semaForUnit(
     const CompilationUnit& unit, const SemaResult& entrySema,
     const std::unordered_map<std::uint32_t, SemaResult>& unitSemas) {
@@ -551,28 +556,38 @@ public:
         };
         std::vector<Item> work;
         std::unordered_set<const Stmt*> seenDecls;
+        const auto linkType = [&](const std::string& name, const ExportSurface* surface) {
+            if (out.contains(name)) return;
+            const auto linked = linkedBinding(*surface, name);
+            if (!linked || !linked->isType) return;
+            out.emplace(name, *linked);
+            homes[name] = surface;
+            if (const Stmt* decl = declarationStmt(*linked); decl && seenDecls.insert(decl).second) {
+                work.push_back({decl, surface});
+            }
+        };
+        // A factory or exported value can expose a class even when the
+        // consumer imports only that value. Register its member signatures
+        // before checking calls on the inferred instance type.
+        std::vector<std::pair<std::string, const ExportSurface*>> exposedClasses;
         for (const auto& [name, binding] : out) {
-            const Stmt* decl = declarationStmt(binding);
             const auto home = homes.find(name);
-            if (decl != nullptr && home != homes.end() &&
-                seenDecls.insert(decl).second) {
+            if (home == homes.end()) continue;
+            const Stmt* decl = declarationStmt(binding);
+            if (decl && seenDecls.insert(decl).second) {
                 work.push_back({decl, home->second});
             }
+            if (!binding.isValue || binding.isType) continue;
+            std::unordered_set<std::string> names;
+            collectClassTypeNames(binding.type, names);
+            for (const auto& className : names) exposedClasses.emplace_back(className, home->second);
         }
+        for (const auto& [name, surface] : exposedClasses) linkType(name, surface);
         while (!work.empty()) {
             const Item item = work.back();
             work.pop_back();
-            const ExportSurface* surface = item.surface;
             for (const std::string& name : freeTypeNamesOf(*item.decl)) {
-                if (out.find(name) != out.end()) continue;
-                std::optional<ImportedBinding> linked = linkedBinding(*surface, name);
-                if (!linked || !linked->isType) continue;
-                out.emplace(name, *linked);
-                homes[name] = surface;
-                if (const Stmt* linkedDecl = declarationStmt(*linked);
-                    linkedDecl != nullptr && seenDecls.insert(linkedDecl).second) {
-                    work.push_back({linkedDecl, surface});
-                }
+                linkType(name, item.surface);
             }
         }
     }
