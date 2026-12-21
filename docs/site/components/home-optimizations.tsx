@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ScanSearch } from 'lucide-react';
 import Link from 'next/link';
 import { OptimizationList } from './home-optimization-list';
 import styles from '@/app/home.module.css';
@@ -153,21 +153,6 @@ const topics = [
       </>
     ),
   },
-  {
-    title: 'Inside the optimizer',
-    body: 'Explore dozens more optimizations, from bounds-check elimination to coroutine frame pooling, and see what lets CP3 apply each one.',
-    link: 'Explore the full inventory',
-    href: inventory,
-    diagram: (
-      <>
-        <Box x={45} y={8} width={170} label="Optimization inventory" accent />
-        <path d="M130 36v36m-88 0v-9q0-9 9-9h158q9 0 9 9v9" />
-        <Box x={4} y={72} width={76} label="Memory" />
-        <Box x={92} y={72} width={76} label="Loops" />
-        <Box x={180} y={72} width={76} label="Runtime" />
-      </>
-    ),
-  },
 ];
 
 export function Optimizations() {
@@ -185,6 +170,16 @@ export function Optimizations() {
           <span className={styles.more}>{link} <ArrowRight size={16} /></span>
         </Link>
       ))}
+      <Link className={styles.optimizationExplore} href={inventory}>
+        <span className={styles.exploreMark} aria-hidden="true">
+          <ScanSearch size={32} strokeWidth={1.5} />
+        </span>
+        <h3>Inside the optimizer</h3>
+        <p>Explore dozens more optimizations and the proofs that let CP3 apply them.</p>
+        <span className={styles.exploreAction}>
+          Open the full inventory <ArrowRight size={18} aria-hidden="true" />
+        </span>
+      </Link>
     </OptimizationList>
   );
 }
