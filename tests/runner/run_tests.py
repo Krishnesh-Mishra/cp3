@@ -559,7 +559,10 @@ def discover_cases(cases_dir: Path, filter_substr: Optional[str],
             if needles and not any(n in rel_str for n in needles):
                 continue
 
-        category = str(rel.parent).replace("\\", "/")
+        category_path = rel.parent
+        if category_prefix and expect_path.name == "output.json":
+            category_path = category_path.parent
+        category = category_path.as_posix()
         if category == ".":
             category = ""
 

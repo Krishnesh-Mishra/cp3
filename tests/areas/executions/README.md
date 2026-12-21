@@ -30,3 +30,5 @@ against each original fixture.
 | `string-apis` | `string` / seven named method sections |
 | `stdlib/console_1_console_1` | `stdlib/console` / message, formatting, structured output, and terminal checks |
 | `stdlib/console_user_console_user_binding_console_user_binding` | `stdlib/console/shadowed-console` / user-defined console binding |
+| `stdlib/console_event_console_event_unknown_error_console_event_unknown_error` | `stdlib/console/unknown-event` |
+| `stdlib/console_on_console_on_computed_event_error_console_on_computed_event_error` | `stdlib/console/computed-event-name` |

@@ -1,0 +1,93 @@
+import console from "std/console";
+
+let x = 2;
+
+let x_2 = 9;
+
+let r = "none";
+
+let x_3 = 5;
+
+let a = true;
+
+let b = false;
+
+let x_4 = 2;
+
+let a_2: f64[] = [];
+
+let n: f64 | null = null;
+
+let o = { a: 1 };
+
+let n_2: f64 | undefined;
+
+export function checkConditionalBranches(): undefined {
+
+    if (true) {
+      console.log("yes");
+    }
+
+    if (false) {
+      console.log("y");
+    } else {
+      console.log("n");
+    }
+
+    if (x === 1) {
+      console.log("one");
+    } else if (x === 2) {
+      console.log("two");
+    } else {
+      console.log("other");
+    }
+
+    if (x_2 === 1) { r = "one"; } else if (x_2 === 2) { r = "two"; } else if (x_2 === 9) { r = "nine"; }
+
+    console.log(r);
+
+    if (x_3 === 1) { console.log("one"); } else if (x_3 === 5) { console.log("five"); }
+
+    if (a) if (b) console.log("ab");
+     else console.log("a-not-b");
+
+    console.log(x_4 === 1 ? "a" : x_4 === 2 ? "b" : "c");
+
+    if ("") {
+      console.log("t");
+    } else {
+      console.log("f");
+    }
+
+    if (a_2) {
+      console.log("t");
+    } else {
+      console.log("f");
+    }
+
+    if (n) {
+      console.log("t");
+    } else {
+      console.log("f");
+    }
+
+    if (o) {
+      console.log("t");
+    } else {
+      console.log("f");
+    }
+
+    if ("x") {
+      console.log("t");
+    } else {
+      console.log("f");
+    }
+
+    if ("0") { console.log("truthy"); } else { console.log("falsy"); }
+
+    if (n_2) {
+      console.log("t");
+    } else {
+      console.log("f");
+    }
+}

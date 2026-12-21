@@ -1,5 +1,10 @@
 # cp3 test cases
 
+Execution fixtures live under [the execution area](../areas/executions/README.md).
+The default `tests/runner/run_tests.py` command discovers them alongside the
+fixtures in this directory. Use `tests/runner/test_suite.py --area executions`
+to run the execution area independently.
+
 This directory holds the conformance cases for `cp3c`. The format below is
 **frozen** - the harness (`tests/runner/run_tests.py`) and every existing case
 already depend on it. Do not change it; add new cases instead.

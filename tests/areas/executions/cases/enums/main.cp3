@@ -1,11 +1,11 @@
-import { run_number_all_all } from "./tests/number_all_all/main.cp3";
-import { run_opt_guard_all_all } from "./tests/opt_guard_all_all/main.cp3";
-import { run_strings_all_all } from "./tests/strings_all_all/main.cp3";
-import { run_switch_all_all } from "./tests/switch_all_all/main.cp3";
-import { run_values_all_all } from "./tests/values_all_all/main.cp3";
+import { checkNumericEnums } from "./methods/numeric-enums";
+import { checkEnumOptimizationRegressions } from "./methods/optimization-regressions";
+import { checkStringEnums } from "./methods/string-enums";
+import { checkEnumSwitches } from "./methods/switch-statements";
+import { checkEnumValues } from "./methods/enum-values";
 
-run_number_all_all();
-run_opt_guard_all_all();
-run_strings_all_all();
-run_switch_all_all();
-run_values_all_all();
+checkNumericEnums();
+checkEnumOptimizationRegressions();
+checkStringEnums();
+checkEnumSwitches();
+checkEnumValues();

@@ -1,9 +1,9 @@
-import { run_grouping_basic_grouping_basic } from "./tests/grouping_basic_grouping_basic/main.cp3";
-import { run_grouping_negative_fraction_grouping_negative_fraction } from "./tests/grouping_negative_fraction_grouping_negative_fraction/main.cp3";
-import { run_grouping_small_noop_grouping_small_noop } from "./tests/grouping_small_noop_grouping_small_noop/main.cp3";
-import { run_locale_nan_infinity_locale_nan_infinity } from "./tests/locale_nan_infinity_locale_nan_infinity/main.cp3";
+import { checkThousandsGrouping } from "./methods/thousands-grouping.cp3";
+import { checkSignedFractionalGrouping } from "./methods/signed-fractional-grouping.cp3";
+import { checkGroupingThreshold } from "./methods/grouping-threshold.cp3";
+import { checkSpecialNumberFormatting } from "./methods/special-number-formatting.cp3";
 
-run_grouping_basic_grouping_basic();
-run_grouping_negative_fraction_grouping_negative_fraction();
-run_grouping_small_noop_grouping_small_noop();
-run_locale_nan_infinity_locale_nan_infinity();
+checkThousandsGrouping();
+checkSignedFractionalGrouping();
+checkGroupingThreshold();
+checkSpecialNumberFormatting();
