@@ -154,6 +154,8 @@ struct NativeFunction {
     // The original return status is included alongside explicitly named output slots.
     bool preserveOutputStatus = false;
     std::vector<NativeFunction> overloads;
+    // Exact function-pointer type for a supported free function with C linkage.
+    std::string cAbiType;
     std::size_t requiredArgs() const;
 };
 
@@ -222,6 +224,8 @@ struct NativeModule {
     std::vector<std::string> staticLibraries;
     std::vector<std::string> sharedLibraries;
     std::vector<std::string> runtimeDlls;
+    std::string isolatedRuntime;
+    std::string isolatedRuntimeHash;
     std::string abi;
     std::string target;
     std::string libclangVersion;
@@ -238,6 +242,8 @@ struct NativeModule {
     std::vector<NativeHeaderScope> headerScopes;
     std::vector<std::string> headerOnly;
 };
+
+std::filesystem::path isolatedNativeRuntimePath(const NativeModule& module);
 
 // --- type-name helpers -------------------------------------------------------
 

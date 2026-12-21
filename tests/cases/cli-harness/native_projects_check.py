@@ -63,6 +63,27 @@ def main():
         assert not (installed / ".cp3/native/sdk/targets").exists()
         run(consumer, "install")  # Derived artifacts must preserve the installed snapshot's hash.
 
+        other = work / "other"
+        (other / "src").mkdir(parents=True)
+        (other / "package.json").write_text(json.dumps({
+            "name": "other", "version": "1.0.0", "main": "src/index.cp3", "type": "package",
+        }), encoding="utf-8")
+        run(other, "init-native", "--name", "sdk", "--language", "c", "--bundle-source", "--yes")
+        header = other / "native/sdk/include/sdk.h"
+        header.write_text(header.read_text(encoding="utf-8").replace("int", "double"), encoding="utf-8")
+        implementation = other / "native/sdk/src/sdk.c"
+        implementation.write_text(implementation.read_text(encoding="utf-8")
+                                  .replace("int", "double").replace("left + right", "left * right"), encoding="utf-8")
+        (other / "src/index.cp3").write_text(
+            'import native "sdk" as sdk;\n'
+            'export function product(): f64 { return sdk.cp3_sdk_add(2.5, 3.0); }\n', encoding="utf-8")
+        run(other, "build")
+        run(consumer, "install", str(other / ".cp3/out/other.cp3pak"))
+        entry = consumer / "src/index.cp3"
+        entry.write_text(entry.read_text(encoding="utf-8") +
+                         'import { product } from "other";\nconsole.log(product());\n', encoding="utf-8")
+        assert run(consumer, "run").splitlines() == ["5", "7.5"]
+
         source = author / "native/sdk/src/sdk.c"
         code = source.read_text(encoding="utf-8")
         assert "left + right" in code

@@ -210,6 +210,24 @@ NativeReadResult readNativeBinding(const fs::path& dir, const std::string& reque
         result.message = "native target metadata does not match its binding and target directory";
         return result;
     }
+    const auto& module = result.module;
+    if (!module.isolatedRuntime.empty()) {
+        const fs::path library(module.isolatedRuntime);
+        const auto prefix = ".cp3/native/" + bindingId + "/targets/" + variantTarget + "/";
+        if (!scopedMetadata || variantTarget.empty() || !module.isolatedRuntime.starts_with(prefix) ||
+            library.lexically_normal().generic_string() != module.isolatedRuntime ||
+            module.runtimeDlls != std::vector<std::string>{module.isolatedRuntime} ||
+            module.isolatedRuntimeHash.size() != 64 || module.isolatedRuntimeHash.find_first_not_of(
+                "0123456789abcdef") != std::string::npos || !module.classes.empty() ||
+            !module.enums.empty() || !module.globals.empty() || module.functions.empty() ||
+            std::any_of(module.functions.begin(), module.functions.end(), [](const auto& fn) {
+                return fn.cAbiType.empty() || !fn.overloads.empty();
+            })) {
+            result.status = NativeReadStatus::Invalid;
+            result.message = "invalid isolated native runtime metadata";
+            return result;
+        }
+    }
 
     // The staleness check: the recorded contentHash is the SHA-256 of the
     // exact index.cp3 bytes. A binding that records none is not checked (a

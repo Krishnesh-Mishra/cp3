@@ -104,6 +104,7 @@ void ProgramLoader::resolveNativePaths(NativeModule& module,
             resolveRecordedPath(path, projectRoot);
         }
     }
+    resolveRecordedPath(module.isolatedRuntime, projectRoot);
 }
 
 // The diagnostic a failed binding load reports, and its remedy.

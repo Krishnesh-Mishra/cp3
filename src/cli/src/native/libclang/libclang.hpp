@@ -72,6 +72,7 @@ namespace cp3::cli::native {
     X(clang_CXXMethod_isConst)                          \
     X(clang_CXXMethod_isVirtual)                        \
     X(clang_Cursor_isVariadic)                          \
+    X(clang_Cursor_getMangling)                         \
     X(clang_getNumOverloadedDecls)                      \
     X(clang_getOverloadedDecl)                          \
     X(clang_getTypedefDeclUnderlyingType)               \

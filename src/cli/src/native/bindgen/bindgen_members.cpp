@@ -149,6 +149,45 @@ void Binder::collectFunction(CXCursor cursor,
     } else if (!collectSignature(cursor, fn)) {
         return;
     }
+    // An isolated SDK can use a typed symbol lookup for ordinary C exports.
+    // Restrict this to signatures that require neither a C++ header nor a bridge.
+    if (queued == std::string::npos && !variadic && ns.empty() && fn.cppName == name &&
+        (convention == CXCallingConv_C || convention == CXCallingConv_Default) &&
+        lib_.clang_getCursorLinkage(cursor) == CXLinkage_External && fn.outputs.empty()) {
+        const CXString mangling = lib_.clang_Cursor_getMangling(cursor);
+        const char* symbol = lib_.clang_getCString(mangling);
+        const bool plainSymbol = symbol && name == symbol;
+        lib_.clang_disposeString(mangling);
+        const auto spelling = [&](CXType type) {
+            const auto value = typeSpelling(lib_.clang_getCanonicalType(type));
+            for (std::string_view supported : {"void", "bool", "char", "signed char", "unsigned char",
+                   "short", "unsigned short", "int", "unsigned int", "long", "unsigned long",
+                   "long long", "unsigned long long", "float", "double", "long double",
+                   "char *", "const char *"}) {
+                if (value == supported) return value;
+            }
+            return std::string();
+        };
+        const auto count = lib_.clang_getNumArgTypes(signature);
+        const auto result = spelling(lib_.clang_getResultType(signature));
+        if (plainSymbol && count >= 0 && static_cast<std::size_t>(count) == fn.params.size() && !result.empty() &&
+            (fn.returnType.isNative() || fn.returnType.isNumber() || fn.returnType.isBoolean() ||
+             fn.returnType.isVoid() || fn.returnsCStr)) {
+            std::string signatureText = result + " (*) (";
+            for (int i = 0; i < count; ++i) {
+                const auto actual = spelling(lib_.clang_getArgType(signature, i));
+                const auto& param = fn.params[static_cast<std::size_t>(i)];
+                if (actual.empty() || actual != param.cppType || param.cppArgCount != 1 || param.hasDefault ||
+                    (param.kind != NativeParamKind::Value && param.kind != NativeParamKind::CStr)) {
+                    signatureText.clear();
+                    break;
+                }
+                if (i != 0) signatureText += ", ";
+                signatureText += actual;
+            }
+            if (!signatureText.empty()) fn.cAbiType = signatureText + ")";
+        }
+    }
     const auto overload = std::find_if(module_.functions.begin(), module_.functions.end(),
         [&](const NativeFunction& other) { return other.cppName == fn.cppName; });
     if (overload != module_.functions.end()) {

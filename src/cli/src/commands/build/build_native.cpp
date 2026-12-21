@@ -24,6 +24,7 @@
 #include <system_error>
 #include <vector>
 
+#include "detail/cache/checksum.hpp"
 #include "detail/core/util.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/toolchain/toolchain.hpp"
@@ -117,7 +118,7 @@ bool checkTargetAbis(const std::vector<NativeBinding>& bindings, const Toolchain
 
 // Copies one recorded runtime library next to the executable.
 bool copyRuntimeDll(const std::string& id, const std::string& recorded,
-                    const fs::path& targetDir) {
+                    const fs::path& destination) {
     std::error_code ec;
     const fs::path source(recorded);
     if (!fs::is_regular_file(source, ec)) {
@@ -127,8 +128,8 @@ bool copyRuntimeDll(const std::string& id, const std::string& recorded,
                      id.c_str(), recorded.c_str());
         return false;
     }
-    fs::create_directories(targetDir, ec);
-    fs::copy_file(source, targetDir / source.filename(),
+    fs::create_directories(destination.parent_path(), ec);
+    if (!ec) fs::copy_file(source, destination,
                   fs::copy_options::overwrite_existing, ec);
     if (ec) {
         std::fprintf(stderr,
@@ -149,8 +150,15 @@ bool copyRuntimeDlls(const std::vector<NativeBinding>& bindings,
     if (!bundleNativeDlls(layout.projectRoot)) return true;
     const fs::path targetDir = layout.exePath.parent_path();
     for (const NativeBinding& binding : bindings) {
+        if (!binding.module.isolatedRuntime.empty()) {
+            const auto destination = targetDir / isolatedNativeRuntimePath(binding.module);
+            std::string existing;
+            if ((!readTextFile(destination, existing) || sha256Hex(existing) != binding.module.isolatedRuntimeHash) &&
+                !copyRuntimeDll(binding.id, binding.module.isolatedRuntime, destination)) return false;
+            continue;
+        }
         for (const std::string& dll : binding.module.runtimeDlls) {
-            if (!copyRuntimeDll(binding.id, dll, targetDir)) return false;
+            if (!copyRuntimeDll(binding.id, dll, targetDir / fs::path(dll).filename())) return false;
         }
     }
     return true;
@@ -161,6 +169,7 @@ bool checkNativeLibraryConflicts(const std::vector<NativeBinding>& bindings) {
     std::map<std::string, Library> runtimeNames;
     std::map<std::string, const NativeBinding*> linkNames;
     for (const auto& binding : bindings) {
+        if (!binding.module.isolatedRuntime.empty()) continue;
         for (const auto& path : binding.module.runtimeDlls) {
             std::string name = fs::path(path).filename().generic_string();
 #ifdef _WIN32
@@ -235,6 +244,11 @@ bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
                          NativeBuildFlags& flags) {
     if (bindings.empty()) return true;
     if (!checkTargetAbis(bindings, toolchain) || !checkNativeLibraryConflicts(bindings)) return false;
+#if !defined(_WIN32) && !defined(__APPLE__)
+    if (std::any_of(bindings.begin(), bindings.end(), [](const auto& binding) {
+            return !binding.module.isolatedRuntime.empty();
+        })) flags.link.push_back("-ldl");
+#endif
     if (bundleNativeDlls(layout.projectRoot) && std::any_of(bindings.begin(), bindings.end(), [](const auto& binding) {
             return !binding.module.runtimeDlls.empty();
         })) {
@@ -246,6 +260,7 @@ bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
     }
     std::error_code ec;
     for (const NativeBinding& binding : bindings) {
+        if (!binding.module.isolatedRuntime.empty()) continue;
         for (const std::string& dir : binding.module.includeDirs) {
             const fs::path path(dir);
             if (!fs::is_directory(path, ec)) {

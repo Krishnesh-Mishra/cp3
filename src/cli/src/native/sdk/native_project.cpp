@@ -221,7 +221,7 @@ bool readProject(const fs::path& path, const std::string& target,
         inputs += "\n" + name + "=" + (value ? value : "");
     }
     out.sourceIntegrity = "sha256:" + sha256Hex(inputs);
-    out.fingerprint = target + "\n" + toolchainCacheKey(tc) + "\n" + out.sourceIntegrity;
+    out.fingerprint = "native-build/2\n" + target + "\n" + toolchainCacheKey(tc) + "\n" + out.sourceIntegrity;
     return true;
 }
 
@@ -261,6 +261,15 @@ bool externalBuild(const Project& project, const fs::path& output, std::string& 
     if (status || ec) return reject(err, "native build script failed for " + project.id +
                                     " (" + project.target + "): " + command);
     return true;
+}
+
+bool independentManagedC(const Project& project) {
+    const auto* systemLibraries = project.doc.arrayField("systemLibraries");
+    return project.mode == "cp3" && project.dependencies.empty() &&
+        (!systemLibraries || systemLibraries->array.empty()) &&
+        std::all_of(project.sources.begin(), project.sources.end(), [](const auto& file) {
+            return fs::path(file).extension() == ".c";
+        });
 }
 
 bool managedBuild(const Project& project, const Toolchain& tc, const fs::path& output,
@@ -306,8 +315,10 @@ bool managedBuild(const Project& project, const Toolchain& tc, const fs::path& o
         args.push_back("-Wl,--out-implib," + link.string());
     else if (appleTarget(project.target))
         args.push_back("-Wl,-install_name,@rpath/" + runtime.filename().string());
-    else
+    else {
         args.push_back("-Wl,-soname," + runtime.filename().string());
+        if (independentManagedC(project)) args.push_back("-Wl,-Bsymbolic-functions");
+    }
     std::vector<std::string> libraries;
     if (!stringList(project.doc, "systemLibraries", libraries, err)) return false;
     for (const auto& library : libraries) args.push_back("-l" + library);
@@ -423,7 +434,7 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
     const bool preserveOtherTargets = oldSourceIntegrity == project.sourceIntegrity;
     if (!stageNativeVariant(stage, preserveOtherTargets ? binding : fs::path(), prepared,
                             project.id, record ? fieldString(*record, "version") : "0.0.0",
-                            source, true, err)) return false;
+                            source, true, independentManagedC(project), err)) return false;
     const fs::path next = prepared / ".cp3" / "native" / project.id;
     std::string digest;
     JsonValue installed;
@@ -559,7 +570,7 @@ int installProjectNativeSdk(const NativeOptions& options) {
         fieldString(earlier, "target") == target;
     const fs::path prepared = stage / "prepared";
     if (!stageNativeVariant(stage, readable ? binding : fs::path(), prepared, name, packageVersion(author),
-                            JsonValue::object(), replacing && options.force, err)) return fail(err);
+                            JsonValue::object(), replacing && options.force, false, err)) return fail(err);
     const fs::path next = prepared / ".cp3" / "native" / name;
     std::string digest;
     if (!snapshotHash(next, digest, err)) return fail(err);

@@ -11,6 +11,11 @@
 
 namespace cp3 {
 
+std::filesystem::path isolatedNativeRuntimePath(const NativeModule& module) {
+    return std::filesystem::path(".cp3-native") / (module.id + "-" + module.isolatedRuntimeHash) /
+           std::filesystem::path(module.isolatedRuntime).filename();
+}
+
 namespace {
 
 bool startsWith(const std::string& text, const char* prefix) {

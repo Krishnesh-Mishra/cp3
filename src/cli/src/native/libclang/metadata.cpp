@@ -128,6 +128,7 @@ std::string functionJson(const NativeFunction& fn, const std::string& indent) {
     out += inner + "\"name\": " + jsonQuote(fn.name) + ",\n";
     out += inner + "\"cppName\": " + jsonQuote(fn.cppName) + ",\n";
     if (!fn.cppDeclaration.empty()) out += inner + "\"cppDeclaration\": " + jsonQuote(fn.cppDeclaration) + ",\n";
+    if (!fn.cAbiType.empty()) out += inner + "\"cAbiType\": " + jsonQuote(fn.cAbiType) + ",\n";
     out += inner + "\"returnType\": " + typeJson(fn.returnType) + ",\n";
     out += inner + "\"returnsCStr\": " +
            (fn.returnsCStr ? "true" : "false") + ",\n";

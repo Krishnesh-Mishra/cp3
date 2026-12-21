@@ -425,7 +425,7 @@ void upsertMember(std::map<std::string, std::string>& files, std::string path,
 bool stageNativeVariant(const fs::path& rawRoot, const fs::path& previous,
                         const fs::path& stagingRoot, const std::string& id,
                         const std::string& version, const JsonValue& source,
-                        bool replaceInterface, std::string& err) {
+                        bool replaceInterface, bool isolateRuntime, std::string& err) {
     std::vector<TarEntry> raw;
     if (!collectNativeBindingMembers(rawRoot, {id}, raw, err)) return false;
     const std::string prefix = ".cp3/native/" + id + "/";
@@ -470,6 +470,31 @@ bool stageNativeVariant(const fs::path& rawRoot, const fs::path& previous,
         for (auto& value : paths->array)
             value.string = normalizeVariantPath(prefix, target, value.string);
     }
+    if (isolateRuntime) {
+        const auto* runtime = variant.arrayField("runtimeDlls");
+        const auto* functions = variant.arrayField("functions");
+        const auto empty = [&](const char* field) {
+            const auto* values = variant.arrayField(field);
+            return !values || values->array.empty();
+        };
+        if (runtime && runtime->array.size() == 1 && functions && !functions->array.empty() &&
+            empty("globals") && empty("classes") && empty("enums") &&
+            std::all_of(functions->array.begin(), functions->array.end(), [&](const auto& fn) {
+                const auto* overloads = fn.arrayField("overloads");
+                return !fieldString(fn, "cAbiType").empty() && (!overloads || overloads->array.empty());
+            })) {
+            const auto& path = runtime->array.front().string;
+            if (path.starts_with(prefix + platformPath)) {
+                const auto rawPath = prefix + path.substr(prefix.size() + platformPath.size());
+                const auto library = std::find_if(raw.begin(), raw.end(),
+                    [&](const auto& item) { return item.name == rawPath; });
+                if (library != raw.end()) {
+                    variant.set("isolatedRuntime", JsonValue::text(path));
+                    variant.set("isolatedRuntimeHash", JsonValue::text(sha256Hex(library->data)));
+                }
+            }
+        }
+    }
     variant.set("source", JsonValue::text(id));
     variant.set("contentHash", JsonValue::text(sha256Hex(index)));
     JsonValue targetRecord = JsonValue::object();
@@ -506,6 +531,8 @@ bool stageNativeVariant(const fs::path& rawRoot, const fs::path& previous,
         JsonValue interface = variant;
         for (const char* field : {"libDirs", "linkNames", "staticLibraries", "sharedLibraries", "runtimeDlls"})
             interface.set(field, JsonValue::arrayValue());
+        interface.erase("isolatedRuntime");
+        interface.erase("isolatedRuntimeHash");
         interface.set("target", JsonValue::text(""));
         files["interface.json"] = interface.dump();
     }

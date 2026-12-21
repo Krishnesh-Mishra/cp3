@@ -352,6 +352,7 @@ bool readNativeFunction(const JsonValue& node, const std::string& id,
     }
     stringField(node, "cppDeclaration", out.cppDeclaration);
     boolFlag(node, "returnsCStr", out.returnsCStr);
+    stringField(node, "cAbiType", out.cAbiType);
     boolFlag(node, "returnsWideCStr", out.returnsWideCStr);
     boolFlag(node, "isStatic", out.isStatic);
     boolFlag(node, "isConst", out.isConst);
@@ -641,6 +642,8 @@ bool readNativeModule(const JsonValue& root, NativeModule& out, FieldError& err)
     stringField(root, "target", out.target);
     stringField(root, "libclangVersion", out.libclangVersion);
     stringField(root, "contentHash", out.contentHash);
+    stringField(root, "isolatedRuntime", out.isolatedRuntime);
+    stringField(root, "isolatedRuntimeHash", out.isolatedRuntimeHash);
     if (!stringArrayField(root, "includeDirs", out.includeDirs) ||
         !stringArrayField(root, "defines", out.defines) ||
         !stringArrayField(root, "headers", out.headers) ||

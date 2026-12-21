@@ -57,7 +57,7 @@ bool stageNativeVariant(const std::filesystem::path& rawRoot,
                         const std::filesystem::path& previous,
                         const std::filesystem::path& stagingRoot,
                         const std::string& id, const std::string& version,
-                        const JsonValue& source, bool replaceInterface,
+                        const JsonValue& source, bool replaceInterface, bool isolateRuntime,
                         std::string& err);
 
 // Writes every `.cp3/native/**` member to `projectRoot` (the package's own

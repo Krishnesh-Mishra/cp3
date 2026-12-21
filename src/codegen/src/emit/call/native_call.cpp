@@ -99,6 +99,12 @@ void Generator::collectNativeImports(const Program& program) {
 void Generator::collectNativeBinding(const NativeBinding& binding,
                                       const ImportDeclaration& imp) {
     nativeAliases_[imp.nodeId] = &binding.module;
+    if (!binding.module.isolatedRuntime.empty()) {
+        const std::string include = "#include \"cp3/core/native_library.hpp\"\n";
+        if (std::find(nativeHeaders_.begin(), nativeHeaders_.end(), include) == nativeHeaders_.end())
+            nativeHeaders_.push_back(include);
+        return;
+    }
     for (const std::string& header : binding.module.headers) {
         std::string include = "#include \"" + header + "\"\n";
         if (binding.module.cHeaders) {
@@ -782,7 +788,12 @@ std::string Generator::emitNativeCall(const CallExpr& c, const MemberExpr& m, bo
         outputSlots.push_back(slot);
     }
     std::string qualified = fn->cppName;
-    if (classMethod) qualified = "cp3_native_receiver->" + qualified;
+    if (module && !module->isolatedRuntime.empty()) {
+        const auto path = cppStringLiteral(isolatedNativeRuntimePath(*module).generic_string());
+        qualified = "([] { static const auto cp3_symbol = ::cp3::runtime::loadNativeFunction<" +
+            fn->cAbiType + ">(" + path + ", " + cppStringLiteral(fn->cppName) +
+            "); return cp3_symbol; }())";
+    } else if (classMethod) qualified = "cp3_native_receiver->" + qualified;
     else if (!staticOwner.empty()) qualified = "::" + staticOwner + "::" + qualified;
     else if (!fn->macroOperator && !qualified.starts_with("::")) qualified = "::" + qualified;
     if (expandedTemplate) {
