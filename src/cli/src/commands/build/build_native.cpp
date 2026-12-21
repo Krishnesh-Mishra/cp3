@@ -132,6 +132,14 @@ bool copyRuntimeDll(const std::string& id, const std::string& recorded,
     if (!ec) fs::copy_file(source, destination,
                   fs::copy_options::overwrite_existing, ec);
     if (ec) {
+#ifdef _WIN32
+        // A running executable may have this DLL mapped without write sharing.
+        // The existing copy is usable if it contains exactly the required bytes.
+        std::string required, existing;
+        if (ec == std::errc::permission_denied &&
+            readTextFile(source, required) && readTextFile(destination, existing) &&
+            required == existing) return true;
+#endif
         std::fprintf(stderr,
                      "cp3c: cannot copy the native runtime library '%s' next to "
                      "the executable: %s\n",

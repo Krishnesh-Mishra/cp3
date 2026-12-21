@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import difflib
 import json
 import os
@@ -156,6 +157,16 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     for text in spec.get("error", {}).get("contains", []):
         if text not in err:
             raise CaseFailure(f"CP3 did not report {text!r}\n{err}".rstrip())
+    if spec.get("standaloneDll") and os.name == "nt":
+        dll = work / ".cp3" / "out" / "standalone.dll"
+        loaded = ctypes.WinDLL(str(dll))
+        free_library = ctypes.windll.kernel32.FreeLibrary
+        free_library.argtypes = (ctypes.c_void_p,)
+        try:
+            command([cp3c, "build", "main.cp3", "--incremental"], work, timeout,
+                    "rebuild with the runtime DLL already loaded")
+        finally:
+            free_library(loaded._handle)
 
 
 def main() -> int:
