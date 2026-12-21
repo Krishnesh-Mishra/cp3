@@ -63,3 +63,4 @@ The program prints `42`. The binding uses `i32` for each C++ `int` in this examp
 4. [Status codes and global variables](./04-status-and-globals.md) — Check a named result and read or change a library setting.
 5. [Macros and constants](./05-macros.md) — Call expression macros and follow function aliases.
 6. [Variable argument lists](./06-argument-lists.md) — Match each value to a format string or a list of addresses.
+7. [SDK targets and platform support](./07-sdk-targets.md) — Install compatible variants for multiple platforms.

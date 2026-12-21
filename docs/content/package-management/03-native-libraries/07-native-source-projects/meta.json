@@ -1,0 +1,11 @@
+{
+  "title": "Native source projects",
+  "defaultOpen": false,
+  "pages": [
+    "01-initialize-a-project",
+    "02-cp3-managed-builds",
+    "03-external-builds",
+    "04-development-and-rebuilds",
+    "05-bundling-source-and-binaries"
+  ]
+}

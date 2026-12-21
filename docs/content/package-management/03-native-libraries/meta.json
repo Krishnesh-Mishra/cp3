@@ -7,6 +7,7 @@
     "03-callbacks",
     "04-async-native-io",
     "05-cpp",
-    "06-binding-authors"
+    "06-binding-authors",
+    "07-native-source-projects"
   ]
 }

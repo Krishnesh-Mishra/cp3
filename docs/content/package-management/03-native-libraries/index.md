@@ -22,7 +22,7 @@ console.log(size); // 5
 
 Read the C declaration from the function name outwards. `message_size` takes one argument called `text`. Here `const char *` means the function reads a string. The type to the left of the name, `size_t`, describes the result. In CP3 that result has type `usize`.
 
-The **binding** makes this call available to CP3. You create it once for a particular library and target with `cp3c native-install`. The import selects the installed binding, and `sdk` is the local name you chose for it.
+The **binding** makes this call available to CP3. Create the binding by installing a compiled SDK or authoring a native source project. A binding belongs to its owning CP3 project and can expose one public interface across several validated native targets. The import selects that binding, and `sdk` is the local name you chose for it.
 
 ## Terminology
 
@@ -46,6 +46,7 @@ A comment containing `@cp3` belongs to a header. It records a rule such as which
 4. [Asynchronous native I/O](./04-async-native-io/index.md) — Wait for sockets, callbacks and status changes or run work on another thread.
 5. [C++ libraries](./05-cpp/index.md) — Use classes, borrowed objects, containers and function templates.
 6. [Writing a binding](./06-binding-authors/index.md) — Describe lifetime rules, diagnose failed calls and measure the cost of a wrapper.
+7. [Native source projects](./07-native-source-projects/index.md) — Initialize, compile and publish your own C or C++ code from the CP3 project.
 
 ## Related chapters
 

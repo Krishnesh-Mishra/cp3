@@ -7,6 +7,7 @@
     "03-scalar-types",
     "04-status-and-globals",
     "05-macros",
-    "06-argument-lists"
+    "06-argument-lists",
+    "07-sdk-targets"
   ]
 }
