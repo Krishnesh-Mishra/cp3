@@ -5,6 +5,9 @@
 #include <functional>
 #include <set>
 #include <system_error>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "detail/cache/checksum.hpp"
 #include "detail/core/semver.hpp"
@@ -130,6 +133,62 @@ bool ignoredSnapshotPath(const fs::path& relative) {
 
 bool appendSnapshot(const fs::path& root, std::vector<TarEntry>& files, std::string& err) {
     std::error_code ec;
+#ifdef _WIN32
+    // Use the native directory API for deeply nested embedded packages. Some
+    // MinGW recursive iterators truncate the path or fail to advance when a
+    // child crosses MAX_PATH, even in a long-path-aware process.
+    auto absolute = fs::absolute(root, ec).lexically_normal().make_preferred().wstring();
+    if (ec) return false;
+    if (!absolute.starts_with(L"\\\\?\\")) {
+        if (absolute.starts_with(L"\\\\")) absolute = L"\\\\?\\UNC\\" + absolute.substr(2);
+        else absolute = L"\\\\?\\" + absolute;
+    }
+    const fs::path scanRoot = fs::path(absolute);
+    const auto attributes = GetFileAttributesW(scanRoot.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+        err = "missing or unsupported package snapshot '" + root.generic_string() + "'";
+        return false;
+    }
+    std::vector<fs::path> directories{fs::path()};
+    while (!directories.empty()) {
+        fs::path current = std::move(directories.back());
+        directories.pop_back();
+        WIN32_FIND_DATAW data;
+        const auto handle = FindFirstFileW((scanRoot / current / L"*").c_str(), &data);
+        if (handle == INVALID_HANDLE_VALUE) {
+            if (GetLastError() == ERROR_FILE_NOT_FOUND) continue;
+            err = "cannot scan package snapshot '" + (root / current).generic_string() + "'";
+            return false;
+        }
+        struct CloseSearch { HANDLE handle; ~CloseSearch() { FindClose(handle); } } search{handle};
+        do {
+            const fs::path name(data.cFileName);
+            if (name == L"." || name == L"..") continue;
+            const auto relative = current / name;
+            if (ignoredSnapshotPath(relative)) continue;
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+                err = "unsupported snapshot member '" + relative.generic_string() + "'";
+                return false;
+            }
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                directories.push_back(relative);
+                continue;
+            }
+            std::string contents;
+            const auto portable = relative.generic_string();
+            if (!portablePackagePath(portable) || !readTextFile(scanRoot / relative, contents)) {
+                err = "cannot read portable snapshot member '" + portable + "'";
+                return false;
+            }
+            files.push_back({portable, std::move(contents)});
+        } while (FindNextFileW(handle, &data));
+        if (GetLastError() != ERROR_NO_MORE_FILES) {
+            err = "cannot finish scanning package snapshot '" + (root / current).generic_string() + "'";
+            return false;
+        }
+    }
+#else
     if (!fs::is_directory(root, ec)) {
         err = "missing package snapshot '" + root.generic_string() + "'";
         return false;
@@ -160,6 +219,7 @@ bool appendSnapshot(const fs::path& root, std::vector<TarEntry>& files, std::str
         err = "cannot scan '" + root.generic_string() + "': " + ec.message();
         return false;
     }
+#endif
     return true;
 }
 }  // namespace
