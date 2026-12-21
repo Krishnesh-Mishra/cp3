@@ -26,7 +26,9 @@
 // =============================================================================
 #pragma once
 
+#include <charconv>
 #include <cstddef>
+#include <limits>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -73,23 +75,14 @@ class StreamParser {
             bool isObject = false;
             FrameState state = FrameState::ArrayValueOrEnd;
             std::size_t nextIndex = 0;                 // Array
-            std::string currentKey;                    // Object
             std::vector<std::string> seenKeys;         // Object (duplicates)
-            std::string segment;                       // segment from the parent
-            bool hasSegment = false;                   // false at the root
+            bool pathMatches = false;
             bool isCaptureRoot = false;
         };
 
         Impl(std::string path, Handler handler)
             : handler(std::move(handler)) {
             pattern = parsePath(path);
-            patternAllWildcard_ = true;
-            for (const std::string& segment : pattern) {
-                if (segment != "*") {
-                    patternAllWildcard_ = false;
-                    break;
-                }
-            }
         }
 
         bool isEnded() const { return ended_; }
@@ -574,57 +567,27 @@ class StreamParser {
                 c != 'n' && c != '-' && !parse_detail::isDigit(c)) {
                 fail("unexpected character");
             }
-            // The node's path: each open frame's segment from its parent,
-            // then this node's own segment (array index in decimal, or the
-            // decoded object key). It matches when the depth equals the
-            // pattern length and every segment is "*" or equal. Segments
-            // are compared as views (into frame.segment / the parent's
-            // currentKey, or a stack buffer for the index) - nothing is
-            // copied per value; only a container's own segment is copied,
-            // into its frame, for its descendants. An all-wildcard pattern
-            // needs no segment at all: depth alone decides the match.
-            const bool hasNodeSegment = !stack_.empty();
-            std::size_t nodeDepth = hasNodeSegment ? 1 : 0;
-            for (const Frame& frame : stack_) {
-                if (frame.hasSegment) ++nodeDepth;
-            }
-            char indexBuf[32];
-            std::string_view nodeSegment;
-            const Frame* top = hasNodeSegment ? &stack_.back() : nullptr;
-            if (top != nullptr && !patternAllWildcard_) {
-                if (top->isObject) {
-                    nodeSegment = top->currentKey;
+            // Each open container contributes one edge to the next
+            // value's path. A failed prefix cannot match a descendant.
+            const std::size_t depth = stack_.size();
+            bool prefix = depth == 0;
+            if (depth != 0 && depth <= pattern.size() && stack_.back().pathMatches) {
+                const auto& parent = stack_.back();
+                const auto& wanted = pattern[depth - 1];
+                if (wanted == "*") {
+                    prefix = true;
+                } else if (parent.isObject) {
+                    // The key was validated and saved before the colon.
+                    prefix = parent.seenKeys.back() == wanted;
                 } else {
-                    char reversed[32];
-                    std::size_t reversedLen = 0;
-                    std::size_t index = top->nextIndex;
-                    do {
-                        reversed[reversedLen++] =
-                            static_cast<char>('0' + index % 10);
-                        index /= 10;
-                    } while (index != 0);
-                    for (std::size_t k = 0; k < reversedLen; ++k) {
-                        indexBuf[k] = reversed[reversedLen - 1 - k];
-                    }
-                    nodeSegment = std::string_view(indexBuf, reversedLen);
+                    // Compare canonical decimal spelling, so "01" differs from "1".
+                    char digits[std::numeric_limits<std::size_t>::digits10 + 1];
+                    const auto end = std::to_chars(digits, digits + sizeof(digits),
+                                                   parent.nextIndex).ptr;
+                    prefix = std::string_view(digits, end - digits) == wanted;
                 }
             }
-            bool matches = nodeDepth == pattern.size();
-            if (matches && !patternAllWildcard_) {
-                std::size_t k = 0;
-                for (const Frame& frame : stack_) {
-                    if (!frame.hasSegment) continue;
-                    if (pattern[k] != "*" && pattern[k] != frame.segment) {
-                        matches = false;
-                        break;
-                    }
-                    ++k;
-                }
-                if (matches && hasNodeSegment && pattern[k] != "*" &&
-                    std::string_view(pattern[k]) != nodeSegment) {
-                    matches = false;
-                }
-            }
+            const bool matches = prefix && depth == pattern.size();
             // A matched container captures its nested values as part of
             // its slice; matched nodes never nest (one fixed depth), so a
             // single capture buffer suffices.
@@ -639,11 +602,7 @@ class StreamParser {
                 frame.isObject = c == '{';
                 frame.state = frame.isObject ? FrameState::ObjectKeyOrEnd
                                              : FrameState::ArrayValueOrEnd;
-                if (hasNodeSegment && !patternAllWildcard_) {
-                    frame.segment.assign(nodeSegment.data(),
-                                         nodeSegment.size());
-                }
-                frame.hasSegment = hasNodeSegment;
+                frame.pathMatches = prefix;
                 if (frame.isObject && !seenKeysPool_.empty()) {
                     frame.seenKeys = std::move(seenKeysPool_.back());
                     seenKeysPool_.pop_back();
@@ -699,7 +658,6 @@ class StreamParser {
                 }
             }
             top.seenKeys.push_back(keyBuf_);
-            top.currentKey = keyBuf_;
             keyBuf_.clear();
             top.state = FrameState::ObjectColon;
             mode_ = Mode::Structural;
@@ -819,7 +777,6 @@ class StreamParser {
 
         Handler handler;
         std::vector<std::string> pattern;
-        bool patternAllWildcard_ = false;
         std::vector<Frame> stack_;
         // Free-list of closed object frames' seenKeys buffers, reused
         // (cleared) by the next object frame instead of reallocating.

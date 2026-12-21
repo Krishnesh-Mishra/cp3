@@ -1,0 +1,23 @@
+---
+title: "Incremental JSON path matching"
+---
+
+## Match one segment per value
+
+In `src/std/json/include/cp3/std/json_stream.hpp`, every open container stores one flag indicating whether its path matches the corresponding prefix. The stack size gives the depth. A child checks only the next segment when its parent matches. Closing a container restores the parent's match state automatically.
+
+Object keys already live in the duplicate-key list, so the scanner uses the most recent key during the comparison. Array indices are formatted only for literal segments. A wildcard needs neither a key copy nor an index string. The scanner still validates all input, including duplicates outside the selected path. No view into the caller's chunk survives a write.
+
+## Verification
+
+`json_stream_prefix` covers split keys, nested wildcards, sibling paths, a zero-padded object key versus an array index, and errors in an unselected branch. Both standard JSON execution fixtures also passed.
+
+The Windows release benchmark `json-stream-incremental` produced `647211,120000` with both implementations. Three batches of nine alternating pairs gave the following process medians under varying host load.
+
+| Batch | Previous | Prefix flag |
+| --- | ---: | ---: |
+| 1 | 282.2 ms | 267.5 ms |
+| 2 | 150.7 ms | 145.2 ms |
+| 3 | 185.8 ms | 155.6 ms |
+
+Peak working set was about 33.2 MiB for both builds. Removing two strings per open frame reduces scanner state, with little effect on process peaks for shallow documents.
