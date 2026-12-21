@@ -2,6 +2,12 @@
 title: Link, update, and remove dependencies
 ---
 
+## Definition
+
+A version changes when you explicitly update a dependency or install a different requirement. While you develop two CP3 projects together, it can also be useful to work with the library's current source using a development link.
+
+Use the application's project directory for the commands on this page.
+
 ## Work on a package locally
 
 ```sh
@@ -10,7 +16,15 @@ cp3c link --list
 cp3c unlink basickit
 ```
 
-A directory link uses the package in place. Edits to its source are visible to the consumer the next time it builds. You can also link an archive with `cp3c link ./basickit.cp3pak`. CP3 expands a linked archive into `.cp3/link/<name>/`. `--name <name>` sets the link's import name, and `--force` replaces an existing entry. `unlink` removes the link and its extracted cache, while leaving the source directory or original archive in place.
+A directory link uses the package in place. Edits to its source are visible to the application the next time it builds. A linked archive is extracted to a local link cache. `--name <name>` sets the link's import name, and `--force` replaces an existing entry. Unlinking removes the link while leaving its original directory or archive in place.
+
+For a portable local dependency, install the directory instead. The installer takes a snapshot of that package, which you can commit as part of the project.
+
+```sh
+cp3c install ../basickit
+```
+
+This is a useful check before releasing a package because the snapshot should be sufficient for another checkout of the application.
 
 ## Update an installed package
 
@@ -20,12 +34,37 @@ cp3c update basickit
 cp3c update
 ```
 
-`update` checks GitHub-installed dependencies for newer releases in their recorded repositories. Supply one name to update only that dependency. Local installs and links continue to use their local sources. To refresh a local install, install its rebuilt archive or directory again, using `--force` if CP3 reports an existing entry. Machine-readable output is available with `--json`.
+The update command uses the requirements in `package.json` and the recorded package sources. Without a name it considers the project's dependencies, and with a name it selects that direct dependency. An exact requirement remains exact. A range can select a newer eligible release. The root lock records the resulting exact versions.
+
+When a dependency uses a locally embedded snapshot, refresh it explicitly from its original source. Keep the old snapshot and its lock record together in Git until you intend to update them.
+
+## Inspect the resolved graph
+
+```sh
+cp3c tree
+cp3c tree --json
+```
+
+The tree describes the resolved dependencies, including versions used by other packages. Shared reference copies and embedded snapshots are part of the same graph. Use this view to check which package requires a particular version and why.
 
 ## Remove an unused package
 
-1. Remove imports of the package from the application, and remove its entry from `package.json` under `dependencies` if it is declared there. Check other packages in the project for references before removing a shared dependency.
-2. For a link, use `cp3c unlink <name>`.
-3. For an installed copy, remove only `.cp3/packages/<name>/` from the consuming project and remove that name's entry from the `packages` object in `.cp3/lock.json`. Keep the rest of the lockfile valid JSON. The current CLI provides `unlink` for links and no per-package uninstall command for installed copies.
+After changing the program so it no longer imports a dependency, remove its direct relationship.
 
-Plain `cp3c clean` preserves installed packages and the lockfile. `cp3c clean --all` removes installed copies, native bindings, and the whole project's lockfile along with build outputs. Use the per-package procedure above to preserve the other installed dependencies.
+```sh
+cp3c remove basickit
+```
+
+CP3 removes the dependency edge and keeps packages still required by other dependents. Use the importing alias when the installation used an alias. Remove a development link with `cp3c unlink`.
+
+Plain `cp3c clean` clears generated build products. Your versioned dependency graph and tracked snapshots are needed to reproduce a project, so keep them in Git.
+
+## Common pitfalls
+
+- **Updating a library inside its reference directory.** Updating changes the selected artifact and lockfile. Editing the installed copy can cause an integrity failure.
+- **Removing a directory from the store by hand.** Several dependents may use it. The graph determines which instances can be removed.
+- **Expecting a local development link to travel with a release.** Test the installed archive as well as the linked source.
+
+## Next step
+
+[Run an installed package tool](./03-package-tools.md).

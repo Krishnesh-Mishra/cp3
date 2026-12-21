@@ -2,18 +2,29 @@
 title: Build and publish a release
 ---
 
+## Definition
+
+Packing collects the files required to distribute a package. Publishing prepares a `.cp3pak` archive that other projects can install. Releasing the same archive on GitHub makes it available for repository-URL installation.
+
 ## Build the archive
 
-Run either command in the package project.
+Run either command in the [basickit package](./01-create-a-package.md) project.
 
 ```sh
 cp3c build
 cp3c publish
 ```
 
-Both produce `.cp3/out/basickit.cp3pak` for the example. `publish` also reports the package name, version, archive size, and SHA-256 hash. Use `cp3c publish --out ./basickit.cp3pak` to copy the artifact to a specific filename, or pass an existing directory to keep the default filename there. `--dry-run` previews, `--json` produces machine-readable output, and `--force` allows replacing an existing output file. `cp3c publish <dir>` selects a different package project.
+Both produce `.cp3/out/basickit.cp3pak`. The publish command also reports information such as the package name, version, archive size and SHA-256 hash.
 
-A `.cp3pak` contains a container manifest, the package manifest, the entry and its reachable CP3 source files, and any requested extra files. It can also contain native binding metadata and SDK assets referenced by `import native`. The consumer compiles the CP3 source. A bundled native library must still match the consumer's platform and toolchain.
+| Option | Effect |
+| --- | --- |
+| `--out <path>` | Chooses the archive's destination for `publish`. |
+| `--dry-run` | Previews the package without writing the release artifact. |
+| `--json` | Emits machine-readable publish information. |
+| `--force` | Allows replacing a local output file. |
+
+The [published package format](./05-package-format.md) describes the resulting manifest and layout. For a native package, packing also needs the binding and its required verified target variants or bundled native source.
 
 ## Install the archive locally
 
@@ -25,16 +36,16 @@ cp3c install ../basickit/.cp3/out/basickit.cp3pak
 
 ```ts
 import console from "std/console";
-import kit from "basickit";
+import { add } from "basickit";
 
-console.log(kit.add(2, 3)); // 5
+console.log(add(2.0, 3.0)); // 5
 ```
 
-This checks the packaged files and the public import without relying on the source tree that a development link uses.
+A test that passes against the installed archive verifies that the packaged source, dependency information and entry point reach a fresh consumer.
 
 ## Check a native package before publishing
 
-For the [native-demo example](./01-create-a-package.md#wrap-a-native-binding), run `cp3c publish` in the package project. From a second project, install its archive and run an application that calls the package.
+For the [native-demo example](./01-create-a-package.md#wrap-a-native-binding), run `cp3c publish` in the package project. From another project, install its archive.
 
 ```sh
 cp3c install ../native-demo/.cp3/out/native-demo.cp3pak
@@ -47,25 +58,35 @@ import { answer } from "native-demo";
 console.log(answer()); // 42
 ```
 
-Exercise a real operation after installing. A successful install alone leaves linking and runtime dependencies untested. Check each platform you intend to list on the release. Document the operations you tested, the SDK version, the OS and architecture, and any drivers or shared libraries consumers need to provide.
+Exercise a real native operation for every supported target in its corresponding operating system and toolchain environment. Test the correct target's native link and runtime libraries, including any required system dependencies.
 
-The archive can include headers, link libraries, and runtime libraries recorded in a binding. Publishing includes the contents of recorded include and library directories. Point them at the files you intend to distribute and follow the SDK's redistribution terms. Where the system or a vendor installer provides a dependency, document the required installation and verify the package on a system set up that way.
+The installed target variants and, when enabled, native source are part of the package archive. Verify that the native library's distribution permissions allow you to include the files you plan to publish. See [SDK targets and platform support](../03-native-libraries/01-install-and-call/07-sdk-targets.md).
 
 ## Publish on GitHub
 
-1. Set `version` in `package.json` and commit the source you intend to release. Push the commit to your GitHub repository.
+1. Set `version` in `package.json`. Commit the source, root lockfile and required native and embedded snapshots you intend to release.
 2. Produce the archive with `cp3c publish` from that source.
-3. Open the repository's **Releases** page, draft a release, and choose or create the tag that points to the release commit, for example `v1.0.0`.
-4. Attach `basickit.cp3pak` as a release asset. Publish the release when the asset and notes are ready. Use a public repository and a regular release for repository-URL installation. [GitHub release instructions](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+3. In GitHub's Releases page, create a release tag pointing at the source commit, for example `v1.0.0`.
+4. Attach `basickit.cp3pak` as a release asset. Add release notes and publish the GitHub release when ready.
 
-A consumer can then install using the repository URL.
+A consumer can install the package using the repository URL.
 
 ```sh
 cp3c install https://github.com/owner/basickit
 ```
 
-GitHub also provides source archives for tags. The asset CP3 looks for is the `.cp3pak` you attached. For native packages, describe the target platforms and any SDK or runtime libraries users need. If you publish several assets, give each a clear platform and architecture name.
+List any native target or toolchain requirements in the release notes alongside the features and API changes.
+
+## Release integrity
+
+Keep the released artifact bytes for that version stable. Consumer lockfiles and dependency pins record the expected hash. Publish changed content as a new version.
+
+An author can use a local output replacement during development, but an already published version is an immutable release identity once pinned by consumers.
 
 ## Older package archives
 
-Rebuild a version 1 archive from its source with a current compiler before distributing it for current installs. `cp3c recompile <pak>` is the legacy command for archives that already contain transpiled C++. Current source packages are compiled by the consumer and do not need that command.
+CP3 has previously used package archives carrying an author manifest and a hidden flat lock. Consult the legacy compatibility and migration notes in [The lockfile and project restoration](../01-using-packages/06-lockfile-and-restore.md) when using an older checkout. A version 1 archive containing transpiled C++ is a historical format; rebuilding from source with the current compiler is the appropriate release workflow.
+
+## Next step
+
+[Sharing one resource between loops](./03-sharing-a-resource.md) covers one pattern for packages wrapping connections and clients.

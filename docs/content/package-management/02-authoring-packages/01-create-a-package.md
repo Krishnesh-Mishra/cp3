@@ -2,14 +2,18 @@
 title: Create a package
 ---
 
-Scaffold a new package and enter the generated project directory.
+## Definition
+
+A package starts with a name, version and entry point. A consumer's import reaches the exports of that entry point.
+
+Scaffold a new package and enter its project directory.
 
 ```sh
 cp3c init basickit --type package --yes
 cd basickit
 ```
 
-The manifest selects the package workflow and names the file CP3 loads when a consumer imports `basickit`. These are the relevant fields for this example.
+The relevant fields in the manifest are:
 
 ```json
 {
@@ -20,7 +24,14 @@ The manifest selects the package workflow and names the file CP3 loads when a co
 }
 ```
 
-Replace the contents of `src/index.cp3` with a function and a default export containing it.
+- `name` is the library's package name. It becomes the consumer's default import name.
+- `version` identifies the library release.
+- `type` selects the package workflow.
+- `main` tells CP3 which relative file holds the public API.
+
+## Write the public entry point
+
+Replace the contents of `src/index.cp3` with the following function and default export.
 
 ```ts
 export function add(a: f64, b: f64): f64 {
@@ -30,14 +41,35 @@ export function add(a: f64, b: f64): f64 {
 export default { add };
 ```
 
-The default export is the package entry contract. A user imports the object and calls `kit.add(2, 3)`. As the package grows, use relative imports with the `.cp3` extension to put implementation into other modules. CP3 includes the modules reachable through those imports. Review the exported signatures when releasing an update, since consumers compile against them.
+A consumer can import the named function or the default object and call its member. As the package grows, keep implementation code in files reached through relative imports. Review exported names, parameter types and result types when releasing changes.
+
+## Depend on another package
+
+Install dependencies in the author's project the same way you install them in an application. For example:
+
+```sh
+cp3c install ../logger
+```
+
+The author's manifest now declares a dependency import name and version requirement. The root lockfile records its exact source, integrity and resolved dependency graph. A local dependency is embedded. Remote references and full bundling are explained in [Distribution modes](./04-distribution-modes.md).
 
 ## Include files the package needs
 
-Use `build.files` for assets and other files outside the entry's relative import graph. For example, add `"build": { "files": ["README.md", "data/units.json"] }` if those files should travel with the archive. Paths are relative to the package. Every listed file must exist. Include file-based worker entries and any of their source files that the package entry does not reach through relative imports. For `bin`, see [Run an installed package tool](../01-using-packages/03-package-tools.md).
+Use `build.files` for assets and other files outside its relative import graph. For example:
+
+```json
+{
+  "build": {
+    "files": ["README.md", "data/units.json"]
+  }
+}
+```
+
+Paths are relative to the package. Include file-based worker entries and their otherwise unreachable source files. Also include data files that the package loads at runtime. For command-line tools, see [Run an installed package tool](../01-using-packages/03-package-tools.md).
 
 ## Wrap a native binding
 
+A CP3 package can own and call a native SDK. For example, create a binding named `demo_c` using [Compiled libraries](../03-native-libraries/01-install-and-call/01-compiled-libraries.md), then expose the following function from a package named `native-demo`.
 
 ```ts
 import native "demo_c" as sdk;
@@ -49,10 +81,16 @@ export function answer(): i32 {
 }
 ```
 
-Consumers install your package and use a regular import. For a package named `native-demo`, call `answer()` after `import { answer } from "native-demo"`. An exported `i32` remains `i32` in every importing package. Choose widths that match the values your API represents, and document resources the caller must close, SDK status codes to handle, and operations that can block. [Types across a package boundary](../03-native-libraries/01-install-and-call/03-scalar-types.md#types-across-a-package-boundary)
+Consumers install the CP3 package and use `import { answer } from "native-demo"`. The native binding belongs to the package and travels according to its distribution settings.
 
-If your package wraps a connection pool or client that consumers in multi-loop programs should share deliberately, see [Sharing one resource between loops](./03-sharing-a-resource.md) for the `shared: true` shape (`SharedResource` from `std/concurrency`), its key rules, and its `close`/`quit` adapter discipline.
+Choose exported widths that match the values your API represents. Document resources the caller must close, SDK status codes to handle and operations that can block. For a reusable multi-loop client or connection pool, see [Sharing one resource between loops](./03-sharing-a-resource.md).
 
-## Try the public API
+## Test from a second project
 
-From a separate application, run `cp3c link ../basickit` and import `basickit` just as an installed user would. A link lets you edit the library and immediately rebuild the consumer. Before publishing, also [install the actual .cp3pak](./02-build-and-publish.md#install-the-archive-locally) in a separate project and try the same import. For a native binding, [verify an SDK call from that installation](./02-build-and-publish.md#check-a-native-package-before-publishing).
+In a separate application, run `cp3c link ../basickit` and import the library. A link lets you edit the library and rebuild the consumer while developing.
+
+Before publishing, install the actual `.cp3pak` in a separate project and try the same import. An archive test exercises the content you are distributing to users.
+
+## Next step
+
+[Distribution modes](./04-distribution-modes.md) — choose how the dependencies of your package travel.

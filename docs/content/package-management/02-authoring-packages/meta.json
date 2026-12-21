@@ -1,5 +1,11 @@
 {
   "title": "Authoring packages",
   "defaultOpen": false,
-  "pages": ["01-create-a-package", "02-build-and-publish", "03-sharing-a-resource"]
+  "pages": [
+    "01-create-a-package",
+    "04-distribution-modes",
+    "05-package-format",
+    "02-build-and-publish",
+    "03-sharing-a-resource"
+  ]
 }

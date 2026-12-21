@@ -1,5 +1,12 @@
 {
   "title": "Using packages",
   "defaultOpen": false,
-  "pages": ["01-install-and-import", "02-link-update-and-remove", "03-package-tools"]
+  "pages": [
+    "01-install-and-import",
+    "04-package-identity-and-scopes",
+    "05-selecting-versions",
+    "06-lockfile-and-restore",
+    "02-link-update-and-remove",
+    "03-package-tools"
+  ]
 }
