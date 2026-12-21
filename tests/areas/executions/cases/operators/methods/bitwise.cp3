@@ -1,6 +1,6 @@
 import console from "std/console";
 
-export function run_bitwise_all_all(): undefined {
+export function checkBitwiseOperators(): undefined {
 
     {
     console.log(5 & 3);

@@ -2,7 +2,7 @@ import console from "std/console";
 
 import { Map, Set } from "std/collections";
 
-export function run_in_all_all(): undefined {
+export function checkMembership(): undefined {
 
     {
     const a = [1, 2, 3];

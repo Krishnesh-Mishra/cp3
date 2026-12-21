@@ -4,7 +4,7 @@ class Point { x: f64 = 1; }
 
 class Node { v: f64 = 7; }
 
-export function run_misc_all_all(): undefined {
+export function checkValueFormattingAndWeakAccess(): undefined {
 
     {
     let p = new Point();

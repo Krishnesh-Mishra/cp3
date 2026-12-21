@@ -2,7 +2,7 @@ import console from "std/console";
 
 import Math from "std/math";
 
-export function run_arithmetic_all_all(): undefined {
+export function checkArithmetic(): undefined {
 
     {
     console.log(2 + 3);

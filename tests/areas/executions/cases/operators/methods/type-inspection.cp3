@@ -16,7 +16,7 @@ class Dog extends Animal {
   speak(): string { return "woof"; }
 }
 
-export function run_typeof_all_all(): undefined {
+export function checkTypeInspection(): undefined {
 
     {
     const a = [1, 2, 3];

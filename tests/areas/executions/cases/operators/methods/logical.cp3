@@ -1,14 +1,14 @@
 import console from "std/console";
 
-function side(): bool { console.log("called"); return true; }
+function skippedAndOperand(): bool { console.log("called"); return true; }
 
-function side_2(): bool { console.log("called"); return true; }
+function evaluatedAndOperand(): bool { console.log("called"); return true; }
 
-function side_3(): bool { console.log("called"); return true; }
+function evaluatedOrOperand(): bool { console.log("called"); return true; }
 
-function side_4(): bool { console.log("called"); return true; }
+function skippedOrOperand(): bool { console.log("called"); return true; }
 
-export function run_logical_all_all(): undefined {
+export function checkLogicalOperators(): undefined {
 
     {
     console.log(5 && 6);
@@ -24,16 +24,16 @@ export function run_logical_all_all(): undefined {
     console.log(0 || "x");
     }
     {
-    console.log(false && side());
+    console.log(false && skippedAndOperand());
     }
     {
-    console.log(true && side_2());
+    console.log(true && evaluatedAndOperand());
     }
     {
-    console.log(false || side_3());
+    console.log(false || evaluatedOrOperand());
     }
     {
-    console.log(true || side_4());
+    console.log(true || skippedOrOperand());
     }
     {
     console.log(!true);

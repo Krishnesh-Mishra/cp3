@@ -1,6 +1,6 @@
 import console from "std/console";
 
-export function run_prec_all_all(): undefined {
+export function checkPrecedence(): undefined {
 
     {
     console.log(2 + 3 * 4);

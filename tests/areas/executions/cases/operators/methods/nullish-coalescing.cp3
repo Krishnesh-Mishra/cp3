@@ -1,6 +1,6 @@
 import console from "std/console";
 
-export function run_nullish_all_all(): undefined {
+export function checkNullishCoalescing(): undefined {
 
     {
     console.log(null ?? undefined ?? 5);

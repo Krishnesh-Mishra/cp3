@@ -2,7 +2,7 @@ import console from "std/console";
 
 class Counter { n: f64 = 1; }
 
-export function run_update_all_all(): undefined {
+export function checkIncrementAndDecrement(): undefined {
 
     {
     let i = 5;

@@ -1,6 +1,6 @@
 import console from "std/console";
 
-export function run_comparison_all_all(): undefined {
+export function checkComparisons(): undefined {
 
     {
     console.log(1 == true);
