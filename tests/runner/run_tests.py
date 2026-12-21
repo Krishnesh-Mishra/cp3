@@ -965,7 +965,7 @@ def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> i
     old_execution_root = DEFAULT_CASES / "executions"
     if cases_dir.is_relative_to(old_execution_root):
         moved_root = EXECUTION_CASES / cases_dir.relative_to(old_execution_root)
-        if moved_root.is_dir() and not cases_dir.is_dir():
+        if moved_root.is_dir():
             cases_dir = moved_root
     if execution_area:
         args.no_package_tests = True
