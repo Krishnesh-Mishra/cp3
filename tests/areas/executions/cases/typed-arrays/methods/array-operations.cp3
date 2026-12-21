@@ -2,7 +2,7 @@ import console from "std/console";
 
 async function p(): Promise<f64> { return 1; }
 
-function cmp_2(x: f64, y: f64): bool { return x < y; }
+function compareAscending(x: f64, y: f64): bool { return x < y; }
 
 // An enum declared inside a function: the declaration is namespace scoped in
 // the generated C++, and its member is the underlying number when it is used
@@ -54,7 +54,7 @@ export function checkArrayOperations(): undefined {
     }
     {
     let a = [3, 1, 2];
-    a.sort(cmp_2);
+    a.sort(compareAscending);
     console.log(a.join(","));
     }
     {

@@ -32,3 +32,6 @@ against each original fixture.
 | `stdlib/console_user_console_user_binding_console_user_binding` | `stdlib/console/shadowed-console` / user-defined console binding |
 | `stdlib/console_event_console_event_unknown_error_console_event_unknown_error` | `stdlib/console/unknown-event` |
 | `stdlib/console_on_console_on_computed_event_error_console_on_computed_event_error` | `stdlib/console/computed-event-name` |
+| `perf-map/fallback_1_fallback_1` | `perf-map/map-updates` / missing-key fallback |
+| `perf-map/fused_1_fused_1` | `perf-map/map-updates` / fused updates |
+| `perf-map/negative_1_negative_1` | `perf-map/map-updates` / signed-zero keys |

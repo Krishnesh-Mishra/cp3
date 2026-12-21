@@ -1,3 +1,3 @@
-import { run_regex_all_all } from "./tests/regex_all_all/main.cp3";
+import { checkRegularExpressionMethods } from "./methods/regular-expression-methods";
 
-run_regex_all_all();
+checkRegularExpressionMethods();

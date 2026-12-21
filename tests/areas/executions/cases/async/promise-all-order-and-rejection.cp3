@@ -1,0 +1,31 @@
+import console from "std/console";
+async function a(): Promise<f64> { return 1; }
+async function b(): Promise<f64> { return 2; }
+async function firstForLength(): Promise<f64> { return 1; }
+async function secondForLength(): Promise<f64> { return 2; }
+async function firstInPromiseArray(): Promise<f64> { return 1; }
+async function secondInPromiseArray(): Promise<f64> { return 2; }
+async function f(n: f64, t: f64): Promise<f64> { await sleep(t); return n; }
+async function good(): Promise<f64> { return 1; }
+async function bad(): Promise<f64> { throw new Error("err"); }
+async function valueForFinally(): Promise<f64> { return 1; }
+let r = await Promise.all([a(), b()]);
+console.log(`${r[0] + r[1]}`);
+let r_2 = await Promise.all([firstForLength(), secondForLength()]);
+console.log(`${r_2.length}`);
+let r_3 = await Promise.all([1, 2, 3]);
+console.log(`${r_3.length}`);
+console.log(`${r_3[0] + r_3[2]}`);
+let p1 = Promise.resolve([1, 2]);
+let p2 = Promise.resolve([3, 4]);
+let r_4 = await Promise.all([p1, p2]);
+console.log(`${r_4.length}`);
+console.log(`${r_4[0][0] + r_4[1][1]}`);
+let ps = [firstInPromiseArray(), secondInPromiseArray()];
+let r_5 = await Promise.all(ps);
+console.log(`${r_5.length}`);
+console.log(`${r_5[0] + r_5[1]}`);
+let r_6 = await Promise.all([f(1, 30), f(2, 5), f(3, 15)]);
+console.log(r_6.join(","));
+try { await Promise.all([good(), bad()]); console.log("no"); } catch (e) { console.log("rejected"); }
+valueForFinally().finally(() => { console.log("finally"); });

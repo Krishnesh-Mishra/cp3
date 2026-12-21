@@ -1,0 +1,49 @@
+import console from "std/console";
+function add(a: f64, b: f64, c: f64): f64 { return a + b + c; }
+function sum(...nums: f64[]): f64 {
+  let t: f64 = 0;
+  for (let n of nums) { t = t + n; }
+  return t;
+}
+function addWithDefaultRightOperand(a: f64, b: f64 = 10): f64 { return a + b; }
+function addWithDynamicSpread(a: f64, b: f64): f64 { return a + b; }
+function show(): string {
+  let show_f = (a: f64, b: f64) => a + b;
+  let show_args = [3, 4];
+  return `${show_f(...show_args)}`;
+}
+function addWithSpreadArray(a: f64, b: f64): f64 { return a + b; }
+function addWithSecondSpreadArray(a: f64, b: f64): f64 { return a + b; }
+function sumWithLeadingArgument(...nums: f64[]): f64 {
+  let t: f64 = 0;
+  for (const n of nums) { t = t + n; }
+  return t;
+}
+class Sq { side: f64; }
+function makeBox(): { x: f64, s: Sq } {
+  return { x: 1, s: new Sq() };
+}
+function f(): undefined {
+  let a = makeBox();
+  let b = { ...a };
+  console.log(`${b.x}`);
+}
+let xs = [2, 3];
+console.log(add(1, ...xs));
+let args = [1, 2, 3];
+console.log(`${sum(...args)}`);
+let one = [1];
+console.log(`${addWithDefaultRightOperand(...one)}`);
+let two = [2, 3];
+console.log(`${addWithDefaultRightOperand(...two)}`);
+let args_2 = [1, 2];
+console.log(`${addWithDynamicSpread(...args_2)}`);
+console.log(`${addWithDynamicSpread(0, ...args_2)}`);
+console.log(show());
+let xs_2 = [1, 2, 3];
+console.log(addWithSpreadArray(...xs_2));
+let xs_3 = [1, 2];
+console.log(addWithSecondSpreadArray(...xs_3));
+let xs_4 = [2, 3];
+console.log(sumWithLeadingArgument(1, ...xs_4));
+f();

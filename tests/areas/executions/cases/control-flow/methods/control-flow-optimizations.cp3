@@ -80,14 +80,14 @@ export function checkControlFlowOptimizations(): undefined {
     let ok: f64 = 0;
     for (let i = 0; i < 5; i++) { if (handle(i as f64) === "ok") { ok = ok + 1; } }
     console.log(`${ok}`);
-    function classify_2(n: f64): string {
+    function classifyTemperature(n: f64): string {
       if (n < 0) { return "cold"; }
       return "hot";
     }
     let hot = 0;
     let cold = 0;
     for (const x of [3, 4, 5, -1, 6, 7]) {
-      if (classify_2(x) === "hot") { hot = hot + 1; } else { cold = cold + 1; }
+      if (classifyTemperature(x) === "hot") { hot = hot + 1; } else { cold = cold + 1; }
     }
     console.log(`${hot},${cold}`);
     let flag_2 = true;
@@ -114,9 +114,9 @@ export function checkControlFlowOptimizations(): undefined {
     if (a_5 && mark("and-right")) { console.log("and-branch"); } else { console.log("and-else"); }
     let b_5 = true;
     if (b_5 || mark("or-right")) { console.log("or-branch"); } else { console.log("or-else"); }
-    function mark_2(s: string): string { console.log(s); return "x"; }
+    function logBranch(s: string): string { console.log(s); return "x"; }
     let cond = true;
-    const out = cond ? mark_2("then") : mark_2("else");
+    const out = cond ? logBranch("then") : logBranch("else");
     console.log(out);
     let sum = 0;
     for (let i = 1; i <= 10; i++) {

@@ -1,0 +1,6 @@
+import console from "std/console";
+
+const w = new Worker("./union-record-worker.cp3");
+const r = await w.request({ v: "hi" });
+console.log(`${typeof r.v}`);
+w.terminate();

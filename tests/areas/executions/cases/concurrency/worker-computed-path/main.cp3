@@ -1,0 +1,3 @@
+const p = "./typed-handler-worker.cp3";
+const w = new Worker(p);
+w.terminate();

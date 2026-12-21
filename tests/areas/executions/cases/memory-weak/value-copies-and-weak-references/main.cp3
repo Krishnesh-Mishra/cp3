@@ -1,0 +1,126 @@
+import console from "std/console";
+let a = 1;
+let b = a;
+b = 2;
+console.log(`${a}`);
+function bump(n: f64): f64 { n = n + 1; return n; }
+let x: f64 = 1;
+bump(x);
+console.log(`${x}`);
+function inner(): { data: f64 } { return { data: 123 }; }
+let d = inner();
+console.log(`${d.data}`);
+function f(x: f64): f64 { return x + 1; }
+console.log(`${f(1)}`);
+const inc = (n: f64): f64 => n + 1;
+console.log(`${inc(41)}`);
+function g(s: string): string { return s + "!"; }
+console.log(g("hey"));
+function h(o: { v: f64 }): { v: f64 } { return o; }
+console.log(`${h({ v: 8 }).v}`);
+const add = (a: f64, b: f64): f64 => a + b;
+console.log(`${add(1, 2)} ${add(3, 4)}`);
+const o = { v: 1 };
+const o2 = o;
+console.log(`${o2.v}`);
+const a_10 = [1, 2, 3];
+const b_10 = [4, 5];
+let c = a_10;
+if (b_10.length > a_10.length) { c = b_10; }
+console.log(`${c.length}`);
+const a_11 = [7];
+const alias = a_11;
+const deep = a_11.slice(0, 1);
+console.log(`${alias.length} ${deep.length}`);
+function pick(useFirst: bool): f64[] {
+  if (useFirst) { return [1, 2]; }
+  return [3];
+}
+console.log(pick(true).join(","));
+function scratch(): f64 {
+  const tmp: f64[] = [];
+  for (let i: f64 = 0; i < 5; i++) { tmp.push(i); }
+  let sum: f64 = 0;
+  for (const n of tmp) { sum += n; }
+  return sum;
+}
+console.log(`${scratch()}`);
+function parse(): f64 {
+  const parts = [10, 20, 30];
+  return parts.reduce((acc, x) => acc + x, 0);
+}
+console.log(`${parse()}`);
+function loopTmp(): f64 {
+  let total: f64 = 0;
+  for (let i: f64 = 0; i < 4; i++) {
+    const probe: f64[] = [i, i + 1];
+    total += probe[0] + probe[1];
+  }
+  return total;
+}
+console.log(`${loopTmp()}`);
+function secondDoubledValue(xs: f64[]): f64 {
+  const scored = xs.map((x) => x * 2);
+  return scored[1];
+}
+console.log(`${secondDoubledValue([3, 4, 5])}`);
+function depth(): string {
+  const a: string[] = [];
+  a.push("x");
+  a.push("y");
+  return a.join("");
+}
+console.log(depth());
+const o_18 = { v: 3 };
+console.log(`${o_18.v}`);
+function mk(): { v: f64 } { return { v: 7 }; }
+const o_19 = mk();
+console.log(`${o_19.v}`);
+function sum(o: { x: f64; y: f64 }): f64 { return o.x + o.y; }
+const t = { x: 2, y: 4 };
+console.log(`${sum(t)}`);
+const o_21 = { a: 1 };
+o_21.a = 9;
+console.log(`${o_21.a}`);
+function readRecordValue(o: { v: f64 }): f64 { const n = o.v; return n; }
+console.log(`${readRecordValue({ v: 11 })}`);
+function increment(x: f64): f64 { return x + 1; }
+function outer(x: f64): f64 { return increment(increment(x)); }
+console.log(`${outer(1)}`);
+const triple = (n: f64): f64 => n * 3;
+function run(v: f64): f64 { return triple(triple(v)); }
+console.log(`${run(2)}`);
+const a_25 = [1, 2, 3];
+console.log(a_25.map((x) => x + 1).map((x) => x * 2).join(","));
+function sq(n: f64): f64 { return n * n; }
+console.log(`${sq(sq(2))}`);
+const addNumbers = (a: f64, b: f64): f64 => a + b;
+console.log(`${addNumbers(addNumbers(addNumbers(1, 2), 3), 4)}`);
+const GREETING: string = "hello";
+console.log(GREETING);
+const DOUBLED: f64 = 21 * 2;
+console.log(`${DOUBLED}`);
+const PREFIX: string = "id-";
+const id: string = PREFIX + "42";
+console.log(id);
+const FLAG: bool = true;
+console.log(FLAG);
+let x_32: f64 = 5;
+let y = x_32;
+x_32 = 9;
+console.log(`${y} ${x_32}`);
+let s: string = "abc";
+let t_33 = s;
+s = "xyz";
+console.log(t_33);
+let b_34: bool = true;
+let c_34 = b_34;
+b_34 = false;
+console.log(`${c_34} ${b_34}`);
+const n: f64 = 21;
+const d_35 = n * 2;
+console.log(`${d_35}`);
+let i: f64 = 1;
+let j = i;
+i = i + 10;
+console.log(`${j} ${i}`);

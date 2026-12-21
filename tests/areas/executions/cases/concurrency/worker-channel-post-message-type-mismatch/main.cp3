@@ -1,0 +1,3 @@
+const w = new Worker("./echo-worker.cp3");
+w.postMessage("hi");
+w.terminate();

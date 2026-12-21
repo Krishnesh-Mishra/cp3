@@ -1,0 +1,5 @@
+import console from "std/console";
+
+const w: Worker<f64, f64> = new Worker("./typed-handler-worker.cp3");
+console.log(`${await w.request(41)}`);
+w.terminate();

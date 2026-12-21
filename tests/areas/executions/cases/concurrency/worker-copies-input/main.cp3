@@ -1,0 +1,7 @@
+import console from "std/console";
+
+const w = new Worker("./mutate-input-worker.cp3");
+let data = { value: 1 };
+await w.request(data);
+console.log(`${data.value}`);
+w.terminate();

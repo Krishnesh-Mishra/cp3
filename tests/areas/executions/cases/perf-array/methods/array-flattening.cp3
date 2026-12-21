@@ -1,0 +1,35 @@
+import console from "std/console";
+
+export function checkArrayFlattening(): undefined {
+
+    {
+    const a: f64[] = [1, 2, 3];
+    console.log(a.join(","));
+    }
+
+    {
+    const a: f64[] = [1, 2];
+    a.push(3);
+    a.push(4);
+    console.log(`${a.length}`);
+    }
+    {
+    const a: f64[] = [42, 7, 9];
+    console.log(a[0]);
+    }
+    {
+    const a: f64[] = [9];
+    const b: f64[] = [9, 8];
+    console.log(`${a.length}`);
+    console.log(`${b.length}`);
+    }
+    {
+    const a: f64[] = [1, 2, 3];
+    a[1] = 5;
+    console.log(a.join(","));
+    }
+    {
+    const a: f64[] = [];
+    console.log(`${a.length}`);
+    }
+}

@@ -37,7 +37,7 @@ function sum(...nums: f64[]): f64 {
   return t;
 }
 
-function sum_2(...nums: f64[]): f64 {
+function sumSpreadValues(...nums: f64[]): f64 {
   let t: f64 = 0;
   for (const n of nums) { t = t + n; }
   return t;
@@ -83,5 +83,5 @@ export function checkDestructuring(): undefined {
 
     console.log(o2.a + o2.b);
 
-    console.log(sum_2(...args));
+    console.log(sumSpreadValues(...args));
 }

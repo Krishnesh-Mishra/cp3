@@ -1,0 +1,2 @@
+const w = new Worker("./send-undefined-worker.cp3");
+w.terminate();

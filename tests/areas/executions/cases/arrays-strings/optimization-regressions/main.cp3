@@ -1,6 +1,6 @@
 import console from "std/console";
 function mk(): { v: f64 } { return { v: 7 }; }
-function sum_2(o: { x: f64; y: f64 }): f64 { return o.x + o.y; }
+function sumCoordinates(point: { x: f64; y: f64 }): f64 { return point.x + point.y; }
 function pick(o: { v: f64 }): f64 { const n = o.v; return n; }
 function compute(): f64 {
   const data = [2, 4, 6];
@@ -15,7 +15,7 @@ function fill(n: f64): f64[] {
   for (let i: f64 = 0; i < n; i++) { out.push(i * 10); }
   return out;
 }
-function build_2(): string {
+function concatenateReportParts(): string {
   let s = "";
   const parts: string[] = ["re", "port"];
   for (const p of parts) { s += p; }
@@ -30,7 +30,7 @@ function range(): f64[] {
   for (let i: f64 = 1; i <= 3; i++) { out.push(i); }
   return out;
 }
-function mk_2(): string { const s = "x" + "y"; return s; }
+function concatenateLiterals(): string { const s = "x" + "y"; return s; }
 class Tag { label: string; constructor(label: string) { this.label = label; } }
 {
 const a = [1, 2, 3, 4];
@@ -139,7 +139,7 @@ console.log(`${o.v}`);
 }
 {
 const t = { x: 2, y: 4 };
-console.log(`${sum_2(t)}`);
+console.log(`${sumCoordinates(t)}`);
 }
 {
 const o = { a: 1 };
@@ -299,7 +299,7 @@ const s = "a" + "b" + "c" + "d" + "e";
 console.log(`${s.length}`);
 }
 {
-console.log(build_2());
+console.log(concatenateReportParts());
 }
 {
 const parts: string[] = [];
@@ -359,7 +359,7 @@ const s = "abc" + "d";
 console.log(s);
 }
 {
-console.log(mk_2());
+console.log(concatenateLiterals());
 }
 {
 const k = "id";

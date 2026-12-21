@@ -1,0 +1,8 @@
+import console from "std/console";
+
+const w = new Worker("./destructured-listener-worker.cp3");
+w.on("message", (msg) => {
+  console.log(`${msg}`);
+  w.terminate();
+});
+w.postMessage({ a: 3, b: 4 });

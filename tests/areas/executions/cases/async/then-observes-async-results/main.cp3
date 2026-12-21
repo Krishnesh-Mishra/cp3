@@ -1,0 +1,9 @@
+import console from "std/console";
+async function immediateNumber(): Promise<f64> { return 7; }
+async function immediateGreeting(): Promise<string> { return "hello"; }
+async function awaitedNumber(): Promise<f64> { return await Promise.resolve(1); }
+const f = async (): Promise<string> => { return "hi"; };
+f().then((v) => console.log(v));
+immediateNumber().then((v) => console.log(`${v}`));
+immediateGreeting().then((v) => console.log(v));
+awaitedNumber().then((v) => console.log(`${v}`));

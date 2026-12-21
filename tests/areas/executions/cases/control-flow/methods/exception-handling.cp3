@@ -13,7 +13,7 @@ function find(): i32 {
   return -1;
 }
 
-function find_2(n: f64): f64 { let i: f64 = 0; while (i < 10) { if (i === n) { return i * 2; } i = i + 1; } return -1; }
+function findAndDoubleWhileLoop(n: f64): f64 { let i: f64 = 0; while (i < 10) { if (i === n) { return i * 2; } i = i + 1; } return -1; }
 
 export function checkExceptionHandling(): undefined {
 
@@ -41,5 +41,5 @@ export function checkExceptionHandling(): undefined {
 
     console.log(find());
 
-    console.log(find_2(4));
+    console.log(findAndDoubleWhileLoop(4));
 }

@@ -1,3 +1,0 @@
-import { Worker as W } from "std/concurrency";
-const w = new W("./worker_echo_impl.cp3");
-w.terminate();

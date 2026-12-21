@@ -1,0 +1,9 @@
+import console from "std/console";
+
+const w = new Worker("./early-message-worker.cp3");
+setTimeout(() => {
+  w.on("message", (msg) => {
+    console.log(`${msg}`);
+    w.terminate();
+  });
+}, 30);
