@@ -256,13 +256,14 @@ const ModuleDependency* dependencyForImpl(const ModuleGraph& graph,
 }
 
 // The unit a re-export (`export ... from <source>`) pulls names from, or
-// nullptr when the edge is not a resolvable local module.
+// nullptr when the edge has no CP3 source in this graph.
 CompilationUnit* reExportUnitOf(const ModuleGraph& graph,
                                 std::uint32_t importer,
                                 const std::string& source) {
     const ModuleDependency* dependency = dependencyForImpl(graph, importer, source);
     if (dependency == nullptr || !dependency->resolved ||
-        dependency->resolution != ModuleResolution::Local) {
+        (dependency->resolution != ModuleResolution::Local &&
+         dependency->resolution != ModuleResolution::Package)) {
         return nullptr;
     }
     return graph.unit(dependency->imported);
@@ -305,8 +306,7 @@ bool importHopOf(const ModuleGraph& graph, const CompilationUnit& unit,
     return false;  // namespace/native alias binding
 }
 
-// The imported name's declaration in the target module, or nothing (std,
-// package, native, cpp and unresolved imports answer no location).
+// The imported name's declaration in the target CP3 source module.
 std::vector<lsp::SourceTarget> importedTargets(
     const AnalyzedDocument& document, const ImportDeclaration& import,
     const std::string& localName) {
@@ -315,7 +315,8 @@ std::vector<lsp::SourceTarget> importedTargets(
     const ModuleDependency* dependency =
         dependencyForImpl(*document.graph, document.entry->id, import.source);
     if (dependency == nullptr || !dependency->resolved ||
-        dependency->resolution != ModuleResolution::Local) {
+        (dependency->resolution != ModuleResolution::Local &&
+         dependency->resolution != ModuleResolution::Package)) {
         return targets;
     }
     CompilationUnit* target = document.graph->unit(dependency->imported);
@@ -667,7 +668,7 @@ ExportHit findExported(const Program& program, const std::string& name,
 }
 // The terminal declaration for `name` as `unit` exports it, following the
 // re-export chain (`export { x as y } from "./m"`, `export * from "./m"`)
-// across Local module edges. std/package/native/unknown hops refuse. On
+// across local and resolved package source edges. On
 // success `name` is the declaration's own name in `unit`.
 std::optional<ExportedDeclaration> resolveExportChain(
     const ModuleGraph& graph, CompilationUnit* unit, const std::string& name,

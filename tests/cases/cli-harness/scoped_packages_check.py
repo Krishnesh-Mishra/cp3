@@ -4,9 +4,40 @@ import argparse
 import json
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lsp"))
+from intel_check import Session
+
+
+def check_definition(compiler, consumer):
+    lsp = Session(str(compiler), str(consumer))
+    try:
+        lsp.request("initialize", {"processId": None, "rootUri": consumer.as_uri(), "capabilities": {}})
+        lsp.notify("initialized", {})
+        installed = consumer / ".cp3/packages/embedded"
+        paths = (
+            (consumer / "src/index.cp3", installed / "helper/2.0.0/src/index.cp3"),
+            (installed / "wrapper/1.0.0/src/index.cp3",
+             installed / "wrapper/1.0.0/.cp3/packages/embedded/helper/1.0.0/src/index.cp3"),
+        )
+        for source, expected in paths:
+            content = source.read_text(encoding="utf-8")
+            lsp.notify("textDocument/didOpen", {"textDocument": {
+                "uri": source.as_uri(), "languageId": "cp3", "version": 1, "text": content,
+            }})
+            line, column = next((i, row.index("value()")) for i, row in enumerate(content.splitlines())
+                                if "value()" in row)
+            response = lsp.request("textDocument/definition", {
+                "textDocument": {"uri": source.as_uri()}, "position": {"line": line, "character": column},
+            })
+            locations = response.get("result") or []
+            assert any(location["uri"].casefold() == expected.as_uri().casefold() for location in locations), response
+    finally:
+        lsp.shutdown()
 
 
 def project(parent, folder, name, version, source, *, package=True, **extra):
@@ -63,6 +94,7 @@ def main():
         run(consumer, "install", str(second))
         run(consumer, "check")
         assert run(consumer, "run").strip() == "3"
+        check_definition(compiler, consumer)
         graph = json.loads(run(consumer, "tree", "--json"))
         assert graph["root"]["dependencies"] == {
             "helper": "embedded/helper/2.0.0", "wrapper": "embedded/wrapper/1.0.0"}
