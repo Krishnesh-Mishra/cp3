@@ -26,6 +26,7 @@
 // =============================================================================
 #pragma once
 
+#include <bit>
 #include <charconv>
 #include <cstddef>
 #include <limits>
@@ -35,6 +36,10 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 #include "cp3/std/buffer.hpp"
 #include "cp3/std/json_value.hpp"
@@ -67,9 +72,13 @@ class StreamParser {
             ObjectCommaOrEnd,
         };
 
+#if defined(__SSE2__)
+        static constexpr std::size_t kStringFastScanMinRemaining = 16;
+#else
         // Tuning knob: below this many remaining bytes the two memchr calls
         // of the string fast scan cost more than scanning byte by byte.
         static constexpr std::size_t kStringFastScanMinRemaining = 32;
+#endif
 
         struct Frame {
             bool isObject = false;
@@ -272,12 +281,29 @@ class StreamParser {
                     // Below the threshold the per-byte path runs instead.
                     const char* base = chunk.data();
                     const char* p = base + i;
-                    const char* quote = static_cast<const char*>(
-                        std::memchr(p, '"', rem));
-                    const char* slash = static_cast<const char*>(std::memchr(
-                        p, '\\',
-                        quote ? static_cast<std::size_t>(quote - p) : rem));
-                    const char* stop = slash ? slash : quote;
+                    // Check both delimiters in one in-bounds load. Keep
+                    // libc's bulk scan for the rest of a long string.
+                    const char* scan = p;
+                    const char* stop = nullptr;
+#if defined(__SSE2__)
+                    __m128i block;
+                    std::memcpy(&block, p, sizeof(block));
+                    const auto hits = _mm_or_si128(
+                        _mm_cmpeq_epi8(block, _mm_set1_epi8('"')),
+                        _mm_cmpeq_epi8(block, _mm_set1_epi8('\\')));
+                    const unsigned mask = _mm_movemask_epi8(hits);
+                    if (mask) stop = p + std::countr_zero(mask);
+                    scan += sizeof(block);
+#endif
+                    if (!stop && scan < base + n) {
+                        const auto count = static_cast<std::size_t>(base + n - scan);
+                        const char* quote = static_cast<const char*>(
+                            std::memchr(scan, '"', count));
+                        const char* slash = static_cast<const char*>(std::memchr(
+                            scan, '\\',
+                            quote ? static_cast<std::size_t>(quote - scan) : count));
+                        stop = slash ? slash : quote;
+                    }
                     if (!stop) {
                         capAppend(p, rem);
                         if (stringIsKey_) keyBuf_.append(p, rem);

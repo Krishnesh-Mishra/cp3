@@ -21,3 +21,9 @@ The Windows release benchmark `json-stream-incremental` produced `647211,120000`
 | 3 | 185.8 ms | 155.6 ms |
 
 Peak working set was about 33.2 MiB for both builds. Removing two strings per open frame reduces scanner state, with little effect on process peaks for shallow documents.
+
+## Scan for quotes and backslashes together
+
+On SSE2 targets the scanner checks the first 16 available bytes of an ordinary string span for both delimiters at once. Only the earliest match matters. If the block has no delimiter, the bounded library search starts after the block. The scanner never reads across the supplied chunk boundary. Short tails, escapes and pending surrogate handling continue through the state machine.
+
+Two batches of nine alternating Windows release pairs on `json-stream-incremental` took 116.1 → 107.2 ms and 113.5 → 100.1 ms median. Both builds peaked near 33.2 MiB. Both JSON execution fixtures passed. A separate raw-slice check varied the key and string padding from 0 through 64 bytes and split each document at every byte boundary. Both the SSE2 and portable paths reproduced the two expected records at every split.
