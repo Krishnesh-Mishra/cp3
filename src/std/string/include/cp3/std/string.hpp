@@ -81,6 +81,10 @@
 #include <utility>
 #include <vector>
 
+#if defined(__AVX2__)
+#include <immintrin.h>
+#endif
+
 #include "cp3/core/regex.hpp"
 
 #if defined(CP3_STRING_STRINGZILLA)
@@ -1542,9 +1546,58 @@ inline std::string replace(const std::string& s, const std::string& from,
     return out;
 }
 
+#if defined(__AVX2__) && defined(__cpp_lib_string_resize_and_overwrite)
+namespace detail {
+// The caller has found a match and proved even an all-match result fits.
+// Count the matches first, then copy unchanged runs into the exact result.
+inline std::string expandByte(const std::string& s, char from, const std::string& to,
+                              std::size_t first) {
+    const auto target = _mm256_set1_epi8(from);
+    const auto matches = [&](std::size_t i) {
+        __m256i bytes;
+        std::memcpy(&bytes, s.data() + i, sizeof(bytes));
+        return static_cast<unsigned>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(bytes, target)));
+    };
+    std::size_t count = 0;
+    std::size_t i = first;
+    for (; s.size() - i >= 32; i += 32) count += std::popcount(matches(i));
+    for (; i < s.size(); ++i) count += s[i] == from;
+    std::string out;
+    const auto size = s.size() + count * (to.size() - 1);
+    out.resize_and_overwrite(size, [&](char* dst, std::size_t) noexcept {
+        std::size_t start = 0;
+        const auto emit = [&](std::size_t pos) {
+            if (pos != start) std::memcpy(dst, s.data() + start, pos - start);
+            dst += pos - start;
+            std::memcpy(dst, to.data(), to.size());
+            dst += to.size();
+            start = pos + 1;
+        };
+        std::size_t at = first;
+        for (; s.size() - at >= 32; at += 32) {
+            for (unsigned mask = matches(at); mask; mask &= mask - 1)
+                emit(at + std::countr_zero(mask));
+        }
+        for (; at < s.size(); ++at) if (s[at] == from) emit(at);
+        std::memcpy(dst, s.data() + start, s.size() - start);
+        return size;
+    });
+    return out;
+}
+}  // namespace detail
+#endif
+
 inline std::string replaceAll(const std::string& s, const std::string& from,
                               const std::string& to) {
     if (from.empty()) return s;
+#if defined(__AVX2__) && defined(__cpp_lib_string_resize_and_overwrite)
+    if (from.size() == 1 && to.size() > 1) {
+        const auto first = s.find(from[0]);
+        if (first == s.npos) return s;
+        if (s.size() >= 256 && s.size() <= s.max_size() / to.size())
+            return detail::expandByte(s, from[0], to, first);
+    }
+#endif
     const std::string_view hay(s);
     const detail::ByteSearcher searcher(hay, std::string_view(from));
     std::string out;

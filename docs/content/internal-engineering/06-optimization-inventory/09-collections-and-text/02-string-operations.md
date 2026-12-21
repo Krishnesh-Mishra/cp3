@@ -30,3 +30,9 @@ ASCII case mapping uses an AVX2 path when the target supports it, with the scala
 Stored substring results have a distinct lifetime proof in [Alias and borrow analysis](../06-memory/02-alias-and-borrow-analysis.md).
 
 Source: `src/codegen/src/support/core/string_refs.cpp`, `src/std/string` and `src/runtime/src/core/runtime.cpp`.
+
+## Expanding a single byte with replaceAll
+
+For a one-byte needle and a longer replacement, AVX2 builds with `resize_and_overwrite` first check whether the needle occurs. On inputs of at least 256 bytes where even the worst-case expansion fits, the runtime counts matches in 32-byte blocks and writes unchanged runs and replacements into one exact-size result. Short tails use scalar comparisons. Other targets retain the general algorithm.
+
+In 17 alternating Windows release pairs on one logical processor, `prompt-context-builder` went from 313.80 to 249.12 ms median with checksum `992524290`. Peak working set rose from 7.93 to 8.07 MiB. Treat this as a speed improvement with a small measured memory increase. Dense and sparse replacement probes fell from 140.54 to 54.96 ms and 143.69 to 59.70 ms. The short no-match probe fell from 119.46 to 93.00 ms. Both AVX2 and portable builds passed 11,010 binary string comparisons, including checks with the input reused as replacement text.
