@@ -17,6 +17,8 @@
 
 namespace cp3::cli {
 
+void warnUnsatisfiedEngines(const std::filesystem::path& packageDir, const std::string& name);
+
 // Reads a directory package's or a `.cp3pak`'s name/version without copying or
 // extracting anything. Used to check link conflicts before a side effect.
 bool inspectPackageSource(const std::filesystem::path& source, std::string& name,

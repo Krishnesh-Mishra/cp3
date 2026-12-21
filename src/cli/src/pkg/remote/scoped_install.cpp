@@ -19,6 +19,8 @@
 #include "detail/core/semver.hpp"
 #include "detail/core/commands.hpp"
 #include "detail/core/util.hpp"
+#include "detail/cache/package_cache.hpp"
+#include "detail/pkg/install.hpp"
 #include "detail/pkg/github.hpp"
 #include "detail/pkg/lockfile.hpp"
 #include "detail/pkg/package_graph.hpp"
@@ -911,6 +913,13 @@ int cmdScopedInstall(const CliOptions& options) {
     fs::path root;
     std::string err;
     if (!projectRoot(root, err)) return failure(err);
+    if (!options.positionals.empty()) {
+        const auto& source = options.positionals.front();
+        if (source.find("://") != std::string::npos && !githubUrl(source)) {
+            std::fprintf(stderr, "cp3c: only https://github.com/<owner>/<repo> URLs are supported for remote installs\n");
+            return kExitUsageError;
+        }
+    }
     Installer installer(root, options);
     if (!installer.load(err)) return failure(err);
     if (options.positionals.empty()) {
@@ -918,9 +927,21 @@ int cmdScopedInstall(const CliOptions& options) {
     } else if (!installer.add(options.positionals[0], options.name, options.packageRequirement,
                               options.packageMode, options.force, err)) return failure(err);
     if (!installer.finish(err)) return failure(err);
+    for (const auto& [key, node] : installer.lock().packages) {
+        const auto path = packageStore(root) / fs::path(key);
+        warnUnsatisfiedEngines(path, node.name);
+        if (!options.json) reportPackageArtifactMode(node.name, path);
+    }
     if (options.json) printGraph(installer.lock(), true);
     else {
-        std::fprintf(stderr, "cp3c: installed %zu resolved package(s)\n", installer.lock().packages.size());
+        if (installer.lock().packages.empty()) std::fprintf(stderr, "cp3c: nothing to install\n");
+        else {
+            for (const auto& [alias, key] : installer.lock().direct) {
+                const auto& node = installer.lock().packages.at(key);
+                std::fprintf(stderr, "cp3c: installed %s %s (%s)\n", alias.c_str(), node.version.c_str(), node.mode.c_str());
+            }
+            std::fprintf(stderr, "cp3c: installed %zu resolved package(s)\n", installer.lock().packages.size());
+        }
         if (installer.hasNative()) {
             if (!installer.platforms().empty()) {
                 std::fprintf(stderr, "  Native targets:\n");

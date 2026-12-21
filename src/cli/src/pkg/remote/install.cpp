@@ -53,6 +53,8 @@ std::string compilerVersion() {
     return version;
 }
 
+}  // namespace
+
 void warnUnsatisfiedEngines(const fs::path& packageDir, const std::string& name) {
     JsonValue manifest;
     std::string err;
@@ -68,6 +70,8 @@ void warnUnsatisfiedEngines(const fs::path& packageDir, const std::string& name)
                  "cp3c %s\n",
                  name.c_str(), range->c_str(), compilerVersion().c_str());
 }
+
+namespace {
 
 bool packageDirFor(const fs::path& projectRoot, const std::string& name,
                    fs::path& out, std::string& err) {

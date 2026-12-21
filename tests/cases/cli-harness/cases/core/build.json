@@ -593,17 +593,17 @@
             "exists": true,
             "archive_contains": [
               "cp3pak.json",
-              "package.json",
               "src/index.cp3"
             ],
             "archive_absent": [
               "index.cp3",
               "pak/src/index.cpp",
-              "pak/src/index.hpp"
+              "pak/src/index.hpp",
+              "package.json"
             ],
             "archive_text_contains": {
               "cp3pak.json": [
-                "\"formatVersion\": 2",
+                "\"formatVersion\": 4",
                 "\"main\": \"src/index.cp3\""
               ]
             }
@@ -638,7 +638,6 @@
             "exists": true,
             "archive_contains": [
               "cp3pak.json",
-              "package.json",
               "src/index.cp3"
             ],
             "archive_absent": [
@@ -646,11 +645,12 @@
               "pak/src/index.cpp",
               "pak/src/index.hpp",
               "pak/{platform}/cache.json",
-              "pak/{platform}/src/index.o"
+              "pak/{platform}/src/index.o",
+              "package.json"
             ],
             "archive_text_contains": {
               "cp3pak.json": [
-                "\"formatVersion\": 2",
+                "\"formatVersion\": 4",
                 "\"main\": \"src/index.cp3\""
               ]
             }
@@ -698,27 +698,29 @@
               ".cp3/native/demo/include/0/demo/native_demo.h",
               ".cp3/native/demo/lib/0/libdemo.a",
               ".cp3/native/demo/runtime/0/demo.dll",
-              ".cp3/native/demo/source/0/demo.cpp"
+              ".cp3/native/demo/source/0/demo.cpp",
+              "cp3pak.json"
             ],
             "archive_absent": [
               "index.cp3",
               "pak/src/index.cpp",
               "pak/src/index.hpp",
               "pak/{platform}/cache.json",
-              "pak/{platform}/src/index.o"
+              "pak/{platform}/src/index.o",
+              "package.json"
             ],
             "archive_text_contains": {
               "src/index.cp3": [
                 "import native \"demo\""
               ],
               "cp3pak.json": [
-                "\"formatVersion\": 2"
+                "\"formatVersion\": 4"
               ],
               ".cp3/native/demo/native.json": [
                 "\"includeDirs\": [\".cp3/native/demo/include/0\"]",
                 "\"libDirs\": [\".cp3/native/demo/lib/0\"]",
                 "\"runtimeDlls\": [\".cp3/native/demo/runtime/0/demo.dll\"]",
-                "\"contentHash\": \"b312feb7d4059388abff5a224104d578a38bc8d9e8f5d7a6512a0479175bdb4a\""
+                "\"contentHash\": \"2c1311ee9d6fead7f494f8210e9856b5eef4749288ed3e7cbd7003a6a3c2b154\""
               ]
             }
           }
@@ -753,8 +755,10 @@
             "exists": true,
             "archive_contains": [
               "cp3pak.json",
-              "package.json",
               "src/index.cp3"
+            ],
+            "archive_absent": [
+              "package.json"
             ]
           }
         }
@@ -786,14 +790,15 @@
           ".cp3/out/cache-binary-foreign.cp3pak": {
             "exists": true,
             "archive_contains": [
-              "package.json",
+              "cp3pak.json",
               "src/index.cp3"
             ],
             "archive_absent": [
               "index.cp3",
               "pak/src/index.cpp",
               "pak/src/index.hpp",
-              "pak/{platform}/cache.json"
+              "pak/{platform}/cache.json",
+              "package.json"
             ]
           }
         }
@@ -826,14 +831,14 @@
             "exists": true,
             "archive_contains": [
               "cp3pak.json",
-              "package.json",
               "src/index.cp3"
             ],
             "archive_absent": [
               "pak/src/index.cpp",
               "pak/src/index.hpp",
               "pak/{platform}/cache.json",
-              "pak/{platform}/src/index.o"
+              "pak/{platform}/src/index.o",
+              "package.json"
             ]
           }
         }
@@ -866,7 +871,6 @@
             "exists": true,
             "archive_contains": [
               "cp3pak.json",
-              "package.json",
               "src/index.cp3"
             ],
             "archive_absent": [
@@ -874,11 +878,12 @@
               "pak/src/index.cpp",
               "pak/src/index.hpp",
               "pak/{platform}/cache.json",
-              "pak/{platform}/src/index.o"
+              "pak/{platform}/src/index.o",
+              "package.json"
             ],
             "archive_text_contains": {
               "cp3pak.json": [
-                "\"formatVersion\": 2"
+                "\"formatVersion\": 4"
               ]
             }
           }

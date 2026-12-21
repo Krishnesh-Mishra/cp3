@@ -130,7 +130,7 @@
           "package.json": "{\n  \"name\": \"app\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\"\n}\n",
           ".cp3/packages/args-tool/package.json": "{\n  \"name\": \"args-tool\",\n  \"version\": \"1.0.0\",\n  \"type\": \"package\",\n  \"main\": \"src/index.cp3\",\n  \"bin\": {\n    \"args-tool\": \"src/tool.cp3\"\n  }\n}\n",
           ".cp3/packages/args-tool/src/index.cp3": "export default 1;\n",
-          ".cp3/packages/args-tool/src/tool.cp3": "import console from \"std/console\";\nimport process from \"std/process\";\n\nlet args = process.argv;\nfor (let i = 0; i < args.length; i++) {\n  console.log(args[i]);\n}\n"
+          ".cp3/packages/args-tool/src/tool.cp3": "import console from \"std/console\";\nimport process from \"std/process\";\n\nlet args = process.argv;\nfor (let i: usize = 0; i < args.length; i++) {\n  console.log(args[i]);\n}\n"
         }
       },
       "slow": true,

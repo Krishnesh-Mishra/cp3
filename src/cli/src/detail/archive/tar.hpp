@@ -5,8 +5,8 @@
 //
 // Definitions live in src/cli/src/archive/tar.cpp. The `.cp3pak` payload is a ustar
 // archive (gzip-compressed outside); only regular files are written, and reads
-// accept what the format's mainstream writers produce (pax headers and GNU
-// long names are tolerated and skipped/resolved).
+// accept regular files with pax path records or GNU long names. Unsupported
+// link and special-file types are rejected.
 // =============================================================================
 #pragma once
 

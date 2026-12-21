@@ -26,19 +26,19 @@
           "contains": "installed local-kit 1.2.3"
         },
         "files": {
-          ".cp3/lock.json": {
+          "lock.json": {
             "contains": [
-              "\"resolved\": \"file:deps/local-kit\"",
-              "\"integrity\": \"dir-sha256:"
+              "\"path\": \"deps/local-kit\"",
+              "\"integrity\": \"sha256:"
             ]
           },
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "json_paths": {
               "name": "local-kit",
               "version": "1.2.3"
             }
           },
-          ".cp3/packages/local-kit/README.md": {
+          ".cp3/packages/embedded/local-kit/1.2.3/README.md": {
             "contains": "local-kit"
           }
         }
@@ -69,37 +69,35 @@
           "contains": "installed local-kit 1.2.3"
         },
         "files": {
-          ".cp3/lock.json": {
+          "lock.json": {
             "contains": [
-              "\"resolved\": \"file:deps/local-kit.cp3pak\"",
+              "\"path\": \"deps/local-kit.cp3pak\"",
               "\"integrity\": \"sha256:"
             ]
           },
-          ".cp3/packages/local-kit/src/index.cp3": {
+          ".cp3/packages/embedded/local-kit/1.2.3/src/index.cp3": {
             "exists": true
           },
-          ".cp3/packages/local-kit/cp3pak.json": {
-            "contains": [
-              "\"formatVersion\": 2",
-              "\"main\": \"src/index.cp3\""
-            ]
-          },
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "json_paths": {
-              "version": "1.2.3"
+              "formatVersion": 4,
+              "name": "local-kit",
+              "version": "1.2.3",
+              "main": "src/index.cp3"
             }
           }
         },
         "files_absent": [
-          ".cp3/packages/local-kit/index.cp3",
-          ".cp3/packages/local-kit/pak"
+          ".cp3/packages/embedded/local-kit/1.2.3/index.cp3",
+          ".cp3/packages/embedded/local-kit/1.2.3/pak",
+          ".cp3/packages/embedded/local-kit/1.2.3/package.json"
         ]
       }
     },
     {
       "group": "install",
       "name": "cp3pak-embeds-native-binding",
-      "description": "an embedded native binding installs at the project root, not inside the package",
+      "description": "a packaged native binding remains under its installed owner",
       "argv": [
         "install",
         "deps/native-dep.cp3pak"
@@ -121,39 +119,42 @@
           "contains": "installed native-dep 1.0.0"
         },
         "files": {
-          ".cp3/native/demo/native.json": {
+          ".cp3/packages/embedded/native-dep/1.0.0/src/index.cp3": {
+            "contains": "import native \"demo\""
+          },
+          ".cp3/packages/embedded/native-dep/1.0.0/cp3pak.json": {
+            "json_paths": {
+              "formatVersion": 4,
+              "name": "native-dep",
+              "native.0": "demo"
+            }
+          },
+          "lock.json": {
+            "contains": "\"native-dep\""
+          },
+          ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/native.json": {
             "exists": true,
             "contains": ".cp3/native/demo/include/0"
           },
-          ".cp3/native/demo/index.cp3": {
+          ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/index.cp3": {
             "exists": true
           },
-          ".cp3/native/demo/include/0/demo/native_demo.h": {
+          ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/include/0/demo/native_demo.h": {
             "exists": true
           },
-          ".cp3/native/demo/lib/0/libdemo.a": {
+          ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/lib/0/libdemo.a": {
             "exists": true
           },
-          ".cp3/native/demo/runtime/0/demo.dll": {
+          ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/runtime/0/demo.dll": {
             "exists": true
           },
-          ".cp3/native/demo/source/0/demo.cpp": {
+          ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/source/0/demo.cpp": {
             "exists": true
-          },
-          ".cp3/packages/native-dep/src/index.cp3": {
-            "contains": "import native \"demo\""
-          },
-          ".cp3/packages/native-dep/cp3pak.json": {
-            "contains": [
-              "\"formatVersion\": 2"
-            ]
-          },
-          ".cp3/lock.json": {
-            "contains": "\"native-dep\""
           }
         },
         "files_absent": [
-          ".cp3/packages/native-dep/.cp3/native/demo/native.json"
+          ".cp3/native/demo/native.json",
+          ".cp3/packages/embedded/native-dep/1.0.0/package.json"
         ]
       }
     },
@@ -182,8 +183,8 @@
           "contains": "installed local-kit"
         },
         "files": {
-          ".cp3/lock.json": {
-            "contains": "\"resolved\": \"file:deps/local-kit\""
+          "lock.json": {
+            "contains": "\"path\": \"deps/local-kit\""
           }
         }
       }
@@ -213,7 +214,7 @@
           "contains": "installed local-kit"
         },
         "files": {
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
           }
         }
@@ -245,7 +246,7 @@
           "contains": "installed local-kit"
         },
         "files": {
-          "../.cp3/packages/local-kit/package.json": {
+          "../.cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
           }
         }
@@ -276,7 +277,7 @@
           "contains": "installed local-kit"
         },
         "files": {
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
           }
         }
@@ -316,7 +317,7 @@
       "expect": {
         "exit": 1,
         "stderr": {
-          "contains": "does not exist (expected a .cp3pak file or a package directory)"
+          "contains": "package source does not exist"
         }
       }
     },
@@ -389,7 +390,7 @@
           "contains": "installed no-name 1.0.0"
         },
         "files": {
-          ".cp3/packages/no-name/package.json": {
+          ".cp3/packages/embedded/no-name/1.0.0/cp3pak.json": {
             "exists": true
           }
         }
@@ -401,7 +402,8 @@
       "description": "duplicate install upserts lock",
       "argv": [
         "install",
-        "deps/local-kit"
+        "deps/local-kit",
+        "--force"
       ],
       "setup": {
         "fixtures": [
@@ -414,7 +416,9 @@
           }
         ],
         "files": {
-          ".cp3/lock.json": "{\n  \"lockfileVersion\": 1,\n  \"packages\": {\n    \"local-kit\": {\n      \"version\": \"0.0.1\",\n      \"resolved\": \"file:old\",\n      \"integrity\": \"dir-sha256:old\"\n    }\n  }\n}\n"
+          ".cp3/lock.json": "{\n  \"lockfileVersion\": 1,\n  \"packages\": {\n    \"local-kit\": {\n      \"version\": \"0.0.1\",\n      \"resolved\": \"file:old\",\n      \"integrity\": \"dir-sha256:old\"\n    }\n  }\n}\n",
+          "old/package.json": "{\"name\":\"local-kit\",\"version\":\"0.0.1\"}",
+          "old/src/index.cp3": "export default 1;\n"
         }
       },
       "expect": {
@@ -423,11 +427,10 @@
           "contains": "installed local-kit 1.2.3"
         },
         "files": {
-          ".cp3/lock.json": {
-            "contains": [
-              "\"version\": \"1.2.3\"",
-              "\"resolved\": \"file:deps/local-kit\""
-            ],
+          "lock.json": {
+            "json_paths": {
+              "root.dependencies.local-kit": "embedded/local-kit/1.2.3"
+            },
             "not_contains": [
               "0.0.1",
               "file:old"
@@ -455,18 +458,19 @@
           }
         ],
         "files": {
-          ".cp3/lock.json": "{\n  \"lockfileVersion\": 1,\n  \"packages\": {\n    \"other\": {\n      \"version\": \"9.9.9\",\n      \"resolved\": \"file:other\",\n      \"integrity\": \"dir-sha256:other\"\n    }\n  }\n}\n"
+          ".cp3/lock.json": "{\n  \"lockfileVersion\": 1,\n  \"packages\": {\n    \"other\": {\n      \"version\": \"9.9.9\",\n      \"resolved\": \"file:other\",\n      \"integrity\": \"dir-sha256:other\"\n    }\n  }\n}\n",
+          "other/package.json": "{\"name\":\"other\",\"version\":\"9.9.9\"}",
+          "other/src/index.cp3": "export default 1;\n"
         }
       },
       "expect": {
         "exit": 0,
         "files": {
-          ".cp3/lock.json": {
-            "contains": [
-              "\"other\"",
-              "9.9.9",
-              "local-kit"
-            ]
+          "lock.json": {
+            "json_paths": {
+              "root.dependencies.other": "embedded/other/9.9.9",
+              "root.dependencies.local-kit": "embedded/local-kit/1.2.3"
+            }
           }
         }
       }
@@ -493,12 +497,17 @@
         "stderr": {
           "contains": [
             "installed local-kit",
-            "1 package installed"
+            "installed 1 resolved package(s)"
           ]
         },
         "files": {
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
+          },
+          "lock.json": {
+            "json_paths": {
+              "lockfileVersion": 2
+            }
           }
         }
       }
@@ -534,23 +543,28 @@
           "contains": [
             "installed local-kit",
             "installed local-kit-b",
-            "2 packages installed"
+            "installed 2 resolved package(s)"
           ]
         },
         "files": {
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
           },
-          ".cp3/packages/local-kit-b/package.json": {
+          ".cp3/packages/embedded/local-kit-b/2.0.0/cp3pak.json": {
             "exists": true
+          },
+          "lock.json": {
+            "json_paths": {
+              "lockfileVersion": 2
+            }
           }
         }
       }
     },
     {
       "group": "install",
-      "name": "bare-one-failure-still-installs-rest",
-      "description": "bare one failure still installs rest",
+      "name": "bare-one-failure-rolls-back",
+      "description": "failure preserves the previous project resolution",
       "argv": [
         "install"
       ],
@@ -560,23 +574,19 @@
         ],
         "files": {
           "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"dependencies\": {\n    \"missing-kit\": \"file:deps/missing\",\n    \"local-kit\": \"file:deps/local-kit\"\n  }\n}\n",
-          "deps/local-kit/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n"
+          "deps/local-kit/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
+          "deps/local-kit/src/index.cp3": "export default 1;\n"
         }
       },
       "expect": {
         "exit": 1,
         "stderr": {
-          "contains": [
-            "does not exist",
-            "installed local-kit",
-            "1 of 2 dependencies could not be installed"
-          ]
+          "contains": "package source does not exist"
         },
-        "files": {
-          ".cp3/packages/local-kit/package.json": {
-            "exists": true
-          }
-        }
+        "files_absent": [
+          "lock.json",
+          ".cp3/packages/embedded/local-kit/1.2.3"
+        ]
       }
     },
     {
@@ -597,10 +607,7 @@
       "expect": {
         "exit": 1,
         "stderr": {
-          "contains": [
-            "named registry installs are not available in beta one",
-            "1 of 1 dependencies"
-          ]
+          "contains": "no compatible locked resolution"
         }
       }
     },
@@ -745,7 +752,7 @@
         "stderr": {
           "contains": [
             "unsupported .cp3pak formatVersion 99",
-            "rebuild the package with a newer cp3c"
+            "rebuild and reinstall the package"
           ]
         },
         "files_absent": [
@@ -797,7 +804,8 @@
           }
         ],
         "files": {
-          "deps/future-kit/package.json": "{\"name\":\"future-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\">=99.0.0\"}}\n"
+          "deps/future-kit/package.json": "{\"name\":\"future-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\">=99.0.0\"}}\n",
+          "deps/future-kit/src/index.cp3": "export default 1;\n"
         }
       },
       "expect": {
@@ -809,7 +817,7 @@
           ]
         },
         "files": {
-          ".cp3/packages/future-kit/package.json": {
+          ".cp3/packages/embedded/future-kit/1.0.0/cp3pak.json": {
             "exists": true
           }
         }
@@ -817,8 +825,8 @@
     },
     {
       "group": "install",
-      "name": "engines-star-warns",
-      "description": "engines star warns",
+      "name": "engines-star-accepts-current",
+      "description": "wildcard engine requirement accepts the current stable compiler",
       "argv": [
         "install",
         "deps/star-kit"
@@ -830,16 +838,15 @@
           }
         ],
         "files": {
-          "deps/star-kit/package.json": "{\"name\":\"star-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\"*\"}}\n"
+          "deps/star-kit/package.json": "{\"name\":\"star-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\"*\"}}\n",
+          "deps/star-kit/src/index.cp3": "export default 1;\n"
         }
       },
       "expect": {
         "exit": 0,
         "stderr": {
-          "contains": [
-            "warning: 'star-kit' declares engines.cp3",
-            "installed star-kit"
-          ]
+          "contains": "installed star-kit",
+          "not_contains": "warning"
         }
       }
     },
@@ -958,7 +965,7 @@
           "contains": "installed local-kit"
         },
         "files_absent": [
-          ".cp3/packages/local-kit/.cp3"
+          ".cp3/packages/embedded/local-kit/1.2.3/.cp3"
         ]
       }
     },
@@ -988,7 +995,7 @@
           "contains": "installed local-kit"
         },
         "files": {
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
           }
         }
@@ -1068,10 +1075,10 @@
           ]
         },
         "files": {
-          ".cp3/packages/local-kit/pak/{platform}/cache.json": {
+          ".cp3/packages/embedded/local-kit/1.2.3/pak/{platform}/cache.json": {
             "exists": true
           },
-          ".cp3/packages/local-kit/pak/{platform}/src/index.o": {
+          ".cp3/packages/embedded/local-kit/1.2.3/pak/{platform}/src/index.o": {
             "exists": true
           }
         }

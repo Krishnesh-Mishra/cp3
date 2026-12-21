@@ -10,6 +10,7 @@
 // =============================================================================
 #include "detail/archive/tar.hpp"
 
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 
@@ -106,7 +107,7 @@ bool splitName(const std::string& name, std::string& nameField,
 }
 
 void writeHeader(const TarEntry& entry, const std::string& name,
-                 const std::string& prefix, char* header) {
+                 const std::string& prefix, char* header, char type = '0') {
     std::memset(header, 0, kBlock);
     std::memcpy(header + kNameOffset, name.data(),
                 std::min(name.size(), kNameSize));
@@ -115,7 +116,7 @@ void writeHeader(const TarEntry& entry, const std::string& name,
     writeOctal(header + 116, 8, 0);  // gid
     writeOctal(header + kSizeOffset, kSizeSize, entry.data.size());
     writeOctal(header + kMtimeOffset, kMtimeSize, 0);
-    header[kTypeOffset] = '0';  // regular file
+    header[kTypeOffset] = type;
     std::memcpy(header + kMagicOffset, "ustar", 6);  // "ustar\0" (POSIX)
     std::memcpy(header + kMagicOffset + 6, "00", 2);
     std::memcpy(header + kPrefixOffset, prefix.data(),
@@ -206,8 +207,13 @@ bool tarWrite(const std::vector<TarEntry>& entries, std::string& out,
         std::string nameField;
         std::string prefixField;
         if (!splitName(entry.name, nameField, prefixField)) {
-            return fail(err, "tar path too long to represent: '" + entry.name +
-                                 "'");
+            TarEntry extended{"././@LongLink", entry.name + '\0'};
+            writeHeader(extended, extended.name, {}, header, 'L');
+            out.append(header, kBlock);
+            out += extended.data;
+            out.append(paddedSize(extended.data.size()) - extended.data.size(), '\0');
+            nameField = entry.name.substr(0, kNameSize);
+            prefixField.clear();
         }
         writeHeader(entry, nameField, prefixField, header);
         out.append(header, kBlock);
@@ -232,15 +238,34 @@ bool tarRead(std::string_view input, std::vector<TarEntry>& entries,
 
         std::string_view data;
         if (!consumeData(input, pos, info.size, data, err)) return false;
-        if (info.type == '5') continue;  // directory entry
-        if (info.type == 'L') {          // GNU long name for the next entry
-            longName.assign(data.data(), data.size());
+        if (info.type == '5') {
+            longName.clear();
             continue;
         }
-        if (info.type == 'x' || info.type == 'g' || info.type == 'K') {
-            continue;  // pax/long-linkname extensions: nothing to apply here
+        if (info.type == 'L') {          // GNU long name for the next entry
+            longName.assign(data.substr(0, data.find('\0')));
+            continue;
         }
-        if (info.type != '0' && info.type != '\0') continue;
+        if (info.type == 'x' || info.type == 'g') {
+            while (!data.empty()) {
+                const auto separator = data.find(' ');
+                if (separator == std::string_view::npos) return fail(err, "invalid pax archive metadata");
+                std::size_t length = 0;
+                const auto parsed = std::from_chars(data.data(), data.data() + separator, length);
+                if (parsed.ec != std::errc{} || parsed.ptr != data.data() + separator ||
+                    length <= separator + 1 || length > data.size() || data[length - 1] != '\n')
+                    return fail(err, "invalid pax archive record length");
+                const auto field = data.substr(separator + 1, length - separator - 2);
+                if (field.starts_with("path=")) {
+                    if (info.type == 'g') return fail(err, "global pax paths are unsupported");
+                    longName.assign(field.substr(5));
+                }
+                data.remove_prefix(length);
+            }
+            continue;
+        }
+        if (info.type != '0' && info.type != '\0')
+            return fail(err, "unsupported archive member type for '" + info.name + "'");
 
         TarEntry entry;
         entry.name = longName.empty() ? info.name : longName;

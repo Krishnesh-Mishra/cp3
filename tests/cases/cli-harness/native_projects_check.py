@@ -59,6 +59,30 @@ def main():
             assert "native/sdk/src/sdk.c" in names
             assert not any(name.startswith(".cp3/native/sdk/targets/") for name in names)
 
+        author_manifest = author / "package.json"
+        original_manifest = author_manifest.read_text(encoding="utf-8")
+        cache_manifest = json.loads(original_manifest)
+        cache_manifest["build"] = {"cacheBinary": True}
+        author_manifest.write_text(json.dumps(cache_manifest), encoding="utf-8")
+        run(author, "build")
+        with tarfile.open(artifact) as archive:
+            names = archive.getnames()
+            assert "native/sdk/src/sdk.c" in names
+            assert any(name.startswith(".cp3/native/sdk/targets/") for name in names)
+        author_manifest.write_text(original_manifest, encoding="utf-8")
+        project_config = author / "native/sdk/native-project.json"
+        original_config = project_config.read_text(encoding="utf-8")
+        binary_config = json.loads(original_config)
+        binary_config["bundleSource"] = False
+        project_config.write_text(json.dumps(binary_config), encoding="utf-8")
+        run(author, "build")
+        with tarfile.open(artifact) as archive:
+            names = archive.getnames()
+            assert not any(name.startswith("native/sdk/") for name in names)
+            assert any(name.startswith(".cp3/native/sdk/targets/") for name in names)
+        project_config.write_text(original_config, encoding="utf-8")
+        run(author, "build")
+
         (consumer / "src/index.cp3").write_text(
             'import console from "std/console";\n'
             'import { sum } from "wrapper";\n'

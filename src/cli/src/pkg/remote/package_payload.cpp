@@ -5,6 +5,7 @@
 #include <system_error>
 
 #include "cp3/modules.hpp"
+#include "detail/cache/package_cache.hpp"
 #include "detail/core/commands.hpp"
 #include "detail/core/semver.hpp"
 #include "detail/core/util.hpp"
@@ -21,6 +22,23 @@ namespace fs = std::filesystem;
 bool truthField(const JsonValue& object, std::string_view key) {
     const JsonValue* value = object.find(key);
     return value && value->type == JsonValue::Type::Bool && value->boolean;
+}
+
+bool validPayloadMember(std::string_view path) {
+    constexpr std::string_view embedded = ".cp3/packages/embedded/";
+    // Each embedded package owns a fresh scope. Its installed lock must
+    // always come from the consumer's resolver, never an authored archive.
+    while (path.starts_with(embedded)) {
+        path.remove_prefix(embedded.size());
+        const auto aliasEnd = path.find('/');
+        if (aliasEnd == std::string_view::npos || !validPackageName(path.substr(0, aliasEnd))) return false;
+        path.remove_prefix(aliasEnd + 1);
+        const auto versionEnd = path.find('/');
+        if (versionEnd == std::string_view::npos || !validPackageVersion(path.substr(0, versionEnd))) return false;
+        path.remove_prefix(versionEnd + 1);
+    }
+    return path != "lock.json" && path != "package.json" &&
+           (!path.starts_with(".cp3/") || path.starts_with(".cp3/native/"));
 }
 
 JsonValue portableMetadata(const JsonValue& author) {
@@ -55,6 +73,10 @@ bool addFile(const fs::path& root, const std::string& name,
 
 bool appendExtras(const fs::path& root, const JsonValue& author,
                   std::vector<TarEntry>& files, std::string& err) {
+    for (const auto* name : {"README.md", "LICENSE", "LICENSE.md", "NOTICE"}) {
+        std::error_code ec;
+        if (fs::is_regular_file(root / name, ec) && !addFile(root, name, files, err)) return false;
+    }
     const auto* build = author.find("build");
     if (const auto* extra = build ? build->arrayField("files") : nullptr) {
         for (const auto& item : extra->array) {
@@ -228,6 +250,8 @@ bool readPackagePayload(const fs::path& archive, Cp3pakManifest& manifest,
             err = "legacy package has unpinned dependencies; rebuild it with the new package manager";
             return false;
         }
+        if (!checkPackageUsable(manifest.name, manifest.version, doc,
+                                archiveHasPlatformCache(members, currentPlatform()), err)) return false;
         manifest.metadata = portableMetadata(doc);
         JsonValue native = JsonValue::arrayValue();
         for (const auto& id : nativeBindingIdsInArchive(members)) native.array.push_back(JsonValue::text(id));
@@ -241,6 +265,12 @@ bool readPackagePayload(const fs::path& archive, Cp3pakManifest& manifest,
         std::none_of(members.begin(), members.end(), [&](const auto& file) { return file.name == manifest.main; })) {
         err = "invalid package identity or missing entry '" + manifest.main + "'";
         return false;
+    }
+    for (const auto& member : members) {
+        if (!validPayloadMember(member.name)) {
+            err = "archive contains nonportable package member '" + member.name + "'";
+            return false;
+        }
     }
     return true;
 }
