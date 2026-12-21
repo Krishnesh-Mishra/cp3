@@ -136,16 +136,21 @@ const topics = [
     ),
   },
   {
-    title: 'Regex JIT compilation',
-    body: 'Scan a log with the same pattern and CP3 can compile it to native code on the 32nd match attempt. One-off searches skip that cost.',
-    link: 'How regex JIT works',
-    href: `${inventory}/05-collections-and-text#strings-and-data-codecs`,
+    title: 'Rolling-row transformation',
+    body: 'When CP3 proves a dynamic-programming loop only needs the current and previous rows, it can replace the whole table with two reusable rows.',
+    link: 'How CP3 reuses table rows',
+    href: `${inventory}/07-loops-and-arithmetic/05-capacity-and-rolling-storage#rolling-rows-for-dynamic-programming-tables`,
     diagram: (
       <>
-        <Box x={4} y={42} width={84} label="/[0-9]+/" />
-        <path d="M88 56h62m-5-5 5 5-5 5" />
-        <text x="119" y="41">JIT</text>
-        <Box x={156} y={42} width={100} label="native code" accent />
+        <rect x="10" y="10" width="92" height="72" rx="6" fill="var(--surface)" stroke="var(--bar)" />
+        <path d="M10 22h92m-92 12h92m-92 12h92m-92 12h92M33 10v48m23-48v48m23-48v48" stroke="var(--bar)" />
+        <path d="M10 58h92v18a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6Z" fill="var(--tint)" />
+        <path d="M10 70h92M33 58v24m23-24v24m23-24v24" />
+        <path d="M115 52h30m-6-6 6 6-6 6" />
+        <rect x="158" y="40" width="92" height="24" rx="6" fill="var(--tint)" />
+        <path d="M158 52h92m-69-12v24m23-24v24m23-24v24" />
+        <text x="56" y="102">H × W cells</text>
+        <text x="204" y="102">2 × W cells</text>
       </>
     ),
   },
