@@ -360,7 +360,10 @@ NativeReadResult readNativeMetadata(std::string_view text);
 // on-disk `<dir>/index.cp3`. A binding whose index was edited or replaced
 // after the metadata was written is reported as Stale, with the remedy
 // `re-run 'cp3 native-install <sdk> --name <id> --force'`.
-NativeReadResult readNativeBinding(const std::filesystem::path& dir);
+NativeReadResult readNativeBinding(const std::filesystem::path& dir,
+                                   const std::string& target = {});
+std::string nativeTargetKey(std::string_view triple);
+std::string hostNativeTarget();
 
 // The remedy text a stale binding reports.
 std::string nativeStaleRemedy(const std::string& id);

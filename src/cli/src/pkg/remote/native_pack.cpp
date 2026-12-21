@@ -16,6 +16,8 @@
 #include "cp3/host/native_bindings.hpp"
 
 #include "detail/core/util.hpp"
+#include "detail/cache/checksum.hpp"
+#include "detail/pkg/package_graph.hpp"
 #include "native/libclang/metadata.hpp"
 
 namespace cp3::cli {
@@ -184,6 +186,18 @@ bool packBinding(const fs::path& projectRoot, const std::string& id,
         return false;
     }
     const fs::path bindingDir = projectRoot / ".cp3" / "native" / fs::path(id);
+    JsonValue metadata;
+    std::string metadataError;
+    if (readJsonFile(bindingDir / "native.json", metadata, metadataError) &&
+        fieldString(metadata, "schema") == "cp3-native-binding/2") {
+        std::vector<TarEntry> snapshot;
+        if (!snapshotFiles(bindingDir, snapshot, err)) return false;
+        for (auto& item : snapshot) {
+            item.name = std::string(kNativePrefix) + id + "/" + item.name;
+            entries.push_back(std::move(item));
+        }
+        return true;
+    }
     const NativeReadResult read = readNativeBinding(bindingDir);
     if (read.status != NativeReadStatus::Ok) {
         err = "cannot pack native binding '" + id + "': " + read.message;
@@ -371,6 +385,133 @@ bool collectNativeBindingMembers(const fs::path& projectRoot,
     for (const std::string& id : ids) {
         if (!packBinding(projectRoot, id, entries, err)) return false;
     }
+    return true;
+}
+
+namespace {
+std::string commonIndex(std::string index) {
+    const auto begin = index.find("// Source: ");
+    if (begin != std::string::npos) {
+        const auto end = index.find('\n', begin);
+        index.erase(begin, end == std::string::npos ? end : end - begin + 1);
+    }
+    return index;
+}
+
+std::string normalizeVariantPath(const std::string& prefix, const std::string& target,
+                                 const std::string& path) {
+    if (!path.starts_with(prefix)) return path;
+    return prefix + "targets/" + target + "/" + path.substr(prefix.size());
+}
+
+void upsertMember(std::map<std::string, std::string>& files, std::string path,
+                   std::string contents) {
+    files[std::move(path)] = std::move(contents);
+}
+}  // namespace
+
+bool stageNativeVariant(const fs::path& rawRoot, const fs::path& previous,
+                        const fs::path& stagingRoot, const std::string& id,
+                        const std::string& version, const JsonValue& source,
+                        bool replaceInterface, std::string& err) {
+    std::vector<TarEntry> raw;
+    if (!collectNativeBindingMembers(rawRoot, {id}, raw, err)) return false;
+    const std::string prefix = ".cp3/native/" + id + "/";
+    JsonValue variant;
+    std::string index;
+    for (auto& item : raw) {
+        if (item.name == prefix + "native.json" &&
+            !JsonValue::parse(item.data, variant, err)) return false;
+        if (item.name == prefix + "index.cp3") index = commonIndex(item.data);
+    }
+    const std::string target = fieldString(variant, "target");
+    if (!validPackageName(target) || index.empty()) {
+        err = "native target metadata does not identify a target or interface";
+        return false;
+    }
+    const auto platformPath = "targets/" + target + "/";
+    std::map<std::string, std::string> files;
+    JsonValue metadata = JsonValue::object(), targets = JsonValue::object();
+    std::string oldIndex;
+    std::error_code ec;
+    if (fs::is_directory(previous, ec)) {
+        if (!readJsonFile(previous / "native.json", metadata, err) ||
+            !readTextFile(previous / "index.cp3", oldIndex)) return false;
+        const bool compatible = commonIndex(oldIndex) == index;
+        if (!compatible && !replaceInterface) {
+            err = "new native target '" + target + "' changes the public CP3 interface of '" + id + "'";
+            return false;
+        }
+        if (compatible && fieldString(metadata, "schema") == "cp3-native-binding/2") {
+            if (const auto* existing = metadata.find("targets")) targets = *existing;
+            std::vector<TarEntry> oldFiles;
+            if (!snapshotFiles(previous, oldFiles, err)) return false;
+            for (auto& item : oldFiles) {
+                if (!item.name.starts_with(platformPath))
+                    upsertMember(files, std::move(item.name), std::move(item.data));
+            }
+        }
+    }
+    for (const char* field : {"includeDirs", "libDirs", "staticLibraries", "sharedLibraries", "runtimeDlls"}) {
+        auto* paths = variant.find(field);
+        if (!paths || !paths->isArray()) continue;
+        for (auto& value : paths->array)
+            value.string = normalizeVariantPath(prefix, target, value.string);
+    }
+    variant.set("source", JsonValue::text(id));
+    variant.set("contentHash", JsonValue::text(sha256Hex(index)));
+    JsonValue targetRecord = JsonValue::object();
+    JsonValue link = JsonValue::arrayValue();
+    for (const char* field : {"staticLibraries", "sharedLibraries"}) {
+        if (const auto* values = variant.arrayField(field)) {
+            for (const auto& value : values->array)
+                if (value.string.starts_with(prefix + platformPath))
+                    link.array.push_back(JsonValue::text(value.string.substr(prefix.size() + platformPath.size())));
+        }
+    }
+    targetRecord.set("linkLibraries", std::move(link));
+    JsonValue runtime = JsonValue::arrayValue();
+    if (const auto* values = variant.arrayField("runtimeDlls")) {
+        for (const auto& value : values->array)
+            if (value.string.starts_with(prefix + platformPath))
+                runtime.array.push_back(JsonValue::text(value.string.substr(prefix.size() + platformPath.size())));
+    }
+    targetRecord.set("runtimeLibraries", std::move(runtime));
+    targets.set(target, std::move(targetRecord));
+    metadata = JsonValue::object();
+    metadata.set("schema", JsonValue::text("cp3-native-binding/2"));
+    metadata.set("id", JsonValue::text(id));
+    metadata.set("version", JsonValue::text(version));
+    const auto* cHeaders = variant.find("cHeaders");
+    metadata.set("abi", JsonValue::text(cHeaders && cHeaders->boolean ? "c" : "c++"));
+    if (const auto* headers = variant.find("headers")) metadata.set("headers", *headers);
+    if (source.isObject() && !source.keys.empty()) {
+        JsonValue sourceInfo = source;
+        JsonValue validated = JsonValue::arrayValue();
+        for (const auto& name : targets.keys) validated.array.push_back(JsonValue::text(name));
+        sourceInfo.set("validatedTargets", std::move(validated));
+        metadata.set("source", std::move(sourceInfo));
+        JsonValue interface = variant;
+        for (const char* field : {"libDirs", "linkNames", "staticLibraries", "sharedLibraries", "runtimeDlls"})
+            interface.set(field, JsonValue::arrayValue());
+        interface.set("target", JsonValue::text(""));
+        files["interface.json"] = interface.dump();
+    }
+    metadata.set("targets", std::move(targets));
+    for (auto& item : raw) {
+        std::string relative = item.name.substr(prefix.size());
+        if (relative == "native.json" || relative == "index.cp3") continue;
+        if (relative.starts_with("include/") && !files.contains(relative)) files[relative] = item.data;
+        files[platformPath + relative] = std::move(item.data);
+    }
+    files[platformPath + "bindings.json"] = variant.dump();
+    files["native.json"] = metadata.dump();
+    files["index.cp3"] = std::move(index);
+    std::vector<TarEntry> members;
+    for (auto& [path, data] : files) members.push_back({prefix + path, std::move(data)});
+    if (!writeSnapshotFiles(stagingRoot, members, err)) return false;
+    const auto check = readNativeBinding(stagingRoot / ".cp3" / "native" / id, target);
+    if (check.status != NativeReadStatus::Ok) { err = check.message; return false; }
     return true;
 }
 

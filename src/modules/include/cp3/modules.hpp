@@ -54,6 +54,9 @@ using PackageEntryResolver =
 
 using PackageValidator = std::function<bool(
     const std::filesystem::path& root, std::string& error)>;
+using NativeSdkOwnerResolver = std::function<std::filesystem::path(
+    const std::filesystem::path& owner, const std::string& binding)>;
+using NativeTargetResolver = std::function<std::string()>;
 
 // Loads an entry file plus every local/package module it reaches, transitively.
 //
@@ -66,9 +69,11 @@ class ModuleLoader {
 public:
     explicit ModuleLoader(DiagnosticSink& sink) noexcept : sink_(sink) {}
     ModuleLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver,
-                 PackageValidator packageValidator = {})
+                 PackageValidator packageValidator = {},
+                 NativeSdkOwnerResolver nativeOwner = {}, NativeTargetResolver nativeTarget = {})
         : sink_(sink), packageResolver_(std::move(packageResolver)),
-          packageValidator_(std::move(packageValidator)) {}
+          packageValidator_(std::move(packageValidator)), nativeOwner_(std::move(nativeOwner)),
+          nativeTarget_(std::move(nativeTarget)) {}
 
     std::unique_ptr<ModuleGraph> load(SourceManager& sm, const SourceFile& entry);
 
@@ -76,6 +81,8 @@ private:
     DiagnosticSink& sink_;
     PackageEntryResolver packageResolver_;
     PackageValidator packageValidator_;
+    NativeSdkOwnerResolver nativeOwner_;
+    NativeTargetResolver nativeTarget_;
 };
 
 }  // namespace cp3

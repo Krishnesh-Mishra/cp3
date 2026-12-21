@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "detail/archive/tar.hpp"
+#include "detail/pkg/json.hpp"
 
 namespace cp3::cli {
 
@@ -49,6 +50,15 @@ bool collectNativeBindingMembers(const std::filesystem::path& projectRoot,
                                  const std::vector<std::string>& ids,
                                  std::vector<TarEntry>& entries,
                                  std::string& err);
+
+// Convert a freshly validated legacy binding into the portable target layout
+// and merge it with compatible target variants from the previous snapshot.
+bool stageNativeVariant(const std::filesystem::path& rawRoot,
+                        const std::filesystem::path& previous,
+                        const std::filesystem::path& stagingRoot,
+                        const std::string& id, const std::string& version,
+                        const JsonValue& source, bool replaceInterface,
+                        std::string& err);
 
 // Writes every `.cp3/native/**` member to `projectRoot` (the package's own
 // directory never owns the binding). Other members are ignored.

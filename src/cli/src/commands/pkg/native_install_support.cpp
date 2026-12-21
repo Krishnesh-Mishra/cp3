@@ -375,7 +375,7 @@ int runNativeInstall(const NativeOptions& options) {
     if (!prepareBinding(ctx, options, sdk, lib, prepared)) return kExitCompileError;
     if (!checkOverwrite(options, ctx, prepared)) return kExitUsageError;
 
-    reportInstall(options, sdk, prepared, ctx);
+    if (!options.quiet) reportInstall(options, sdk, prepared, ctx);
     if (options.dryRun || (ctx.identical && !options.force)) return kExitSuccess;
     if (!writeBinding(ctx, prepared)) return kExitCompileError;
     return kExitSuccess;

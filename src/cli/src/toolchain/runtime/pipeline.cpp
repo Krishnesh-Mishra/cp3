@@ -33,6 +33,7 @@
 #include "detail/pkg/json.hpp"
 #include "detail/pkg/lockfile.hpp"
 #include "detail/pkg/package_graph.hpp"
+#include "detail/native/native_project.hpp"
 #include "detail/pkg/package_json.hpp"
 
 namespace cp3::cli {
@@ -819,7 +820,15 @@ std::optional<PackageEntry> resolvePackageEntry(
 
 std::unique_ptr<ModuleGraph> loadModuleGraph(SourceManager& sm, const SourceFile& entry,
                                              DiagnosticSink& sink) {
-    ModuleLoader loader(sink, resolvePackageEntry, validateProjectManifest);
+    const auto nativeOwner = [](const std::filesystem::path& owner, const std::string& id) -> std::filesystem::path {
+        const auto cache = derivedNativeOwner(owner);
+        std::error_code ec;
+        if (!cache.empty() && std::filesystem::is_regular_file(cache / ".cp3" / "native" / id / "native.json", ec))
+            return cache;
+        return {};
+    };
+    ModuleLoader loader(sink, resolvePackageEntry, validateProjectManifest,
+                        nativeOwner, selectedNativeTarget);
     return loader.load(sm, entry);
 }
 

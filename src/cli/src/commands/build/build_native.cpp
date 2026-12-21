@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -155,25 +156,72 @@ bool copyRuntimeDlls(const std::vector<NativeBinding>& bindings,
     return true;
 }
 
+bool checkNativeLibraryConflicts(const std::vector<NativeBinding>& bindings) {
+    struct Library { std::string path; const NativeBinding* binding; };
+    std::map<std::string, Library> runtimeNames;
+    std::map<std::string, const NativeBinding*> linkNames;
+    for (const auto& binding : bindings) {
+        for (const auto& path : binding.module.runtimeDlls) {
+            std::string name = fs::path(path).filename().generic_string();
+#ifdef _WIN32
+            for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+#endif
+            const auto [it, inserted] = runtimeNames.emplace(name, Library{path, &binding});
+            if (inserted || it->second.path == path) continue;
+            std::string first, second;
+            if (readTextFile(it->second.path, first) && readTextFile(path, second) && first == second) continue;
+            std::fprintf(stderr, "cp3c: native runtime '%s' for '%s' conflicts with '%s' (target %s)\n",
+                         name.c_str(), binding.dir.c_str(), it->second.binding->dir.c_str(),
+                         binding.module.target.c_str());
+            return false;
+        }
+        for (const auto& name : binding.module.linkNames) {
+            const auto [it, inserted] = linkNames.emplace(name, &binding);
+            if (inserted || it->second->dir == binding.dir) continue;
+            // System libraries can be deliberately shared. A SDK-local library
+            // with the same linker name requires unambiguous owner-specific linking.
+            if (it->second->module.staticLibraries.empty() && it->second->module.sharedLibraries.empty() &&
+                binding.module.staticLibraries.empty() && binding.module.sharedLibraries.empty()) continue;
+            std::fprintf(stderr, "cp3c: native link name '%s' is shared by '%s' and '%s' (target %s)\n",
+                         name.c_str(), it->second->dir.c_str(), binding.dir.c_str(),
+                         binding.module.target.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
 // MinGW linkers can consume an exported DLL directly. A bare -lfoo may
 // search only for import/static archives (in particular with -static).
 // Retain the usual linker search order whenever an archive is available.
 std::string nativeLinkInput(const NativeModule& module, const std::string& name) {
+    const auto matchesFile = [&](const std::string& path, std::string_view extension) {
+        const auto file = fs::path(path).filename().string();
+        if (!file.ends_with(extension)) return false;
+        const auto stem = std::string_view(file).substr(0, file.size() - extension.size());
+        return stem == name || (stem.starts_with("lib") && stem.substr(3) == name);
+    };
+    // Explicit SDK artifacts have priority over the global linker search
+    // path. Import archives are usable with the application's static profile.
+    for (const auto* libraries : {&module.staticLibraries, &module.sharedLibraries}) {
+        for (const auto& path : *libraries)
+            if (matchesFile(path, ".dll.a")) return path;
+    }
+    for (const auto* libraries : {&module.staticLibraries, &module.sharedLibraries}) {
+        for (const auto& path : *libraries) {
+            if (matchesFile(path, ".a") || matchesFile(path, ".lib") ||
+                matchesFile(path, ".so") || matchesFile(path, ".dylib")) return path;
+        }
+    }
     const auto target = targetAbi(module.target);
     if (target.environment == "gnu" && target.platform == "windows") {
-        const auto matches = [&](const std::string& path, std::string_view extension) {
-            const auto file = fs::path(path).filename().string();
-            if (!file.ends_with(extension)) return false;
-            const auto stem = std::string_view(file).substr(0, file.size() - extension.size());
-            return stem == name || (stem.starts_with("lib") && stem.substr(3) == name);
-        };
         const auto archive = [&](const auto& path) {
-            return matches(path, ".dll.a") || matches(path, ".a") || matches(path, ".lib");
+            return matchesFile(path, ".dll.a") || matchesFile(path, ".a") || matchesFile(path, ".lib");
         };
         if (std::none_of(module.staticLibraries.begin(), module.staticLibraries.end(), archive) &&
             std::none_of(module.sharedLibraries.begin(), module.sharedLibraries.end(), archive)) {
             for (const auto& path : module.sharedLibraries) {
-                if (matches(path, ".dll")) return path;
+                if (matchesFile(path, ".dll")) return path;
             }
         }
     }
@@ -186,7 +234,7 @@ bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
                          const Toolchain& toolchain, BuildLayout& layout,
                          NativeBuildFlags& flags) {
     if (bindings.empty()) return true;
-    if (!checkTargetAbis(bindings, toolchain)) return false;
+    if (!checkTargetAbis(bindings, toolchain) || !checkNativeLibraryConflicts(bindings)) return false;
     std::error_code ec;
     for (const NativeBinding& binding : bindings) {
         for (const std::string& dir : binding.module.includeDirs) {

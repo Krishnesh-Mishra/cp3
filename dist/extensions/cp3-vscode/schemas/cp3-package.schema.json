@@ -25,6 +25,22 @@
       "type": "string",
       "description": "Entry point (defaults to src/index.cp3)."
     },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Import aliases mapped to exact, partial, >= or caret version requirements. cp3 install stores source details in the root lock.json."
+    },
+    "bundleDependencies": {
+      "type": "boolean",
+      "default": false,
+      "description": "Embed every resolved dependency in the published package."
+    },
+    "native": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
+      "uniqueItems": true,
+      "description": "Native SDK binding names owned by this project."
+    },
     "scripts": {
       "type": "object",
       "additionalProperties": { "type": "string" },
@@ -36,6 +52,13 @@
         "bundleNativeDlls": {
           "type": "boolean",
           "description": "Bundle native DLLs next to the executable (default true)."
+        },
+        "cacheBinary": {
+          "oneOf": [
+            { "type": "boolean" },
+            { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+          ],
+          "description": "Include compiled native SDK variants for the current platform or the selected platforms when bundling native source."
         }
       }
     }

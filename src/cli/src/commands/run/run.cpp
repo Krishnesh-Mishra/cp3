@@ -37,6 +37,7 @@
 #include "detail/toolchain/incremental.hpp"
 #include "detail/toolchain/pipeline.hpp"
 #include "detail/toolchain/toolchain.hpp"
+#include "detail/native/native_project.hpp"
 #include "detail/core/util.hpp"
 #include "detail/core/worker_module.hpp"
 
@@ -369,6 +370,11 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
 
     const fs::path entryPath(opt.file);
     const fs::path projectRoot = findProjectRoot(entryPath);
+    if (!prepareNativeProjects(projectRoot, opt.internalWatchNativeOnly, err) ||
+        !prepareNativeDependencies(projectRoot, err)) {
+        std::fprintf(stderr, "cp3c: %s\n", err.c_str());
+        return kExitCompileError;
+    }
     const std::string moduleName = moduleNameFor(entryPath, projectRoot);
     // Lane B: everything independent of the user's program text - the
     // toolchain (cached), the dev PCH and the clang driver image - builds

@@ -65,6 +65,47 @@ bool occupiedNativeName(const NativeModule& module, const std::string& name) {
 
 }  // namespace
 
+std::string nativeTargetKey(std::string_view triple) {
+    auto arch = triple.substr(0, triple.find('-'));
+    if (arch == "amd64") arch = "x86_64";
+    if (arch == "arm64") arch = "aarch64";
+    if (arch == "i386" || arch == "i486" || arch == "i586" || arch == "i686") arch = "x86";
+    std::string key(arch);
+    if (triple.find("windows") != std::string_view::npos ||
+        triple.find("mingw") != std::string_view::npos) {
+        return key + (triple.find("msvc") != std::string_view::npos ? "-windows-msvc" : "-windows-gnu");
+    }
+    if (triple.find("android") != std::string_view::npos) return key + "-android";
+    if (triple.find("linux") != std::string_view::npos) {
+        for (const auto* abi : {"musleabihf", "musleabi", "musl", "gnueabihf", "gnueabi"})
+            if (triple.find(abi) != std::string_view::npos) return key + "-linux-" + abi;
+        return key + "-linux-gnu";
+    }
+    if (triple.find("darwin") != std::string_view::npos) return key + "-darwin";
+    return std::string(triple);
+}
+
+std::string hostNativeTarget() {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    std::string arch = "aarch64";
+#elif defined(_M_IX86) || defined(__i386__)
+    std::string arch = "i686";
+#elif defined(_M_X64) || defined(__x86_64__)
+    std::string arch = "x86_64";
+#else
+    return {};
+#endif
+#if defined(_WIN32)
+    return arch + "-w64-mingw32";
+#elif defined(__APPLE__)
+    return arch + "-apple-darwin";
+#elif defined(__linux__)
+    return arch + "-unknown-linux-gnu";
+#else
+    return {};
+#endif
+}
+
 std::string nativeStaleRemedy(const std::string& id) {
     return "re-run 'cp3 native-install <sdk> --name " + id + " --force'";
 }
@@ -106,7 +147,7 @@ NativeReadResult readNativeMetadata(std::string_view text) {
     return result;
 }
 
-NativeReadResult readNativeBinding(const fs::path& dir) {
+NativeReadResult readNativeBinding(const fs::path& dir, const std::string& requestedTarget) {
     NativeReadResult result;
     const fs::path jsonPath = dir / "native.json";
     std::error_code ec;
@@ -120,6 +161,40 @@ NativeReadResult readNativeBinding(const fs::path& dir) {
         result.status = NativeReadStatus::IoError;
         result.message = "cannot read '" + jsonPath.generic_string() + "'";
         return result;
+    }
+    detail::JsonValue doc;
+    std::string parseError;
+    if (detail::parseJson(text, doc, parseError)) {
+        const auto* schema = doc.find("schema");
+        if (schema && schema->isString() && schema->text == "cp3-native-binding/2") {
+            const auto* targets = doc.find("targets");
+            const auto target = requestedTarget.empty() ? hostNativeTarget() : requestedTarget;
+            std::string selected;
+            if (targets && targets->isObject()) {
+                for (const auto& triple : targets->keys) {
+                    if (nativeTargetKey(triple) != nativeTargetKey(target)) continue;
+                    if (triple == target || selected.empty()) selected = triple;
+                }
+            }
+            const auto* source = doc.find("source");
+            if (selected.empty() && source && source->isObject() &&
+                readTextFile(dir / "interface.json", text)) {
+                selected.clear();
+            } else if (selected.empty() || selected.find_first_not_of(
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos ||
+                selected == "." || selected == "..") {
+                result.status = NativeReadStatus::Invalid;
+                result.message = "native binding '" + dir.filename().string() +
+                                 "' does not provide target '" + target + "'";
+                return result;
+            }
+            if (!selected.empty() &&
+                !readTextFile(dir / "targets" / selected / "bindings.json", text)) {
+                result.status = NativeReadStatus::IoError;
+                result.message = "cannot read target bindings for '" + selected + "'";
+                return result;
+            }
+        }
     }
     result = readNativeMetadata(text);
     if (result.status != NativeReadStatus::Ok) return result;

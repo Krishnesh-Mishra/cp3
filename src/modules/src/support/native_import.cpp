@@ -23,6 +23,7 @@
 
 #include "cp3/diag/diagnostic_codes.hpp"
 #include "cp3/host/native_bindings.hpp"
+#include "cp3/meta/checksum.hpp"
 
 #include "detail/file_paths.h"
 
@@ -51,6 +52,41 @@ bool isPlainBindingId(const std::string& id) {
         if (c == '/' || c == '\\' || c == ':') return false;
     }
     return true;
+}
+
+void scopeNativeTypes(NativeModule& module, const std::string& scope) {
+    const std::string original = module.id;
+    const auto remap = [&](auto&& self, Type& type) -> void {
+        for (const char* prefix : {kNativeClassTypePrefix, kNativeEnumTypePrefix,
+                                   kNativeRecordTypePrefix, kNativeHandleTypePrefix}) {
+            const std::string old = std::string(prefix) + original + ":";
+            if (type.name.starts_with(old)) {
+                type.name.replace(std::string_view(prefix).size(), original.size(), scope);
+                break;
+            }
+        }
+        for (auto& part : type.parts) self(self, part);
+    };
+    const auto function = [&](auto&& self, NativeFunction& fn) -> void {
+        remap(remap, fn.returnType);
+        for (auto& param : fn.params) {
+            remap(remap, param.type);
+            for (auto& field : param.recordFields) remap(remap, field.type);
+            for (auto& type : param.implicitFrom) remap(remap, type);
+        }
+        for (auto& output : fn.outputs) remap(remap, output.type);
+        for (auto& item : fn.unionCases) remap(remap, item.type);
+        for (auto& item : fn.templateParameters) remap(remap, item.valueType);
+        for (auto& overload : fn.overloads) self(self, overload);
+    };
+    for (auto& fn : module.functions) function(function, fn);
+    for (auto& global : module.globals) remap(remap, global.type);
+    for (auto& cls : module.classes) {
+        for (auto& field : cls.fields) remap(remap, field.type);
+        for (auto& fn : cls.methods) function(function, fn);
+        for (auto& fn : cls.constructors) function(function, fn);
+    }
+    module.id = scope;
 }
 
 }  // namespace
@@ -116,12 +152,19 @@ bool ProgramLoader::loadNativeBinding(const CompilationUnit& unit,
     }
     const fs::path relative = fs::path(".cp3") / "native" / id;
     fs::path root = unit.packageRoot;
+    if (nativeOwner_) {
+        const auto derived = nativeOwner_(root, id);
+        if (!derived.empty()) root = derived;
+    }
     fs::path dir = root / relative;
-    NativeReadResult result = readNativeBinding(dir);
-    if (result.status == NativeReadStatus::Missing && root != projectRoot_) {
+    if (!nativeTriple_) nativeTriple_ = nativeTarget_ ? nativeTarget_() : std::string();
+    NativeReadResult result = readNativeBinding(dir, *nativeTriple_);
+    std::error_code ec;
+    if (result.status == NativeReadStatus::Missing && root != projectRoot_ &&
+        !fs::is_regular_file(unit.packageRoot / "cp3pak.json", ec)) {
         // Package and companion assets are installed into the consumer.
         const auto installed = projectRoot_ / relative;
-        auto installedResult = readNativeBinding(installed);
+        auto installedResult = readNativeBinding(installed, *nativeTriple_);
         if (installedResult.status != NativeReadStatus::Missing) {
             root = projectRoot_;
             dir = installed;
@@ -137,6 +180,11 @@ bool ProgramLoader::loadNativeBinding(const CompilationUnit& unit,
     binding.alias = decl.alias.empty() ? id : decl.alias;
     binding.dir = dir.generic_string();
     binding.module = std::move(result.module);
+    if (fs::is_regular_file(unit.packageRoot / "cp3pak.json", ec)) {
+        // Identity follows the logical owner even when its binaries come from
+        // a derived source-build cache.
+        scopeNativeTypes(binding.module, id + "@" + sha256Hex(canonicalKey(unit.packageRoot)).substr(0, 24));
+    }
     binding.packageRoots.push_back(unit.packageRoot.generic_string());
     resolveNativePaths(binding.module, root);
     graph_->addNativeBinding(std::move(binding));

@@ -32,6 +32,7 @@
 #include "detail/toolchain/toolchain.hpp"
 #include "detail/pkg/update_banner.hpp"
 #include "detail/pkg/scoped_install.hpp"
+#include "detail/native/native_project.hpp"
 #include "detail/core/util.hpp"
 
 namespace fs = std::filesystem;
@@ -77,6 +78,7 @@ void printUsage(std::FILE* out) {
         "  docs [--port n]    Serve bundled docs in the background on localhost\n"
         "                     (humans: /, agents: /llms.txt; stop: docs stop)\n"
         "  native-install <sdk> [options]  Bind a native SDK (libclang required)\n"
+        "  init-native [options]           Scaffold a native C/C++ binding project\n"
         "  version            Print the compiler version\n"
         "  help               Print this help\n"
         "\n"
@@ -158,7 +160,7 @@ bool isBuiltinCommand(const std::string& command) {
            command == "link" || command == "unlink" ||
            command == "recompile" || command == "editor-plugin" ||
            command == "editor-plugins" || command == "lsp" || command == "dap" ||
-           command == "toolchain" || command == "native-install" ||
+           command == "toolchain" || command == "native-install" || command == "init-native" ||
            command == "docs" || command == "update" || command == "upgrade" ||
            command == "remove" || command == "tree";
 }
@@ -408,6 +410,7 @@ int runSelfOwnedCommand(const std::string& command,
     if (command == "native-install") {
         return cp3::cli::cmdNativeInstall(args);
     }
+    if (command == "init-native") return cp3::cli::cmdInitNative(args);
     if (command == "docs") {
         return cp3::cli::cmdDocs(args);
     }

@@ -220,6 +220,12 @@ int cmdInit(const CliOptions& opt) {
                        opt.force)) {
         return kExitCompileError;
     }
+    if (!writeScaffold(target / ".gitignore",
+        "/.cp3/build/\n/.cp3/cache/\n/.cp3/tmp/\n/.cp3/out/\n"
+        "/.cp3/packages/reference/\n/.cp3/link/\n/.cp3/lock.json\n"
+        "/native/*/out/\n!/.cp3/\n!/.cp3/packages/\n"
+        "!/.cp3/packages/embedded/\n!/.cp3/packages/embedded/**\n"
+        "!/.cp3/native/\n!/.cp3/native/**\n", false)) return kExitCompileError;
     const fs::path entryFile = target / "src" / "index.cp3";
     const std::string entry =
         isPackage ? packageEntrySource(name) : appEntrySource(name);

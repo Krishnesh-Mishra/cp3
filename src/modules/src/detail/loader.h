@@ -46,9 +46,11 @@ class ProgramLoader {
 public:
     explicit ProgramLoader(DiagnosticSink& sink) noexcept : sink_(sink) {}
     ProgramLoader(DiagnosticSink& sink, PackageEntryResolver packageResolver,
-                  PackageValidator packageValidator)
+                  PackageValidator packageValidator,
+                  NativeSdkOwnerResolver nativeOwner, NativeTargetResolver nativeTarget)
         : sink_(sink), packageResolver_(std::move(packageResolver)),
-          packageValidator_(std::move(packageValidator)) {}
+          packageValidator_(std::move(packageValidator)), nativeOwner_(std::move(nativeOwner)),
+          nativeTarget_(std::move(nativeTarget)) {}
 
     std::unique_ptr<ModuleGraph> load(SourceManager& sm, const SourceFile& entry);
 
@@ -101,6 +103,9 @@ private:
     DiagnosticSink& sink_;
     cp3::PackageEntryResolver packageResolver_;
     PackageValidator packageValidator_;
+    NativeSdkOwnerResolver nativeOwner_;
+    NativeTargetResolver nativeTarget_;
+    std::optional<std::string> nativeTriple_;
     std::unordered_set<std::string> validatedPackages_;
     SourceManager* sm_ = nullptr;
     ModuleGraph* graph_ = nullptr;

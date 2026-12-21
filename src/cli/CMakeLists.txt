@@ -120,6 +120,7 @@ set(cp3_cli_sources
     src/native/bindgen/bindgen_index.cpp
     src/native/libclang/metadata.cpp
     src/native/sdk/sdk.cpp
+    src/native/sdk/native_project.cpp
     src/native/sdk/sdk_libs.cpp
 )
 

@@ -30,6 +30,7 @@ struct NativeOptions {
     bool verbose = false;
     bool longDoubleAsF64 = false;
     bool help = false;
+    bool quiet = false;  // internal staging of an SDK
 };
 
 void printNativeInstallUsage(std::FILE* out);
@@ -37,5 +38,6 @@ void printNativeInstallUsage(std::FILE* out);
 // Resolves the SDK, parses headers through libclang, writes the binding, and
 // reports progress. Returns a process exit code.
 int runNativeInstall(const NativeOptions& options);
+int installProjectNativeSdk(const NativeOptions& options);
 
 }  // namespace cp3::cli

@@ -11,6 +11,7 @@
 #include "detail/pkg/package_json.hpp"
 #include "detail/pkg/native_pack.hpp"
 #include "detail/pkg/source_closure.hpp"
+#include "detail/native/native_project.hpp"
 #include "detail/toolchain/pipeline.hpp"
 
 namespace cp3::cli {
@@ -198,7 +199,8 @@ bool collectPackagePayload(const fs::path& root, const JsonValue& author, const 
     auto ids = nativeBindingIdsInDirectory(root);
     JsonValue native = JsonValue::arrayValue();
     for (const auto& id : ids) native.array.push_back(JsonValue::text(id));
-    if (!collectNativeBindingMembers(root, ids, members, err)) return false;
+    if (!collectNativeBindingMembers(root, ids, members, err) ||
+        !bundleNativeProjects(root, author, members, err)) return false;
     manifest.metadata.set("native", std::move(native));
     return true;
 }

@@ -156,7 +156,7 @@ int cmdNativeInstall(const std::vector<std::string>& args) {
         printNativeInstallUsage(stdout);
         return kExitSuccess;
     }
-    return runNativeInstall(options);
+    return installProjectNativeSdk(options);
 }
 
 }  // namespace cp3::cli

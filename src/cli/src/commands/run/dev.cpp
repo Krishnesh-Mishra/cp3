@@ -59,6 +59,7 @@
 #include "detail/core/commands.hpp"
 #include "detail/core/util.hpp"
 #include "detail/toolchain/pipeline.hpp"
+#include "detail/native/native_project.hpp"
 
 namespace cp3::cli {
 namespace {
@@ -151,6 +152,12 @@ DevWatchSet collectWatchedSet(const fs::path& entry) {
     std::error_code ec;
     const fs::path manifest = findProjectRoot(entry) / "package.json";
     if (fs::is_regular_file(manifest, ec)) addFile(manifest);
+    if (fs::is_regular_file(manifest.parent_path() / "lock.json", ec))
+        addFile(manifest.parent_path() / "lock.json");
+    std::vector<fs::path> nativeInputs;
+    std::string nativeError;
+    if (collectNativeProjectInputs(manifest.parent_path(), nativeInputs, nativeError))
+        for (const auto& path : nativeInputs) addFile(path);
 
     std::string err;
     SourceManager sm;
@@ -786,6 +793,7 @@ void rebuild(DevSession& session, bool isInitial) {
     }
     CliOptions effective = session.opt;
     effective.internalDeferExeReplace = true;
+    effective.internalWatchNativeOnly = !isInitial;
     const int rc = cmdBuildOrRun(effective, false);
     // Re-resolve the watched set and arm the OS watch BEFORE announcing the
     // build. A client reacting to "build ok - " (the dev runner applies its

@@ -82,6 +82,8 @@ bool writeIntermediates(const PackInput& input, const fs::path& projectRoot,
 bool readPackManifest(const fs::path& projectRoot, JsonValue& manifest,
                       std::string& err) {
     if (!loadPackageJson(projectRoot, manifest, err)) return false;
+    std::error_code ec;
+    if (fs::is_directory(projectRoot / "native", ec)) return true;
     CacheBinaryPlan plan;
     std::string planErr;
     if (!parseCacheBinary(manifest, plan, planErr)) {

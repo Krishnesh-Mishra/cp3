@@ -59,6 +59,7 @@ struct CliOptions {
     // linked executable when the running child keeps it mapped; the dev
     // session completes the replace after the child exits. Not a CLI flag.
     bool internalDeferExeReplace = false;
+    bool internalWatchNativeOnly = false;
     std::string initAuthor;               // init --author "Name <mail@x>"
     std::string outDir;                   // publish --out <dir|file>
     std::string name;                     // link --name <name>

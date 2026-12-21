@@ -6,7 +6,15 @@
 #include <iostream>
 #include <set>
 #include <system_error>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
+#include "cp3/host/native_bindings.hpp"
 #include "detail/cache/checksum.hpp"
 #include "detail/core/semver.hpp"
 #include "detail/core/util.hpp"
@@ -15,6 +23,7 @@
 #include "detail/pkg/package_graph.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/pkg/package_payload.hpp"
+#include "detail/pkg/native_pack.hpp"
 
 namespace cp3::cli {
 namespace {
@@ -68,7 +77,33 @@ public:
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         base_ = root / ".cp3" / "tmp" / ("p" + std::to_string(stamp));
     }
-    ~Transaction() { if (!base_.empty()) { std::error_code ec; fs::remove_all(base_, ec); } }
+    ~Transaction() {
+        if (!base_.empty()) { std::error_code ec; fs::remove_all(base_, ec); }
+#ifdef _WIN32
+        if (handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
+#else
+        if (handle_ >= 0) close(handle_);
+#endif
+    }
+
+    bool open(std::string& err) {
+        std::error_code ec;
+        fs::create_directories(base_.parent_path(), ec);
+        if (ec) return fail(err, "cannot create package transaction directory");
+        const fs::path guard = base_.parent_path() / "package.lock";
+#ifdef _WIN32
+        handle_ = CreateFileW(guard.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0,
+                              nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle_ == INVALID_HANDLE_VALUE)
+            return fail(err, "another package operation is in progress");
+#else
+        handle_ = ::open(guard.c_str(), O_CREAT | O_RDWR, 0600);
+        if (handle_ < 0 || flock(handle_, LOCK_EX | LOCK_NB) != 0)
+            return fail(err, "another package operation is in progress");
+#endif
+        if (!fs::exists(journal(), ec)) return !ec;
+        return recover(err);
+    }
 
     const fs::path& base() const { return base_; }
     fs::path package(const std::string& key) const { return base_ / "packages" / fs::path(key); }
@@ -82,39 +117,97 @@ public:
         std::error_code ec;
         fs::create_directories(base_ / "previous", ec);
         if (ec) return fail(err, "cannot stage previous project state: " + ec.message());
+        JsonValue plan = JsonValue::object(), operations = JsonValue::arrayValue();
+        plan.set("stage", JsonValue::text(base_.lexically_relative(root_).generic_string()));
+        for (auto& operation : operations_) {
+            operation.hadPrevious = fs::exists(operation.destination, ec);
+            if (ec) return fail(err, "cannot inspect prior package state");
+            JsonValue item = JsonValue::object();
+            item.set("from", JsonValue::text(operation.staged.lexically_relative(base_).generic_string()));
+            item.set("to", JsonValue::text(operation.destination.lexically_relative(root_).generic_string()));
+            item.set("hadPrevious", JsonValue::truth(operation.hadPrevious));
+            operations.array.push_back(std::move(item));
+        }
+        plan.set("operations", std::move(operations));
+        const auto planFile = base_ / "journal.json";
+        if (!writeTextFile(planFile, plan.dump(), nullptr))
+            return fail(err, "cannot stage transaction journal");
+        fs::rename(planFile, journal(), ec);
+        if (ec) return fail(err, "cannot record package transaction");
         for (auto& operation : operations_) {
             fs::create_directories(operation.destination.parent_path(), ec);
             if (ec) return rollback(err, ec);
-            operation.hadPrevious = fs::exists(operation.destination, ec);
-            if (ec) return rollback(err, ec);
             if (operation.hadPrevious) {
                 fs::rename(operation.destination, operation.backup, ec);
-                if (ec) { operation.hadPrevious = false; return rollback(err, ec); }
+                if (ec) return rollback(err, ec);
             }
             fs::rename(operation.staged, operation.destination, ec);
             if (ec) return rollback(err, ec);
             operation.installed = true;
         }
+        fs::remove(journal(), ec);
+        if (ec) return rollback(err, ec);
         return true;
     }
 
 private:
-    bool rollback(std::string& err, std::error_code failure) {
-        for (auto it = operations_.rbegin(); it != operations_.rend(); ++it) {
-            std::error_code ec;
-            if (it->installed) fs::rename(it->destination, it->staged, ec);
-            if (it->hadPrevious && !ec) fs::rename(it->backup, it->destination, ec);
-            if (ec) {
-                err = "package transaction failed; recovery data at " + base_.generic_string() +
-                      ": " + ec.message();
-                base_.clear();  // preserve the recovery data
-                return false;
+    bool recover(std::string& err) {
+        JsonValue recovery;
+        if (!readJsonFile(journal(), recovery, err)) return false;
+        const std::string relative = fieldString(recovery, "stage");
+        const std::string prefix = ".cp3/tmp/p";
+        if (!portablePackagePath(relative) || !relative.starts_with(prefix) ||
+            relative.size() <= prefix.size() ||
+            relative.find_first_not_of("0123456789", prefix.size()) != std::string::npos)
+            return fail(err, "invalid package transaction recovery path");
+        const fs::path prior = root_ / fs::path(relative);
+        const auto* operations = recovery.arrayField("operations");
+        if (!operations) return fail(err, "invalid package transaction journal");
+        std::error_code ec;
+        for (std::size_t i = operations->array.size(); i-- > 0;) {
+            const auto& raw = operations->array[i];
+            const auto from = fieldString(raw, "from"), to = fieldString(raw, "to");
+            const auto* had = raw.find("hadPrevious");
+            if (!portablePackagePath(from) || !portablePackagePath(to) || !had ||
+                had->type != JsonValue::Type::Bool ||
+                (to != "package.json" && to != "lock.json" &&
+                 !to.starts_with(".cp3/packages/")) ||
+                (from != "package.json" && from != "lock.json" &&
+                 !from.starts_with("packages/")))
+                return fail(err, "invalid package recovery operation");
+            const auto staged = prior / fs::path(from);
+            const auto destination = root_ / fs::path(to);
+            const auto backup = prior / "previous" / std::to_string(i);
+            if (fs::exists(backup, ec)) {
+                if (fs::exists(destination, ec)) fs::rename(destination, staged, ec);
+                if (!ec) fs::rename(backup, destination, ec);
+            } else if (!had->boolean && !fs::exists(staged, ec) && fs::exists(destination, ec)) {
+                fs::rename(destination, staged, ec);
             }
+            if (ec) return fail(err, "could not recover interrupted package operation: " + ec.message());
+        }
+        fs::remove(journal(), ec);
+        if (ec) return fail(err, "cannot clear package transaction journal");
+        fs::remove_all(prior, ec);
+        return true;
+    }
+
+    bool rollback(std::string& err, std::error_code failure) {
+        if (!recover(err)) {
+            base_.clear();  // preserve recovery data until it can be restored
+            return false;
         }
         return fail(err, "package transaction failed: " + failure.message());
     }
+
+    fs::path journal() const { return root_ / ".cp3" / "tmp" / "package-transaction.json"; }
     fs::path root_, base_;
     std::vector<MoveOperation> operations_;
+#ifdef _WIN32
+    HANDLE handle_ = INVALID_HANDLE_VALUE;
+#else
+    int handle_ = -1;
+#endif
 };
 
 struct DownloadedPackage {
@@ -169,7 +262,8 @@ public:
         : root_(std::move(root)), options_(options), transaction_(root_) {}
 
     bool load(std::string& err) {
-        if (!loadPackageJson(root_, author_, err) || !readPackageLock(root_, lock_, err)) return false;
+        if (!transaction_.open(err) || !loadPackageJson(root_, author_, err) ||
+            !readPackageLock(root_, lock_, err)) return false;
         old_ = lock_;
         auto* dependencies = author_.find("dependencies");
         if (!dependencies) author_.set("dependencies", JsonValue::object());
@@ -186,6 +280,9 @@ public:
     bool remove(const std::string& alias, std::string& err);
     bool finish(std::string& err);
     const PackageLock& lock() const { return lock_; }
+    const std::map<std::string, std::string>& platforms() const { return platforms_; }
+    bool nativeSourceAvailable() const { return nativeSource_; }
+    bool hasNative() const { return hasNative_; }
 
 private:
     fs::path pathFor(const std::string& key) const;
@@ -206,6 +303,7 @@ private:
     bool restoreOne(const std::string& key, const ResolvedPackage& node, std::string& err);
     bool loadCached(const ReferenceRequest& request, DownloadedPackage& output, std::string& err);
     bool migrateLegacy(std::string& err);
+    bool collectPlatforms(std::string& err);
 
     fs::path root_;
     const CliOptions& options_;
@@ -214,6 +312,8 @@ private:
     PackageLock lock_, old_;
     std::set<std::string> staged_, active_, resolved_;
     std::size_t downloads_ = 0;
+    bool nativeSource_ = false, hasNative_ = false;
+    std::map<std::string, std::string> platforms_;
 };
 
 fs::path Installer::pathFor(const std::string& key) const {
@@ -685,6 +785,45 @@ bool Installer::remove(const std::string& alias, std::string& err) {
     return true;
 }
 
+bool Installer::collectPlatforms(std::string& err) {
+    bool constrained = false;
+    std::map<std::string, std::string> precompiled;
+    const auto addBindings = [&](const fs::path& owner) {
+        for (const auto& id : nativeBindingIdsInDirectory(owner)) {
+            JsonValue sdk;
+            if (!readJsonFile(owner / ".cp3" / "native" / id / "native.json", sdk, err)) return false;
+            hasNative_ = true;
+            std::map<std::string, std::string> targets;
+            if (const auto* variants = sdk.find("targets"); variants && variants->isObject()) {
+                for (const auto& triple : variants->keys) targets.emplace(nativeTargetKey(triple), triple);
+            } else if (const auto target = fieldString(sdk, "target"); !target.empty()) {
+                targets.emplace(nativeTargetKey(target), target);
+            }
+            const auto* source = sdk.find("source");
+            if (source && source->isObject()) {
+                nativeSource_ = true;
+                precompiled.insert(targets.begin(), targets.end());
+                continue;
+            }
+            // Unknown-target v1 SDKs keep their legacy compatibility behavior.
+            if (targets.empty() && fieldString(sdk, "schema") != "cp3-native-binding/2") continue;
+            if (!constrained) platforms_ = std::move(targets);
+            else std::erase_if(platforms_, [&](const auto& t) { return !targets.contains(t.first); });
+            constrained = true;
+        }
+        return true;
+    };
+    if (!addBindings(root_)) return false;
+    for (const auto& [key, node] : lock_.packages) {
+        (void)node;
+        if (!addBindings(pathFor(key))) return false;
+    }
+    if (constrained && platforms_.empty())
+        return fail(err, "native packages have no common supported platform and ABI");
+    if (!constrained) platforms_ = std::move(precompiled);
+    return true;
+}
+
 bool Installer::finish(std::string& err) {
     pruneUnreachablePackages(lock_);
     if (!validatePackageLock(lock_, err)) return false;
@@ -692,6 +831,7 @@ bool Installer::finish(std::string& err) {
         (void)node;
         if (!restoreOne(key, lock_.packages.at(key), err)) return false;
     }
+    if (!collectPlatforms(err)) return false;
     for (const auto& key : staged_) {
         if (!lock_.packages.contains(key)) continue;
         // Descendants are transported within their already staged parent.
@@ -768,7 +908,22 @@ int cmdScopedInstall(const CliOptions& options) {
                               options.packageMode, options.force, err)) return failure(err);
     if (!installer.finish(err)) return failure(err);
     if (options.json) printGraph(installer.lock(), true);
-    else std::fprintf(stderr, "cp3c: installed %zu resolved package(s)\n", installer.lock().packages.size());
+    else {
+        std::fprintf(stderr, "cp3c: installed %zu resolved package(s)\n", installer.lock().packages.size());
+        if (installer.hasNative()) {
+            if (!installer.platforms().empty()) {
+                std::fprintf(stderr, "  Native targets:\n");
+                for (const auto& [key, triple] : installer.platforms()) {
+                    (void)key;
+                    std::fprintf(stderr, "    %s\n", triple.c_str());
+                }
+                if (!installer.platforms().contains(nativeTargetKey(hostNativeTarget())))
+                    std::fprintf(stderr, "  No listed native target matches this host.\n");
+            }
+            if (installer.nativeSourceAvailable())
+                std::fprintf(stderr, "  Bundled native source can build compatible targets on demand.\n");
+        }
+    }
     return kExitSuccess;
 }
 

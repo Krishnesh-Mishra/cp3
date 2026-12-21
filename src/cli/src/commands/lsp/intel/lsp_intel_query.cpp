@@ -1845,6 +1845,7 @@ const NativeModule* hoverNativeModule(const AnalyzedDocument& document,
     if (!document.graph || id.empty()) return nullptr;
     const auto root = document.entry->packageRoot.generic_string();
     for (const auto& binding : document.graph->nativeBindings()) {
+        if (binding.module.id == id && binding.id != id) return &binding.module;
         if (binding.id == id &&
             std::find(binding.packageRoots.begin(), binding.packageRoots.end(), root) !=
                 binding.packageRoots.end()) {
