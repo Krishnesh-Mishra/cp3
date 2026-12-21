@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"\n-9223372036854775808,0,9223372036854775807\nRangeError: field 'data' is out of range [-9223372036854775808, 9223372036854775807]\nError: expected a number\nSyntaxError: field 'data' is not an integer\n1,2,3,4,5,6\nError: expected an array\nError: missing field 'data'\n","exitCode":0}

@@ -418,8 +418,8 @@ DomInteger domInteger(const DomObject& object, const char* name) {
     }
 }
 
-std::vector<DomInteger> domIntegerArray(const DomObject& object,
-                                        const char* name) {
+template <bool DirectI64>
+auto collectDomIntegers(const DomObject& object, const char* name) {
     using simdjson::dom::element_type;
     const std::optional<simdjson::dom::element> found =
         findElement(object, name);
@@ -428,23 +428,57 @@ std::vector<DomInteger> domIntegerArray(const DomObject& object,
         throw ParseError("expected an array");
     }
     const simdjson::dom::array array = found->get_array();
-    std::vector<DomInteger> out;
-    out.reserve(array.size());
+    using Output = std::conditional_t<DirectI64, Array<std::int64_t>,
+                                      std::vector<DomInteger>>;
+    Output out;
+    if constexpr (DirectI64) {
+        out = makeArray<std::int64_t>();
+        out->reserve(array.size());
+    } else {
+        out.reserve(array.size());
+    }
+    // Defer range errors until every element has passed the type scan.
+    // A later non-number or exact-text fallback has priority.
+    std::uint64_t overflow = 0;
     for (const simdjson::dom::element item : array) {
         switch (item.type()) {
             case element_type::INT64:
-                out.push_back(DomInteger{false, item.get_int64(), 0});
+                if constexpr (DirectI64) out->push_back(item.get_int64());
+                else out.push_back(DomInteger{false, item.get_int64(), 0});
                 break;
-            case element_type::UINT64:
-                out.push_back(DomInteger{true, 0, item.get_uint64()});
+            case element_type::UINT64: {
+                const std::uint64_t value = item.get_uint64();
+                if constexpr (DirectI64) {
+                    if (value > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+                        overflow = value;
+                    else
+                        out->push_back(static_cast<std::int64_t>(value));
+                } else {
+                    out.push_back(DomInteger{true, 0, value});
+                }
                 break;
+            }
             case element_type::DOUBLE:
                 throw NeedsExactText{};
             default:
                 throw ParseError("expected a number");
         }
     }
+    if constexpr (DirectI64) {
+        if (overflow) {
+            (void)jsonIntegerFromDom<std::int64_t>(DomInteger{true, 0, overflow}, name);
+        }
+    }
     return out;
+}
+
+Array<std::int64_t> domI64Array(const DomObject& object, const char* name) {
+    return collectDomIntegers<true>(object, name);
+}
+
+std::vector<DomInteger> domIntegerArray(const DomObject& object,
+                                        const char* name) {
+    return collectDomIntegers<false>(object, name);
 }
 
 // The text forms, kept for any caller still spelling them: same scans and

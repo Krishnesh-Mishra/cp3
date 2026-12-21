@@ -133,6 +133,7 @@ struct DomInteger {
     std::uint64_t uint64 = 0;
 };
 DomInteger domInteger(const DomObject& object, const char* name);
+Array<std::int64_t> domI64Array(const DomObject& object, const char* name);
 std::vector<DomInteger> domIntegerArray(const DomObject& object,
                                         const char* name);
 
@@ -821,6 +822,9 @@ inline float f32Field(const Record& record, const char* name) {
 template <class T>
 Array<T> intArrayField(const Record& record, const char* name) {
     if (const parse_detail::DomObject* dom = record.dom()) {
+        if constexpr (std::is_same_v<T, std::int64_t>) {
+            return parse_detail::domI64Array(*dom, name);
+        }
         const std::vector<parse_detail::DomInteger> values =
             parse_detail::domIntegerArray(*dom, name);
         std::vector<T> out;
