@@ -11,7 +11,6 @@
 
 #include <chrono>
 #include <cctype>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -411,11 +410,9 @@ bool fetchGithubRepository(const GithubRepo& repo, GithubRepositoryInfo& out,
     const auto* id = doc.find("id");
     const auto* visibility = doc.find("private");
     const auto* name = doc.stringField("full_name");
-    if (id && id->type == JsonValue::Type::Number && id->number > 0 &&
-        id->number <= 9007199254740991.0 && std::floor(id->number) == id->number)
-        out.id = std::to_string(static_cast<unsigned long long>(id->number));
-    else if (id && id->isString()) out.id = id->string;
-    if (out.id.empty() || out.id.find_first_not_of("0123456789") != std::string::npos ||
+    out.id.clear();
+    if (id && (id->type == JsonValue::Type::Number || id->isString())) out.id = id->string;
+    if (out.id.empty() || out.id.front() == '0' || out.id.find_first_not_of("0123456789") != std::string::npos ||
         !visibility || visibility->type != JsonValue::Type::Bool || !name ||
         !parseGithubRepoUrl("https://github.com/" + *name, out.canonical, err)) {
         err = "cannot determine repository identity, visibility or access for " + repo.fullName();

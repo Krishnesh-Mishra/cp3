@@ -37,6 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cp3c", type=Path, required=True)
     cp3c = parser.parse_args().cp3c.resolve()
+    second_id = "9007199254740993"
     one = archive("sdk", "1.0.0", "export function earlier(): i32 { return 1; }")
     two = archive("sdk", "2.0.0", "export function newer(): i32 { return 2; }")
     descriptor = {
@@ -50,7 +51,7 @@ def main():
                       'import { earlier } from "sdk";\nexport function first(): i32 { return earlier(); }',
                       {"sdk": descriptor})
     assets = {"a/sdk": ("101", "sdk", "1.0.0", one, False),
-              "b/sdk": ("202", "sdk", "2.0.0", two, False),
+              "b/sdk": (second_id, "sdk", "2.0.0", two, False),
               "a/wrapper": ("303", "wrapper", "1.0.0", wrapper, False),
               "p/sdk": ("404", "sdk", "1.0.0", one, True)}
 
@@ -119,7 +120,7 @@ def main():
             run(root, "install", "https://github.com/b/sdk", "--version", ">=2.0.0")
             run(root, "check")
             lock = json.loads((root / "lock.json").read_text())
-            assert lock["root"]["dependencies"]["sdk"] == "reference/G-202/sdk/2.0.0"
+            assert lock["root"]["dependencies"]["sdk"] == f"reference/G-{second_id}/sdk/2.0.0"
             assert (lock["packages"]["reference/G-303/wrapper/1.0.0"]["dependencies"]["sdk"]
                     == "reference/G-101/sdk/1.0.0")
             before = (root / "lock.json").read_bytes()
@@ -133,11 +134,26 @@ def main():
             run(root, "install")
             run(root, "check")
             before = (root / "lock.json").read_bytes()
-            assets["b/sdk"] = ("202", "sdk", "2.0.0",
+            assets["b/sdk"] = (second_id, "sdk", "2.0.0",
                                archive("sdk", "2.0.0", "export function newer(): i32 { return 99; }"),
                                False)
             run(root, "install", "https://github.com/b/sdk", "--force", error="immutable package version")
             assert (root / "lock.json").read_bytes() == before
+
+            author = root / "bundle-author"
+            (author / "src").mkdir(parents=True)
+            (author / "package.json").write_text(json.dumps({
+                "name": "bundle", "version": "1.0.0", "type": "package", "bundleDependencies": True,
+            }), encoding="utf-8")
+            (author / "src/index.cp3").write_text(
+                'import { first } from "wrapper";\nexport function value(): i32 { return first(); }\n',
+                encoding="utf-8")
+            run(author, "install", "https://github.com/a/wrapper")
+            run(author, "build")
+            with tarfile.open(author / ".cp3/out/bundle.cp3pak") as published:
+                manifests = [name for name in published.getnames() if name.endswith("cp3pak.json")]
+                assert len(manifests) == 3, manifests
+                assert all(not json.load(published.extractfile(name))["dependencies"] for name in manifests)
     finally:
         server.shutdown()
         server.server_close()

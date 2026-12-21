@@ -265,6 +265,8 @@ struct Parser {
         out = JsonValue{};
         out.type = JsonValue::Type::Number;
         out.number = std::strtod(token.c_str(), nullptr);
+        // Preserve exact digits for integer identifiers larger than a double can hold.
+        out.string = token;
         return true;
     }
 };
