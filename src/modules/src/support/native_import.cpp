@@ -161,9 +161,11 @@ bool ProgramLoader::loadNativeBinding(const CompilationUnit& unit,
     if (!nativeTriple_) nativeTriple_ = nativeTarget_ ? nativeTarget_() : std::string();
     NativeReadResult result = readNativeBinding(dir, *nativeTriple_);
     std::error_code ec;
+    const bool legacyFlatOwner = unit.packageRoot.parent_path() == projectRoot_ / ".cp3" / "packages";
     if (result.status == NativeReadStatus::Missing && root != projectRoot_ &&
-        !fs::is_regular_file(unit.packageRoot / "cp3pak.json", ec)) {
-        // Package and companion assets are installed into the consumer.
+        (legacyFlatOwner || !fs::is_regular_file(unit.packageRoot / "cp3pak.json", ec))) {
+        // Pre-scoped installations kept their companion assets at the
+        // consumer root. Versioned package owners never use this fallback.
         const auto installed = projectRoot_ / relative;
         auto installedResult = readNativeBinding(installed, *nativeTriple_);
         if (installedResult.status != NativeReadStatus::Missing) {

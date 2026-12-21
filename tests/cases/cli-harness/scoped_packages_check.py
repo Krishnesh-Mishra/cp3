@@ -1,6 +1,7 @@
 """Run package graph installation, publication, and restore against cp3c."""
 
 import argparse
+import io
 import json
 import shutil
 import subprocess
@@ -107,7 +108,40 @@ def main():
             "helper": "embedded/helper/2.0.0", "wrapper": "embedded/wrapper/1.0.0"}
         assert graph["packages"]["embedded/wrapper/1.0.0"]["dependencies"]["helper"].endswith(
             "/embedded/helper/1.0.0")
+        lock_path = consumer / "lock.json"
+        original_lock = lock_path.read_bytes()
+        # Simulate termination after the old manifest was backed up and a new
+        # one published, but before the lockfile was replaced.
+        stage = consumer / ".cp3/tmp/p12345"
+        (stage / "previous").mkdir(parents=True)
         manifest_path = consumer / "package.json"
+        manifest_path.rename(stage / "previous/0")
+        manifest_path.write_text('{"name":"interrupted"}', encoding="utf-8")
+        journal = stage.parent / "package-transaction.json"
+        journal.write_text(json.dumps({"stage": ".cp3/tmp/p12345", "operations": [
+            {"from": "package.json", "to": "package.json", "hadPrevious": True},
+        ]}), encoding="utf-8")
+        run(consumer, "install")
+        assert lock_path.read_bytes() == original_lock
+        assert not journal.exists() and not stage.exists()
+
+        # A graph can contain a real cycle even before its source is loaded.
+        # Use referenced keys to exercise the active-path cycle detector.
+        cycle = {
+            "lockfileVersion": 2,
+            "root": {"dependencies": {"a": "reference/G-123/a/1.0.0"}, "native": {}},
+            "packages": {},
+        }
+        for name, repo, other, other_repo in (("a", "123", "b", "456"), ("b", "456", "a", "123")):
+            cycle["packages"][f"reference/G-{repo}/{name}/1.0.0"] = {
+                "name": name, "version": "1.0.0", "mode": "reference",
+                "origin": {"kind": "github-release", "repositoryId": repo},
+                "integrity": "sha256:" + "a" * 64,
+                "dependencies": {other: f"reference/G-{other_repo}/{other}/1.0.0"},
+            }
+        lock_path.write_text(json.dumps(cycle), encoding="utf-8")
+        run(consumer, "tree", error="circular package dependency")
+        lock_path.write_bytes(original_lock)
         original_manifest = manifest_path.read_text(encoding="utf-8")
         modified_manifest = json.loads(original_manifest)
         modified_manifest["dependencies"]["helper"] = "3.0.0"
@@ -131,6 +165,59 @@ def main():
         (clone / ".cp3/packages/embedded/helper/2.0.0/src/index.cp3").write_text(
             "export function value(): i32 { return 99; }\n", encoding="utf-8")
         run(clone, "install", error="integrity mismatch")
+
+        left = project(work, "class-left", "class-kit", "1.0.0",
+                       "export class Box { value: i32; constructor() { this.value = 1; } }\n"
+                       "export function make(): Box { return new Box(); }")
+        right = project(work, "class-right", "class-kit", "2.0.0",
+                        "export class Box { value: i32; constructor() { this.value = 2; } }\n"
+                        "export function make(): Box { return new Box(); }")
+        classes = project(work, "classes", "class-consumer", "1.0.0",
+                          'import console from "std/console";\n'
+                          'import { Box, Box as SameBox, make } from "left";\n'
+                          'import { Box as OtherBox, make as makeOther } from "right";\n'
+                          'const same: Box = new SameBox();\n'
+                          'const original: Box = make();\nconst different: OtherBox = makeOther();\n'
+                          'console.log(same.value);\nconsole.log(original.value);\n'
+                          'console.log(new OtherBox().value);\nconsole.log(different.value);\n', package=False)
+        run(classes, "install", str(left), "--name", "left")
+        run(classes, "install", str(right), "--name", "right")
+        assert run(classes, "run").splitlines() == ["1", "1", "2", "2"]
+        class_entry = classes / "src/index.cp3"
+        class_entry.write_text(class_entry.read_text(encoding="utf-8") +
+                               "const invalid: Box = new OtherBox();\n", encoding="utf-8")
+        run(classes, "check", error="type mismatch")
+
+        long_path = "/".join(["asset-" + "a" * 85, "asset-" + "b" * 85, "asset-" + "c" * 85, "data.txt"])
+        assets = project(work, "assets", "assets", "1.0.0", "export default 1;\n",
+                         build={"files": [long_path]})
+        asset = assets / long_path
+        asset.parent.mkdir(parents=True)
+        asset.write_text("long path payload\n", encoding="utf-8")
+        run(assets, "build")
+        packed_assets = assets / ".cp3/out/assets.cp3pak"
+        with tarfile.open(packed_assets) as archive:
+            assert archive.extractfile(long_path).read() == asset.read_bytes()
+        run(consumer, "install", str(packed_assets))
+        assert (consumer / ".cp3/packages/embedded/assets/1.0.0" / long_path).is_file()
+
+        bad_archive = work / "bad.cp3pak"
+        metadata = json.dumps({"formatVersion": 4, "name": "bad", "version": "1.0.0",
+                               "type": "package", "main": "src/index.cp3", "native": [], "dependencies": {}})
+        for member, error in (("lock.json", "nonportable package member"), ("shim", "unsupported archive member type")):
+            with tarfile.open(bad_archive, "w:gz") as archive:
+                for name, data in (("cp3pak.json", metadata), ("src/index.cp3", "export default 1;")):
+                    encoded = data.encode()
+                    info = tarfile.TarInfo(name)
+                    info.size = len(encoded)
+                    archive.addfile(info, io.BytesIO(encoded))
+                info = tarfile.TarInfo(member)
+                if member == "shim":
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = "../outside"
+                archive.addfile(info, io.BytesIO(b""))
+            run(consumer, "install", str(bad_archive), error=error)
+            assert not (consumer / ".cp3/packages/embedded/bad").exists()
     print("PASS scoped package install, pack, check, restore, collision, removal, and integrity")
 
 

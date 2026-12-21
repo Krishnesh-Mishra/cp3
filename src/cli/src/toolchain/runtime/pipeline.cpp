@@ -550,12 +550,12 @@ public:
             const ExportSurface* surface;
         };
         std::vector<Item> work;
-        std::unordered_set<std::uint32_t> seenDecls;
+        std::unordered_set<const Stmt*> seenDecls;
         for (const auto& [name, binding] : out) {
             const Stmt* decl = declarationStmt(binding);
             const auto home = homes.find(name);
             if (decl != nullptr && home != homes.end() &&
-                seenDecls.insert(decl->nodeId).second) {
+                seenDecls.insert(decl).second) {
                 work.push_back({decl, home->second});
             }
         }
@@ -570,7 +570,7 @@ public:
                 out.emplace(name, *linked);
                 homes[name] = surface;
                 if (const Stmt* linkedDecl = declarationStmt(*linked);
-                    linkedDecl != nullptr && seenDecls.insert(linkedDecl->nodeId).second) {
+                    linkedDecl != nullptr && seenDecls.insert(linkedDecl).second) {
                     work.push_back({linkedDecl, surface});
                 }
             }
@@ -614,6 +614,33 @@ public:
             }
         }
         linkSameModuleTypes(out, homes);
+        // Type names in an exported function or value are spelled in the
+        // declaring module. When two package instances export the same class,
+        // translate those names through the importing unit's own aliases.
+        std::unordered_map<const ExportSurface*, std::map<std::string, std::string>> classAliases;
+        for (const auto& [name, binding] : out) {
+            if (!binding.classDecl) continue;
+            auto& aliases = classAliases[homes.at(name)];
+            const auto& original = binding.classDecl->name;
+            const auto found = aliases.find(original);
+            if (found == aliases.end() || name == original ||
+                (found->second != original && name < found->second)) aliases[original] = name;
+        }
+        for (auto& [name, binding] : out) {
+            const auto aliases = classAliases.find(homes.at(name));
+            if (aliases == classAliases.end()) continue;
+            const auto remap = [&](auto&& self, Type& type) -> void {
+                if (type.kind == TypeKind::Class) {
+                    if (const auto local = aliases->second.find(type.name); local != aliases->second.end())
+                        type.name = local->second;
+                }
+                for (auto& part : type.parts) self(self, part);
+            };
+            remap(remap, binding.type);
+            remap(remap, binding.returnType);
+            for (auto& type : binding.paramTypes) remap(remap, type);
+            for (auto& type : binding.typeParams) remap(remap, type);
+        }
         return out;
     }
 

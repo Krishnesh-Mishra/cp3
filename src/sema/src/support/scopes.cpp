@@ -387,25 +387,27 @@ void Analyzer::preRegisterImportTypes() {
         // declaration's own self-references (a class's `kids!: Frame[]`)
         // resolve instead of reporting CP3302 inside the import pre-pass.
         typeNames_.emplace(name,
-                           binding.type.isUnknown()
+                           binding.classDecl || binding.type.isUnknown()
                                ? Type::named(TypeKind::Class, name)
                                : binding.type);
     }
     // Second pass: re-register the declaration bodies against the complete
     // placeholder set (classes, then interfaces, then aliases, so the entries
     // most annotations refer to are real types by the time the rest resolve).
-    const auto reRegister = [this](const ImportedBinding& binding) {
+    const auto reRegister = [this](const std::string& name, const ImportedBinding& binding) {
         if (const auto* cls = binding.classDecl) {
-            const std::uint32_t key = cls->nodeId;
-            // The TU of the dep already registered this class under the same
-            // nodeId - don't re-walk the AST into a second registration.
-            if (!classResolved_.count(key)) {
-                classResolved_.insert(key);
-                importedClassOwnerSema_ = binding.classOwnerSema;
-                resolveClass(*const_cast<ClassDeclaration*>(cls),
-                             /*publishBinding=*/false);
-                importedClassOwnerSema_ = nullptr;
-            }
+            // Node IDs restart in every module. Resolve imported class
+            // declarations under their local import names, preserving distinct
+            // class models when different packages export the same spelling.
+            const auto original = typeNames_.find(cls->name);
+            const auto previous = original == typeNames_.end() ? std::optional<Type>{} :
+                                  std::optional<Type>{original->second};
+            typeNames_[cls->name] = Type::named(TypeKind::Class, name);
+            importedClassOwnerSema_ = binding.classOwnerSema;
+            resolveClass(*const_cast<ClassDeclaration*>(cls), /*publishBinding=*/false, name);
+            importedClassOwnerSema_ = nullptr;
+            if (previous) typeNames_[cls->name] = *previous;
+            else typeNames_.erase(cls->name);
         } else if (const auto* iface = binding.interfaceDecl) {
             if (declaredTypes_.insert(iface->nodeId).second) {
                 registerInterface(
@@ -427,17 +429,17 @@ void Analyzer::preRegisterImportTypes() {
     for (const auto& [name, binding] : *imports_) {
         if (name.empty() || !binding.isType) continue;
         if (binding.classDecl == nullptr) continue;
-        reRegister(binding);
+        reRegister(name, binding);
     }
     for (const auto& [name, binding] : *imports_) {
         if (name.empty() || !binding.isType) continue;
         if (binding.interfaceDecl == nullptr) continue;
-        reRegister(binding);
+        reRegister(name, binding);
     }
     for (const auto& [name, binding] : *imports_) {
         if (name.empty() || !binding.isType) continue;
         if (binding.aliasDecl == nullptr) continue;
-        reRegister(binding);
+        reRegister(name, binding);
     }
     suppressPerfGate_ = false;
 }
@@ -452,7 +454,7 @@ void Analyzer::declareImported(const std::string& name,
         // boundary); an interface or alias was re-registered to a real
         // Object/union type in preRegisterImportTypes - keep it.
         if (!binding.interfaceDecl && !binding.aliasDecl) {
-            typeNames_[name] = binding.type.isUnknown()
+            typeNames_[name] = binding.classDecl || binding.type.isUnknown()
                                    ? Type::named(TypeKind::Class, name)
                                    : binding.type;
         }
@@ -467,8 +469,9 @@ void Analyzer::declareImported(const std::string& name,
         // member reads/narrowing can see it. The TU of the owning module is
         // where the class specifically lives in the final binary; the value
         // binding here is still resolved per use site.
-        typeNames_[name] = binding.type;
-        declareBinding(name, binding.type, span,
+        const Type nominal = binding.classDecl ? Type::named(TypeKind::Class, name) : binding.type;
+        typeNames_[name] = nominal;
+        declareBinding(name, nominal, span,
                        BindingSpec{.declNodeId = nodeId});
         return;
     }

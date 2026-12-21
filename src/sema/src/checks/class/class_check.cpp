@@ -662,9 +662,9 @@ void Analyzer::checkDefiniteAssignment(const ClassDeclaration& c,
     }
 }
 
-void Analyzer::resolveClass(ClassDeclaration& c, bool publishBinding) {
+void Analyzer::resolveClass(ClassDeclaration& c, bool publishBinding, const std::string& importedName) {
     ClassInfo info;
-    info.name = c.name;
+    info.name = importedName.empty() ? c.name : importedName;
     info.span = c.span;
     info.declNodeId = c.nodeId;
     info.isAbstract = c.isAbstract;
@@ -1212,9 +1212,12 @@ const ClassMemberInfo* Analyzer::findClassMemberChain(
 bool Analyzer::classIsOrDerivesFrom(const ClassInfo& ci,
                                     const std::string& base) const {
     const ClassInfo* k = &ci;
+    const ClassInfo* target = findClass(base);
     int guard = 0;
     while (k && guard++ < 64) {
         if (k->name == base) return true;
+        if (target && k->span.valid() && k->span.file == target->span.file &&
+            k->declNodeId == target->declNodeId) return true;
         k = k->baseName.empty() ? nullptr : findClass(k->baseName);
     }
     return false;

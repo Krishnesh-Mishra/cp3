@@ -280,7 +280,8 @@ private:
     // --- classes (class_check.cpp) -------------------------------------------
     // Resolve class declarations into member tables before the body pass.
     void resolveClasses(StmtList& body);
-    void resolveClass(ClassDeclaration& c, bool publishBinding = true);
+    void resolveClass(ClassDeclaration& c, bool publishBinding = true,
+                      const std::string& importedName = {});
     void collectClassMembers(const ClassDeclaration& c, ClassInfo& info);
     void collectClassMember(ClassMember& m, ClassInfo& info);
     void collectClassProperty(PropertyDeclaration& p, ClassInfo& info);
