@@ -182,23 +182,15 @@
     "stdout": {
      "contains": [
       "native-install: binding 'demo'",
-      "declarations: 9 functions, 2 classes (3 methods), 1 enums",
+      "declarations: 13 functions, 2 classes (3 methods), 1 enums",
       "wrote"
      ]
     },
     "stderr": {
      "contains": [
-      "rejected function 'demo::fill_bytes'",
-      "non-const pointer",
-      "rejected function 'demo::overloaded'",
-      "overload sets are not supported",
-      "rejected function 'demo::sum_all'",
-      "variadic functions are not supported",
-      "rejected function template 'identity'",
-      "templates are not supported",
       "rejected method 'demo::Point::operator+'",
       "operator overloading is not supported",
-      "declaration(s) from system or transitive headers were skipped"
+      "outside the public include roots at top level"
      ]
     },
     "files": {
@@ -207,38 +199,26 @@
        "export enum Color",
        "export class Point",
        "export class Counter",
-       "export function add(a: f64, b: f64): f64;",
-       "export function checksum(data: Buffer): f64;",
-       "export function sum_values(values: f64[]): f64;",
-       "export function feature_enabled(): f64;",
-       "fill_bytes",
+       "export function add(a: i32, b: i32): i32;",
+       "export function checksum(data: Buffer): i32;",
+       "export function sum_values(values: f64[] | Float64Array): f64;",
+       "export function feature_enabled(): i32;",
+       "export function fill_bytes",
+       "export function overloaded",
+       "export function sum_all",
+       "export function identity<T>",
        "Rejected declarations"
-      ],
-      "not_contains": "export function overloaded"
+      ]
      },
      ".cp3/native/demo/native.json": {
       "json_paths": {
-       "schema": "cp3-native-binding/1",
+       "schema": "cp3-native-binding/2",
        "id": "demo",
-       "defines.0": "DEMO_FEATURE=1",
-       "headers.0": "demo/native_demo.h",
-       "linkNames.0": "native_demo",
-       "functions.0.name": "add",
-       "classes.0.name": "Point",
-       "enums.0.name": "Color",
-       "functions.6.params.0.kind": "byteBuffer",
-       "functions.7.params.0.kind": "numberArray",
-       "functions.6.params.0.cppArgCount": 2,
-       "functions.6.params.0.type.kind": "buffer"
+       "headers.0": "demo/native_demo.h"
       },
       "contains": [
-       "\"staticLibraries\": [",
-       "\"kind\": \"byteBuffer\"",
-       "\"kind\": \"numberArray\"",
-       "\"cppArgCount\": 2",
-       "\"rejected\": [",
-       "fill_bytes",
-       "identity"
+       "\"targets\": {",
+       "\"linkLibraries\": ["
       ]
      }
     }
@@ -282,11 +262,11 @@
      "ok": true,
      "id": "demo",
      "dryRun": true,
-     "counts.functions": 8,
+     "counts.functions": 12,
      "counts.classes": 2,
      "counts.methods": 3,
      "counts.enums": 1,
-     "counts.rejected": 6
+     "counts.rejected": 2
     },
     "files_absent": [
      "custom-out",
@@ -375,11 +355,11 @@
     },
     "files": {
      ".cp3/native/demo/index.cp3": {
-      "contains": "export function add(a: f64, b: f64): f64;"
+      "contains": "export function add(a: i32, b: i32): i32;"
      },
      ".cp3/native/demo/native.json": {
       "json_paths": {
-       "schema": "cp3-native-binding/1",
+       "schema": "cp3-native-binding/2",
        "id": "demo"
       }
      }
@@ -493,8 +473,8 @@
      "id": "demo_c",
      "target": "aarch64-unknown-linux-gnu",
      "counts.functions": 4,
-     "counts.classes": 1,
-     "counts.enums": 1
+     "counts.classes": 0,
+     "counts.enums": 0
     },
     "stderr": {
      "contains": [
@@ -536,27 +516,22 @@
     "stdout": {
      "contains": [
       "native-install: binding 'demo_c'",
-      "declarations: 4 functions, 1 classes (0 methods), 1 enums"
+      "declarations: 4 functions, 0 classes (0 methods), 0 enums"
      ]
     },
     "files": {
      ".cp3/native/demo_c/index.cp3": {
       "contains": [
-       "export enum demo_color",
-       "export class demo_point",
-       "demo_classify",
-       "demo_checksum"
+       "export function add(a: i32, b: i32): i32;",
+       "export function classify(class_: i32, value: i32): i32;",
+       "export function checksum(data: Buffer): i32;"
       ]
      },
      ".cp3/native/demo_c/native.json": {
       "json_paths": {
-       "schema": "cp3-native-binding/1",
+       "schema": "cp3-native-binding/2",
        "id": "demo_c",
-       "headers.0": "demo/native_c.h",
-       "functions.0.name": "demo_add",
-       "functions.2.name": "demo_classify",
-       "classes.0.name": "demo_point",
-       "enums.0.name": "demo_color"
+       "headers.0": "cp3-native-demo_c.hpp"
       }
      }
     }
@@ -605,7 +580,7 @@
   },
   {
    "group": "native-install",
-   "name": "transitive-header-declarations-are-named-skipped",
+   "name": "transitive-header-declarations-are-discovered",
    "description": "declarations from a header outside the public roots are one named skipped summary, not bound and not silently dropped",
    "argv": [
     "native-install",
@@ -634,16 +609,10 @@
     "stdout_json_paths": {
      "ok": true,
      "id": "demo10",
-     "counts.functions": 1,
-     "counts.classes": 0,
-     "counts.enums": 0,
-     "counts.rejected": 1
-    },
-    "stderr": {
-     "contains": [
-      "skipped 3 declaration(s) from system or transitive headers were skipped",
-      "outside this binding's public include roots"
-     ]
+     "counts.functions": 2,
+     "counts.classes": 1,
+     "counts.enums": 1,
+     "counts.rejected": 0
     }
    }
   }

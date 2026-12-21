@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import sys
 from pathlib import Path
 
 
@@ -34,12 +35,17 @@ def main():
                                  (consumer, "app", "application")):
             (root / "src").mkdir(parents=True)
             manifest = {"name": name, "version": "1.0.0", "main": "src/index.cp3", "type": kind}
+            if kind == "package":
+                manifest["bin"] = {"sdk-tool": "src/tool.cp3"}
             (root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         run(author, "init-native", "--name", "sdk", "--language", "c", "--bundle-source", "--yes")
         (author / "src/index.cp3").write_text(
             'import native "sdk" as sdk;\n'
             'export function sum(): i32 { return sdk.cp3_sdk_add(2, 3); }\n', encoding="utf-8")
+        (author / "src/tool.cp3").write_text(
+            'import console from "std/console";\nimport { sum } from "./index.cp3";\nconsole.log(sum());\n',
+            encoding="utf-8")
         run(author, "build")
         native_metadata = author / ".cp3/native/sdk/native.json"
         initial = native_metadata.stat().st_mtime_ns
@@ -59,6 +65,8 @@ def main():
             'console.log(sum());\n', encoding="utf-8")
         run(consumer, "install", str(artifact))
         assert run(consumer, "run") == "5"
+        assert run(consumer, "exec", "sdk-tool") == "5"
+        assert run(consumer, "exec", "sdk-tool") == "5"
         installed = consumer / ".cp3/packages/embedded/wrapper/1.0.0"
         assert not (installed / ".cp3/native/sdk/targets").exists()
         run(consumer, "install")  # Derived artifacts must preserve the installed snapshot's hash.
@@ -104,6 +112,11 @@ def main():
         variant = installed_targets[target]
         declared = configuration["targets"][target]
         compiled = native_metadata.parent / "targets" / target
+        binary = compiled / variant["runtimeLibraries"][0]
+        wrong_target = "x86_64-unknown-linux-gnu" if sys.platform == "win32" else "x86_64-w64-windows-gnu"
+        run(consumer, "native-install", str(sdk / "include/sdk.h"), "--name", "bad-sdk",
+            "--link", str(binary), "--target", wrong_target, error="incompatible with target")
+        assert not (consumer / ".cp3/native/bad-sdk").exists()
         for group in ("linkLibraries", "runtimeLibraries"):
             for filename in declared[group]:
                 match = next(path for path in variant[group] if Path(path).name == Path(filename).name)
@@ -122,6 +135,24 @@ def main():
         run(author, "build")
         for filename in declared["runtimeLibraries"]:
             assert (sdk / "prepared/sdk" / filename).is_file()
+
+        multi = work / "multi"
+        multi.mkdir()
+        (multi / "package.json").write_text('{"name":"multi","version":"1.0.0"}', encoding="utf-8")
+        header = multi / "multi.h"
+        header.write_text("int sdk_value(void);\n", encoding="utf-8")
+        targets = ("x86_64-w64-windows-gnu", "x86_64-unknown-linux-gnu")
+        for variant_target in targets:
+            report = json.loads(run(multi, "native-install", str(header), "--name", "sdk",
+                                    "--target", variant_target, "--json"))
+            assert report["target"] == variant_target and report["counts"]["functions"] == 1
+        installed_meta = multi / ".cp3/native/sdk/native.json"
+        previous = installed_meta.read_bytes()
+        assert set(json.loads(previous)["targets"]) == set(targets)
+        header.write_text("double sdk_value(void);\n", encoding="utf-8")
+        run(multi, "native-install", str(header), "--name", "sdk", "--target", "aarch64-unknown-linux-gnu",
+            error="changes the public CP3 interface")
+        assert installed_meta.read_bytes() == previous
         last_good = native_metadata.read_bytes()
         script.write_text('raise SystemExit(1)\n', encoding="utf-8")
         run(author, "build", error="native build script failed")

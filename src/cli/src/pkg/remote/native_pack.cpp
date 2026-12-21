@@ -6,6 +6,7 @@
 #include "detail/pkg/native_pack.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
@@ -410,6 +411,23 @@ std::string commonIndex(std::string index) {
     return index;
 }
 
+std::string publicInterface(std::string_view index) {
+    // Compiler-specific diagnostic comments and the physical system-header
+    // tree can vary by target. The exposed CP3 declarations must agree.
+    std::string result;
+    while (!index.empty()) {
+        const auto end = index.find('\n');
+        const auto line = index.substr(0, end);
+        if (!line.empty() && !line.starts_with("//")) {
+            result.append(line);
+            result.push_back('\n');
+        }
+        if (end == std::string_view::npos) break;
+        index.remove_prefix(end + 1);
+    }
+    return result;
+}
+
 std::string normalizeVariantPath(const std::string& prefix, const std::string& target,
                                  const std::string& path) {
     if (!path.starts_with(prefix)) return path;
@@ -419,6 +437,54 @@ std::string normalizeVariantPath(const std::string& prefix, const std::string& t
 void upsertMember(std::map<std::string, std::string>& files, std::string path,
                    std::string contents) {
     files[std::move(path)] = std::move(contents);
+}
+
+bool runtimeMatchesTarget(std::string_view image, std::string_view filename, std::string_view triple) {
+    const auto read = [&](std::size_t offset, unsigned bytes, bool bigEndian = false) {
+        std::uint32_t value = 0;
+        if (offset > image.size() || bytes > image.size() - offset) return value;
+        for (unsigned i = 0; i < bytes; ++i) {
+            const unsigned shift = 8 * (bigEndian ? bytes - 1 - i : i);
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(image[offset + i])) << shift;
+        }
+        return value;
+    };
+    const auto target = nativeTargetKey(triple);
+    const auto arch = target.substr(0, target.find('-'));
+    if (filename.ends_with(".dll")) {
+        if (!target.contains("-windows-") || read(0, 2) != 0x5a4d) return false;
+        const auto pe = static_cast<std::size_t>(read(0x3c, 4));
+        if (pe < 0x40 || pe > image.size() || image.size() - pe < 24 || read(pe, 4) != 0x00004550)
+            return false;
+        const auto machine = read(pe + 4, 2);
+        return (read(pe + 22, 2) & 0x2000) != 0 &&
+            ((arch == "x86_64" && machine == 0x8664) || (arch == "x86" && machine == 0x14c) ||
+             (arch == "aarch64" && machine == 0xaa64) || (arch.starts_with("arm") && machine == 0x1c4));
+    }
+    if (filename.ends_with(".so") || filename.contains(".so.")) {
+        if (!(target.contains("-linux-") || target.ends_with("-android") || target.contains("-freebsd")) ||
+            !image.starts_with("\x7f" "ELF") || image.size() < 20 || (image[5] != 1 && image[5] != 2)) return false;
+        const auto machine = read(18, 2, image[5] == 2);
+        if (read(16, 2, image[5] == 2) != 3) return false;
+        return (arch == "x86_64" && machine == 62) || (arch == "x86" && machine == 3) ||
+            (arch == "aarch64" && machine == 183) || (arch.starts_with("arm") && machine == 40) ||
+            (arch.starts_with("riscv") && machine == 243) || (arch.starts_with("powerpc64") && machine == 21);
+    }
+    if (filename.ends_with(".dylib")) {
+        if (!target.ends_with("-darwin")) return false;
+        const std::uint32_t cpu = arch == "x86_64" ? 0x01000007 : arch == "aarch64" ? 0x0100000c : 0;
+        if (!cpu) return false;
+        if (read(0, 4) == 0xfeedfacf) return read(4, 4) == cpu && read(12, 4) == 6;
+        const auto magic = read(0, 4, true);
+        if (magic != 0xcafebabe && magic != 0xcafebabf) return false;
+        const std::size_t entrySize = magic == 0xcafebabe ? 20 : 32;
+        const auto count = read(4, 4, true);
+        if (image.size() < 8 || count > (image.size() - 8) / entrySize) return false;
+        for (std::size_t i = 0; i < count; ++i)
+            if (read(8 + i * entrySize, 4, true) == cpu) return true;
+        return false;
+    }
+    return true;
 }
 }  // namespace
 
@@ -441,6 +507,17 @@ bool stageNativeVariant(const fs::path& rawRoot, const fs::path& previous,
         err = "native target metadata does not identify a target or interface";
         return false;
     }
+    if (const auto* runtime = variant.arrayField("runtimeDlls")) {
+        for (const auto& file : runtime->array) {
+            const auto entry = std::find_if(raw.begin(), raw.end(), [&](const auto& item) {
+                return item.name == file.string;
+            });
+            if (entry == raw.end() || !runtimeMatchesTarget(entry->data, fs::path(file.string).filename().string(), target)) {
+                err = "native runtime library '" + file.string + "' is incompatible with target '" + target + "'";
+                return false;
+            }
+        }
+    }
     const auto platformPath = "targets/" + target + "/";
     std::map<std::string, std::string> files;
     JsonValue metadata = JsonValue::object(), targets = JsonValue::object();
@@ -449,12 +526,13 @@ bool stageNativeVariant(const fs::path& rawRoot, const fs::path& previous,
     if (fs::is_directory(previous, ec)) {
         if (!readJsonFile(previous / "native.json", metadata, err) ||
             !readTextFile(previous / "index.cp3", oldIndex)) return false;
-        const bool compatible = commonIndex(oldIndex) == index;
+        const bool compatible = publicInterface(oldIndex) == publicInterface(index);
         if (!compatible && !replaceInterface) {
             err = "new native target '" + target + "' changes the public CP3 interface of '" + id + "'";
             return false;
         }
         if (compatible && fieldString(metadata, "schema") == "cp3-native-binding/2") {
+            index = commonIndex(std::move(oldIndex));
             if (const auto* existing = metadata.find("targets")) targets = *existing;
             std::vector<TarEntry> oldFiles;
             if (!snapshotFiles(previous, oldFiles, err)) return false;

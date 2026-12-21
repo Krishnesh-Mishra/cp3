@@ -285,8 +285,7 @@
               "take_wide(x: i64): i64",
               "get_wide(): u64",
               "take_double(x: f64): f64",
-              "unmapped",
-              "long double"
+              "unmapped(): f128"
             ]
           }
         }
