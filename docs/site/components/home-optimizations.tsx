@@ -153,6 +153,21 @@ const topics = [
       </>
     ),
   },
+  {
+    title: 'Inside the optimizer',
+    body: 'Explore dozens more optimizations, from bounds-check elimination to coroutine frame pooling, and see what lets CP3 apply each one.',
+    link: 'Explore the full inventory',
+    href: inventory,
+    diagram: (
+      <>
+        <Box x={45} y={8} width={170} label="Optimization inventory" accent />
+        <path d="M130 36v36m-88 0v-9q0-9 9-9h158q9 0 9 9v9" />
+        <Box x={4} y={72} width={76} label="Memory" />
+        <Box x={92} y={72} width={76} label="Loops" />
+        <Box x={180} y={72} width={76} label="Runtime" />
+      </>
+    ),
+  },
 ];
 
 export function Optimizations() {
