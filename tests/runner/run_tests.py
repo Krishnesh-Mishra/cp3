@@ -2,9 +2,9 @@
 # =============================================================================
 # tests/runner/run_tests.py - the cp3c test harness.
 #
-# Discovers every tests/cases/**/<name>.expect.json, pairs it with the sibling
-# <name>.cp3, runs cp3c, and compares the result against the frozen schema
-# documented in tests/cases/README.md.
+# Discovers every case under the corpus area directories, pairs its expectation
+# with its CP3 entry point, runs cp3c, and compares the result against the schema
+# documented in tests/README.md.
 #
 # A supported program exits 0, a real compile error exits 1, and a usage error
 # exits 2. A case that exits any other way is a normal failure.
@@ -104,7 +104,14 @@ DEFAULT_REGISTRY = "AMBIGUITIES.md"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CASES = REPO_ROOT / "tests" / "cases"
-EXECUTION_CASES = REPO_ROOT / "tests" / "areas" / "executions" / "cases"
+AREAS_DIR = REPO_ROOT / "tests" / "areas"
+CORPUS_AREAS = {
+    "executions": AREAS_DIR / "executions" / "cases",
+    "errors": AREAS_DIR / "errors" / "cases",
+    "process": AREAS_DIR / "process" / "cases",
+    "_ambiguous": AREAS_DIR / "ambiguous" / "cases",
+}
+EXECUTION_CASES = CORPUS_AREAS["executions"]
 
 # --- Diagnostic-line parsing -------------------------------------------------
 # Canonical diagnostic line shape the CLI is expected to emit:
@@ -868,7 +875,7 @@ def project_root_of(case: Case) -> Path:
 
 
 def run_package_tests(extra_args: str) -> int:
-    """Run tests/cases/legacy/v0.2.5/package-test/runner.py, stream its output.
+    """Run tests/areas/legacy/cases/v0.2.5/package-test/runner.py, stream its output.
 
     The packaging corpus drives a *scenario* per case (build a package, pack
     it, install it, consume it from another project), which the language
@@ -876,7 +883,7 @@ def run_package_tests(extra_args: str) -> int:
     own suite and runs after the corpus pass; --no-package-tests skips it.
     Returns the suite's exit code (0 for a clean run, 1 for a failure).
     """
-    script = REPO_ROOT / "tests" / "cases" / "legacy" / "v0.2.5" / "package-test" / "runner.py"
+    script = AREAS_DIR / "legacy" / "cases" / "v0.2.5" / "package-test" / "runner.py"
     argv = [sys.executable, str(script)] + shlex.split(extra_args)
     print()
     print("== packaging ==")
@@ -904,7 +911,7 @@ def run_package_tests(extra_args: str) -> int:
     return exit_code
 
 
-def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> int:
+def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Discover and run CP3 fixtures with JSON expectations."
     )
@@ -928,7 +935,7 @@ def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> i
     parser.add_argument("--write-registry", dest="write_registry", nargs="?", const="",
                         default=None, metavar="PATH",
                         help="write the `_ambiguous/` marker registry and exit "
-                             "(default: tests/cases/AMBIGUITIES.md)")
+                             "(default: tests/areas/ambiguous/AMBIGUITIES.md)")
     parser.add_argument("--timeout", type=float, default=300.0,
                         help="per-case timeout in seconds (default: 300)")
     default_jobs = max(1, os.cpu_count() or 1)
@@ -949,25 +956,34 @@ def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> i
     parser.add_argument("--no-progress", dest="progress", action="store_false",
                         help="disable the live progress display")
     parser.add_argument("--no-package-tests", dest="no_package_tests", action="store_true",
-                        help="skip the packaging suite pass (tests/cases/legacy/v0.2.5/package-test); "
+                        help="skip the packaging suite pass (tests/areas/legacy/cases/v0.2.5/package-test); "
                              "it runs by default after the corpus pass")
     parser.add_argument("--package-test-args", dest="package_test_args", default="",
                         metavar="ARGS",
-                        help="extra arguments forwarded to tests/cases/legacy/v0.2.5/package-test/runner.py "
+                        help="extra arguments forwarded to tests/areas/legacy/cases/v0.2.5/package-test/runner.py "
                              "when the packaging pass runs (e.g. --filter pak)")
     args = parser.parse_args(argv)
 
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
 
-    default_cases = EXECUTION_CASES if execution_area else DEFAULT_CASES
+    default_cases = CORPUS_AREAS[area] if area else DEFAULT_CASES
     cases_dir = Path(args.cases).resolve() if args.cases is not None else default_cases
-    old_execution_root = DEFAULT_CASES / "executions"
-    if cases_dir.is_relative_to(old_execution_root):
-        moved_root = EXECUTION_CASES / cases_dir.relative_to(old_execution_root)
-        if moved_root.is_dir():
-            cases_dir = moved_root
-    if execution_area:
+    roots = [(cases_dir, "")]
+    if cases_dir == DEFAULT_CASES:
+        roots = [(path, name) for name, path in CORPUS_AREAS.items()]
+    else:
+        for name, path in CORPUS_AREAS.items():
+            old_root = DEFAULT_CASES / name
+            if cases_dir.is_relative_to(old_root):
+                relative = cases_dir.relative_to(old_root)
+                cases_dir = path / relative
+                roots = [(cases_dir, name if relative == Path(".") else "")]
+                break
+            if cases_dir == path:
+                roots = [(path, name)]
+                break
+    if area:
         args.no_package_tests = True
     if not args.json and not args.list_cases:
         print(f"scanning {cases_dir}...", flush=True)
@@ -975,22 +991,14 @@ def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> i
         if not args.json and not args.list_cases:
             print(msg, flush=True)
     try:
-        prefix = "executions" if cases_dir.resolve() == EXECUTION_CASES else ""
-        cases, warnings = discover_cases(
-            cases_dir, args.filter_substr, _scan_progress, category_prefix=prefix,
-        )
-        if cases_dir.resolve() == DEFAULT_CASES and EXECUTION_CASES.is_dir():
-            execution_cases, execution_warnings = discover_cases(
-                EXECUTION_CASES, args.filter_substr, _scan_progress,
-                category_prefix="executions",
+        cases, warnings = [], []
+        for root, prefix in roots:
+            found, notices = discover_cases(
+                root, args.filter_substr, _scan_progress, category_prefix=prefix,
             )
-            cases.extend(execution_cases)
-            warnings.extend(execution_warnings)
-            cases.sort(key=lambda case: (
-                "executions/" + case.expect_path.relative_to(EXECUTION_CASES).as_posix()
-                if case.expect_path.is_relative_to(EXECUTION_CASES)
-                else case.expect_path.relative_to(cases_dir).as_posix()
-            ))
+            cases.extend(found)
+            warnings.extend(notices)
+        cases.sort(key=lambda case: case.display)
     except KeyboardInterrupt:
         print("\ninterrupted during test discovery", file=sys.stderr)
         return 130
@@ -1013,9 +1021,10 @@ def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> i
     # --- registry generation (opt-in side effect, then exit; needs no compiler)
     if args.write_registry is not None:
         markers = [c for c in cases if c.ambiguous]
-        dest = Path(args.write_registry) if args.write_registry else cases_dir / DEFAULT_REGISTRY
+        registry_root = AREAS_DIR / "ambiguous" if cases_dir == DEFAULT_CASES else cases_dir
+        dest = Path(args.write_registry) if args.write_registry else registry_root / DEFAULT_REGISTRY
         try:
-            dest.write_text(render_registry(markers, cases_dir), encoding="utf-8")
+            dest.write_text(render_registry(markers, CORPUS_AREAS["_ambiguous"]), encoding="utf-8")
         except OSError as exc:
             print(f"error: could not write registry to {dest} ({exc})", file=sys.stderr)
             return 1

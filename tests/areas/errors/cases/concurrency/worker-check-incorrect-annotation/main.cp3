@@ -1,0 +1,2 @@
+const w = new Worker("./incorrectly-typed-worker.cp3");
+w.terminate();

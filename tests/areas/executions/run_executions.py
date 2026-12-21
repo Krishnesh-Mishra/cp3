@@ -11,6 +11,6 @@ from run_tests import main
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(execution_area=True))
+        sys.exit(main(area="executions"))
     except KeyboardInterrupt:
         sys.exit(130)
