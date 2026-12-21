@@ -22,3 +22,25 @@ If a suspect's last strong reference goes away between trials, the runtime remov
 The generated control block stores the concrete type stamp and visitor. A bounded thread-local free list reuses same-specialization control blocks after destruction. An already queued surviving suspect with zero trial count can return after updating its count. The suspect enqueue and no-work collection check inline their common paths. Expired suspects unlink promptly when a trial does not retain them.
 
 Source: `src/sema/src/checks/class/cycle_analysis.cpp` and `src/runtime/include/cp3/core/cycle.hpp`.
+
+## Recursive records built from older children
+
+A recursive field can form a tree or a directed acyclic graph (DAG). If every edge points to a child that already existed when the parent was constructed, following edges strictly decreases allocation age. A cycle is impossible, even when two parents share a child.
+
+For a single private, thread-confined class, `src/codegen/src/support/class/construction_dag.cpp` checks the constructor and every use in the unit. The constructor may only copy parameters into fields. The compiler accepts a limited set of expressions and calls. It keeps cycle collection for unrecognized uses, including writes through aliases, reference parameters, callbacks and constructor reentry. The existing weak-reference, worker and export checks still apply.
+
+Proven records use `LocalRef` and allocate directly through the application's allocator. On last release, the generated `cp3_dag_release` visitor detaches owning fields. A child joins the worklist only when its last owner disappears. The runtime reuses the dead reference count for the next pointer. The worklist belongs to one release operation, requires no additional heap allocation and keeps stack usage independent of graph depth. User-written recursive traversals still use the call stack.
+
+The six `tests/cases/executions/memory/construction_dag_*` fixtures cover sharing, a 100,000-node chain and four collector fallbacks. Check generated factories as well as output. The shared and deep cases should emit `makeLocalTypedRef` and the other four should emit `makeCycleRef`. The runtime driver in `src/runtime/tests/cycle_test.cpp` checks live counts after releasing duplicate edges and an independently held leaf.
+
+### Windows x64 measurements
+
+The baseline compiler used source snapshot `0acfed60`. Both compilers built the unchanged Binary Trees applications with Clang 23.1.4, `-O3`, LTO and native CPU targeting. Each workload ran on one logical processor with one warmup pair and alternating process order. The table gives median elapsed time including startup and median peak working set. Every run checked the exit code, empty stderr and expected output.
+
+| Workload | Pairs | Time before → after | Peak MiB before → after |
+| --- | ---: | ---: | ---: |
+| Custom Binary Trees | 25 | 33.25 → 23.10 ms | 8.41 → 6.28 |
+| Benchmarks Game depth 10 | 41 | 24.41 → 23.45 ms | 10.56 → 10.30 |
+| Benchmarks Game depth 16 | 15 | 321.98 → 191.42 ms | 30.55 → 18.25 |
+
+Depth 10 is sensitive to process startup. Depth 16 is an intermediate workload. The official depth 21 and other platforms remain unmeasured. A separate 500,000-node chain overflowed the baseline stack during release and completed with iterative release.

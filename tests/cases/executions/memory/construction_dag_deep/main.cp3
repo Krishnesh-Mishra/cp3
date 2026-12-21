@@ -1,0 +1,24 @@
+import console from "std/console";
+
+class Link {
+  prior: Link | null;
+  constructor(prior: Link | null) { this.prior = prior; }
+}
+function lengthOf(head: Link | null): i64 {
+  let p: Link | null = head;
+  let seen: i64 = 0;
+  while (p !== null) {
+    seen = seen + 1;
+    p = p.prior;
+  }
+  return seen;
+}
+function checkChain(n: i64): i64 {
+  let head: Link | null = null;
+  for (let i: i64 = 0; i < n; i = i + 1) {
+    head = new Link(head);
+  }
+  return lengthOf(head);
+}
+console.log(checkChain(100000));
+console.log(checkChain(0));

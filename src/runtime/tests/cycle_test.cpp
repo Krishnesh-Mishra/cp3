@@ -11,6 +11,7 @@
 #include "harness.hpp"
 
 #include "cp3/core/cycle.hpp"
+#include "cp3/core/value.hpp"
 
 namespace {
 
@@ -50,9 +51,40 @@ public:
 };
 static_assert(sizeof(CompactNode) == 2 * sizeof(void*));
 
+struct DagNode : cp3::runtime::ConstructionDag {
+    cp3::runtime::LocalRef<DagNode> left, right;
+    DagNode(const cp3::runtime::LocalRef<DagNode>& a,
+            const cp3::runtime::LocalRef<DagNode>& b) : left(a), right(b) {
+        ++liveNodes;
+    }
+    ~DagNode() { --liveNodes; }
+    void cp3_dag_release(auto& pending) noexcept {
+        pending.visitEdge(left);
+        pending.visitEdge(right);
+    }
+};
+
 }  // namespace
 
 int main() {
+    // Duplicate child edges must enqueue a node only once. A shared leaf
+    // with an external owner must survive the entire iterative drain.
+    {
+        using cp3::runtime::makeLocalRef;
+        auto leaf = makeLocalRef<DagNode>(nullptr, nullptr);
+        cp3::runtime::LocalRef<DagNode> head;
+        for (int i = 0; i < 100000; ++i) {
+            head = makeLocalRef<DagNode>(head, i % 2 ? head : leaf);
+        }
+        auto alias = head;
+        head.reset();
+        CP3_CHECK_EQ(liveNodes, 100001);
+        alias.reset();
+        CP3_CHECK_EQ(liveNodes, 1);
+        CP3_CHECK_EQ(leaf.use_count(), 1U);
+    }
+    CP3_CHECK_EQ(liveNodes, 0);
+
     {
         auto node = CycleRef<CompactNode>::make(42);
         CP3_CHECK_EQ(cp3::runtime::classTypeId(node), 42U);

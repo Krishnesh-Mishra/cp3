@@ -1,0 +1,22 @@
+import console from "std/console";
+
+class Parcel {
+  amount: i64;
+  previous: Parcel | undefined;
+  constructor(amount: i64, previous: Parcel | undefined) {
+    this.amount = amount;
+    this.previous = previous;
+  }
+}
+function visit(p: Parcel, handler: (x: Parcel) => i64): i64 {
+  return handler(p);
+}
+const leaf = new Parcel(11, undefined);
+const parent = new Parcel(13, leaf);
+const result = visit(parent, (x: Parcel): i64 => {
+  const previous = x.previous;
+  if (previous === undefined) return x.amount;
+  return x.amount + previous.amount;
+});
+console.log(result);
+console.log(parent.previous === leaf);

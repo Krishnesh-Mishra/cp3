@@ -325,6 +325,9 @@ Ref<T> makeTypedRef(std::uint32_t typeId, Args&&... args) {
     return ref;
 }
 
+// Empty marker for thread-confined, constructor-only recursive records.
+struct ConstructionDag {};
+
 // A reference-counted handle for a compiler-proven thread-confined class.
 // It preserves aliasing and destruction semantics while using a plain count;
 // the compiler emits it only when no worker/parallel boundary, weak reference,
@@ -333,7 +336,10 @@ Ref<T> makeTypedRef(std::uint32_t typeId, Args&&... args) {
 template <class T>
 class LocalRef {
     struct Control {
-        std::size_t owners = 1;
+        union {
+            std::size_t owners = 1;
+            Control* nextDead;
+        };
         T value;
 
         template <class... Args>
@@ -353,9 +359,40 @@ class LocalRef {
         Control* old = control_;
         control_ = nullptr;
         if (old && --old->owners == 0) {
-            old->~Control();
-            RefPoolAllocator<Control>{}.deallocate(old, 1);
+            if constexpr (std::is_base_of_v<ConstructionDag, T>) {
+                drain(old);
+            } else {
+                old->~Control();
+                RefPoolAllocator<Control>{}.deallocate(old, 1);
+            }
         }
+    }
+
+    // Detach each outgoing edge exactly once before member destruction.
+    // Only dead controls can reuse the count as an intrusive worklist link.
+    struct Pending {
+        Control* head = nullptr;
+        void visitEdge(LocalRef& edge) noexcept {
+            Control* child = std::exchange(edge.control_, nullptr);
+            if (child && --child->owners == 0) {
+                child->nextDead = head;
+                head = child;
+            }
+        }
+    };
+
+    // Keep the final-owner loop out of ordinary handle decrements.
+#if defined(__GNUC__) || defined(__clang__)
+    [[gnu::noinline]]
+#endif
+    static void drain(Control* current) noexcept {
+        Pending pending;
+        do {
+            current->value.cp3_dag_release(pending);
+            delete current;
+            current = pending.head;
+            if (current) pending.head = current->nextDead;
+        } while (current);
     }
 
     template <class U, class... Args>
@@ -433,6 +470,11 @@ public:
 template <class T, class... Args>
 LocalRef<T> makeLocalRef(Args&&... args) {
     using Control = typename LocalRef<T>::Control;
+    // Pair with delete in drain(). Avoid a second, per-type free list
+    // on top of the application allocator for construction-only graphs.
+    if constexpr (std::is_base_of_v<ConstructionDag, T>) {
+        return LocalRef<T>(new Control(std::forward<Args>(args)...));
+    }
     RefPoolAllocator<Control> allocator;
     Control* storage = allocator.allocate(1);
     try {

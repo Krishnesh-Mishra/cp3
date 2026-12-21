@@ -27,6 +27,7 @@ set(cp3_codegen_sources
     src/support/type/structural_walk.cpp
     src/support/core/captures.cpp
     src/support/class/class_types.cpp
+    src/support/class/construction_dag.cpp
     src/support/class/class_model.cpp
     src/support/class/class_collect.cpp
     src/support/core/enum_values.cpp

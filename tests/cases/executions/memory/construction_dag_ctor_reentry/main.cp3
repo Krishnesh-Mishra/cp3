@@ -1,0 +1,20 @@
+import console from "std/console";
+
+let calls: i64 = 0;
+class Parcel {
+  previous: Parcel | undefined;
+  constructor(previous: Parcel | undefined) {
+    this.previous = previous;
+    calls = calls + 1;
+    if (previous !== undefined) linkToSelf(previous);
+  }
+}
+function linkToSelf(p: Parcel): undefined {
+  p.previous = p;
+  return undefined;
+}
+const first = new Parcel(undefined);
+const second = new Parcel(first);
+console.log(calls);
+console.log(first.previous === first);
+console.log(second.previous === first);

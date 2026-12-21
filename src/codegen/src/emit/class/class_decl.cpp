@@ -280,9 +280,18 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
     // `SharedBase` as well: `shared_from_this` needs the std::shared_ptr
     // control block, and a cycle-capable class uses the cycle-aware one.
     const bool cycleCollector = kCycleCollectorCodegen && cm.cycleCollector;
+    bool constructionDag = false;
     if (cycleCollector) {
         if (!bases.empty()) bases += ", ";
         bases += "public ::cp3::runtime::CycleInstance";
+    } else if (cm.localRef && cm.decl) {
+        // A recursive class admitted by the construction-only proof can
+        // form arbitrarily long chains. Drain these without stack recursion.
+        const auto it = sema_.cycleEligible.find(cm.decl->nodeId);
+        if (it != sema_.cycleEligible.end() && it->second) {
+            constructionDag = true;
+            bases += "public ::cp3::runtime::ConstructionDag";
+        }
     } else if (!cm.localRef && !cm.plainValueOnly) {
         // Only add a direct `SharedBase` base for classes whose parent does
         // not provide it transitively. The base provides `SharedBase`
@@ -338,16 +347,16 @@ void Generator::emitClassStruct(const ClassModel& cm, std::string& out,
         }
         emitClassMember(cm, m, out, indent + 1, defs);
     }
-    // The collector's visitor: the strong edges of this object, enumerated
-    // for the trial-deletion collector (docs/design/cycle-collector.md).
-    // CycleControlOf<T> calls this on T, even after a private field.
-    if (cycleCollector) {
+    // Both trial deletion and iterative DAG release visit the same strong
+    // edges, including private fields. Only the latter detaches the edges.
+    if (cycleCollector || constructionDag) {
         if (current != 0) {
             line(out, indent + 1, "public:");
             current = 0;
         }
-        line(out, indent + 1,
-             "void cp3_cycle_visit(::cp3::runtime::CycleCollector& c) {");
+        line(out, indent + 1, constructionDag
+             ? "void cp3_dag_release(auto& c) noexcept {"
+             : "void cp3_cycle_visit(::cp3::runtime::CycleCollector& c) {");
         for (const ClassMemberModel& m : cm.members) {
             if (m.ctor != nullptr || m.isMethod) continue;
             if (m.isWeak) continue;  // a weak link is not a strong edge

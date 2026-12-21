@@ -21,6 +21,7 @@
 #include "cp3/host/native_types.hpp"
 
 #include "detail/class/class_model.h"
+#include "detail/class/construction_dag.h"
 #include "detail/class/structural_walk.h"
 #include "detail/generator/family.h"
 #include "detail/generator/type_map.h"
@@ -2314,7 +2315,13 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     freshDirectReturnExprs_.clear();
     freshCallDecls_.clear();
     LocalRefSafetyScan localRefScan(sema_);
+    const ClassDeclaration* soleClass = nullptr;
+    bool multipleClasses = false;
     for (const StmtPtr& statement : program.body) {
+        if (statement && statement->kind == NodeKind::ClassDeclaration) {
+            if (soleClass) multipleClasses = true;
+            soleClass = static_cast<const ClassDeclaration*>(statement.get());
+        }
         if (statement) localRefScan.walk(*statement);
     }
     const auto models = detail::ModelRegistry::get().allClasses();
@@ -2327,6 +2334,12 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         if (model && classOwnedByThisUnit(*model)) {
             model->localRef = false;
             model->plainValueOnly = false;
+            if (model->decl) {
+                const auto cc = sema_.cycleEligible.find(model->decl->nodeId);
+                // Restore the original verdict on a second emission pass.
+                // A missing entry must never turn off an existing collector.
+                if (cc != sema_.cycleEligible.end()) model->cycleCollector = cc->second;
+            }
         }
     }
     // Per-type LocalRef eligibility. The unit-wide gate above still covers
@@ -2367,7 +2380,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
             if (!model || model->local || !model->decl || model->decl->isExported ||
                 !classOwnedByThisUnit(*model) ||
                 !model->baseName.empty() ||
-                !model->decl->implementsTypes.empty() || model->cycleCollector ||
+                !model->decl->implementsTypes.empty() ||
                 weakTargetedClasses.count(model->name) != 0) {
                 continue;
             }
@@ -2387,6 +2400,15 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
             }
             if (abiSensitiveUse) continue;
+            if (model->cycleCollector) {
+                if (multipleClasses || model->decl != soleClass) continue;
+                if (!sema_.cycleEligible.contains(model->decl->nodeId)) continue;
+                const bool intrinsicParse = !hasValueBinding("parseTo") &&
+                    !functions_.contains("parseTo") && !importBindings_.contains("parseTo");
+                if (!detail::isPrivateConstructionDag(program, sema_, *model, intrinsicParse))
+                    continue;
+                model->cycleCollector = false;
+            }
             model->localRef = true;
         }
     }
