@@ -1,0 +1,32 @@
+---
+title: "String operations"
+---
+
+| Implemented | Eligibility and behavior |
+| --- | --- |
+| String iteration | In an eligible synchronous function, a string loop such as `for (const ch of s)` takes an owned snapshot of the source bytes and creates each bound string only when the loop reaches it. A `break` no longer materializes the remaining elements. Reassigning the source or saving an element is safe. Top-level, async, destructuring and assignment-target loops retain the eager path. Malformed byte sequences keep the same grouping. |
+| Private staging array after join | A compiler-proven private string staging array, filled by recognized push loops, may release its backing storage after a synchronous built-in join (including a supported literal concatenation). The joined string owns its result. Alias, capture, later use, or unknown effects keep ordinary storage and lifetime. Releasing allocations does not guarantee lower process RSS. |
+| Ordered string concatenation | String addition evaluates operands left to right. Chains of three or more emit one pre-sized result and use literal bytes directly. The runtime fills the result with a contiguous copy of each part where the standard library supports `resize_and_overwrite`. Before a later operand can change an earlier value, the compiler saves that value. A two-operand addition can grow its owned left buffer after evaluating the right operand. |
+| Borrowed substring length | Immediate `slice(...).length` and `substring(...).length` consume a byte view within the same C++ expression. The view also works with a temporary receiver, whose lifetime covers the length read. Stored results still own their bytes. |
+| Borrowed substring searches | Immediate `indexOf`, `lastIndexOf`, `includes`, `startsWith`, and `endsWith` on a slice or substring borrow its bytes when the needle is a string literal. Other needles keep the owned result because evaluating them can change the source. Index-producing searches count UTF-8 start bytes a machine word at a time. |
+| Joined text after a synchronous write | For a qualifying private join and adjacent built-in `fs.writeFileSync` proved to be the text's final use, only the joined text and the write are enclosed in the shortened scope. The write receives the same text, and errors still propagate through the original surrounding scope. Later reads or capture retain ordinary lifetime. |
+| String self-append reuse | Proven `s = s + part` shapes append directly to the destination. Reads from aliases or shapes with observable evaluation-order differences use ordinary lowering. |
+| Word-at-a-time ASCII scans | UTF-8 code-point scans can skip runs of ASCII bytes using word-sized checks. Multi-byte character boundaries still use the Unicode path. |
+| Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `f64` arithmetic, and native lengths use `usize`. |
+| Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `f64` can represent. |
+
+## Guarded byte reads
+
+`parseTo<N>(s.charCodeAt(k))` compiles to a guarded direct byte read when the index path is proven integral, instead of the general checked `charCodeAt` lowering. The guard is part of the emitted code: an out-of-range index takes the ordinary checked path, so the parse result and its failure behavior are identical either way. When `N`'s range covers `[0, 255]` (every native integer except `i8`), the in-range arm converts the byte with a plain `static_cast` instead of the `checked::narrow` floating-point checks; the out-of-range arm keeps `narrow`, so failure behavior is bit-for-bit. On `hash-string-int` this took the median from 117 ms to 56 ms.
+
+## Const-index appends
+
+Appending a byte whose index is a compile-time constant — `s.append(t.charAt(c))` and the `s += t.charAt(c)` form — emits a direct byte append instead of materializing a one-character temporary string per iteration. This is the shape of byte-at-a-time string builders in parsers and hash loops. On `hash-string-int` the append fast paths, together with the reservation and borrowing work in [Escape analysis](/internal-engineering/06-optimization-inventory/01-escape-analysis), brought the median from 143 ms to roughly 65 ms on this host (single-host, noisy; treat as directional).
+
+## Text kernels
+
+ASCII case mapping uses an AVX2 path when the target supports it, with the scalar path otherwise — same bytes in, same bytes out, by construction. String searches from an offset skip the already-scanned prefix, and immediate searches on borrowed substrings are covered in [Borrowed substring searches](../06-memory/02-alias-and-borrow-analysis.md#stored-substring-views).
+
+Stored substring results have a distinct lifetime proof in [Alias and borrow analysis](../06-memory/02-alias-and-borrow-analysis.md).
+
+Source: `src/codegen/src/support/core/string_refs.cpp`, `src/std/string` and `src/runtime/src/core/runtime.cpp`.

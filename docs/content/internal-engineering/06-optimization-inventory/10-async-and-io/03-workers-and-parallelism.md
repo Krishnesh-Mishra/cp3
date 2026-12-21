@@ -1,0 +1,20 @@
+---
+title: "Workers and parallel work"
+---
+
+## Fresh message ownership transfer
+
+Ordinary channel sends clone the transferable payload. A compiler proof can select a fresh-send operation for a newly constructed supported graph without surviving sender aliases. Constructor escapes and unsupported representations reject the path. The runtime retains transferability backstops.
+
+The compiler emits `postMessageFresh` or `requestFresh` at eligible sites, and `ChannelPort::sendFresh` performs the transfer. FIFO delivery and the receiving representation are preserved.
+
+## Delivery and task scheduling
+
+| Implemented | Scope |
+| --- | --- |
+| Worker delivery coalescing | Worker ports publish listener lists copy-on-write (no per-message listener-vector copy), post at most one drain task at a time however many messages burst, and size the fast-path ring to 64 slots. FIFO order preserved. |
+| Worker message queue | A Rigtorp SPSC ring handles the fast path. FIFO overflow storage keeps order when the ring fills. |
+
+The concurrent standard-library Queue uses moodycamel with explicit size bookkeeping and a cached head for peek. Explicit numeric parallel kernels use oneTBB, with a length/worker/grain chunking policy and inline execution for small work. The checker verifies admitted captures, writes and reduction shapes. Nested parallel execution has a serial fallback. Padded reduction slots limit false sharing.
+
+Source: `src/codegen/src/emit/worker/worker_handles.cpp` (`isProvablyFreshPayload`), `src/runtime/include/cp3/parallel/worker_channel.hpp`, `src/runtime/src/parallel/parallel.cpp` and `src/sema/src/checks/stmt/parallel_check.cpp`.

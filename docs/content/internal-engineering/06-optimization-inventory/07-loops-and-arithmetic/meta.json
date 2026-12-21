@@ -1,0 +1,11 @@
+{
+  "title": "Loops and arithmetic",
+  "defaultOpen": false,
+  "pages": [
+    "01-range-and-induction",
+    "02-snapshots-and-bounds",
+    "03-fusion-and-streaming",
+    "04-vectorization",
+    "05-capacity-and-rolling-storage"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Async execution, workers and I/O",
+  "defaultOpen": false,
+  "pages": [
+    "01-event-loop-and-timers",
+    "02-promises-and-coroutines",
+    "03-workers-and-parallelism",
+    "04-network-and-files"
+  ]
+}

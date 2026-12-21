@@ -1,0 +1,12 @@
+{
+  "title": "Memory and ownership",
+  "defaultOpen": false,
+  "pages": [
+    "01-escape-and-stack-storage",
+    "02-alias-and-borrow-analysis",
+    "03-lifetime-and-last-use",
+    "04-reference-counting",
+    "05-cycle-analysis",
+    "06-array-representations"
+  ]
+}

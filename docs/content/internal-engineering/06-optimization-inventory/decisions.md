@@ -4,7 +4,7 @@ title: Optimization decisions
 
 This ledger classifies the 60 analyses and 38 transformations considered for CP3. It records what exists at public source revision `71ad6bd029b24f13e5469d3c12121b6ec62144f7`, why broader forms are not enabled, and where to verify each decision. An overlap or a decision to defer is not an implementation. **New catalogue implementations accepted by this audit: 0.** Build-only experiments and held benchmark candidates are not counted as shipped.
 
-The mechanism-level inventory remains the source for measured claims. Consult [Optimization inventory](./index.md) and [the project decision log](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md) before changing a proof or fallback.
+This is a historical audit of the cited source revision. For current behavior, see the linked inventory chapters. The DataView assessment in this audit has been superseded by the [current loop lowering](./07-loops-and-arithmetic/02-snapshots-and-bounds.md#dataview-analysis). Consult [Optimization inventory](./index.md) and [the project decision log](https://github.com/Krishnesh-Mishra/cp3/blob/master/docs/.rough/DECISIONS.md) before changing a proof or fallback.
 
 ## Dispositions
 
@@ -29,7 +29,7 @@ The mechanism-level inventory remains the source for measured claims. Consult [O
 - AR: `src/codegen/src/support/core/array_refs.cpp`
 - SR: `src/codegen/src/support/core/string_refs.cpp`
 - ST: `src/codegen/src/emit/decl/stmt.cpp`
-- Unqualified semantic expression checks are under `src/sema/src/checks/expr/`; runtime `value.hpp` is `src/runtime/include/cp3/core/value.hpp`. Numbered inventory references refer to the [chapter index](./index.md).
+- Unqualified semantic expression checks are under `src/sema/src/checks/expr/`; runtime `value.hpp` is `src/runtime/include/cp3/core/value.hpp`. Numbered inventory references refer to the original area pages, which link to the reorganized coverage from the [chapter index](./index.md).
 
 ## Analyses
 

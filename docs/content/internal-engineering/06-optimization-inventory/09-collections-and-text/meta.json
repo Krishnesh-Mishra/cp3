@@ -1,0 +1,10 @@
+{
+  "title": "Collections, strings and binary data",
+  "defaultOpen": false,
+  "pages": [
+    "01-arrays-and-maps",
+    "02-string-operations",
+    "03-binary-codecs",
+    "04-json-and-regex"
+  ]
+}
