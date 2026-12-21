@@ -83,7 +83,7 @@ cp3c build
 cp3c run
 ```
 
-CP3 prepares the required native SDK before it compiles the CP3 program. A matching valid cached native result can be reused. The build also checks whether the header's public declarations and the selected native artifacts agree.
+CP3 prepares the required native SDK before it compiles the CP3 program. A matching valid cached native result can be reused. CP3 checks the generated declarations against the common binding interface and validates the runtime library format and architecture for the selected target. The program's build and runtime test exercise the actual linkage and exported API.
 
 ## Add other build targets
 

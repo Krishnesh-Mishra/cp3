@@ -60,12 +60,12 @@ Use `build.files` for assets and other files outside its relative import graph. 
 ```json
 {
   "build": {
-    "files": ["README.md", "data/units.json"]
+    "files": ["data/units.json"]
   }
 }
 ```
 
-Paths are relative to the package. Include file-based worker entries and their otherwise unreachable source files. Also include data files that the package loads at runtime. For command-line tools, see [Run an installed package tool](../01-using-packages/03-package-tools.md).
+Paths are relative to the package. The packer includes the relative import graph of the main entry, declared `bin` entries and standard README, license and notice files when present. Include file-based worker entries and any otherwise unreachable source files. Also include data files that the package loads at runtime. For command-line tools, see [Run an installed package tool](../01-using-packages/03-package-tools.md).
 
 ## Wrap a native binding
 

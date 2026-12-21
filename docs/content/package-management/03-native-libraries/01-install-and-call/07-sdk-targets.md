@@ -8,7 +8,7 @@ A **target** describes the execution environment the compiler is building for. I
 
 | Target | Environment |
 | --- | --- |
-| `x86_64-w64-mingw32` | 64-bit x86 Windows with a MinGW-compatible ABI |
+| `x86_64-w64-windows-gnu` | 64-bit x86 Windows with a MinGW-compatible ABI |
 | `x86_64-unknown-linux-gnu` | 64-bit x86 Linux with a GNU-compatible ABI |
 
 Other targets require the relevant toolchain and libraries. A header describes a function's public declaration, and a library's compiled implementation must be compatible with the target that calls it.
@@ -42,23 +42,21 @@ After an author installs validated SDK variants, the binding under the owner's p
 ├── native.json
 ├── index.cp3
 ├── include/
-│   └── sdk.h
+│   └── 0/sdk.h
 └── targets/
-    ├── x86_64-w64-mingw32/
+    ├── x86_64-w64-windows-gnu/
+    │   ├── include/0/sdk.h
     │   ├── lib/
-    │   │   └── libsdk.dll.a
-    │   ├── runtime/
-    │   │   └── sdk.dll
+    │   │   ├── 0/libsdk.dll.a
+    │   │   └── 1/sdk.dll
     │   └── bindings.json
     └── x86_64-unknown-linux-gnu/
-        ├── lib/
-        │   └── libsdk.so
-        ├── runtime/
-        │   └── libsdk.so.1
+        ├── include/0/sdk.h
+        ├── lib/0/libsdk.so
         └── bindings.json
 ```
 
-The `include/` directory holds the common header interface. `index.cp3` represents that interface in CP3. The per-target `lib/` and `runtime/` directories hold the linker inputs and library files used at execution. The target's `bindings.json` describes concrete native representations and calling conventions.
+The common `include/` directory preserves the header interface, and `index.cp3` represents it in CP3. Each target has its own snapshot of headers and native artifacts. Numbered directories preserve distinct include and library roots from the original SDK. A runtime library may share a directory with the linker inputs or live in its own directory. The target's `bindings.json` describes concrete native representations and calling conventions.
 
 Here are selected fields from a generated `native.json` manifest:
 
@@ -70,23 +68,32 @@ Here are selected fields from a generated `native.json` manifest:
   "abi": "c",
   "headers": ["sdk.h"],
   "targets": {
-    "x86_64-w64-mingw32": {
-      "linkLibraries": ["lib/libsdk.dll.a"],
-      "runtimeLibraries": ["runtime/sdk.dll"]
+    "x86_64-w64-windows-gnu": {
+      "linkLibraries": ["lib/1/sdk.dll", "lib/0/libsdk.dll.a"],
+      "runtimeLibraries": ["lib/1/sdk.dll"]
     },
     "x86_64-unknown-linux-gnu": {
-      "linkLibraries": ["lib/libsdk.so"],
-      "runtimeLibraries": ["runtime/libsdk.so.1"]
+      "linkLibraries": ["lib/0/libsdk.so"],
+      "runtimeLibraries": ["lib/0/libsdk.so"]
     }
   }
 }
 ```
 
-Headers and ABI family describe the common binding. Library paths are relative to the target's directory. File names come from the SDK.
+Headers and ABI family describe the common binding. Library paths are relative to the target's directory. The installed paths and numbering depend on the SDK's inputs and are recorded by CP3. A shared library can be in both lists.
 
 ## Add an SDK variant
 
-For each supported target the author provides an appropriate SDK and native toolchain. CP3 validates that the target exposes a compatible CP3-visible interface, including its applicable native representations. Add a target under the existing binding name when its SDK variant preserves that interface.
+For each supported target the author provides an appropriate SDK and native toolchain. CP3 checks that the generated public CP3 declarations agree with an existing binding and that the supplied runtime binaries match the target's format and architecture. Add a target under the existing binding name when its SDK variant preserves the public interface.
+
+For example, with separate SDK inputs configured for the two toolchains:
+
+```sh
+cp3c native-install ./sdk-windows --name sdk --target x86_64-w64-windows-gnu
+cp3c native-install ./sdk-linux --name sdk --target x86_64-unknown-linux-gnu
+```
+
+Use `--force` when deliberately replacing an installed variant. A replacement that changes the public interface invalidates the old incompatible variants, which need to be rebuilt before redistribution.
 
 An SDK may need a target-specific configuration header. Such a header can describe differences in internal layouts or compiler settings as long as the public CP3 interface remains compatible.
 
@@ -112,7 +119,9 @@ A source-bundled native library can compile additional variants when the require
 
 A package's `.cp3/native/` directory belongs to that package. Multiple SDKs can carry a library file with the same filename but different implementations.
 
-The binary loader and linker still have their own naming and symbol-resolution rules. When CP3 diagnoses a conflict, inspect the two package owners, target, library names and dependency chains. Libraries with dependencies identified by a shared basename may require compatible rebuilding or relinking to make the dependency references unambiguous.
+CP3 can isolate eligible CP3-managed C shared libraries by loading each library from its own path. An eligible source project uses only C sources, declares no additional native dependencies or system libraries, and generates a single runtime library. Its public binding must consist of direct C function exports with supported scalar or C-string signatures, without globals, classes, enums or overloads. When these conditions hold, CP3 copies the library to `.cp3-native/<binding-id>-<library-hash>/` beside the executable and resolves the functions separately for each binding. Two independent libraries can retain the same filename.
+
+Other SDKs use the target's normal linker and loader. If CP3 reports a naming conflict, inspect the reported package binding paths, target, library names and dependency chains. Libraries whose dependencies are identified by a common basename may need compatible rebuilding or relinking to make their dependency references unambiguous.
 
 ## Common pitfalls
 

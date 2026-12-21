@@ -34,11 +34,11 @@ This fragment belongs to `package.json`.
 - An array selects particular operating-system and architecture platforms.
 - `false` or omission leaves the native source compilation to the consumer when no compiled variant is included.
 
-CP3 resolves a requested platform to a compatible full target identity and verifies its compiled SDK. Binary-only native variants are necessary payloads, independent of this optional cache choice.
+CP3 selects a compatible full target identity from the already validated native SDK variants. A requested cached platform must have a matching validated variant before packing. Prepare and validate each requested target with the appropriate toolchain. Binary-only native variants are necessary payloads, independent of this optional cache choice.
 
 ## The consumer's native build
 
-After installing the package, the consuming project's build selects the SDK for its target. When a compatible included binary exists, CP3 uses that verified variant. When compilation from bundled native source is required and available, the native build produces a derived SDK in its cache.
+After installing the package, the consuming project's build selects the SDK for its target. When a compatible included binary exists, CP3 uses that verified variant. When compilation from bundled native source is required and available, the native build produces a derived SDK under the consumer's `.cp3/cache/native/` directory. The installed source snapshot retains its original contents.
 
 An external source project may additionally require the author's declared build tools or target environment. The package's native manifest can distinguish the targets validated by the author from the compiled variants physically included in the archive.
 

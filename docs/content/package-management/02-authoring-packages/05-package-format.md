@@ -15,7 +15,7 @@ A `.cp3pak` is a portable package archive. CP3 generates `cp3pak.json` from the 
 | `cp3pak.json` in the published archive | Package installer and compiler. |
 | `native.json` within a native binding | Native import and target selection. |
 
-The authored package configuration and lockfile remain in the project repository. The generated package metadata provides the portable information required to install the artifact.
+The authored package configuration and lockfile remain in the project repository. The distributed package and its embedded package instances each carry a single generated `cp3pak.json` manifest with the portable information required to install and use them. This also preserves declared command-line tool entries and descriptive metadata such as the author, license and compiler requirements when provided.
 
 ## An example published manifest
 
@@ -74,7 +74,7 @@ sdk.cp3pak
 
 In the consuming application, the installed SDK's directory contains its own native binding and embedded logger. The application resolves Kafka separately, from the graph edge supplied by SDK's generated manifest.
 
-Generated files such as editor caches, temporary output and the author's installed reference store are excluded. A native source project also travels when the author enables source bundling.
+Standard README, license and notice files are included when present. Tool entries declared under `bin` and additional files declared under `build.files` are included as well. Generated files such as editor caches, temporary output and the author's installed reference store are excluded. A native source project also travels when the author enables source bundling.
 
 ## The consumer's lockfile
 

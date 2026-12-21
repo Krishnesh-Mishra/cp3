@@ -16,7 +16,9 @@ cp3c link --list
 cp3c unlink basickit
 ```
 
-A directory link uses the package in place. Edits to its source are visible to the application the next time it builds. A linked archive is extracted to a local link cache. `--name <name>` sets the link's import name, and `--force` replaces an existing entry. Unlinking removes the link while leaving its original directory or archive in place.
+A directory link uses the package in place, including its own locked dependency graph and native bindings. Edits to its source are visible to the application the next time it builds. A linked package archive is installed into a local graph under `.cp3/link/<name>/graph/`, with its embedded snapshot and resolved references. Its dependency names remain scoped to that graph.
+
+`--name <name>` sets the link's import name, and `--force` replaces an existing development link. If the alias already names a directly installed package, remove that dependency before creating the link. Unlinking removes the link while leaving its original directory or archive in place.
 
 For a portable local dependency, install the directory instead. The installer takes a snapshot of that package, which you can commit as part of the project.
 
@@ -45,7 +47,7 @@ cp3c tree
 cp3c tree --json
 ```
 
-The tree describes the resolved dependencies, including versions used by other packages. Shared reference copies and embedded snapshots are part of the same graph. Use this view to check which package requires a particular version and why.
+The tree describes the project's installed dependencies, including versions used by other packages. Shared reference copies and embedded snapshots are part of the same graph. Use this view to check which package requires a particular version and why. Use `cp3c link --list` to inspect local development links.
 
 ## Remove an unused package
 

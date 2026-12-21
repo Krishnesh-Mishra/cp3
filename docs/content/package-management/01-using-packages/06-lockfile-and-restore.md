@@ -29,6 +29,7 @@ Consider an application that embeds a local logger and references a remote Kafka
       "mode": "embedded",
       "origin": { "kind": "local", "path": "../logger" },
       "integrity": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "snapshotIntegrity": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
       "dependencies": {}
     },
     "reference/G-67890/kafka/2.1.0": {
@@ -39,10 +40,12 @@ Consider an application that embeds a local logger and references a remote Kafka
         "kind": "github-release",
         "repositoryId": "67890",
         "repository": "https://github.com/example/kafka",
+        "private": false,
         "tag": "v2.1.0",
         "asset": "kafka.cp3pak"
       },
       "integrity": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "snapshotIntegrity": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
       "dependencies": {}
     }
   }
@@ -53,6 +56,7 @@ The keys under `packages` correspond to paths relative to the project's `.cp3/pa
 
 - `root.dependencies` maps the project's import names to installed package instances.
 - Each instance records its own exact version and origin.
+- A reference's `integrity` identifies the release archive, while `snapshotIntegrity` records the extracted content when available. An embedded instance uses the snapshot's hash as its integrity.
 - The instance's `dependencies` map connects its own import names to other instances.
 - `root.native` records native bindings owned by the root project.
 
@@ -93,6 +97,7 @@ CP3 checks the locked requirements and the tracked snapshots. It restores missin
 | `.cp3/native/` installed SDK snapshots | Yes |
 | `.cp3/packages/embedded/` | Yes |
 | `.cp3/packages/reference/` | No |
+| `.cp3/link/` and `.cp3/lock.json` (local development link state) | No |
 | `.cp3/build/`, `.cp3/cache/`, `.cp3/out/`, `.cp3/tmp/` | No |
 | `native/<binding>/out/` or configured external output | No |
 
