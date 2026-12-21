@@ -11,6 +11,7 @@
 
 #include "detail/core/util.hpp"
 #include "detail/pkg/cp3pak.hpp"
+#include "detail/pkg/package_graph.hpp"
 
 namespace cp3::cli {
 
@@ -99,7 +100,7 @@ bool validateProjectManifest(const fs::path& root, std::string& err) {
         !fs::is_regular_file(root / "cp3pak.json", ec)) return true;
     JsonValue manifest;
     if (!loadPackageJson(root, manifest, err)) return false;
-    return validateProjectManifestFields(manifest, err);
+    return validateProjectManifestFields(manifest, err) && validateLockedRequirements(root, manifest, err);
 }
 
 namespace {

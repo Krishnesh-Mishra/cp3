@@ -22,6 +22,7 @@
 #include "detail/pkg/json.hpp"
 #include "detail/pkg/link.hpp"
 #include "detail/pkg/lockfile.hpp"
+#include "detail/pkg/package_graph.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/core/util.hpp"
 
@@ -131,6 +132,22 @@ int createLink(const CliOptions& opt) {
         return kExitCompileError;
     }
     if (!opt.name.empty()) name = opt.name;
+    PackageLock graph;
+    if (!readPackageLock(projectRoot, graph, err)) {
+        std::fprintf(stderr, "cp3c: %s\n", err.c_str());
+        return kExitCompileError;
+    }
+    const auto folded = [](std::string value) {
+        for (char& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        return value;
+    };
+    for (const auto& [alias, key] : graph.direct) {
+        (void)key;
+        if (folded(name) != folded(alias)) continue;
+        std::fprintf(stderr, "cp3c: import alias '%s' is installed; choose another link name or remove it first\n",
+                     alias.c_str());
+        return kExitUsageError;
+    }
     const LockEntry* existing = findLockEntry(lock, name);
     if (existing != nullptr && !isLinkEntry(*existing) && !opt.force) {
         std::fprintf(stderr,

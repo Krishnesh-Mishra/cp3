@@ -235,6 +235,15 @@ bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
                          NativeBuildFlags& flags) {
     if (bindings.empty()) return true;
     if (!checkTargetAbis(bindings, toolchain) || !checkNativeLibraryConflicts(bindings)) return false;
+    if (bundleNativeDlls(layout.projectRoot) && std::any_of(bindings.begin(), bindings.end(), [](const auto& binding) {
+            return !binding.module.runtimeDlls.empty();
+        })) {
+#if defined(__APPLE__)
+        flags.link.push_back("-Wl,-rpath,@loader_path");
+#elif !defined(_WIN32)
+        flags.link.push_back("-Wl,-rpath,$ORIGIN");
+#endif
+    }
     std::error_code ec;
     for (const NativeBinding& binding : bindings) {
         for (const std::string& dir : binding.module.includeDirs) {

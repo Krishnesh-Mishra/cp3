@@ -215,7 +215,7 @@ bool prepareBinding(const InstallContext& ctx,
     return true;
 }
 
-void reportInstall(const NativeOptions& options, const native::SdkResolution& sdk,
+void reportInstall(const NativeOptions& options, const std::string& source,
                    const PreparedBinding& prepared, const InstallContext& ctx) {
     const NativeModule& module = prepared.result.module;
     const auto functions = countPublic(module, module.functions);
@@ -223,7 +223,7 @@ void reportInstall(const NativeOptions& options, const native::SdkResolution& sd
     const auto enums = countPublic(module, module.enums);
     if (options.json) {
         std::printf("{\"ok\": true, \"id\": %s, \"source\": %s, ",
-                    jsonQuote(ctx.id).c_str(), jsonQuote(sdk.source).c_str());
+                    jsonQuote(ctx.id).c_str(), jsonQuote(source).c_str());
         std::printf("\"binding\": %s, \"index\": %s, ",
                     jsonQuote(ctx.target.string()).c_str(),
                     jsonQuote(ctx.indexPath.string()).c_str());
@@ -246,7 +246,7 @@ void reportInstall(const NativeOptions& options, const native::SdkResolution& sd
                     jsonArray(module.rejected).c_str());
     } else {
         std::printf("native-install: binding '%s'\n", ctx.id.c_str());
-        std::printf("  source: %s\n", sdk.source.c_str());
+        std::printf("  source: %s\n", source.c_str());
         std::printf("  binding: %s\n", ctx.target.string().c_str());
         std::printf("  declarations: %zu functions, %zu classes (%zu methods), "
                     "%zu enums\n",
@@ -275,7 +275,7 @@ void reportInstall(const NativeOptions& options, const native::SdkResolution& sd
         std::fflush(stderr);
     }
     if (options.verbose) {
-        std::fprintf(stderr, "cp3c: libclang: %s\n", prepared.libPath.c_str());
+        if (!prepared.libPath.empty()) std::fprintf(stderr, "cp3c: libclang: %s\n", prepared.libPath.c_str());
         std::fprintf(stderr, "cp3c: libclang version: %s\n",
                      prepared.libVersion.c_str());
         std::fprintf(stderr, "cp3c: target: %s\n", module.target.c_str());
@@ -329,6 +329,20 @@ bool writeBinding(const InstallContext& ctx, const PreparedBinding& prepared) {
 
 }  // namespace
 
+void reportProjectNativeInstall(const NativeOptions& options, const fs::path& binding,
+                                const std::string& source, NativeModule module, bool reused) {
+    PreparedBinding prepared;
+    prepared.libVersion = module.libclangVersion;
+    prepared.result.module = std::move(module);
+    InstallContext ctx;
+    ctx.id = binding.filename().string();
+    ctx.target = binding;
+    ctx.indexPath = binding / "index.cp3";
+    ctx.metadataPath = binding / "native.json";
+    ctx.identical = reused;
+    reportInstall(options, source, prepared, ctx);
+}
+
 int runNativeInstall(const NativeOptions& options) {
     InstallContext ctx;
     if (!resolveContext(options, ctx)) return kExitUsageError;
@@ -375,7 +389,7 @@ int runNativeInstall(const NativeOptions& options) {
     if (!prepareBinding(ctx, options, sdk, lib, prepared)) return kExitCompileError;
     if (!checkOverwrite(options, ctx, prepared)) return kExitUsageError;
 
-    if (!options.quiet) reportInstall(options, sdk, prepared, ctx);
+    if (!options.quiet) reportInstall(options, sdk.source, prepared, ctx);
     if (options.dryRun || (ctx.identical && !options.force)) return kExitSuccess;
     if (!writeBinding(ctx, prepared)) return kExitCompileError;
     return kExitSuccess;

@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+namespace cp3 { struct NativeModule; }
+
 namespace cp3::cli {
 
 struct NativeOptions {
@@ -39,5 +41,7 @@ void printNativeInstallUsage(std::FILE* out);
 // reports progress. Returns a process exit code.
 int runNativeInstall(const NativeOptions& options);
 int installProjectNativeSdk(const NativeOptions& options);
+void reportProjectNativeInstall(const NativeOptions& options, const std::filesystem::path& binding,
+                                const std::string& source, NativeModule module, bool reused);
 
 }  // namespace cp3::cli

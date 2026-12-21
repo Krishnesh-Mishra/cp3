@@ -120,11 +120,19 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     if not (binding_dir / "index.cp3").is_file():
         raise CaseFailure(f"native-install did not write index.cp3\n{install_out}{install_err}")
     metadata = json.loads((binding_dir / "native.json").read_text(encoding="utf-8"))
+    variant_dir = binding_dir
+    if metadata.get("schema") == "cp3-native-binding/2":
+        targets = list(metadata["targets"])
+        if len(targets) != 1:
+            raise CaseFailure(f"expected one installed target, got {targets}")
+        variant_dir = binding_dir / "targets" / targets[0]
+        metadata = json.loads((variant_dir / "bindings.json").read_text(encoding="utf-8"))
     if bool(metadata.get("cHeaders")) != (binding in ("bare", "c_only")):
         raise CaseFailure(f"native-install selected the wrong header mode for {header.name}")
     if binding == "c_only":
         facade = "cp3-native-c_only.hpp"
-        if metadata.get("headers") != [facade] or not (binding_dir / "generated" / facade).is_file():
+        include_dirs = [work / directory for directory in metadata.get("includeDirs", [])]
+        if metadata.get("headers") != [facade] or not any((directory / facade).is_file() for directory in include_dirs):
             raise CaseFailure("native-install did not use the generated C-only facade")
     if binding not in HEADER_ONLY_BINDINGS and library not in metadata.get("linkNames", []):
         raise CaseFailure("native-install did not register the compiled C archive")

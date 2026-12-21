@@ -304,6 +304,51 @@ bool readPackageLock(const fs::path& root, PackageLock& lock, std::string& err) 
     return validatePackageLock(lock, err);
 }
 
+bool validateLockedRequirements(const fs::path& root, const JsonValue& manifest, std::string& err) {
+    if (!packageLockExists(root)) return true;
+    PackageLock lock;
+    if (!readPackageLock(root, lock, err)) return false;
+    const auto* dependencies = manifest.find("dependencies");
+    if ((dependencies && !dependencies->isObject()) ||
+        (!dependencies && !lock.direct.empty()) ||
+        (dependencies && dependencies->keys.size() != lock.direct.size())) {
+        err = "package.json dependencies differ from lock.json; run cp3 install";
+        return false;
+    }
+    for (const auto& [name, key] : lock.direct) {
+        const std::string requirement = fieldString(*dependencies, name);
+        if (!packageVersionSatisfies(lock.packages.at(key).version, requirement)) {
+            err = "dependency '" + name + "' has no compatible locked resolution; run cp3 install";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool verifyLockedNativeSnapshots(const fs::path& root, const PackageLock& lock, std::string& err) {
+    for (std::size_t i = 0; i < lock.native.keys.size(); ++i) {
+        const auto& id = lock.native.keys[i];
+        const auto& record = lock.native.values[i];
+        if (!validPackageName(id) || !record.isObject()) {
+            err = "invalid native SDK lock entry '" + id + "'";
+            return false;
+        }
+        const std::string expected = fieldString(record, "integrity");
+        // A newly initialized native source project is recorded before its first build.
+        if (expected.empty()) {
+            const auto* origin = record.find("origin");
+            if (origin && fieldString(*origin, "kind") == "source") continue;
+        }
+        std::string actual;
+        if (!validArtifactHash(expected) || !snapshotHash(root / ".cp3" / "native" / id, actual, err) ||
+            actual != expected) {
+            err = "native SDK '" + id + "' is missing or its integrity does not match lock.json";
+            return false;
+        }
+    }
+    return true;
+}
+
 JsonValue packageLockJson(const PackageLock& lock) {
     JsonValue doc = JsonValue::object(), root = JsonValue::object(), packages = JsonValue::object();
     doc.set("lockfileVersion", JsonValue::integer(2));

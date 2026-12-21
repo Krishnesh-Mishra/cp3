@@ -41,8 +41,9 @@ bool parseLong(std::string_view s, long& out) {
     if (!isAllDigits(s)) return false;
     long value = 0;
     for (char c : s) {
-        value = value * 10 + (c - '0');
-        if (value > 1000000000L) return false;
+        const long digit = c - '0';
+        if (value > (1000000000L - digit) / 10) return false;
+        value = value * 10 + digit;
     }
     out = value;
     return true;
@@ -382,6 +383,12 @@ bool validPackageRequirement(std::string_view range) {
         if (!isAllDigits(part) || (part.size() > 1 && part.front() == '0')) return false;
     }
     if (!parsed.isFull() && range.find_first_of("-+") != std::string_view::npos) return false;
+    for (const auto id : splitView(parsed.prerelease, '.')) {
+        if (isAllDigits(id) && id.size() > 1 && id.front() == '0') return false;
+    }
+    if (const auto plus = range.find('+'); plus != std::string_view::npos) {
+        if (!validPrerelease(range.substr(plus + 1))) return false;
+    }
     return true;
 }
 

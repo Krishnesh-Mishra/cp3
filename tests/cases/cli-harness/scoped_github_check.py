@@ -123,8 +123,8 @@ def main():
             assert (lock["packages"]["reference/G-303/wrapper/1.0.0"]["dependencies"]["sdk"]
                     == "reference/G-101/sdk/1.0.0")
             before = (root / "lock.json").read_bytes()
-            run(root, "install", "https://github.com/p/sdk", "--name", "private-sdk",
-                error="private dependency mode was not selected")
+            run(root, "install", "https://github.com/p/sdk", "--name", "private-sdk", "--yes",
+                error="private repository requires --reference or --embed")
             assert (root / "lock.json").read_bytes() == before
             run(root, "install", "https://github.com/p/sdk", "--name", "private-sdk", "--embed")
             assert (root / ".cp3/packages/embedded/private-sdk/1.0.0/cp3pak.json").is_file()

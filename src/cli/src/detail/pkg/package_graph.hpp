@@ -39,6 +39,10 @@ bool readJsonFile(const std::filesystem::path& path, JsonValue& value, std::stri
 bool packageLockExists(const std::filesystem::path& root);
 bool readPackageLock(const std::filesystem::path& root, PackageLock& lock, std::string& err);
 bool validatePackageLock(const PackageLock& lock, std::string& err);
+bool validateLockedRequirements(const std::filesystem::path& root, const JsonValue& manifest,
+                                std::string& err);
+bool verifyLockedNativeSnapshots(const std::filesystem::path& root, const PackageLock& lock,
+                                 std::string& err);
 JsonValue packageLockJson(const PackageLock& lock);
 bool writePackageLock(const std::filesystem::path& root, const PackageLock& lock, std::string& err);
 std::filesystem::path packageStore(const std::filesystem::path& root);

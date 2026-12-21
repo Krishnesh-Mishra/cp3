@@ -17,6 +17,7 @@
 #include "cp3/host/native_bindings.hpp"
 #include "detail/cache/checksum.hpp"
 #include "detail/core/semver.hpp"
+#include "detail/core/commands.hpp"
 #include "detail/core/util.hpp"
 #include "detail/pkg/github.hpp"
 #include "detail/pkg/lockfile.hpp"
@@ -263,7 +264,7 @@ public:
 
     bool load(std::string& err) {
         if (!transaction_.open(err) || !loadPackageJson(root_, author_, err) ||
-            !readPackageLock(root_, lock_, err)) return false;
+            !readPackageLock(root_, lock_, err) || !readLockfile(root_, legacy_, err)) return false;
         old_ = lock_;
         auto* dependencies = author_.find("dependencies");
         if (!dependencies) author_.set("dependencies", JsonValue::object());
@@ -310,6 +311,7 @@ private:
     Transaction transaction_;
     JsonValue author_;
     PackageLock lock_, old_;
+    std::vector<LockEntry> legacy_;
     std::set<std::string> staged_, active_, resolved_;
     std::size_t downloads_ = 0;
     bool nativeSource_ = false, hasNative_ = false;
@@ -610,6 +612,10 @@ bool Installer::restoreOne(const std::string& key, const ResolvedPackage& node, 
 
 bool Installer::collision(const std::string& alias, const ResolvedPackage& candidate,
                           bool replacing, std::string& err) const {
+    for (const auto& link : legacy_) {
+        if (isLinkEntry(link) && equalName(alias, link.name))
+            return fail(err, "import alias '" + alias + "' is linked; choose another name or unlink it first");
+    }
     for (const auto& [name, key] : lock_.direct) {
         if (!equalName(alias, name)) continue;
         const auto& prior = lock_.packages.at(key);
@@ -727,9 +733,7 @@ bool Installer::restore(std::string& err) {
 }
 
 bool Installer::migrateLegacy(std::string& err) {
-    std::vector<LockEntry> legacy;
-    if (!readLockfile(root_, legacy, err)) return false;
-    for (const auto& entry : legacy) {
+    for (const auto& entry : legacy_) {
         if (isLinkEntry(entry)) continue;  // explicit development links keep their legacy records
         DownloadedPackage package;
         std::string mode = "embedded";
@@ -826,7 +830,7 @@ bool Installer::collectPlatforms(std::string& err) {
 
 bool Installer::finish(std::string& err) {
     pruneUnreachablePackages(lock_);
-    if (!validatePackageLock(lock_, err)) return false;
+    if (!validatePackageLock(lock_, err) || !verifyLockedNativeSnapshots(root_, lock_, err)) return false;
     for (const auto& [key, node] : lock_.packages) {
         (void)node;
         if (!restoreOne(key, lock_.packages.at(key), err)) return false;
@@ -867,9 +871,16 @@ bool Installer::finish(std::string& err) {
 
 bool projectRoot(fs::path& root, std::string& err) {
     std::error_code ec;
-    if (!findPackageRoot(fs::current_path(ec), root))
-        return fail(err, "no package.json found; run cp3 init first");
-    return true;
+    fs::path start = fs::current_path(ec);
+    while (!ec && findPackageRoot(start, root)) {
+        JsonValue manifest;
+        if (!loadPackageJson(root, manifest, err)) return false;
+        const auto type = fieldString(manifest, "type");
+        if ((type != "commonjs" && type != "module") || packageMain(manifest).ends_with(".cp3")) return true;
+        start = root.parent_path();
+        if (start == root) break;
+    }
+    return fail(err, "no package.json found for a CP3 project; run cp3c init first");
 }
 
 int failure(const std::string& err) {
@@ -931,6 +942,7 @@ int cmdScopedUpdate(const CliOptions& options) {
     fs::path root;
     std::string err;
     if (!projectRoot(root, err)) return failure(err);
+    if (options.dryRun && !packageLockExists(root)) return cmdUpdate(options);
     Installer installer(root, options);
     if (!installer.load(err)) return failure(err);
     if (!installer.restore(err)) return failure(err);

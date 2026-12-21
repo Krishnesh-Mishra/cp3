@@ -126,7 +126,7 @@ bool parseInit(const std::vector<std::string>& args, InitOptions& options, std::
 }
 
 struct Project {
-    fs::path root;
+    fs::path root, externalOutput;
     std::string id, mode, target, fingerprint;
     JsonValue doc, targetDoc;
     std::vector<std::string> sources, headers, includes, defines, dependencies;
@@ -185,6 +185,25 @@ bool readProject(const fs::path& path, const std::string& target,
     }
     if (!stringList(out.targetDoc, "linkLibraries", out.output.link, err, true) ||
         !stringList(out.targetDoc, "runtimeLibraries", out.output.runtime, err, true)) return false;
+    if (out.mode == "external") {
+        std::string directory = fieldString(out.targetDoc, "outputDir");
+        if (directory.empty()) {
+            const auto base = fieldString(out.doc, "outputDir");
+            directory = (base.empty() ? "out" : base) + std::string("/") + target;
+        }
+        if (!portablePackagePath(directory)) return reject(err, "invalid native outputDir '" + directory + "'");
+        out.externalOutput = path / directory;
+        const auto overlaps = [&](const auto& inputs) {
+            return std::any_of(inputs.begin(), inputs.end(), [&](const auto& input) {
+                return input == directory || input.starts_with(directory + "/") ||
+                       directory.starts_with(input + "/");
+            });
+        };
+        if (overlaps(out.headers) || overlaps(out.includes) || overlaps(out.sources) ||
+            overlaps(std::vector<std::string>{"native-project.json", "src"})) {
+            return reject(err, "native outputDir overlaps authored input: " + directory);
+        }
+    }
     std::vector<TarEntry> files;
     if (!projectInputs(path, out.doc, files, err)) return false;
     if (out.sources.empty()) {
@@ -285,7 +304,9 @@ bool managedBuild(const Project& project, const Toolchain& tc, const fs::path& o
     for (const auto& flag : dependencyFlags) if (!flag.starts_with("-I")) args.push_back(flag);
     if (windowsTarget(project.target))
         args.push_back("-Wl,--out-implib," + link.string());
-    else if (!appleTarget(project.target))
+    else if (appleTarget(project.target))
+        args.push_back("-Wl,-install_name,@rpath/" + runtime.filename().string());
+    else
         args.push_back("-Wl,-soname," + runtime.filename().string());
     std::vector<std::string> libraries;
     if (!stringList(project.doc, "systemLibraries", libraries, err)) return false;
@@ -306,7 +327,10 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
     const auto* record = lock.native.find(project.id);
     const auto* builds = record ? record->find("builds") : nullptr;
     const auto* previous = builds ? builds->find(project.target) : nullptr;
-    if (previous && fieldString(*previous, "inputFingerprint") == key) {
+    std::error_code ec;
+    const bool externalOutputReady = project.externalOutput.empty() ||
+        fs::is_directory(project.externalOutput, ec);
+    if (externalOutputReady && previous && fieldString(*previous, "inputFingerprint") == key) {
         std::string digest, ignored;
         if (snapshotHash(binding, digest, ignored) && digest == fieldString(*record, "integrity"))
             return true;
@@ -318,7 +342,7 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
         ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
     } cleanup{stage};
     const fs::path output = stage / "variant";
-    std::error_code ec;
+    ec.clear();
     fs::create_directories(output, ec);
     for (const auto* paths : {&project.output.link, &project.output.runtime})
         for (const auto& entry : *paths) fs::create_directories((output / entry).parent_path(), ec);
@@ -363,14 +387,21 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
         if (ec) return reject(err, "cannot stage public native header '" + header + "'");
     }
     fs::create_directories(sdk / "lib", ec);
-    for (const auto& file : project.output.link)
-        fs::copy_file(output / file, sdk / "lib" / fs::path(file).filename(),
-                      fs::copy_options::overwrite_existing, ec);
+    std::vector<std::string> nativeLinks;
+    const auto copyLibraries = [&](const auto& files, const fs::path& directory) {
+        for (const auto& file : files) {
+            const auto dest = directory / fs::path(file).filename();
+            fs::copy_file(output / file, dest, ec);
+            if (ec) return false;
+            nativeLinks.push_back(dest.string());
+        }
+        return true;
+    };
+    if (ec || !copyLibraries(project.output.link, sdk / "lib"))
+        return reject(err, "cannot stage native link libraries: " + ec.message());
     fs::create_directories(sdk / "bin", ec);
-    for (const auto& file : project.output.runtime)
-        fs::copy_file(output / file, sdk / "bin" / fs::path(file).filename(),
-                      fs::copy_options::overwrite_existing, ec);
-    if (ec) return reject(err, "cannot stage native libraries: " + ec.message());
+    if (ec || !copyLibraries(project.output.runtime, sdk / "bin"))
+        return reject(err, "cannot stage native runtime libraries: " + ec.message());
 
     NativeOptions options;
     options.name = project.id;
@@ -379,7 +410,7 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
     options.out = (stage / ".cp3" / "native").string();
     options.defines = project.defines;
     options.quiet = true;
-    if (!project.output.link.empty()) options.links = {project.id};
+    options.links = std::move(nativeLinks);
     if (runNativeInstall(options) != kExitSuccess)
         return reject(err, "could not validate native project '" + project.id + "'");
     const fs::path prepared = stage / "prepared";
@@ -395,16 +426,43 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
                             source, true, err)) return false;
     const fs::path next = prepared / ".cp3" / "native" / project.id;
     std::string digest;
-    if (!snapshotHash(next, digest, err)) return false;
+    JsonValue installed;
+    if (!snapshotHash(next, digest, err) || !readJsonFile(next / "native.json", installed, err)) return false;
     fs::create_directories(binding.parent_path(), ec);
     if (ec) return reject(err, "cannot create native binding directory");
     const fs::path backup = stage / "previous";
+    const fs::path outputBackup = stage / "previous-output";
+    bool hadOutput = false, publishedOutput = false;
+    const auto rollbackOutput = [&]() {
+        if (project.externalOutput.empty()) return;
+        std::error_code ignored;
+        if (publishedOutput) fs::rename(project.externalOutput, output, ignored);
+        if (hadOutput) fs::rename(outputBackup, project.externalOutput, ignored);
+    };
+    if (!project.externalOutput.empty()) {
+        fs::create_directories(project.externalOutput.parent_path(), ec);
+        if (ec) return reject(err, "cannot create native output directory: " + ec.message());
+        const bool exists = fs::exists(project.externalOutput, ec);
+        if (exists) fs::rename(project.externalOutput, outputBackup, ec);
+        if (ec) return reject(err, "cannot preserve previous native output: " + ec.message());
+        hadOutput = exists;
+        fs::rename(output, project.externalOutput, ec);
+        if (ec) {
+            rollbackOutput();
+            return reject(err, "cannot promote native output: " + ec.message());
+        }
+        publishedOutput = true;
+    }
     const bool hadBinding = fs::exists(binding, ec);
     if (hadBinding) fs::rename(binding, backup, ec);
-    if (ec) return reject(err, "cannot preserve existing native binding");
+    if (ec) {
+        rollbackOutput();
+        return reject(err, "cannot preserve existing native binding");
+    }
     fs::rename(next, binding, ec);
     if (ec) {
         if (hadBinding) { std::error_code ignored; fs::rename(backup, binding, ignored); }
+        rollbackOutput();
         return reject(err, "cannot install native binding: " + ec.message());
     }
     JsonValue newRecord = JsonValue::object(), origin = JsonValue::object();
@@ -412,8 +470,6 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
     origin.set("path", JsonValue::text("native/" + project.id));
     origin.set("buildMode", JsonValue::text(project.mode));
     newRecord.set("origin", std::move(origin));
-    JsonValue installed;
-    if (!readJsonFile(binding / "native.json", installed, err)) return false;
     auto* existingTargets = installed.find("targets");
     newRecord.set("targets", list(existingTargets ? existingTargets->keys : std::vector<std::string>{project.target}));
     newRecord.set("integrity", JsonValue::text(digest));
@@ -429,6 +485,7 @@ bool buildProject(const fs::path& owner, Project& project, const Toolchain& tc,
     if (!writePackageLock(owner, lock, err)) {
         fs::remove_all(binding, ec);
         if (hadBinding) fs::rename(backup, binding, ec);
+        rollbackOutput();
         return false;
     }
     return true;
@@ -491,21 +548,34 @@ int installProjectNativeSdk(const NativeOptions& options) {
     JsonValue raw, earlier;
     if (!readJsonFile(stage / ".cp3" / "native" / name / "native.json", raw, err)) return fail(err);
     const std::string target = fieldString(raw, "target");
-    if (fs::is_regular_file(binding / "native.json", ec) &&
-        !readJsonFile(binding / "native.json", earlier, err)) return fail(err);
+    const bool hadDirectory = fs::is_directory(binding, ec);
+    const bool readable = hadDirectory && readJsonFile(binding / "native.json", earlier, err);
+    if (hadDirectory && !readable && !options.force) {
+        std::fprintf(stderr, "cp3c: native binding '%s' already exists; pass --force to replace it\n", name.c_str());
+        return kExitUsageError;
+    }
     const auto* priorTargets = earlier.find("targets");
     const bool replacing = (priorTargets && priorTargets->find(target)) ||
         fieldString(earlier, "target") == target;
     const fs::path prepared = stage / "prepared";
-    if (!stageNativeVariant(stage, binding, prepared, name, packageVersion(author),
+    if (!stageNativeVariant(stage, readable ? binding : fs::path(), prepared, name, packageVersion(author),
                             JsonValue::object(), replacing && options.force, err)) return fail(err);
     const fs::path next = prepared / ".cp3" / "native" / name;
     std::string digest;
     if (!snapshotHash(next, digest, err)) return fail(err);
+    auto result = readNativeBinding(next, target);
+    if (result.status != NativeReadStatus::Ok) return fail(result.message);
+    const std::string reportSource = fieldString(raw, "source");
     if (replacing && !options.force) {
         std::string existing;
-        if (!snapshotHash(binding, existing, err) || existing != digest)
-            return fail("native target already exists; pass --force to replace it");
+        if (!snapshotHash(binding, existing, err) || existing != digest) {
+            std::fprintf(stderr, "cp3c: native target already exists; pass --force to replace it\n");
+            return kExitUsageError;
+        }
+        if (old && fieldString(*old, "integrity") == digest) {
+            reportProjectNativeInstall(options, binding, reportSource, std::move(result.module), true);
+            return kExitSuccess;
+        }
     }
     JsonValue metadata;
     if (!readJsonFile(next / "native.json", metadata, err)) return fail(err);
@@ -534,18 +604,7 @@ int installProjectNativeSdk(const NativeOptions& options) {
         if (hadBinding) fs::rename(backup, binding, ec);
         return fail(err.empty() ? "cannot record SDK registration" : err);
     }
-    if (options.json) {
-        JsonValue report = JsonValue::object();
-        report.set("ok", JsonValue::truth(true));
-        report.set("id", JsonValue::text(name));
-        report.set("target", JsonValue::text(target));
-        report.set("binding", JsonValue::text(binding.string()));
-        report.set("index", JsonValue::text((binding / "index.cp3").string()));
-        report.set("metadata", JsonValue::text((binding / "native.json").string()));
-        std::fputs(report.dump().c_str(), stdout);
-    } else {
-        std::fprintf(stderr, "cp3c: installed native binding '%s' for %s\n", name.c_str(), target.c_str());
-    }
+    reportProjectNativeInstall(options, binding, reportSource, std::move(result.module), false);
     return kExitSuccess;
 }
 

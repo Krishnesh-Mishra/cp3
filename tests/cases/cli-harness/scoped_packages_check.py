@@ -41,17 +41,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix="scope-", dir=scratch) as temp:
         work = Path(temp)
         first = project(work, "first", "helper", "1.0.0",
-                        "export function oldHelper(): i32 { return 1; }\n")
+                        "export function value(): i32 { return 1; }\n")
         second = project(work, "second", "helper", "2.0.0",
-                         "export function newHelper(): i32 { return 2; }\n")
+                         "export function value(): i32 { return 2; }\n")
         wrapper = project(work, "wrapper", "wrapper", "1.0.0",
-                          'import { oldHelper } from "helper";\n'
-                          'export function wrap(): i32 { return oldHelper(); }\n')
+                          'import { value } from "helper";\n'
+                          'export function wrap(): i32 { return value(); }\n')
         consumer = project(work, "consumer", "consumer", "1.0.0",
                            'import console from "std/console";\n'
                            'import { wrap } from "wrapper";\n'
-                           'import { newHelper } from "helper";\n'
-                           'console.log(wrap() + newHelper());\n', package=False)
+                           'import { value } from "helper";\n'
+                           'console.log(wrap() + value());\n', package=False)
         run(wrapper, "install", str(first), "--version", "^1.0.0")
         run(wrapper, "build")
         artifact = wrapper / ".cp3/out/wrapper.cp3pak"
@@ -62,11 +62,22 @@ def main():
         run(consumer, "install", str(artifact))
         run(consumer, "install", str(second))
         run(consumer, "check")
+        assert run(consumer, "run").strip() == "3"
         graph = json.loads(run(consumer, "tree", "--json"))
         assert graph["root"]["dependencies"] == {
             "helper": "embedded/helper/2.0.0", "wrapper": "embedded/wrapper/1.0.0"}
         assert graph["packages"]["embedded/wrapper/1.0.0"]["dependencies"]["helper"].endswith(
             "/embedded/helper/1.0.0")
+        manifest_path = consumer / "package.json"
+        original_manifest = manifest_path.read_text(encoding="utf-8")
+        modified_manifest = json.loads(original_manifest)
+        modified_manifest["dependencies"]["helper"] = "3.0.0"
+        manifest_path.write_text(json.dumps(modified_manifest), encoding="utf-8")
+        run(consumer, "check", error="no compatible locked resolution")
+        manifest_path.write_text(original_manifest, encoding="utf-8")
+        for invalid_version in ("1.0.0+", "1.0.0-01", "99999999999.0.0"):
+            run(consumer, "install", str(first), "--version", invalid_version,
+                error="invalid version requirement")
         before = (consumer / "lock.json").read_bytes()
         run(consumer, "install", str(first), error="another source")
         assert (consumer / "lock.json").read_bytes() == before
@@ -79,7 +90,7 @@ def main():
         run(clone, "install")
         run(clone, "check")
         (clone / ".cp3/packages/embedded/helper/2.0.0/src/index.cp3").write_text(
-            "export function newHelper(): i32 { return 99; }\n", encoding="utf-8")
+            "export function value(): i32 { return 99; }\n", encoding="utf-8")
         run(clone, "install", error="integrity mismatch")
     print("PASS scoped package install, pack, check, restore, collision, removal, and integrity")
 

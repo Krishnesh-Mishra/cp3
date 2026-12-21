@@ -164,9 +164,14 @@ NativeReadResult readNativeBinding(const fs::path& dir, const std::string& reque
     }
     detail::JsonValue doc;
     std::string parseError;
+    std::string bindingId, variantTarget;
+    bool scopedMetadata = false;
     if (detail::parseJson(text, doc, parseError)) {
         const auto* schema = doc.find("schema");
         if (schema && schema->isString() && schema->text == "cp3-native-binding/2") {
+            scopedMetadata = true;
+            const auto* id = doc.find("id");
+            if (id && id->isString()) bindingId = id->text;
             const auto* targets = doc.find("targets");
             const auto target = requestedTarget.empty() ? hostNativeTarget() : requestedTarget;
             std::string selected;
@@ -194,10 +199,17 @@ NativeReadResult readNativeBinding(const fs::path& dir, const std::string& reque
                 result.message = "cannot read target bindings for '" + selected + "'";
                 return result;
             }
+            variantTarget = std::move(selected);
         }
     }
     result = readNativeMetadata(text);
     if (result.status != NativeReadStatus::Ok) return result;
+    if (scopedMetadata && (bindingId != dir.filename().string() || result.module.id != bindingId ||
+                           result.module.target != variantTarget)) {
+        result.status = NativeReadStatus::Invalid;
+        result.message = "native target metadata does not match its binding and target directory";
+        return result;
+    }
 
     // The staleness check: the recorded contentHash is the SHA-256 of the
     // exact index.cp3 bytes. A binding that records none is not checked (a

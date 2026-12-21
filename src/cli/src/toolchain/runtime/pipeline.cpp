@@ -760,7 +760,7 @@ std::filesystem::path packageRootFor(const std::string& specifier,
     std::string err;
     if (readLockfile(projectRoot, entries, err)) {
         if (const LockEntry* entry = findLockEntry(entries, specifier)) {
-            if (!entry->target.empty()) {
+            if ((!scopedProject || isLinkEntry(*entry)) && !entry->target.empty()) {
                 const std::filesystem::path target =
                     lockTarget(projectRoot, entry->target);
                 std::error_code ec;

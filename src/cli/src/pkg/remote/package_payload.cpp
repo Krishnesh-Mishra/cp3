@@ -172,14 +172,18 @@ bool collectPackagePayload(const fs::path& root, const JsonValue& author, const 
     manifest.name = packageName(author, root);
     manifest.version = packageVersion(author);
     manifest.main = packageMain(author);
-    if (!validPackageName(manifest.name) || !validPackageVersion(manifest.version) ||
-        !portablePackagePath(manifest.main)) {
-        err = "package requires a portable name, full semantic version, and relative entry point";
+    if (!validPackageName(manifest.name)) {
+        err = "package name '" + manifest.name + "' is not usable in a portable package";
+        return false;
+    }
+    if (!validPackageVersion(manifest.version) || !portablePackagePath(manifest.main)) {
+        err = "package requires a full semantic version and relative entry point";
         return false;
     }
     manifest.metadata = portableMetadata(author);
     PackageLock lock;
-    if (!readPackageLock(root, lock, err)) return false;
+    if (!readPackageLock(root, lock, err) || !verifyLockedNativeSnapshots(root, lock, err) ||
+        !validateLockedRequirements(root, author, err)) return false;
     const JsonValue* requirements = author.find("dependencies");
     JsonValue empty = JsonValue::object();
     if (requirements && !requirements->isObject()) { err = "dependencies must be an object"; return false; }

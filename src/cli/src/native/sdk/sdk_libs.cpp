@@ -105,10 +105,12 @@ void classifyFile(const std::string& name, LibraryFiles& files) {
     }
     if (name.size() > 6 && name.rfind(".dylib") == name.size() - 6) {
         if (files.sharedPath.empty()) files.sharedPath = name;
+        if (files.runtimePath.empty()) files.runtimePath = name;
         return;
     }
     if (isSharedSo(name)) {
         if (files.sharedPath.empty()) files.sharedPath = name;
+        if (files.runtimePath.empty()) files.runtimePath = name;
     }
 }
 
@@ -149,6 +151,7 @@ void searchNameInDir(const fs::path& dir, const std::string& base,
         } else if (candidate.find(".so") != std::string::npos ||
                    candidate.find(".dylib") != std::string::npos) {
             files.sharedPath = path;
+            files.runtimePath = path;
         }
     }
     // Versioned shared objects: libfoo.so.1.
@@ -158,6 +161,7 @@ void searchNameInDir(const fs::path& dir, const std::string& base,
         const std::string name = it->path().filename().string();
         if (name.rfind("lib" + base + ".so.", 0) != 0) continue;
         files.sharedPath = absolutePath(it->path()).string();
+        files.runtimePath = files.sharedPath;
         break;
     }
 }
@@ -203,11 +207,7 @@ void appendFound(const std::string& base, const LibraryFiles& files,
     } else {
         addUnique(out.sharedLibraries, files.importPath);
     }
-#if defined(_WIN32)
     addUnique(out.runtimeDlls, files.runtimePath);
-#else
-    (void)files;
-#endif
 }
 
 bool resolveLinks(const SdkRequest& request, SdkResolution& out,

@@ -34,6 +34,7 @@
 #include "detail/core/diagnostics.hpp"
 #include "detail/core/lane_b.hpp"
 #include "detail/pkg/package_json.hpp"
+#include "detail/pkg/package_graph.hpp"
 #include "detail/toolchain/incremental.hpp"
 #include "detail/toolchain/pipeline.hpp"
 #include "detail/toolchain/toolchain.hpp"
@@ -370,8 +371,18 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
 
     const fs::path entryPath(opt.file);
     const fs::path projectRoot = findProjectRoot(entryPath);
+    if (!validateProjectManifest(projectRoot, err)) {
+        std::fprintf(stderr, "cp3c: %s\n", err.c_str());
+        return kExitUsageError;
+    }
     if (!prepareNativeProjects(projectRoot, opt.internalWatchNativeOnly, err) ||
         !prepareNativeDependencies(projectRoot, err)) {
+        std::fprintf(stderr, "cp3c: %s\n", err.c_str());
+        return kExitCompileError;
+    }
+    PackageLock packageLock;
+    if (!readPackageLock(projectRoot, packageLock, err) ||
+        !verifyLockedNativeSnapshots(projectRoot, packageLock, err)) {
         std::fprintf(stderr, "cp3c: %s\n", err.c_str());
         return kExitCompileError;
     }
@@ -403,14 +414,6 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
     // The project's type-system mode (v0.3.0 §1) joins the CLI options. An
     // old value or a removed field is a hard error at project load.
     CliOptions effective = opt;
-    {
-        std::string typeErr;
-        if (!validateProjectManifest(projectRoot, typeErr)) {
-            std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
-            return kExitUsageError;
-        }
-    }
-
     // Release builds use a project-local PGO profile when one exists. An
     // explicit --pgo path wins; --no-pgo disables only this autodetection.
     if (effective.compile.profile == BuildProfile::Release &&

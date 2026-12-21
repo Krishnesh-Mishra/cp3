@@ -35,6 +35,12 @@ add_subdirectory(cli)      # -> common, lexer, parser, modules, sema, codegen
 # -----------------------------------------------------------------------------
 add_executable(cp3c "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
 target_link_libraries(cp3c PRIVATE cp3_cli)
+if(MINGW)
+    enable_language(RC)
+    target_sources(cp3c PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/cp3c.rc")
+elseif(MSVC)
+    target_link_options(cp3c PRIVATE "/MANIFEST:EMBED" "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/cp3c.manifest")
+endif()
 if(MINGW OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../vendor/third_party/mimalloc"
                      "${CMAKE_CURRENT_BINARY_DIR}/mimalloc")

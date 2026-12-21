@@ -92,7 +92,7 @@ bool addFile(BindingPack& pack, const fs::path& source,
 // tree's relative layout. A missing directory is a pack error: the archive
 // would otherwise install but fail to compile or link.
 bool addTree(BindingPack& pack, const fs::path& sourceDir,
-             const std::string& prefix, std::string& err) {
+             const std::string& prefix, bool headers, std::string& err) {
     std::error_code ec;
     if (!fs::is_directory(sourceDir, ec)) {
         err = "the native binding '" + pack.id + "' records the directory '" +
@@ -112,7 +112,19 @@ bool addTree(BindingPack& pack, const fs::path& sourceDir,
                   "' (" + ec.message() + ")";
             return false;
         }
+        if (it->is_directory(ec)) {
+            const auto name = it->path().filename();
+            if (name == ".cp3" || name == ".git" || name == "node_modules")
+                it.disable_recursion_pending();
+            continue;
+        }
         if (!it->is_regular_file(ec)) continue;
+        const auto extension = it->path().extension().string();
+        if (headers && (extension == ".json" || extension == ".cp3" ||
+                        extension == ".cp3pak" || extension == ".exe")) continue;
+        if (!headers && extension != ".a" && extension != ".lib" && extension != ".dll" &&
+            extension != ".dylib" && it->path().filename().string().find(".so") == std::string::npos)
+            continue;
         const fs::path rel = fs::relative(it->path(), sourceDir, ec);
         if (ec) {
             err = "cannot relativize native asset '" +
@@ -161,7 +173,7 @@ bool addIncludeDirs(BindingPack& pack, const NativeModule& module,
             resolvedPath(pack.projectRoot, module.includeDirs[i]);
         const std::string member =
             pack.root + "/include/" + std::to_string(i);
-        if (!addTree(pack, source, member, err)) return false;
+        if (!addTree(pack, source, member, true, err)) return false;
         rewritten.includeDirs.push_back(member);
     }
     return true;
@@ -173,7 +185,7 @@ bool addLibDirs(BindingPack& pack, const NativeModule& module,
         const fs::path source =
             resolvedPath(pack.projectRoot, module.libDirs[i]);
         const std::string member = pack.root + "/lib/" + std::to_string(i);
-        if (!addTree(pack, source, member, err)) return false;
+        if (!addTree(pack, source, member, false, err)) return false;
         rewritten.libDirs.push_back(member);
     }
     return true;
