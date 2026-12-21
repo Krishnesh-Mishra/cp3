@@ -136,21 +136,20 @@ const topics = [
     ),
   },
   {
-    title: 'Rolling-row transformation',
-    body: 'When CP3 proves a dynamic-programming loop only needs the current and previous rows, it can replace the whole table with two reusable rows.',
-    link: 'How CP3 reuses table rows',
-    href: `${inventory}/07-loops-and-arithmetic/05-capacity-and-rolling-storage#rolling-rows-for-dynamic-programming-tables`,
+    title: 'Compile-time devirtualization',
+    body: 'When CP3 proves the exact class at a virtual call site, it can call the resolved method directly and skip the runtime dispatch lookup.',
+    link: 'How CP3 resolves virtual calls',
+    href: `${inventory}/08-functions-and-calls/01-effects-and-dispatch#devirtualization`,
     diagram: (
       <>
-        <rect x="10" y="10" width="92" height="72" rx="6" fill="var(--surface)" stroke="var(--bar)" />
-        <path d="M10 22h92m-92 12h92m-92 12h92m-92 12h92M33 10v48m23-48v48m23-48v48" stroke="var(--bar)" />
-        <path d="M10 58h92v18a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6Z" fill="var(--tint)" />
-        <path d="M10 70h92M33 58v24m23-24v24m23-24v24" />
-        <path d="M115 52h30m-6-6 6 6-6 6" />
-        <rect x="158" y="40" width="92" height="24" rx="6" fill="var(--tint)" />
-        <path d="M158 52h92m-69-12v24m23-24v24m23-24v24" />
-        <text x="56" y="102">H × W cells</text>
-        <text x="204" y="102">2 × W cells</text>
+        <text x="55" y="22">virtual call</text>
+        <text x="198" y="22">direct call</text>
+        <Box x={4} y={34} width={102} label="obj.area()" />
+        <path d="M111 48h29m-6-6 6 6-6 6" />
+        <Box x={145} y={34} width={106} label="Circle::area()" accent />
+        <path d="M55 62v14m-4-4 4 4 4-4" strokeDasharray="2 3" />
+        <rect x="17" y="79" width="76" height="24" rx="4" fill="var(--surface)" stroke="var(--bar)" />
+        <text x="55" y="95">vtable</text>
       </>
     ),
   },
