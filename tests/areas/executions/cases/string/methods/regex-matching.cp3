@@ -1,0 +1,29 @@
+import console from "std/console";
+
+export function checkRegexMatching(): undefined {
+    let globalMatches = "a1b2c3".match(/\d/g);
+    if (globalMatches === null) {
+        console.log("null");
+    } else {
+        console.log(globalMatches.join(","));
+    }
+    let firstMatch = "abc123def".match(/\d+/);
+    if (firstMatch === null) {
+        console.log("null");
+    } else {
+        console.log(firstMatch.join(","));
+    }
+    let captureMatch = "abc123".match(/(\d+)/);
+    if (captureMatch === null) {
+        console.log("null");
+    } else {
+        console.log(captureMatch.join("|"));
+        console.log(captureMatch.length);
+    }
+    let missingMatch = "abc".match(/x/);
+    console.log(missingMatch === null);
+    let missingGlobalMatch = "abc".match(/x/g);
+    console.log(missingGlobalMatch === null);
+    let presentMatch = "abc".match(/b/);
+    console.log(presentMatch === null);
+}

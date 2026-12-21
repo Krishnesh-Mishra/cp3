@@ -1,0 +1,20 @@
+import console from "std/console";
+
+export function checkAssertions(): undefined {
+    console.assert(false, "msg");
+    console.log("ok");
+    console.assert();
+    console.log("after");
+    console.assert(true, "msg");
+    console.log("ok");
+}
+
+export function checkErrors(): undefined {
+    console.error("e", 1);
+    console.error("e");
+}
+
+export function checkWarnings(): undefined {
+    console.warn("w", 1);
+    console.warn("w");
+}

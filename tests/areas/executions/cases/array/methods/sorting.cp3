@@ -1,0 +1,37 @@
+class RankedItem {
+  name: string;
+  rank: f64;
+
+  constructor(name: string, rank: f64) {
+    this.name = name;
+    this.rank = rank;
+  }
+
+  toString(): string { return this.name; }
+}
+
+class NamedItem {
+  name: string;
+  constructor(name: string) { this.name = name; }
+  toString(): string { return this.name; }
+}
+
+export function checkComparatorSorting(): string[] {
+  const items = [new RankedItem("ada", 3), new RankedItem("bob", 1), new RankedItem("cid", 2)];
+  items.sort((a, b) => a.rank < b.rank);
+  const rankOrder = items.map((item) => item.name).join(",");
+  const descending = items.toSorted((a, b) => a.name > b.name);
+  return [rankOrder, descending.map((item) => item.name).join(",")];
+}
+
+export function checkDefaultSorting(): string[] {
+  const items = [new NamedItem("cid"), new NamedItem("ada"), new NamedItem("bob")];
+  items.sort();
+  return [items.map((item) => item.name).join(","), items.toString()];
+}
+
+export function checkSortedCopy(): string[] {
+  const items = [new NamedItem("cid"), new NamedItem("ada"), new NamedItem("bob")];
+  const sorted = items.toSorted();
+  return [sorted.map((item) => item.name).join(","), items.map((item) => item.name).join(",")];
+}

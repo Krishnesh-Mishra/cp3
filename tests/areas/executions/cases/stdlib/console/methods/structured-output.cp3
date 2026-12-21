@@ -1,0 +1,17 @@
+import console from "std/console";
+
+export function checkStructuredOutput(): undefined {
+    console.dir({ a: 1, b: 2 });
+    console.trace("checkpoint", 7);
+    console.count("hits");
+    console.count("hits");
+    console.count();
+    console.group("section");
+    console.log("inside");
+    console.groupEnd();
+    console.log("outside");
+    console.table([10, 20]);
+    console.table({ x: 1, y: "s" });
+    console.info("a", 1);
+    console.info("b");
+}

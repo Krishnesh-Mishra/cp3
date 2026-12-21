@@ -103,6 +103,8 @@ _AMBIGUOUS_PREFIX = re.compile(r"^\s*AMBIGUOUS\s*[:\-]\s*", re.IGNORECASE)
 DEFAULT_REGISTRY = "AMBIGUITIES.md"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CASES = REPO_ROOT / "tests" / "cases"
+EXECUTION_CASES = REPO_ROOT / "tests" / "areas" / "executions" / "cases"
 
 # --- Diagnostic-line parsing -------------------------------------------------
 # Canonical diagnostic line shape the CLI is expected to emit:
@@ -509,7 +511,8 @@ class LiveProgress:
 
 
 def discover_cases(cases_dir: Path, filter_substr: Optional[str],
-                   progress: Optional[callable] = None,
+                   progress: Optional[callable] = None, *,
+                   category_prefix: str = "",
                    ) -> tuple[list[Case], list[str]]:
     """Returns (cases, discovery_warnings). Never raises.
 
@@ -547,6 +550,8 @@ def discover_cases(cases_dir: Path, filter_substr: Optional[str],
 
     for expect_path, stem, cp3_path in discovered:
         rel = expect_path.relative_to(cases_dir)
+        if category_prefix:
+            rel = Path(category_prefix) / rel
         rel_str = str(rel).replace("\\", "/")
         if filter_substr:
             # Comma-separated list: a case matches when ANY substring hits.
@@ -896,20 +901,22 @@ def run_package_tests(extra_args: str) -> int:
     return exit_code
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: Optional[list[str]] = None, *, execution_area: bool = False) -> int:
     parser = argparse.ArgumentParser(
-        description="cp3c test harness (discovers tests/cases/**/*.expect.json)."
+        description="Discover and run CP3 fixtures with JSON expectations."
     )
     parser.add_argument("--cp3c", default=None, help="path to the cp3c executable")
     parser.add_argument(
         "--cases",
-        default=str(REPO_ROOT / "tests" / "cases"),
-        help="root directory containing case folders (default: tests/cases)",
+        default=None,
+        help="override the default root directory containing case folders",
     )
     parser.add_argument("--filter", dest="filter_substr", default=None,
                         help="only run cases whose relative path contains SUBSTR "
                              "(comma-separated list matches any of the substrings)")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    parser.add_argument("--list-cases", action="store_true",
+                        help="list discovered cases without running the compiler")
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="print every case, not just failures")
     parser.add_argument("--strict-ambiguous", dest="strict_ambiguous", action="store_true",
@@ -950,17 +957,49 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
 
-    cases_dir = Path(args.cases)
-    if not args.json:
+    default_cases = EXECUTION_CASES if execution_area else DEFAULT_CASES
+    cases_dir = Path(args.cases).resolve() if args.cases is not None else default_cases
+    old_execution_root = DEFAULT_CASES / "executions"
+    if cases_dir.is_relative_to(old_execution_root):
+        moved_root = EXECUTION_CASES / cases_dir.relative_to(old_execution_root)
+        if moved_root.is_dir() and not cases_dir.is_dir():
+            cases_dir = moved_root
+    if execution_area:
+        args.no_package_tests = True
+    if not args.json and not args.list_cases:
         print(f"scanning {cases_dir}...", flush=True)
     def _scan_progress(msg: str) -> None:
-        if not args.json:
+        if not args.json and not args.list_cases:
             print(msg, flush=True)
     try:
-        cases, warnings = discover_cases(cases_dir, args.filter_substr, _scan_progress)
+        prefix = "executions" if cases_dir.resolve() == EXECUTION_CASES else ""
+        cases, warnings = discover_cases(
+            cases_dir, args.filter_substr, _scan_progress, category_prefix=prefix,
+        )
+        if cases_dir.resolve() == DEFAULT_CASES and EXECUTION_CASES.is_dir():
+            execution_cases, execution_warnings = discover_cases(
+                EXECUTION_CASES, args.filter_substr, _scan_progress,
+                category_prefix="executions",
+            )
+            cases.extend(execution_cases)
+            warnings.extend(execution_warnings)
+            cases.sort(key=lambda case: (
+                "executions/" + case.expect_path.relative_to(EXECUTION_CASES).as_posix()
+                if case.expect_path.is_relative_to(EXECUTION_CASES)
+                else case.expect_path.relative_to(cases_dir).as_posix()
+            ))
     except KeyboardInterrupt:
         print("\ninterrupted during test discovery", file=sys.stderr)
         return 130
+    if args.list_cases:
+        for warning in warnings:
+            print(f"warning: {warning}", file=sys.stderr)
+        if args.json:
+            print(json.dumps([case.display for case in cases], indent=2))
+        else:
+            for case in cases:
+                print(case.display)
+        return 0
     if not args.json:
         amb = sum(1 for c in cases if c.ambiguous)
         if args.strict_ambiguous:

@@ -1,0 +1,16 @@
+import console from "std/console";
+import { checkComparatorSorting, checkDefaultSorting, checkSortedCopy } from "./methods/sorting.cp3";
+import { checkPrimitiveFormatting, checkEmptyAndMissingElements, checkNestedFormatting } from "./methods/string-conversion.cp3";
+
+const comparatorOrder = checkComparatorSorting();
+console.log("sort.byRank", comparatorOrder[0]);
+console.log("toSorted.byDescendingName", comparatorOrder[1]);
+const defaultOrder = checkDefaultSorting();
+console.log("sort.defaultOrder", defaultOrder[0]);
+console.log("sort.formattedOrder", defaultOrder[1]);
+const copyOrder = checkSortedCopy();
+console.log("toSorted.defaultOrder", copyOrder[0]);
+console.log("toSorted.originalOrder", copyOrder[1]);
+checkPrimitiveFormatting();
+checkEmptyAndMissingElements();
+checkNestedFormatting();

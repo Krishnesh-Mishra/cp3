@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "string.concatenation\nfoobarbaz\nxy\nabcd\nxyz\nhello world!\nstring.utf8-validation\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nstring.regex-matching\n1,2,3\n123\n123\n1\ntrue\ntrue\nfalse\nstring.regex-search\n2\n-1\n0\n1\n2\n1\n1\n0\nstring.substring-bounds\nworld\nworld\nworld\nwo\n[]\n[]\nhel\n[]\no world\nell\né\nll\nstring.locale-casing\nHELLO\nhello\nHELLO\nhello\nABC\nhi\nstring.utf8-repair\n�\n3\n6\n�\n3\n�(\n9\na�b\nok\nhéllo\ntrue\n",
+  "exitCode": 0
+}

@@ -1,0 +1,10 @@
+import console from "std/console";
+
+export function checkConcatenation(): undefined {
+    console.log("foo".concat("bar", "baz"));
+    console.log("".concat("x", "", "y"));
+    console.log("ab".concat("cd"));
+    console.log("x".concat(...["y", "z"]));
+    let greeting = "hello";
+    console.log(greeting.concat(" ", "world", "!"));
+}

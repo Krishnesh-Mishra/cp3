@@ -1,0 +1,11 @@
+import { checkAssertions, checkErrors, checkWarnings } from "./methods/messages";
+import { checkValueFormatting } from "./methods/value-formatting";
+import { checkStructuredOutput } from "./methods/structured-output";
+import { checkVisibilityAndReadKey } from "./methods/terminal";
+
+checkAssertions();
+checkErrors();
+checkStructuredOutput();
+checkValueFormatting();
+checkWarnings();
+await checkVisibilityAndReadKey();

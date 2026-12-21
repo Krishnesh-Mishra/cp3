@@ -1,0 +1,27 @@
+import console from "std/console";
+
+export function checkValueFormatting(): undefined {
+    console.log([1, 2, 3]);
+    console.log([1, 2, 3]);
+    console.log(true);
+    console.log("");
+    console.log(2.5);
+    console.log(0.1 + 0.2);
+    console.log(1 / 0);
+    console.log(2.0);
+    console.log(1e21);
+    console.log("a", 1, true);
+    console.log(-1 / 0);
+    console.log(-0);
+    console.log(null);
+    console.log(42);
+    console.log({ a: 1 });
+    console.log("a");
+    console.log(undefined);
+    console.log();
+
+    const propertyName = "a";
+    console.log({ [propertyName]: 1 });
+    const messageParts = ["a", "b"];
+    console.log(...messageParts);
+}

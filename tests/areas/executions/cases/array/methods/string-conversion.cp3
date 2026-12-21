@@ -1,0 +1,30 @@
+import console from "std/console";
+
+export function checkPrimitiveFormatting(): undefined {
+  console.log("toString.numbers", [1, 2, 3].toString());
+  console.log("toString.numberOrder", [10, 9, 2].toString());
+  console.log("toString.booleans", [true, false].toString());
+  const numbers = [1, 2, 3];
+  console.log("toString.numberVariable", numbers.toString());
+  console.log("join.numberVariable", numbers.join(","));
+}
+
+export function checkEmptyAndMissingElements(): undefined {
+  const empty: f64[] = [];
+  console.log("toString.emptyEqualsEmptyString", empty.toString() === "");
+  console.log("toString.emptyBetweenBrackets", `[${empty.toString()}]`);
+  console.log("toString.strings", ["a", "b", "c"].toString());
+  console.log("toString.emptyStringElement", ["", "x"].toString());
+  const withNull: Array<f64 | null> = [1, null, 3];
+  console.log("toString.nullElement", withNull.toString());
+  const withUndefined: Array<f64 | undefined> = [1, undefined, 3];
+  console.log("toString.undefinedElement", withUndefined.toString());
+}
+
+export function checkNestedFormatting(): undefined {
+  console.log("toString.nestedArrays", [[1, 2], [3]].toString());
+  console.log("toString.deeplyNestedArrays", [[[1, 2], [3]], [[4]]].toString());
+  const nested = [[1, 2], [3, 4]];
+  console.log("toString.nestedArrayVariable", nested.toString());
+  console.log("join.nestedArrayVariable", nested.join(","));
+}

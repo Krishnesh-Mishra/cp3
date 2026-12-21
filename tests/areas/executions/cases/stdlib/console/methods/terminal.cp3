@@ -1,0 +1,7 @@
+import console from "std/console";
+
+export async function checkVisibilityAndReadKey(): Promise<undefined> {
+    console.hide();
+    console.show();
+    const key = await console.readKey();
+}

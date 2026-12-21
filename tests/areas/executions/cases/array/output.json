@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "sort.byRank bob,cid,ada\ntoSorted.byDescendingName cid,bob,ada\nsort.defaultOrder ada,bob,cid\nsort.formattedOrder ada,bob,cid\ntoSorted.defaultOrder ada,bob,cid\ntoSorted.originalOrder cid,ada,bob\ntoString.numbers 1,2,3\ntoString.numberOrder 10,9,2\ntoString.booleans true,false\ntoString.numberVariable 1,2,3\njoin.numberVariable 1,2,3\ntoString.emptyEqualsEmptyString true\ntoString.emptyBetweenBrackets []\ntoString.strings a,b,c\ntoString.emptyStringElement ,x\ntoString.nullElement 1,,3\ntoString.undefinedElement 1,,3\ntoString.nestedArrays 1,2,3\ntoString.deeplyNestedArrays 1,2,3,4\ntoString.nestedArrayVariable 1,2,3,4\njoin.nestedArrayVariable 1,2,3,4\n",
+  "exitCode": 0
+}
