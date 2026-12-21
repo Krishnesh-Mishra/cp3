@@ -1,7 +1,6 @@
 'use client';
 
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from '@/app/home.module.css';
 
@@ -102,9 +101,6 @@ export function OptimizationList({ children }: { children: ReactNode }) {
             {children}
           </div>
           <div className={styles.optimizationControls}>
-            <Link className={styles.more} href="/internal-engineering/06-optimization-inventory">
-              All optimizations <ArrowRight size={16} />
-            </Link>
             <span className={styles.optimizationProgress} aria-hidden="true"><span ref={progress} /></span>
             <button type="button" aria-label="Previous optimization" aria-controls="optimization-examples"
               onClick={() => move.current(-1)} disabled={atStart}>

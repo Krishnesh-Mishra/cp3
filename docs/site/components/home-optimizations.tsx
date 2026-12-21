@@ -1,4 +1,4 @@
-import { ArrowRight, ScanSearch } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { OptimizationList } from './home-optimization-list';
 import styles from '@/app/home.module.css';
@@ -171,13 +171,25 @@ export function Optimizations() {
         </Link>
       ))}
       <Link className={styles.optimizationExplore} href={inventory}>
-        <span className={styles.exploreMark} aria-hidden="true">
-          <ScanSearch size={32} strokeWidth={1.5} />
-        </span>
+        <svg className={styles.exploreIceberg} viewBox="0 0 260 124" preserveAspectRatio="none" aria-hidden="true" fill="none">
+          <path d="M0 39H260V124H0Z" fill="var(--iceberg-water)" />
+          <g className={styles.icebergShape} strokeLinejoin="round">
+            <path d="M86 39 105 18 118 24 136 5 159 17 179 39Z" fill="var(--iceberg-tip)" stroke="var(--iceberg-edge)" />
+            <path d="M86 39 105 18 118 24 136 5 130 39Z" fill="var(--iceberg-light)" />
+            <path d="M136 5 159 17 146 39H130Z" fill="var(--iceberg-facet)" />
+            <path d="M86 39H179L205 60 185 88 145 118 98 97 61 68Z" fill="var(--iceberg-deep)" stroke="var(--iceberg-edge)" />
+            <path d="M86 39H130L116 69 98 97 61 68Z" fill="var(--iceberg-facet)" />
+            <path d="M130 39H179L205 60 164 65 116 69Z" fill="var(--iceberg-mid)" />
+            <path d="M116 69 164 65 145 118 98 97Z" fill="var(--iceberg-light)" opacity=".58" />
+            <path d="M164 65 205 60 185 88 145 118Z" fill="var(--iceberg-mid)" opacity=".7" />
+          </g>
+          <path d="M0 39H260" stroke="var(--iceberg-edge)" strokeWidth="1" />
+          <path d="M14 45H64M194 45H244M29 85H46M220 73H244" stroke="var(--iceberg-edge)" strokeWidth=".7" opacity=".45" />
+        </svg>
         <h3>Inside the optimizer</h3>
-        <p>Explore dozens more optimizations and the proofs that let CP3 apply them.</p>
+        <p>There are dozens more optimizations beneath the surface. Explore how CP3 applies them.</p>
         <span className={styles.exploreAction}>
-          Open the full inventory <ArrowRight size={18} aria-hidden="true" />
+          All optimizations <span className={styles.exploreArrow}><ArrowRight size={19} aria-hidden="true" /></span>
         </span>
       </Link>
     </OptimizationList>
