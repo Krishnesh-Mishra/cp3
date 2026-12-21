@@ -68,7 +68,8 @@ std::vector<fs::path> installedPackageDirs(const fs::path& projectRoot,
         if (!isLinkEntry(entry) || entry.target.empty()) continue;
         fs::path target(entry.target);
         if (!target.is_absolute()) target = projectRoot / target;
-        if (fs::is_regular_file(target / "package.json", ec)) {
+        if (fs::is_regular_file(target / "package.json", ec) ||
+            fs::is_regular_file(target / "cp3pak.json", ec)) {
             dirs.push_back(target);
         }
     }
@@ -102,6 +103,10 @@ int resolveTool(const fs::path& projectRoot, const std::string& command,
         if (bin == nullptr) continue;
         const std::string* relative = bin->stringField(command);
         if (relative == nullptr) continue;
+        if (!portablePackagePath(*relative)) {
+            err = "package tool '" + command + "' has an invalid entry path";
+            return kExitCompileError;
+        }
         out.package = packageName(manifest, dir);
         out.version = packageVersion(manifest);
         out.packageDir = dir;
@@ -126,17 +131,28 @@ bool toolCacheValid(const fs::path& cacheExe, const fs::path& stampPath,
 
 // The build places bundled native runtime libraries next to the linked
 // executable; the cached tool needs them beside it too.
-void copyRuntimeLibraries(const fs::path& fromDir, const fs::path& toDir) {
-    std::error_code ec;
+bool copyRuntimeLibraries(const fs::path& fromDir, const fs::path& toDir, std::error_code& ec) {
     for (const auto& entry : fs::directory_iterator(fromDir, ec)) {
+        if (ec) return false;
         if (!entry.is_regular_file(ec)) continue;
         const std::string extension = entry.path().extension().string();
-        if (extension != ".dll" && extension != ".so" && extension != ".dylib") {
+        if (extension != ".dll" && extension != ".so" && extension != ".dylib" &&
+            entry.path().filename().string().find(".so.") == std::string::npos) {
             continue;
         }
         fs::copy_file(entry.path(), toDir / entry.path().filename(),
                       fs::copy_options::overwrite_existing, ec);
+        if (ec) return false;
     }
+    if (ec) return false;
+    const auto isolated = fromDir / ".cp3-native";
+    if (fs::is_directory(isolated, ec)) {
+        fs::copy(isolated, toDir / ".cp3-native", fs::copy_options::recursive |
+                 fs::copy_options::overwrite_existing, ec);
+        return !ec;
+    }
+    ec.clear();
+    return true;
 }
 
 }  // namespace
@@ -184,8 +200,10 @@ int cmdExec(const CliOptions& opt) {
                      target.source.string().c_str());
         return kExitCompileError;
     }
-    const std::string stamp = std::to_string(fnv1a64(sourceText)) + "\n" +
-                              target.version;
+    std::string lockText;
+    readTextFile(projectRoot / "lock.json", lockText);
+    const std::string stamp = std::to_string(fnv1a64(sourceText)) + "\n" + target.version + "\n" +
+                              std::to_string(fnv1a64(lockText));
     const fs::path cacheDir = target.packageDir / ".bin";
     const fs::path stampPath = cacheDir / (tool + ".stamp");
 #if defined(_WIN32)
@@ -219,7 +237,10 @@ int cmdExec(const CliOptions& opt) {
                          cacheExe.string().c_str(), ec.message().c_str());
             return kExitCompileError;
         }
-        copyRuntimeLibraries(built.parent_path(), cacheDir);
+        if (!copyRuntimeLibraries(built.parent_path(), cacheDir, ec)) {
+            std::fprintf(stderr, "cp3c: cannot cache native libraries for '%s': %s\n", tool.c_str(), ec.message().c_str());
+            return kExitCompileError;
+        }
         writeTextFile(stampPath, stamp, nullptr);
     }
 

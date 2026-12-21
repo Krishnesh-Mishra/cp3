@@ -90,6 +90,13 @@ def main():
             names = archive.getnames()
             assert names[0] == "cp3pak.json" and "package.json" not in names
             assert ".cp3/packages/embedded/helper/1.0.0/cp3pak.json" in names
+        linked = project(work, "linked", "linked", "1.0.0",
+                         'import console from "std/console";\n'
+                         'import { wrap } from "wrapper";\nconsole.log(wrap());\n', package=False)
+        run(linked, "link", str(artifact))
+        assert run(linked, "run").strip() == "1"
+        run(linked, "link", str(artifact))
+        run(linked, "unlink", "wrapper")
         run(consumer, "install", str(artifact))
         run(consumer, "install", str(second))
         run(consumer, "check")

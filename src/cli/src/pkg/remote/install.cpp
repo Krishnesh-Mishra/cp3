@@ -322,6 +322,11 @@ bool inspectPackageSource(const fs::path& source, std::string& name,
         Cp3pakManifest pak;
         std::vector<TarEntry> members;
         if (!readCp3pak(source, pak, members, err)) return false;
+        if (pak.formatVersion == 4) {
+            name = pak.name;
+            version = pak.version;
+            return true;
+        }
         JsonValue manifest;
         if (!parseArchivePackageJson(members, manifest, err)) return false;
         const std::string* declared = manifest.stringField("name");

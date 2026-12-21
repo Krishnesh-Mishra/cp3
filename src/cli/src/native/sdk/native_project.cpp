@@ -16,6 +16,7 @@
 #include "detail/core/util.hpp"
 #include "detail/native/native_install.hpp"
 #include "detail/pkg/package_graph.hpp"
+#include "detail/pkg/lockfile.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/pkg/native_pack.hpp"
 #include "detail/toolchain/toolchain.hpp"
@@ -680,6 +681,13 @@ bool prepareNativeDependencies(const fs::path& root, std::string& err) {
             err = "native dependency '" + key + "': " + err;
             return false;
         }
+    }
+    std::vector<LockEntry> links;
+    if (!readLockfile(root, links, err)) return false;
+    for (const auto& link : links) {
+        if (link.kind != kLinkArtifact || !validPackageName(link.name)) continue;
+        const auto workspace = root / ".cp3" / "link" / link.name / "graph";
+        if (packageLockExists(workspace) && !prepareNativeDependencies(workspace, err)) return false;
     }
     return true;
 }

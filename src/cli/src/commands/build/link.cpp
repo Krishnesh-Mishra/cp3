@@ -108,8 +108,10 @@ int listLinks(const CliOptions& opt) {
     return kExitSuccess;
 }
 
-bool sameLinkTarget(const LockEntry& existing, const fs::path& source) {
-    return existing.resolved == source.generic_string();
+bool sameLinkTarget(const LockEntry& existing, const fs::path& source, const fs::path& projectRoot) {
+    const auto prior = fs::path(existing.resolved);
+    std::error_code ec;
+    return fs::equivalent(prior.is_absolute() ? prior : projectRoot / prior, source, ec) && !ec;
 }
 
 int createLink(const CliOptions& opt) {
@@ -159,7 +161,7 @@ int createLink(const CliOptions& opt) {
     const std::string expectedKind =
         fs::is_directory(source, ec) ? kLinkDirectory : kLinkArtifact;
     if (existing != nullptr && isLinkEntry(*existing) &&
-        (!sameLinkTarget(*existing, source) || existing->kind != expectedKind) &&
+        (!sameLinkTarget(*existing, source, projectRoot) || existing->kind != expectedKind) &&
         !opt.force) {
         std::fprintf(stderr,
                      "cp3c: '%s' is already linked to %s; pass --force to "

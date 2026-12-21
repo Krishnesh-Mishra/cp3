@@ -375,14 +375,19 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
         std::fprintf(stderr, "cp3c: %s\n", err.c_str());
         return kExitUsageError;
     }
-    if (!prepareNativeProjects(projectRoot, opt.internalWatchNativeOnly, err) ||
-        !prepareNativeDependencies(projectRoot, err)) {
+    std::error_code projectEc;
+    const bool installed = fs::is_regular_file(projectRoot / "cp3pak.json", projectEc) &&
+                           !fs::is_regular_file(projectRoot / "package.json", projectEc);
+    fs::path nativeWorkspace = projectRoot;
+    if (installed) findPackageRoot(projectRoot.parent_path(), nativeWorkspace);
+    if ((!installed && !prepareNativeProjects(projectRoot, opt.internalWatchNativeOnly, err)) ||
+        !prepareNativeDependencies(nativeWorkspace, err)) {
         std::fprintf(stderr, "cp3c: %s\n", err.c_str());
         return kExitCompileError;
     }
     PackageLock packageLock;
-    if (!readPackageLock(projectRoot, packageLock, err) ||
-        !verifyLockedNativeSnapshots(projectRoot, packageLock, err)) {
+    if (!readPackageLock(nativeWorkspace, packageLock, err) ||
+        !verifyLockedNativeSnapshots(nativeWorkspace, packageLock, err)) {
         std::fprintf(stderr, "cp3c: %s\n", err.c_str());
         return kExitCompileError;
     }

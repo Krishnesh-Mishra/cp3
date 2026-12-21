@@ -42,7 +42,7 @@
     {
       "group": "pkg",
       "name": "update-no-github-deps-is-a-no-op",
-      "description": "update with no locked GitHub dependencies exits 0 silently",
+      "description": "update with no locked dependencies exits successfully",
       "argv": [
         "update"
       ],
@@ -57,7 +57,7 @@
       "expect": {
         "exit": 0,
         "stderr": {
-          "contains": "no GitHub dependencies"
+          "contains": "no dependencies to update"
         }
       }
     },

@@ -954,7 +954,9 @@ int cmdScopedUpdate(const CliOptions& options) {
         for (const auto& alias : names) if (!installer.update(alias, err)) return failure(err);
     }
     if (!installer.finish(err)) return failure(err);
-    printGraph(installer.lock(), options.json);
+    if (!options.json && installer.lock().direct.empty())
+        std::fprintf(stderr, "cp3c: no dependencies to update\n");
+    else printGraph(installer.lock(), options.json);
     return kExitSuccess;
 }
 
@@ -976,5 +978,26 @@ int cmdPackageTree(const CliOptions& options) {
     if (!projectRoot(root, err) || !readPackageLock(root, lock, err)) return failure(err);
     printGraph(lock, options.json);
     return kExitSuccess;
+}
+
+bool stageScopedPackageLink(const fs::path& workspace, const fs::path& artifact,
+                            const std::string& alias, bool reuse, fs::path& target, std::string& err) {
+    if (!validPackageName(alias)) return fail(err, "invalid link alias '" + alias + "'");
+    std::error_code ec;
+    if (!fs::is_regular_file(workspace / "package.json", ec) &&
+        !writeTextFile(workspace / "package.json", "{\"name\":\"development-link\",\"version\":\"1.0.0\"}\n"))
+        return fail(err, "cannot create package link workspace");
+    CliOptions options;
+    options.yes = true;
+    Installer installer(workspace, options);
+    if (!installer.load(err)) return false;
+    if (reuse && installer.lock().direct.contains(alias)) {
+        if (!installer.restore(err)) return false;
+    } else if (!installer.add(artifact.generic_string(), alias, {}, "embedded", true, err)) {
+        return false;
+    }
+    if (!installer.finish(err)) return false;
+    target = packageStore(workspace) / fs::path(installer.lock().direct.at(alias));
+    return true;
 }
 }  // namespace cp3::cli

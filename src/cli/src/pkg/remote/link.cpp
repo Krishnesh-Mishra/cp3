@@ -9,6 +9,7 @@
 // =============================================================================
 #include "detail/pkg/link.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <system_error>
 #include <vector>
@@ -16,9 +17,10 @@
 #include "detail/cache/checksum.hpp"
 #include "detail/pkg/cp3pak.hpp"
 #include "detail/pkg/json.hpp"
-#include "detail/pkg/native_pack.hpp"
 #include "detail/cache/package_cache.hpp"
 #include "detail/pkg/package_json.hpp"
+#include "detail/pkg/package_graph.hpp"
+#include "detail/pkg/scoped_install.hpp"
 #include "detail/core/semver.hpp"
 #include "detail/archive/tar.hpp"
 #include "detail/core/util.hpp"
@@ -93,6 +95,18 @@ bool validateArchivePackage(const fs::path& archive, std::string& name,
     Cp3pakManifest pak;
     std::vector<TarEntry> members;
     if (!readCp3pak(archive, pak, members, err)) return false;
+    if (pak.formatVersion == 4) {
+        if (!validPackageName(pak.name) || !validPackageVersion(pak.version) || !portablePackagePath(pak.main) ||
+            std::none_of(members.begin(), members.end(), [&](const auto& member) {
+                return member.name == pak.main && member.data.find("export ") != std::string::npos;
+            })) {
+            err = "invalid package identity or missing exported entry surface '" + pak.main + "'";
+            return false;
+        }
+        name = pak.name;
+        version = pak.version;
+        return true;
+    }
     const TarEntry* packageJson = nullptr;
     JsonValue manifest;
     for (const TarEntry& member : members) {
@@ -195,12 +209,6 @@ bool linkDirectory(const LinkRequest& request, const fs::path& source,
     result.entry.version = version;
     result.entry.source = kSourceLink;
     result.entry.kind = kLinkDirectory;
-    // A linked directory is read in place, so its `.cp3/native` tree is not
-    // copied anywhere; expose the binding at the project root the compiler
-    // resolves from.
-    if (!installNativeBindingsFromDirectory(source, request.projectRoot, err)) {
-        return false;
-    }
     result.entry.resolved = source.generic_string();
     result.entry.target = source.generic_string();
     result.reusedCache = false;
@@ -214,6 +222,7 @@ bool checkArchiveUsable(const fs::path& archive, const std::string& name,
     Cp3pakManifest pak;
     std::vector<TarEntry> members;
     if (!readCp3pak(archive, pak, members, err)) return false;
+    if (pak.formatVersion == 4) return true;
     const TarEntry* packageJson = nullptr;
     for (const TarEntry& member : members) {
         if (member.name == "package.json") {
@@ -255,10 +264,15 @@ bool linkArtifact(const LinkRequest& request, const fs::path& source,
     const std::string integrity = "sha256:" + sha256Hex(bytes);
     const fs::path cacheDir = request.projectRoot / ".cp3" / "link" / linkName;
     std::error_code ec;
+    fs::path previousSource;
+    if (request.existing) {
+        previousSource = fs::path(request.existing->resolved);
+        if (!previousSource.is_absolute()) previousSource = request.projectRoot / previousSource;
+    }
     const bool sameSource =
         request.existing != nullptr && isLinkEntry(*request.existing) &&
         request.existing->kind == kLinkArtifact &&
-        request.existing->resolved == source.generic_string();
+        fs::equivalent(previousSource, source, ec) && !ec;
     const bool sameArtifact =
         sameSource && request.existing->integrity == integrity;
     const bool cacheExists = fs::is_directory(cacheDir, ec);
@@ -273,8 +287,11 @@ bool linkArtifact(const LinkRequest& request, const fs::path& source,
     Cp3pakManifest pak;
     std::vector<TarEntry> members;
     if (!readCp3pak(source, pak, members, err)) return false;
-    if (!installNativeMembers(members, request.projectRoot, err)) return false;
-    if (sameArtifact && cacheExists) {
+    fs::path target;
+    if (pak.formatVersion == 4) {
+        if (!stageScopedPackageLink(cacheDir / "graph", source, linkName, sameArtifact, target, err)) return false;
+        result.reusedCache = sameArtifact && cacheExists;
+    } else if (sameArtifact && cacheExists) {
         result.reusedCache = true;
     } else {
         if (!extractMembers(members, cacheDir, err)) return false;
@@ -287,7 +304,8 @@ bool linkArtifact(const LinkRequest& request, const fs::path& source,
     result.entry.source = kSourceLink;
     result.entry.kind = kLinkArtifact;
     result.entry.resolved = source.generic_string();
-    result.entry.target = artifactTarget(linkName);
+    result.entry.target = target.empty() ? artifactTarget(linkName) :
+        target.lexically_relative(request.projectRoot).generic_string();
     result.entry.integrity = integrity;
     return true;
 }
