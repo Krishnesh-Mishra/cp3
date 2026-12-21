@@ -11,6 +11,7 @@ Benchmark cases in the `stdlib` category. See `../README.md` and `../../README.m
 - [durable-checkpoint](./04-durable-checkpoint.mdx)
 - [env-injection](./05-env-injection.mdx)
 - [file-roundtrip](./06-file-roundtrip.mdx)
+- [json-file-startup](./21-json-file-startup.mdx)
 - [json-parse-large](./07-json-parse-large.mdx)
 - [json-roundtrip](./08-json-roundtrip.mdx)
 - [json-schema-validation](./09-json-schema-validation.mdx)

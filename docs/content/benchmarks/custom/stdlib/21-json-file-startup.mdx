@@ -1,0 +1,45 @@
+---
+title: "json-file-startup"
+description: "Each fresh process synchronously reads the shared 34-line sample.json into text, parses the full document, and prints the parsed value as compact JSON. The suite checks stdout..."
+---
+import { CaseResults } from "@/components/benchmark-case-results";
+
+Each fresh process synchronously reads the shared 34-line `sample.json` into text, parses the full document, and prints the parsed value as compact JSON. The suite checks stdout against the fixture serialized to compact JSON.
+
+The reported wall time runs from process launch to exit, including runtime initialization, the file read, parse, serialization, and stdout. Each sample launches a new process. The OS can cache the fixture between samples.
+
+C++ uses vendored Glaze (C++23), Rust uses serde_json, and Java uses Jackson. CP3 parses into typed records. The other implementations read into general-purpose JSON values using their standard JSON and filesystem APIs.
+
+```powershell
+python benchmarks/custom/runner/run_benchmark.py --only stdlib/json-file-startup --reps 15
+```
+
+See `benchmarks/custom/results.md` for the latest recorded run.
+
+## Results
+
+<CaseResults data={[{"lang":"rust","kind":"faster","x":2.19,"medianMs":14.12,"bestMs":12.65,"p95Ms":231,"cv":190.5,"rss":5,"binKiB":1006},{"lang":"go","kind":"faster","x":1.69,"medianMs":18.2,"bestMs":14.84,"p95Ms":20.48,"cv":189.6,"rss":6.8,"binKiB":2330},{"lang":"goose","kind":"faster","x":1.21,"medianMs":25.5,"bestMs":18.02,"p95Ms":102.3,"cv":202.6,"rss":5.1,"binKiB":107},{"lang":"cp3","kind":"baseline","x":null,"medianMs":30.85,"bestMs":24.45,"p95Ms":216.8,"cv":147.7,"rss":10.2,"binKiB":1730},{"lang":"cpp","kind":"slower","x":1.4,"medianMs":43.29,"bestMs":37.11,"p95Ms":49.51,"cv":55.3,"rss":5.1,"binKiB":206},{"lang":"python","kind":"slower","x":4.58,"medianMs":141.4,"bestMs":128.7,"p95Ms":165.1,"cv":9.3,"rss":13.3},{"lang":"js","kind":"slower","x":4.6,"medianMs":141.8,"bestMs":118.5,"p95Ms":152.8,"cv":8.9,"rss":54.9},{"lang":"dotnet","kind":"slower","x":6.57,"medianMs":202.6,"bestMs":168.4,"p95Ms":257.1,"cv":42.1,"rss":25,"binKiB":5},{"lang":"java","kind":"slower","x":20.47,"medianMs":631.4,"bestMs":561.1,"p95Ms":680.5,"cv":6.1,"rss":70.3,"binKiB":1}]} />
+
+_Updated 2026-12-21T21:27:43 by `python benchmarks/custom/runner/run_benchmark.py --only stdlib/json-file-startup --reps 15 --results build/json-file-startup-final`._
+
+```text
+  * json-file-startup  one synchronous file read, JSON parse and print | spawn -> exit wall time; 15 runs | median/best/p95 ms;..
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        14.12    12.65   231.0  190.5   2.19x faster      5.0     1006
+  go          18.20    14.84   20.48  189.6   1.69x faster      6.8     2330
+  goose       25.50    18.02   102.3  202.6   1.21x faster      5.1      107
+  cp3         30.85    24.45   216.8  147.7       baseline     10.2     1730
+  cpp         43.29    37.11   49.51   55.3   1.40x slower      5.1      206
+  python      141.4    128.7   165.1    9.3   4.58x slower     13.3        -
+  js          141.8    118.5   152.8    8.9   4.60x slower     54.9        -
+  dotnet      202.6    168.4   257.1   42.1   6.57x slower     25.0        5
+  java        631.4    561.1   680.5    6.1  20.47x slower     70.3        1
+    +  output verified: 9/9 match oracle '{"active":true,"contact":{"email":"ada@example.com","name":"Ada Lovelace","phone":"+44
+       20 7946 0958"},"id":48271,"items":{"names":["Notebook","Pencil","Eraser"],"quantities":[2,5,1],"tags":["paper","writing","o
+       ffice"]},"notes":"Deliver to the \\"front
+       desk\\".","priority":false,"shipping":{"city":"London","country":"GB","postalCode":"SW1A 1AA"},"total":93.5}'
+
+gate: BIG WARN (fix this): json-file-startup: cp3 31 ms is 2.19x rust (14 ms), tripwire 1.20x
+gate: BIG WARN (fix this): json-file-startup: cp3 31 ms is 1.69x go (18 ms), tripwire 1.00x
+```

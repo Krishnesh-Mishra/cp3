@@ -2717,6 +2717,33 @@ gate: BIG WARN (fix this): file-roundtrip: cp3 330 ms is 1.46x java (225 ms), tr
 ```
 <!-- test:file-roundtrip:end -->
 
+<!-- test:json-file-startup:start -->
+### json-file-startup
+_Updated 2026-12-21T21:27:43 by `python benchmarks/custom/runner/run_benchmark.py --only stdlib/json-file-startup --reps 15 --results build/json-file-startup-final`._
+
+```text
+  * json-file-startup  one synchronous file read, JSON parse and print | spawn -> exit wall time; 15 runs | median/best/p95 ms;..
+  lang    median ms  best ms  p95 ms    CV%         vs cp3  RSS MiB  bin KiB
+  --------------------------------------------------------------------------
+  rust        14.12    12.65   231.0  190.5   2.19x faster      5.0     1006
+  go          18.20    14.84   20.48  189.6   1.69x faster      6.8     2330
+  goose       25.50    18.02   102.3  202.6   1.21x faster      5.1      107
+  cp3         30.85    24.45   216.8  147.7       baseline     10.2     1730
+  cpp         43.29    37.11   49.51   55.3   1.40x slower      5.1      206
+  python      141.4    128.7   165.1    9.3   4.58x slower     13.3        -
+  js          141.8    118.5   152.8    8.9   4.60x slower     54.9        -
+  dotnet      202.6    168.4   257.1   42.1   6.57x slower     25.0        5
+  java        631.4    561.1   680.5    6.1  20.47x slower     70.3        1
+    +  output verified: 9/9 match oracle '{"active":true,"contact":{"email":"ada@example.com","name":"Ada Lovelace","phone":"+44
+       20 7946 0958"},"id":48271,"items":{"names":["Notebook","Pencil","Eraser"],"quantities":[2,5,1],"tags":["paper","writing","o
+       ffice"]},"notes":"Deliver to the \\"front
+       desk\\".","priority":false,"shipping":{"city":"London","country":"GB","postalCode":"SW1A 1AA"},"total":93.5}'
+
+gate: BIG WARN (fix this): json-file-startup: cp3 31 ms is 2.19x rust (14 ms), tripwire 1.20x
+gate: BIG WARN (fix this): json-file-startup: cp3 31 ms is 1.69x go (18 ms), tripwire 1.00x
+```
+<!-- test:json-file-startup:end -->
+
 <!-- test:json-parse-large:start -->
 ### json-parse-large
 _Updated 2026-12-13T16:33:54 by `python benchmarks/runner/run_benchmark.py --only sort-comparator,dp-algorithms,fannkuch-redux,avl-tree,bst-ops,parent-tree,binary-search-heap,tree-walk,records,spectral-norm,embedding-cosine-search,particles,nbody,sum-array,typed-array-sum,binary-serialization,json-parse-large,json-roundtrip,json-stream-incremental,json-schema-validation,regex-redux,regex-scan,fasta,tokenizer-bpe,base64-hex,string-builder,os-probe,path-join,buffer-copy,prompt-context-builder,subprocess-streaming,state-hibernate-resume,map-churn,small-map-churn,set-growth,ordered-map-churn,zero-copy-buffer-slice,hello-world,tool-dispatch,sieve,string-churn,array-sort,array-parallel-sort --reps 5 --hello-reps 15 --cp3c build/windows-release/bin/cp3c.exe --results C:\Users\KRISHN~1\AppData\Local\Temp\cp3-bench-all`._

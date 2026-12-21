@@ -12,4 +12,4 @@ description: "Custom benchmark cases grouped by category, with the latest record
 - [Memory](./memory/index.md) — 7 cases
 - [Native Install](./native-install/index.md) — 2 cases
 - [Network](./network/index.md) — 9 cases
-- [Standard library](./stdlib/index.md) — 20 cases
+- [Standard library](./stdlib/index.md) — 21 cases

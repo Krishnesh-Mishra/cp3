@@ -1,0 +1,57 @@
+import console from "std/console";
+import fs from "std/fs";
+import JSON from "std/json";
+
+interface Contact {
+  email: string;
+  name: string;
+  phone: string;
+}
+
+interface Items {
+  names: string[];
+  quantities: i64[];
+  tags: string[];
+}
+
+interface Shipping {
+  city: string;
+  country: string;
+  postalCode: string;
+}
+
+interface Order {
+  active: bool;
+  contact: Contact;
+  id: i64;
+  items: Items;
+  notes: string;
+  priority: bool;
+  shipping: Shipping;
+  total: f64;
+}
+
+const text = fs.readFileSync("sample.json");
+const value = JSON.parse<Order>(text);
+console.log(JSON.stringify({
+  active: value.active,
+  contact: {
+    email: value.contact.email,
+    name: value.contact.name,
+    phone: value.contact.phone,
+  },
+  id: value.id,
+  items: {
+    names: value.items.names,
+    quantities: value.items.quantities,
+    tags: value.items.tags,
+  },
+  notes: value.notes,
+  priority: value.priority,
+  shipping: {
+    city: value.shipping.city,
+    country: value.shipping.country,
+    postalCode: value.shipping.postalCode,
+  },
+  total: value.total,
+}));

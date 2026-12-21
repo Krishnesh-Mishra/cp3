@@ -1,0 +1,34 @@
+{
+  "active": true,
+  "contact": {
+    "email": "ada@example.com",
+    "name": "Ada Lovelace",
+    "phone": "+44 20 7946 0958"
+  },
+  "id": 48271,
+  "items": {
+    "names": [
+      "Notebook",
+      "Pencil",
+      "Eraser"
+    ],
+    "quantities": [
+      2,
+      5,
+      1
+    ],
+    "tags": [
+      "paper",
+      "writing",
+      "office"
+    ]
+  },
+  "notes": "Deliver to the \"front desk\".",
+  "priority": false,
+  "shipping": {
+    "city": "London",
+    "country": "GB",
+    "postalCode": "SW1A 1AA"
+  },
+  "total": 93.5
+}

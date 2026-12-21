@@ -1,0 +1,10 @@
+{
+  "name": "json-file-startup",
+  "version": "1.0.0",
+  "description": "cp3 json-file-startup benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3",
+  "build": {
+    "bundleNativeDlls": true
+  }
+}

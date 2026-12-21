@@ -1815,14 +1815,64 @@ def repeat_http_trials(reps: int, run_trial) -> list[dict]:
 # --------------------------------------------------------------------------
 # compute trials
 # --------------------------------------------------------------------------
+def jackson_classpath() -> str:
+    """Resolve the pinned Jackson jars, reusing a local Maven cache when available."""
+    version = "2.17.2"
+    artifacts = {
+        "jackson-annotations": "873a606e23507969f9bbbea939d5e19274a88775ea5a169ba7e2d795aa5156e1",
+        "jackson-core": "721a189241dab0525d9e858e5cb604d3ecc0ede081e2de77d6f34fa5779a5b46",
+        "jackson-databind": "c04993f33c0f845342653784f14f38373d005280e6359db5f808701cfae73c0c",
+    }
+    cache = DEPS / "java" / "jackson" / version
+    cache.mkdir(parents=True, exist_ok=True)
+    jars = []
+    for name, digest in artifacts.items():
+        filename = f"{name}-{version}.jar"
+        resource = f"com/fasterxml/jackson/core/{name}/{version}/{filename}"
+        local = Path.home() / ".m2" / "repository" / resource
+        cached = cache / filename
+        for candidate in (local, cached):
+            if candidate.is_file() and hashlib.sha256(candidate.read_bytes()).hexdigest() == digest:
+                jars.append(str(candidate))
+                break
+        else:
+            url = f"https://repo.maven.apache.org/maven2/{resource}"
+            with urllib.request.urlopen(url, timeout=30) as response:
+                content = response.read()
+            if hashlib.sha256(content).hexdigest() != digest:
+                raise ValueError(f"Jackson checksum mismatch for {filename}")
+            with tempfile.TemporaryDirectory(dir=cache) as directory:
+                temporary = Path(directory) / filename
+                temporary.write_bytes(content)
+                temporary.replace(cached)
+            jars.append(str(cached))
+    return os.pathsep.join(jars)
+
+
+def compute_rust_cargo_output(task: str) -> Path:
+    target_dir = BUILD / f"{task}-cargo"
+    target = rust_target()
+    profile_dir = target_dir / target if target else target_dir
+    return profile_dir / "release" / f"{task}{EXE}"
+
+
 def compute_build_spec(language: str, task: str) -> tuple[list[str], Path, Path] | None:
     """(build argv, output binary, source file), or None when there is no build step."""
     base = _find_task_dir(task) if _REGISTRY_OK else (CASES / task)
     if language == "cpp":
         output = BUILD / f"{task}-cpp{EXE}"
-        return (["g++", "-std=c++20", "-O3", "-o", str(output), str(base / "cpp" / "main.cpp")],
+        standard = "c++23" if task == "json-file-startup" else "c++20"
+        includes = (["-I", str(ROOT / "vendor/third_party/glaze/include")]
+                    if task == "json-file-startup" else [])
+        return (["g++", f"-std={standard}", "-O3", *includes, "-o", str(output), str(base / "cpp" / "main.cpp")],
                 output, base / "cpp" / "main.cpp")
     if language == "rust":
+        manifest = base / "rust" / "Cargo.toml"
+        if manifest.is_file():
+            output = compute_rust_cargo_output(task)
+            return (["cargo", "build", "--release", "--locked", "--manifest-path", str(manifest),
+                     "--target-dir", str(BUILD / f"{task}-cargo"), *rust_target_args()],
+                    output, base / "rust" / "main.rs")
         output = BUILD / f"{task}-rust{EXE}"
         return (
         ["rustc", "-C", "opt-level=3", *rust_target_args(),
@@ -1839,14 +1889,18 @@ def compute_build_spec(language: str, task: str) -> tuple[list[str], Path, Path]
         source = base / "java" / "Main.java"
         outdir = output.parent
         outdir.mkdir(parents=True, exist_ok=True)
-        return (["javac", "-d", str(outdir), str(source)], output, source)
+        classpath = ["-cp", jackson_classpath()] if task == "json-file-startup" else []
+        return (["javac", *classpath, "-d", str(outdir), str(source)], output, source)
     if language == "goose":
         output = BUILD / f"{task}-goose{EXE}"
         source = base / "goose" / "main.goose"
         return ([str(GOOSE_VENDORED), "build", "-o", str(output), str(source)], output, source)
     if language == "dotnet":
-        output = BUILD / f"{task}-dotnet" / "app.dll"
-        return None
+        project = base / "dotnet" / f"{task}.csproj"
+        outdir = BUILD / f"{task}-dotnet"
+        return (["dotnet", "publish", str(project), "-c", "Release",
+                 "--artifacts-path", str(outdir / "artifacts"), "-o", str(outdir)],
+                outdir / f"{task}.dll", base / "dotnet" / "Program.cs")
     return None
 
 
@@ -1855,6 +1909,8 @@ def compute_run_argv(language: str, task: str, extra: tuple[str, ...] = ()) -> l
     if language == "cpp":
         return [str(BUILD / f"{task}-cpp{EXE}"), *extra]
     if language == "rust":
+        if (base / "rust" / "Cargo.toml").is_file():
+            return [str(compute_rust_cargo_output(task)), *extra]
         return [str(BUILD / f"{task}-rust{EXE}"), *extra]
     if language == "go":
         return [str(BUILD / f"{task}-go{EXE}"), *extra]
@@ -1863,9 +1919,14 @@ def compute_run_argv(language: str, task: str, extra: tuple[str, ...] = ()) -> l
     if language == "python":
         return [sys.executable, str(base / "python" / "main.py"), *extra]
     if language == "java":
-        return ["java", "-cp", str(BUILD / f"{task}-java"), "Main", *extra]
+        classpath = str(BUILD / f"{task}-java")
+        if task == "json-file-startup":
+            classpath += os.pathsep + jackson_classpath()
+        return ["java", "-cp", classpath, "Main", *extra]
     if language == "goose":
         return [str(BUILD / f"{task}-goose{EXE}"), *extra]
+    if language == "dotnet":
+        return ["dotnet", str(BUILD / f"{task}-dotnet" / f"{task}.dll"), *extra]
     raise ValueError(language)
 
 
@@ -2075,10 +2136,14 @@ def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
         argv = [detail]
         row["binary_kb"] = stripped_size_kb(Path(detail))
     else:
-        build = compute_build_spec(language, task)
+        try:
+            build = compute_build_spec(language, task)
+        except (OSError, ValueError) as exc:
+            row["note"] = f"build setup failed: {exc}"
+            return row
         if build is not None:
             build_argv, output, source = build
-            if up_to_date(output, source):
+            if build_argv[0] not in ("cargo", "dotnet") and up_to_date(output, source):
                 row["note"] = "build: cached"
             else:
                 start = time.perf_counter()
@@ -2098,12 +2163,13 @@ def run_compute_trial(language: str, task: str, reps: int, cp3c: Path,
             row["note"] = f"run failed: {first_diagnostic(warmup.stderr or warmup.stdout)}"
             return row
 
+    run_dir = base if task == "json-file-startup" else None
     for sample in range(reps):
         child_env = None
         if task == "env-injection":
             child_env = os.environ.copy()
             child_env[ENV_INJECTION_VARIABLE] = ENV_INJECTION_VALUE
-        result, wall_ms, peak = run_measured(argv, timeout=900, env=child_env)
+        result, wall_ms, peak = run_measured(argv, cwd=run_dir, timeout=900, env=child_env)
         if result.returncode != 0:
             row["note"] = f"run failed: {first_diagnostic(result.stderr or result.stdout)}"
             row["runs_ms"].clear()
@@ -3146,6 +3212,8 @@ def _lang_ok(language: str, server: bool = False) -> bool:
 def _compute_header(name: str, expected, reps: int, churn_info=None) -> str:
     if name == "hello-world":
         return f"expected = {expected} | spawn -> exit wall time; {reps} runs"
+    if name == "json-file-startup":
+        return f"one synchronous file read, JSON parse and print | spawn -> exit wall time; {reps} runs"
     if name in ("dev-reload", "giant-repo-dev-reload"):
         return (f"expected = {expected} | one edit -> build -> rerun cycle; "
                 f"median/best/p95 across {reps} alternating edits")
@@ -3200,6 +3268,10 @@ def compute_case_main(config: dict) -> int:
             print(f"state:skip-lang:{language}", flush=True)
             omit_list.append({"language": language, "reason": "toolchain not available",
                               "kind": "skip"})
+            continue
+        if language == "rust" and (case_dir / "rust" / "Cargo.toml").is_file() and not have("cargo"):
+            print("state:omit-lang:rust:Cargo not available", flush=True)
+            omit_list.append({"language": "rust", "reason": "Cargo not available", "kind": "skip"})
             continue
         print(f"state:running-lang:{language}", flush=True)
         if is_devreload:

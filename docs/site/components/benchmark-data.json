@@ -41,9 +41,9 @@
   ]
  },
  "totals": {
-  "total": 162,
-  "withResults": 154,
-  "counted": 150,
+  "total": 163,
+  "withResults": 155,
+  "counted": 151,
   "firstCount": 30,
   "medianRank": 4,
   "medianDeficit": 1.69,
@@ -51,7 +51,7 @@
    30,
    13,
    25,
-   82
+   83
   ],
   "strongest": [
    {
@@ -120,35 +120,35 @@
   "coverage": [
    {
     "lang": "cp3",
-    "count": 150
+    "count": 151
    },
    {
     "lang": "js",
-    "count": 150
+    "count": 151
    },
    {
     "lang": "go",
-    "count": 148
+    "count": 149
    },
    {
     "lang": "python",
-    "count": 143
+    "count": 144
    },
    {
     "lang": "cpp",
-    "count": 138
+    "count": 139
    },
    {
     "lang": "java",
-    "count": 129
+    "count": 130
    },
    {
     "lang": "rust",
-    "count": 113
+    "count": 114
    },
    {
     "lang": "goose",
-    "count": 69
+    "count": 70
    },
    {
     "lang": "js-express",
@@ -168,29 +168,29 @@
    },
    {
     "lang": "dotnet",
-    "count": 2
+    "count": 3
    },
    {
     "lang": "js-fastify",
     "count": 1
    }
   ],
-  "ramCounted": 146,
+  "ramCounted": 147,
   "lowestRssCount": 13,
   "medianCp3Rss": 11.04,
-  "medianRssRatio": 1.8,
+  "medianRssRatio": 1.81,
   "medianRssByLang": [
    {
     "lang": "cpp",
-    "medianRss": 5.9
+    "medianRss": 5.85
    },
    {
     "lang": "rust",
-    "medianRss": 6.5
+    "medianRss": 6.45
    },
    {
     "lang": "goose",
-    "medianRss": 6.9
+    "medianRss": 6.7
    },
    {
     "lang": "cp3",
@@ -198,7 +198,7 @@
    },
    {
     "lang": "go",
-    "medianRss": 11.6
+    "medianRss": 11.5
    },
    {
     "lang": "rust-axum",
@@ -210,7 +210,7 @@
    },
    {
     "lang": "python",
-    "medianRss": 17.75
+    "medianRss": 17.4
    }
   ],
   "lowestRss": [
@@ -677,6 +677,16 @@
     "cp3Rss": 52.3,
     "minOtherRss": 18.6,
     "rssRatio": 2.81
+   },
+   {
+    "name": "json-file-startup",
+    "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+    "category": "stdlib",
+    "margin": null,
+    "deficit": 2.18,
+    "cp3Rss": 10.2,
+    "minOtherRss": 5,
+    "rssRatio": 2.04
    },
    {
     "name": "typed-array-sum",
@@ -1782,9 +1792,9 @@
  },
  "reports": {
   "home": {
-   "total": 162,
-   "withResults": 154,
-   "counted": 150,
+   "total": 163,
+   "withResults": 155,
+   "counted": 151,
    "firstCount": 30,
    "medianRank": 4,
    "medianDeficit": 1.69,
@@ -1792,7 +1802,7 @@
     30,
     13,
     25,
-    82
+    83
    ],
    "strongest": [
     {
@@ -1861,35 +1871,35 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 150
+     "count": 151
     },
     {
      "lang": "js",
-     "count": 150
+     "count": 151
     },
     {
      "lang": "go",
-     "count": 148
+     "count": 149
     },
     {
      "lang": "python",
-     "count": 143
+     "count": 144
     },
     {
      "lang": "cpp",
-     "count": 138
+     "count": 139
     },
     {
      "lang": "java",
-     "count": 129
+     "count": 130
     },
     {
      "lang": "rust",
-     "count": 113
+     "count": 114
     },
     {
      "lang": "goose",
-     "count": 69
+     "count": 70
     },
     {
      "lang": "js-express",
@@ -1909,29 +1919,29 @@
     },
     {
      "lang": "dotnet",
-     "count": 2
+     "count": 3
     },
     {
      "lang": "js-fastify",
      "count": 1
     }
    ],
-   "ramCounted": 146,
+   "ramCounted": 147,
    "lowestRssCount": 13,
    "medianCp3Rss": 11.04,
-   "medianRssRatio": 1.8,
+   "medianRssRatio": 1.81,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 5.9
+     "medianRss": 5.85
     },
     {
      "lang": "rust",
-     "medianRss": 6.5
+     "medianRss": 6.45
     },
     {
      "lang": "goose",
-     "medianRss": 6.9
+     "medianRss": 6.7
     },
     {
      "lang": "cp3",
@@ -1939,7 +1949,7 @@
     },
     {
      "lang": "go",
-     "medianRss": 11.6
+     "medianRss": 11.5
     },
     {
      "lang": "rust-axum",
@@ -1951,7 +1961,7 @@
     },
     {
      "lang": "python",
-     "medianRss": 17.75
+     "medianRss": 17.4
     }
    ],
    "lowestRss": [
@@ -2418,6 +2428,16 @@
      "cp3Rss": 52.3,
      "minOtherRss": 18.6,
      "rssRatio": 2.81
+    },
+    {
+     "name": "json-file-startup",
+     "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.18,
+     "cp3Rss": 10.2,
+     "minOtherRss": 5,
+     "rssRatio": 2.04
     },
     {
      "name": "typed-array-sum",
@@ -4218,9 +4238,9 @@
    ]
   },
   "memory": {
-   "total": 146,
-   "withResults": 146,
-   "counted": 146,
+   "total": 147,
+   "withResults": 147,
+   "counted": 147,
    "firstCount": 13,
    "medianRank": 4,
    "medianDeficit": 1.88,
@@ -4228,7 +4248,7 @@
     13,
     13,
     35,
-    85
+    86
    ],
    "strongest": [
     {
@@ -4297,35 +4317,39 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 146
+     "count": 147
     },
     {
      "lang": "js",
-     "count": 145
+     "count": 146
     },
     {
      "lang": "go",
-     "count": 143
+     "count": 144
     },
     {
      "lang": "python",
-     "count": 141
+     "count": 142
     },
     {
      "lang": "cpp",
-     "count": 133
+     "count": 134
     },
     {
      "lang": "java",
-     "count": 124
+     "count": 125
     },
     {
      "lang": "rust",
-     "count": 108
+     "count": 109
     },
     {
      "lang": "goose",
-     "count": 68
+     "count": 69
+    },
+    {
+     "lang": "dotnet",
+     "count": 3
     },
     {
      "lang": "js-express",
@@ -4340,10 +4364,6 @@
      "count": 2
     },
     {
-     "lang": "dotnet",
-     "count": 2
-    },
-    {
      "lang": "go-gin",
      "count": 2
     },
@@ -4352,22 +4372,22 @@
      "count": 1
     }
    ],
-   "ramCounted": 146,
+   "ramCounted": 147,
    "lowestRssCount": 13,
    "medianCp3Rss": 11.04,
-   "medianRssRatio": 1.8,
+   "medianRssRatio": 1.81,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 5.9
+     "medianRss": 5.85
     },
     {
      "lang": "rust",
-     "medianRss": 6.6
+     "medianRss": 6.5
     },
     {
      "lang": "goose",
-     "medianRss": 6.9
+     "medianRss": 6.7
     },
     {
      "lang": "cp3",
@@ -4375,7 +4395,7 @@
     },
     {
      "lang": "go",
-     "medianRss": 11.5
+     "medianRss": 11.45
     },
     {
      "lang": "rust-axum",
@@ -4383,11 +4403,11 @@
     },
     {
      "lang": "python",
-     "medianRss": 17.4
+     "medianRss": 17.35
     },
     {
      "lang": "java",
-     "medianRss": 52.25
+     "medianRss": 52.4
     }
    ],
    "lowestRss": [
@@ -5004,6 +5024,16 @@
      "cp3Rss": 12.13,
      "minOtherRss": 5.92,
      "rssRatio": 2.05
+    },
+    {
+     "name": "json-file-startup",
+     "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.04,
+     "cp3Rss": 10.2,
+     "minOtherRss": 5,
+     "rssRatio": 2.04
     },
     {
      "name": "set-growth",
@@ -5918,9 +5948,9 @@
    ]
   },
   "customHome": {
-   "total": 136,
-   "withResults": 128,
-   "counted": 125,
+   "total": 137,
+   "withResults": 129,
+   "counted": 126,
    "firstCount": 28,
    "medianRank": 4,
    "medianDeficit": 1.65,
@@ -5928,7 +5958,7 @@
     28,
     12,
     21,
-    64
+    65
    ],
    "strongest": [
     {
@@ -5997,61 +6027,61 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 125
+     "count": 126
     },
     {
      "lang": "js",
-     "count": 125
+     "count": 126
     },
     {
      "lang": "go",
-     "count": 124
+     "count": 125
     },
     {
      "lang": "java",
-     "count": 124
+     "count": 125
     },
     {
      "lang": "python",
-     "count": 124
+     "count": 125
     },
     {
      "lang": "cpp",
-     "count": 113
+     "count": 114
     },
     {
      "lang": "rust",
-     "count": 108
+     "count": 109
     },
     {
      "lang": "goose",
-     "count": 69
+     "count": 70
     },
     {
      "lang": "dotnet",
-     "count": 2
+     "count": 3
     },
     {
      "lang": "js-fastify",
      "count": 1
     }
    ],
-   "ramCounted": 124,
+   "ramCounted": 125,
    "lowestRssCount": 13,
    "medianCp3Rss": 10.2,
-   "medianRssRatio": 1.58,
+   "medianRssRatio": 1.59,
    "medianRssByLang": [
     {
      "lang": "cpp",
      "medianRss": 6.2
     },
     {
-     "lang": "rust",
-     "medianRss": 6.75
+     "lang": "goose",
+     "medianRss": 6.7
     },
     {
-     "lang": "goose",
-     "medianRss": 6.9
+     "lang": "rust",
+     "medianRss": 6.7
     },
     {
      "lang": "cp3",
@@ -6059,15 +6089,15 @@
     },
     {
      "lang": "go",
-     "medianRss": 12.05
+     "medianRss": 12
     },
     {
      "lang": "python",
-     "medianRss": 20.2
+     "medianRss": 20.1
     },
     {
      "lang": "java",
-     "medianRss": 52.1
+     "medianRss": 52.25
     },
     {
      "lang": "js",
@@ -6398,6 +6428,16 @@
      "cp3Rss": 52.3,
      "minOtherRss": 18.6,
      "rssRatio": 2.81
+    },
+    {
+     "name": "json-file-startup",
+     "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.18,
+     "cp3Rss": 10.2,
+     "minOtherRss": 5,
+     "rssRatio": 2.04
     },
     {
      "name": "typed-array-sum",
@@ -9381,9 +9421,9 @@
    ]
   },
   "customStandardLibrary": {
-   "total": 29,
-   "withResults": 27,
-   "counted": 26,
+   "total": 30,
+   "withResults": 28,
+   "counted": 27,
    "firstCount": 9,
    "medianRank": 3,
    "medianDeficit": 1.69,
@@ -9391,7 +9431,7 @@
     9,
     3,
     4,
-    10
+    11
    ],
    "strongest": [
     {
@@ -9460,81 +9500,81 @@
    "coverage": [
     {
      "lang": "go",
-     "count": 27
+     "count": 28
     },
     {
      "lang": "cp3",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "js",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "python",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "java",
-     "count": 25
+     "count": 26
     },
     {
      "lang": "cpp",
-     "count": 24
+     "count": 25
     },
     {
      "lang": "rust",
-     "count": 21
+     "count": 22
     },
     {
      "lang": "goose",
-     "count": 10
+     "count": 11
     },
     {
      "lang": "dotnet",
-     "count": 2
+     "count": 3
     },
     {
      "lang": "js-fastify",
      "count": 1
     }
    ],
-   "ramCounted": 25,
+   "ramCounted": 26,
    "lowestRssCount": 3,
-   "medianCp3Rss": 9.6,
-   "medianRssRatio": 1.89,
+   "medianCp3Rss": 9.9,
+   "medianRssRatio": 1.92,
    "medianRssByLang": [
     {
      "lang": "goose",
-     "medianRss": 5
+     "medianRss": 5.05
     },
     {
      "lang": "cpp",
-     "medianRss": 5.9
+     "medianRss": 5.7
     },
     {
      "lang": "rust",
-     "medianRss": 6.7
+     "medianRss": 6.5
     },
     {
      "lang": "cp3",
-     "medianRss": 9.6
+     "medianRss": 9.9
     },
     {
      "lang": "python",
-     "medianRss": 14.3
+     "medianRss": 14.25
     },
     {
      "lang": "go",
-     "medianRss": 15.1
+     "medianRss": 14.85
     },
     {
      "lang": "js",
-     "medianRss": 54.3
+     "medianRss": 54.6
     },
     {
      "lang": "java",
-     "medianRss": 103.25
+     "medianRss": 76.8
     }
    ],
    "lowestRss": [
@@ -9661,6 +9701,16 @@
      "cp3Rss": null,
      "minOtherRss": null,
      "rssRatio": null
+    },
+    {
+     "name": "json-file-startup",
+     "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.18,
+     "cp3Rss": 10.2,
+     "minOtherRss": 5,
+     "rssRatio": 2.04
     },
     {
      "name": "binary-serialization",
@@ -13958,17 +14008,17 @@
    ]
   },
   "stdlib": {
-   "total": 20,
-   "withResults": 20,
-   "counted": 20,
+   "total": 21,
+   "withResults": 21,
+   "counted": 21,
    "firstCount": 7,
-   "medianRank": 2.5,
+   "medianRank": 3,
    "medianDeficit": 1.69,
    "rankDist": [
     7,
     3,
     2,
-    8
+    9
    ],
    "strongest": [
     {
@@ -14037,73 +14087,77 @@
    "coverage": [
     {
      "lang": "cp3",
-     "count": 20
+     "count": 21
     },
     {
      "lang": "go",
-     "count": 20
+     "count": 21
     },
     {
      "lang": "js",
-     "count": 20
+     "count": 21
     },
     {
      "lang": "python",
-     "count": 20
+     "count": 21
     },
     {
      "lang": "java",
-     "count": 19
+     "count": 20
     },
     {
      "lang": "cpp",
-     "count": 17
+     "count": 18
     },
     {
      "lang": "rust",
-     "count": 15
+     "count": 16
     },
     {
      "lang": "goose",
-     "count": 10
+     "count": 11
+    },
+    {
+     "lang": "dotnet",
+     "count": 1
     }
    ],
-   "ramCounted": 19,
+   "ramCounted": 20,
    "lowestRssCount": 2,
-   "medianCp3Rss": 8,
-   "medianRssRatio": 1.89,
+   "medianCp3Rss": 8.45,
+   "medianRssRatio": 1.92,
    "medianRssByLang": [
     {
      "lang": "cpp",
-     "medianRss": 4.85
-    },
-    {
-     "lang": "goose",
-     "medianRss": 5
+     "medianRss": 4.9
     },
     {
      "lang": "rust",
-     "medianRss": 5.1
+     "medianRss": 5
+    },
+    {
+     "lang": "goose",
+     "medianRss": 5.05
     },
     {
      "lang": "cp3",
-     "medianRss": 8
+     "medianRss": 8.45
     },
     {
      "lang": "go",
-     "medianRss": 12.6
+     "medianRss": 12.4
     },
     {
      "lang": "python",
-     "medianRss": 13.4
+     "medianRss": 13.35
     },
     {
      "lang": "js",
-     "medianRss": 44.7
+     "medianRss": 45.3
     },
     {
      "lang": "java",
-     "medianRss": 57.95
+     "medianRss": 60.8
     }
    ],
    "lowestRss": [
@@ -14200,6 +14254,16 @@
      "cp3Rss": null,
      "minOtherRss": null,
      "rssRatio": null
+    },
+    {
+     "name": "json-file-startup",
+     "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.18,
+     "cp3Rss": 10.2,
+     "minOtherRss": 5,
+     "rssRatio": 2.04
     },
     {
      "name": "binary-serialization",
@@ -15092,9 +15156,9 @@
    ]
   },
   "standardLibrary": {
-   "total": 29,
-   "withResults": 27,
-   "counted": 26,
+   "total": 30,
+   "withResults": 28,
+   "counted": 27,
    "firstCount": 9,
    "medianRank": 3,
    "medianDeficit": 1.69,
@@ -15102,7 +15166,7 @@
     9,
     3,
     4,
-    10
+    11
    ],
    "strongest": [
     {
@@ -15171,81 +15235,81 @@
    "coverage": [
     {
      "lang": "go",
-     "count": 27
+     "count": 28
     },
     {
      "lang": "cp3",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "js",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "python",
-     "count": 26
+     "count": 27
     },
     {
      "lang": "java",
-     "count": 25
+     "count": 26
     },
     {
      "lang": "cpp",
-     "count": 24
+     "count": 25
     },
     {
      "lang": "rust",
-     "count": 21
+     "count": 22
     },
     {
      "lang": "goose",
-     "count": 10
+     "count": 11
     },
     {
      "lang": "dotnet",
-     "count": 2
+     "count": 3
     },
     {
      "lang": "js-fastify",
      "count": 1
     }
    ],
-   "ramCounted": 25,
+   "ramCounted": 26,
    "lowestRssCount": 3,
-   "medianCp3Rss": 9.6,
-   "medianRssRatio": 1.89,
+   "medianCp3Rss": 9.9,
+   "medianRssRatio": 1.92,
    "medianRssByLang": [
     {
      "lang": "goose",
-     "medianRss": 5
+     "medianRss": 5.05
     },
     {
      "lang": "cpp",
-     "medianRss": 5.9
+     "medianRss": 5.7
     },
     {
      "lang": "rust",
-     "medianRss": 6.7
+     "medianRss": 6.5
     },
     {
      "lang": "cp3",
-     "medianRss": 9.6
+     "medianRss": 9.9
     },
     {
      "lang": "python",
-     "medianRss": 14.3
+     "medianRss": 14.25
     },
     {
      "lang": "go",
-     "medianRss": 15.1
+     "medianRss": 14.85
     },
     {
      "lang": "js",
-     "medianRss": 54.3
+     "medianRss": 54.6
     },
     {
      "lang": "java",
-     "medianRss": 103.25
+     "medianRss": 76.8
     }
    ],
    "lowestRss": [
@@ -15372,6 +15436,16 @@
      "cp3Rss": null,
      "minOtherRss": null,
      "rssRatio": null
+    },
+    {
+     "name": "json-file-startup",
+     "url": "/benchmarks/custom/stdlib/21-json-file-startup/",
+     "category": "stdlib",
+     "margin": null,
+     "deficit": 2.18,
+     "cp3Rss": 10.2,
+     "minOtherRss": 5,
+     "rssRatio": 2.04
     },
     {
      "name": "binary-serialization",

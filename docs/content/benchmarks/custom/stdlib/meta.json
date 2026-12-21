@@ -9,6 +9,7 @@
     "04-durable-checkpoint.mdx",
     "05-env-injection.mdx",
     "06-file-roundtrip.mdx",
+    "21-json-file-startup.mdx",
     "07-json-parse-large.mdx",
     "08-json-roundtrip.mdx",
     "09-json-schema-validation.mdx",

@@ -1,0 +1,11 @@
+[package]
+name = "json-file-startup"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+serde_json = "1.0.157"
+
+[[bin]]
+name = "json-file-startup"
+path = "main.rs"
