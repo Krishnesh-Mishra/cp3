@@ -1,2 +1,0 @@
-import process from "std/process";
-process.exit(7);
