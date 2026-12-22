@@ -273,8 +273,9 @@ def run_tests(args) -> int:
         cmd.append("--json")
     if getattr(args, "progress", False):
         cmd.append("--progress")
-    if args.no_bench:
-        cmd.append("--no-bench")
+    # NOTE: run_tests.py no longer runs benchmarks, so there is no
+    # --no-bench flag to forward (args.no_bench is accepted for
+    # compatibility and intentionally not passed on).
     if args.platform == "linux":
         prefix = _wsl_prefix()
         if not prefix:
@@ -289,7 +290,6 @@ def run_tests(args) -> int:
                      + (" --jobs " + args.jobs if args.jobs else "")
                      + (" --timeout " + args.timeout if args.timeout else "")
                      + (" --json" if args.json else "")
-                     + (" --no-bench" if args.no_bench else "")
                      + (" --progress" if getattr(args, "progress", False) else "")]
         print("  $ wsl bash -lc \"cd " + repo + " && python3 tests/runner/run_tests.py ...\"")
         return subprocess.run([prefix] + linux_cmd, cwd=str(ROOT)).returncode
@@ -458,7 +458,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--filter", default=None,
                         help="only test cases whose path contains this substring")
     parser.add_argument("--cases", default=None,
-                        help="root directory of test cases (default: tests/cases)")
+                        help="root directory of test cases (default: tests/areas/{executions,errors}/cases via tests/runner/run_tests.py)")
     parser.add_argument("--jobs", default=None,
                         help="parallel jobs for the test corpus (default: one per logical CPU)")
     parser.add_argument("--timeout", default=None,
@@ -466,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true",
                         help="emit machine-readable test output")
     parser.add_argument("--no-bench", action="store_true",
-                        help="skip the benchmark pass that follows the corpus pass")
+                        help="(compatibility no-op: the corpus runner no longer runs benchmarks)")
     parser.add_argument("--progress", action="store_true",
                         help="force the live one-line test progress bar (default: on when stdout is a terminal)")
     parser.add_argument("--only", default=None,

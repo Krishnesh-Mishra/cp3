@@ -60,7 +60,7 @@ __pycache__/
 /tests/**/.tmp/
 
 # ---- per-case compiler builds from running tests ----
-tests/cases/**/.cp3/
+tests/areas/**/.cp3/
 
 # ---- vendored static libraries (D70: pinned builds shipped with cp3c) ----
 # Must stay after the *.a / *.lib rules above (last match wins).
@@ -78,6 +78,3 @@ docs/site/next-env.d.ts
 # ---- local scratch (build/corpus logs, probe fixtures; never committed) ----
 .log/
 
-# ---- network_config_full_options server fixture output dirs ----
-tests/cases/v0-3-2/network/config/network_config_full_options/public/
-tests/cases/v0-3-2/network/config/network_config_full_options/views/
