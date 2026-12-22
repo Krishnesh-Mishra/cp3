@@ -34,8 +34,12 @@ against each original fixture.
 | `string-apis` | `string` / seven named method sections |
 | `stdlib/console_1_console_1` | `stdlib/console` / message, formatting, structured output, and terminal checks |
 | `stdlib/console_user_console_user_binding_console_user_binding` | `stdlib/console/shadowed-console` / user-defined console binding |
-| `stdlib/console_event_console_event_unknown_error_console_event_unknown_error` | `stdlib/console/unknown-event` |
-| `stdlib/console_on_console_on_computed_event_error_console_on_computed_event_error` | `stdlib/console/computed-event-name` |
+| `stdlib/console_event_console_event_unknown_error_console_event_unknown_error` | `errors/stdlib/console/unknown-event` |
+| `stdlib/console_on_console_on_computed_event_error_console_on_computed_event_error` | `errors/stdlib/console/computed-event-name` |
+| `arrays-strings/binary-search-rejects-unsorted-array` | `array/binary-search-rejects-unsorted-array` (independent: nonzero exit) |
+| `arrays-strings/iteration-and-missing-values` | `array/iteration-and-missing-values` (independent: unawaited `for await` ordering) |
+| `arrays-strings/string-index-out-of-range` | `string/string-index-out-of-range` (independent: nonzero exit) |
+| `arrays-strings/compile-checks/string-byte-index-compiles` | `string/compile-checks/string-byte-index-compiles` |
 | `perf-map/fallback_1_fallback_1` | `perf-map/map-updates` / missing-key fallback |
 | `perf-map/fused_1_fused_1` | `perf-map/map-updates` / fused updates |
 | `perf-map/negative_1_negative_1` | `perf-map/map-updates` / signed-zero keys |
