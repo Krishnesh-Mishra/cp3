@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "parallel.for.ranges-and-captures\n11,21,31\n0,1,2,3\n0,1,4,9\n0\n2,4,6,8,10\n10,20,30,40\n1,1,1,0\nparallel.reduce.value-accumulators\n45\n5050\n-10\n24\n4\n7\n3\n10\n0\n1\nparallel.run.results-and-captures\n12\n5\n11,12\nac\ntrue,false,2\n3\n36\n33\nparallel.imported-operations\n45\n6\n1,1,1,0\n",
+  "exitCode": 0
+}

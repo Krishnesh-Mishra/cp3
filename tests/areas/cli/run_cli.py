@@ -20,6 +20,10 @@ if __name__ == "__main__":
     watch = cases / "development/run_watch.py"
     sys.exit(run_checks({
         "commands": cases / "commands/cli_tests.py",
+        "run-command": (
+            HERE.parents[1] / "runner/run_tests.py", "--cases", cases / "run-command",
+            "--no-package-tests",
+        ),
         "debugger": cases / "debugger/dap_check.py",
         "development": cases / "development/v0.2.5/runner.py",
         "development-watch": (watch, "--run") if args.run_watch else watch,

@@ -1,0 +1,3 @@
+import { checkProgramExecution } from "./methods/program-execution";
+
+checkProgramExecution();
