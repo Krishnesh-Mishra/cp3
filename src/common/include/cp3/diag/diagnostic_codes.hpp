@@ -4,7 +4,7 @@
 // FROZEN INTERFACE (Beta One). See ARCHITECTURE.md.
 //
 // Every diagnostic carries a stable "CP3xxx" code so tests can assert on it
-// (see tests/cases/README.md). Codes are grouped by owning stage; new codes
+// (see tests/README.md). Codes are grouped by owning stage; new codes
 // are appended inside their existing range and never renumbered.
 //
 //   3100-3199  lexical        (lexer)

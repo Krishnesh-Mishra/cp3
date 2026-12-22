@@ -196,7 +196,7 @@ and gives them relative search paths so the installation can move.
 
 After writing the tarball, `package.sh` extracts that exact archive and
 runs Hello World from the extracted install (`cp3 doctor`, then
-`tests/cases/packaging/verify_bundled_toolchain.py`: toolchain selection,
+`tests/areas/cli/cases/distribution/verify_bundled_toolchain.py`: toolchain selection,
 `run`, `build --release`, executing the built program, and
 `native-install`, with a restricted `PATH` and isolated toolchain
 settings). If the tarball smoke fails, the archive and checksums are
@@ -205,7 +205,7 @@ skip it. The same script can be run manually against any staged or
 extracted tree:
 
 ```sh
-python3 tests/cases/packaging/verify_bundled_toolchain.py <stage>/cp3
+python3 tests/areas/cli/cases/distribution/verify_bundled_toolchain.py <stage>/cp3
 ```
 
 ## Linux third-party caveat

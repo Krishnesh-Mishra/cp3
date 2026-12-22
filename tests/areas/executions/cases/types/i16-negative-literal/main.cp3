@@ -1,3 +1,0 @@
-import console from "std/console";
-let x: i16 = -300;
-console.log(`${x}`);

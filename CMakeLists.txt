@@ -103,7 +103,6 @@ if(Python3_Interpreter_FOUND)
     add_custom_target(cp3c-tests
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/runner/run_tests.py"
                 --cp3c "$<TARGET_FILE:cp3c>"
-                --cases "${CMAKE_CURRENT_SOURCE_DIR}/tests/cases"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         USES_TERMINAL
         COMMENT "Running cp3c test harness"

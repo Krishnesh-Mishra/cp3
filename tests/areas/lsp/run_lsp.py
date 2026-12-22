@@ -9,14 +9,14 @@ from area_checks import run_checks
 
 if __name__ == "__main__":
     sys.exit(run_checks({
-        "intelligence": HERE / "cases/intel_check.py",
-        "defect-regressions": HERE / "cases/defects_check.py",
-        "completion-visibility": HERE / "cases/completion_visibility_check.py",
-        "cross-module": HERE / "cases/cross_module_check.py",
-        "generic-intelligence": HERE / "cases/generic_intel_check.py",
-        "same-file-definition": HERE / "cases/goto_same_file_check.py",
-        "hierarchy-parser": HERE / "cases/hierarchy_parser_check.py",
-        "native-hover": HERE / "cases/native_hover_check.py",
-        "type-position-references": HERE / "cases/refs_type_positions_check.py",
-        "rename": HERE / "cases/rename_check.py",
+        "intelligence": HERE / "cases/intelligence.py",
+        "defect-regressions": HERE / "cases/language/regressions.py",
+        "completion-visibility": HERE / "cases/completion/visibility.py",
+        "cross-module": HERE / "cases/navigation/cross_module.py",
+        "generic-intelligence": HERE / "cases/language/generics.py",
+        "same-file-definition": HERE / "cases/navigation/same_file.py",
+        "hierarchy-parser": HERE / "cases/language/hierarchy.py",
+        "native-hover": HERE / "cases/language/native_hover.py",
+        "type-position-references": HERE / "cases/navigation/type_references.py",
+        "rename": HERE / "cases/navigation/rename.py",
     }))

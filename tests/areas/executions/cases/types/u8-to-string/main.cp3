@@ -1,3 +1,0 @@
-import console from "std/console";
-let u8v: u8 = 200;
-console.log(u8v.toString());

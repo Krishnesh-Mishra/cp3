@@ -14,6 +14,10 @@ entry point calls the checks in a fixed order, and `output.json` records the
 expected stdout and exit code. Keep independent fixtures for checks that
 depend on diagnostics, process exit, a fresh process, or different build options.
 
+Each feature has its own minimal package manifest. This keeps shared compiler
+artifacts scoped to the feature and lets the runner execute different features
+in parallel. Fixtures with their own package manifests keep those settings.
+
 Use kebab-case paths that describe the feature or behavior and descriptive
 lower camel case names for CP3 functions. Keep existing expectation output
 when migrating a case. If a shared project adds labels, compare its results
@@ -35,3 +39,8 @@ against each original fixture.
 | `perf-map/fallback_1_fallback_1` | `perf-map/map-updates` / missing-key fallback |
 | `perf-map/fused_1_fused_1` | `perf-map/map-updates` / fused updates |
 | `perf-map/negative_1_negative_1` | `perf-map/map-updates` / signed-zero keys |
+| `arrays-strings/string-methods` | `string` / character access, comparisons, padding, templates, and trimming |
+| `arrays-strings/string-for-of-snapshot` | `string` / iteration |
+| `types` checked numeric fixtures | `types/checked-numeric-operations` / one labeled output block per old fixture |
+| `data` Buffer construction and view fixtures | `data/buffer-views` |
+| `stdlib/parse/parse-integers` and `parse-floating-point` | `stdlib/parse/numeric-parsing` |

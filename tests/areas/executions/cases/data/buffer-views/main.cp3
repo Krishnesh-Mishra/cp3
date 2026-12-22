@@ -1,0 +1,11 @@
+import { checkArrayBufferCopy } from "./methods/array-buffer.cp3";
+import { checkByteViews } from "./methods/byte-views.cp3";
+import { checkDataViewRange } from "./methods/data-view.cp3";
+import { checkFloat64ViewCopy } from "./methods/float64-view.cp3";
+import { checkBase64SliceBoundaries } from "./methods/base64-slices.cp3";
+
+checkArrayBufferCopy();
+checkByteViews();
+checkDataViewRange();
+checkFloat64ViewCopy();
+checkBase64SliceBoundaries();

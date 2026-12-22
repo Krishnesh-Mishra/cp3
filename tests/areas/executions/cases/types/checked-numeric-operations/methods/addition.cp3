@@ -1,0 +1,60 @@
+import console from "std/console";
+
+export function checkAddition(): undefined {
+    console.log("i8-addition");
+    {
+        let a: i8 = 100;
+        let b: i8 = 20;
+        console.log(`${a + b}`);
+    }
+    console.log("i16-addition");
+    {
+        let a: i16 = 300;
+        let b: i16 = 200;
+        console.log(`${a + b}`);
+    }
+    console.log("i32-addition");
+    {
+        let a: i32 = 1000;
+        let b: i32 = 2000;
+        console.log(`${a + b}`);
+    }
+    console.log("i64-addition");
+    {
+        let a: i64 = 100;
+        let b: i64 = 200;
+        console.log(`${a + b}`);
+    }
+    console.log("u8-addition");
+    {
+        let a: u8 = 100;
+        let b: u8 = 50;
+        console.log(`${a + b}`);
+    }
+    console.log("u16-addition");
+    {
+        let a: u16 = 400;
+        let b: u16 = 300;
+        console.log(`${a + b}`);
+    }
+    console.log("u32-addition");
+    {
+        let a: u32 = 5000;
+        let b: u32 = 6000;
+        console.log(`${a + b}`);
+    }
+    console.log("u64-addition");
+    {
+        let a: u64 = 8000;
+        let b: u64 = 9000;
+        console.log(`${a + b}`);
+    }
+    console.log("integer-and-float-addition");
+    {
+        let a: i64 = 6;
+        let b: i64 = 7;
+        let i: i64 = a + b;
+        let n: f64 = 6 + 7;
+        console.log(`${i} ${n}`);
+    }
+}

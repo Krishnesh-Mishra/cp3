@@ -10,7 +10,7 @@ import sys
 
 import benchlib as bl
 
-sys.path.insert(0, str(bl.ROOT / "tests/native-install-cases"))
+sys.path.insert(0, str(bl.ROOT / "tests/areas/native-install"))
 from measure_headers import HEADERS, public_functions
 
 

@@ -10,18 +10,12 @@ tests/
     run_tests.py
     area_checks.py
   areas/
-    executions/     Successful programs and runtime regressions
+    executions/     Compile checks, runnable projects, process and versioned regressions
     errors/         Expected compiler diagnostics
-    process/        Isolated process behavior
     lsp/            Language-server integration
-    dap/            Debugger integration
-    cli/            CLI and package workflows
+    cli/            Commands, debugger, package, distribution and dev-watch scenarios
     native-install/ Native SDK fixtures
     network/        Independent network verification
-    legacy/         Historical development and packaging scenarios
-    packaging/      Distribution and editor verification
-    ambiguous/      Spec question registry
-    manual/         Manual development-watch check
 ```
 
 ```powershell
@@ -30,15 +24,14 @@ python tests/runner/test_suite.py --list-cases
 python tests/runner/test_suite.py --cp3c build/windows-release/bin/cp3c.exe
 python tests/runner/test_suite.py --area executions -- --filter executions/string
 python tests/runner/test_suite.py --area errors
-python tests/runner/test_suite.py --area packaging -- --stage path/to/installation
+python tests/runner/test_suite.py --area cli --filter distribution -- --stage path/to/installation
+python tests/runner/test_suite.py --area cli --filter development-watch -- --run-watch
 ```
 
 The [execution layout](areas/executions/README.md) describes reusable check
-modules. Existing CMake calls to `tests/runner/run_tests.py --cases tests/cases`
-continue to discover the conformance corpus across areas. Some specialized
-checks have their own options, available through each runner's `--help`.
-Packaging needs an assembled installation. The manual watch check requires
-an explicit `--run`.
+modules. CMake's `cp3c-tests` target runs the shared conformance harness.
+Distribution verification needs an assembled installation, and the
+Windows development-watch scenario runs on explicit request.
 
 ## Conformance fixture format
 
@@ -146,9 +139,9 @@ python tests/runner/run_tests.py [--cp3c <path>] [--cases <dir>] \
 | Flag | Meaning |
 | --- | --- |
 | `--cp3c <path>` | Path to the `cp3c` executable (default: the platform release build). |
-| `--cases <dir>` | Override the default corpus discovery across execution, error, process, and ambiguity areas. |
+| `--cases <dir>` | Override discovery across executions and errors. |
 | `--filter <substr>` | Only run cases whose relative path contains `<substr>`. |
-| `--jobs N` | Run up to `N` cases concurrently during the corpus pass (default: one per logical CPU minus one; `--jobs 1` is the strictly sequential runner). |
+| `--jobs N` | Run up to `N` cases concurrently during the corpus pass (default: up to four; `--jobs 1` is the strictly sequential runner). |
 | `--json` | Emit a machine-readable JSON summary instead of text. |
 | `--verbose` / `-v` | Print a line for every case, not just failures. |
 | `--timeout <sec>` | Per-case timeout (default 60). |
@@ -162,7 +155,3 @@ a real failure.
 1. Choose the relevant area and feature category.
 2. Add a named check to an existing compatible execution project, or add an independent fixture pair when the check needs isolation.
 3. Run `python tests/runner/test_suite.py --area <area> -- --filter <category>`.
-
-The Linux packaging script and native header benchmark still use their old
-entry point paths. Those files are small forwarding modules and their
-implementations live under their respective areas.

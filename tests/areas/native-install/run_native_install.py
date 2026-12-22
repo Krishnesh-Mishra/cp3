@@ -178,15 +178,18 @@ def main() -> int:
     parser.add_argument("--cflag", action="append", default=[], help="extra C compiler flag, repeatable")
     parser.add_argument("--filter", help="run only case names containing this string")
     parser.add_argument("--list-cases", action="store_true")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable results")
     parser.add_argument("--timeout", type=float, default=120.0, help="seconds per subprocess")
     parser.add_argument("--keep", action="store_true", help="retain successful work directories too")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
+    filters = [part.strip() for part in (args.filter or "").split(",") if part.strip()]
     cases = [spec.parent for spec in sorted((ROOT / "cases").glob("*/output.json"))
-             if not args.filter or args.filter in spec.parent.name]
+             if not filters or any(part in spec.parent.name for part in filters)]
     if args.list_cases:
-        print("\n".join(case.name for case in cases))
+        names = [case.name for case in cases]
+        print(json.dumps(names, indent=2) if args.json else "\n".join(names))
         return 0
     if not cases:
         parser.error("no native-install cases matched")
@@ -203,24 +206,39 @@ def main() -> int:
     scratch.mkdir(parents=True, exist_ok=True)
     scratch = scratch.resolve()
     root = Path(tempfile.mkdtemp(prefix="run-", dir=scratch))
-    print(f"Native-install work directory: {root}", flush=True)
+    if not args.json:
+        print(f"Native-install work directory: {root}", flush=True)
     flags = ([f"--target={args.target}"] if args.target else []) + args.cflag
     try:
         sdk = build_library(cc, ar, flags, root, args.timeout,
                             any(case.name == "standalone-library" for case in cases))
     except (OSError, CaseFailure) as error:
-        print(f"FAIL SDK build: {error}", file=sys.stderr)
+        if args.json:
+            print(json.dumps({"workDirectory": str(root), "sdkError": str(error),
+                              "results": []}, indent=2))
+        else:
+            print(f"FAIL SDK build: {error}", file=sys.stderr)
         return 1
 
     failed = 0
+    results = []
     for case in cases:
         try:
             verify_case(case, cp3c, sdk, root, args.target, args.timeout)
-            print(f"PASS {case.name}", flush=True)
+            results.append({"case": case.name, "status": "passed"})
+            if not args.json:
+                print(f"PASS {case.name}", flush=True)
         except (OSError, ValueError, CaseFailure) as error:
             failed += 1
-            print(f"FAIL {case.name}: {error}", file=sys.stderr, flush=True)
-    print(f"{len(cases) - failed}/{len(cases)} native-install cases passed")
+            results.append({"case": case.name, "status": "failed", "detail": str(error)})
+            if not args.json:
+                print(f"FAIL {case.name}: {error}", file=sys.stderr, flush=True)
+    if args.json:
+        print(json.dumps({"found": len(cases), "passed": len(cases) - failed,
+                          "failed": failed, "results": results,
+                          **({"workDirectory": str(root)} if failed or args.keep else {})}, indent=2))
+    else:
+        print(f"{len(cases) - failed}/{len(cases)} native-install cases passed")
     if not failed and not args.keep and root.resolve().parent == scratch:
         shutil.rmtree(root)
     return int(failed != 0)

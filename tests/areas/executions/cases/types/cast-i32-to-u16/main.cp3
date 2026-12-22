@@ -1,4 +1,0 @@
-import console from "std/console";
-let big: i32 = 500;
-let x: u16 = big as u16;
-console.log(`${x}`);

@@ -1,3 +1,0 @@
-import console from "std/console";
-let i64v: i64 = 12345;
-console.log(i64v.toString());

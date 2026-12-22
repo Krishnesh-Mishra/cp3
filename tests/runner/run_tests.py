@@ -103,15 +103,15 @@ _AMBIGUOUS_PREFIX = re.compile(r"^\s*AMBIGUOUS\s*[:\-]\s*", re.IGNORECASE)
 DEFAULT_REGISTRY = "AMBIGUITIES.md"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CASES = REPO_ROOT / "tests" / "cases"
 AREAS_DIR = REPO_ROOT / "tests" / "areas"
 CORPUS_AREAS = {
     "executions": AREAS_DIR / "executions" / "cases",
     "errors": AREAS_DIR / "errors" / "cases",
-    "process": AREAS_DIR / "process" / "cases",
-    "_ambiguous": AREAS_DIR / "ambiguous" / "cases",
 }
 EXECUTION_CASES = CORPUS_AREAS["executions"]
+PACKAGE_SCENARIO_RUNNER = (
+    AREAS_DIR / "cli" / "cases" / "packages" / "scenarios" / "v0.2.5" / "runner.py"
+)
 
 # --- Diagnostic-line parsing -------------------------------------------------
 # Canonical diagnostic line shape the CLI is expected to emit:
@@ -809,7 +809,7 @@ def evaluate(case: Case, compiler: Path, timeout: float,
 
     expected_error = case.spec.get("error")
     expected_stdout = _normalize_newlines(str(case.spec.get("stdout", "")))
-    expected_exit = case.spec.get("exitCode", 0)
+    expected_exit = case.spec.get("exitCode", 1 if expected_error is not None else 0)
 
     # --- error cases ----------------------------------------------------------
     if expected_error is not None:
@@ -849,6 +849,11 @@ def evaluate(case: Case, compiler: Path, timeout: float,
             "failed",
             f"stdout mismatch: expected {expected_stdout!r}, got {stdout!r}",
         )
+    if "stderr" in case.spec:
+        expected_stderr = _normalize_newlines(str(case.spec["stderr"]))
+        if stderr != expected_stderr:
+            return Outcome(case, "failed",
+                           f"stderr mismatch: expected {expected_stderr!r}, got {stderr!r}")
 
     return Outcome(case, "passed")
 
@@ -875,7 +880,7 @@ def project_root_of(case: Case) -> Path:
 
 
 def run_package_tests(extra_args: str) -> int:
-    """Run tests/areas/legacy/cases/v0.2.5/package-test/runner.py, stream its output.
+    """Run the CLI package scenarios and stream their output.
 
     The packaging corpus drives a *scenario* per case (build a package, pack
     it, install it, consume it from another project), which the language
@@ -883,7 +888,7 @@ def run_package_tests(extra_args: str) -> int:
     own suite and runs after the corpus pass; --no-package-tests skips it.
     Returns the suite's exit code (0 for a clean run, 1 for a failure).
     """
-    script = AREAS_DIR / "legacy" / "cases" / "v0.2.5" / "package-test" / "runner.py"
+    script = PACKAGE_SCENARIO_RUNNER
     argv = [sys.executable, str(script)] + shlex.split(extra_args)
     print()
     print("== packaging ==")
@@ -935,10 +940,10 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
     parser.add_argument("--write-registry", dest="write_registry", nargs="?", const="",
                         default=None, metavar="PATH",
                         help="write the `_ambiguous/` marker registry and exit "
-                             "(default: tests/areas/ambiguous/AMBIGUITIES.md)")
+                             "(default: AMBIGUITIES.md in the selected area)")
     parser.add_argument("--timeout", type=float, default=300.0,
                         help="per-case timeout in seconds (default: 300)")
-    default_jobs = max(1, os.cpu_count() or 1)
+    default_jobs = min(4, max(1, os.cpu_count() or 1))
     parser.add_argument("--jobs", type=int, default=default_jobs, metavar="N",
                         help="run up to N cases concurrently during the corpus "
                              "pass (default: %(default)s, one per logical CPU; "
@@ -956,33 +961,24 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
     parser.add_argument("--no-progress", dest="progress", action="store_false",
                         help="disable the live progress display")
     parser.add_argument("--no-package-tests", dest="no_package_tests", action="store_true",
-                        help="skip the packaging suite pass (tests/areas/legacy/cases/v0.2.5/package-test); "
+                        help="skip the CLI packaging scenario pass; "
                              "it runs by default after the corpus pass")
     parser.add_argument("--package-test-args", dest="package_test_args", default="",
                         metavar="ARGS",
-                        help="extra arguments forwarded to tests/areas/legacy/cases/v0.2.5/package-test/runner.py "
+                        help="extra arguments forwarded to the CLI package scenario runner "
                              "when the packaging pass runs (e.g. --filter pak)")
     args = parser.parse_args(argv)
 
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
 
-    default_cases = CORPUS_AREAS[area] if area else DEFAULT_CASES
-    cases_dir = Path(args.cases).resolve() if args.cases is not None else default_cases
-    roots = [(cases_dir, "")]
-    if cases_dir == DEFAULT_CASES:
+    if args.cases is None and area is None:
         roots = [(path, name) for name, path in CORPUS_AREAS.items()]
+        cases_dir = AREAS_DIR
     else:
-        for name, path in CORPUS_AREAS.items():
-            old_root = DEFAULT_CASES / name
-            if cases_dir.is_relative_to(old_root):
-                relative = cases_dir.relative_to(old_root)
-                cases_dir = path / relative
-                roots = [(cases_dir, name if relative == Path(".") else "")]
-                break
-            if cases_dir == path:
-                roots = [(path, name)]
-                break
+        cases_dir = Path(args.cases).resolve() if args.cases is not None else CORPUS_AREAS[area]
+        prefix = next((name for name, path in CORPUS_AREAS.items() if path == cases_dir), "")
+        roots = [(cases_dir, prefix)]
     if area:
         args.no_package_tests = True
     if not args.json and not args.list_cases:
@@ -1021,10 +1017,9 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
     # --- registry generation (opt-in side effect, then exit; needs no compiler)
     if args.write_registry is not None:
         markers = [c for c in cases if c.ambiguous]
-        registry_root = AREAS_DIR / "ambiguous" if cases_dir == DEFAULT_CASES else cases_dir
-        dest = Path(args.write_registry) if args.write_registry else registry_root / DEFAULT_REGISTRY
+        dest = Path(args.write_registry) if args.write_registry else cases_dir / DEFAULT_REGISTRY
         try:
-            dest.write_text(render_registry(markers, CORPUS_AREAS["_ambiguous"]), encoding="utf-8")
+            dest.write_text(render_registry(markers, cases_dir), encoding="utf-8")
         except OSError as exc:
             print(f"error: could not write registry to {dest} ({exc})", file=sys.stderr)
             return 1
@@ -1039,6 +1034,10 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
         if compiler_missing:
             preflight_ok, preflight_detail = False, "cp3c executable not found"
         else:
+            # Each compiler process can spawn its own C++ compilation pool.
+            # Bound nested parallelism unless the caller already configured it.
+            if args.jobs > 1:
+                os.environ.setdefault("CP3C_BUILD_PARALLEL", "2")
             preflight_ok, preflight_detail = preflight(compiler, args.timeout)
     except KeyboardInterrupt:
         print("\ninterrupted during preflight", file=sys.stderr)
@@ -1176,7 +1175,10 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
         # a pressure failure; wiping first makes those recover. A case that
         # still fails in all three tiers is deterministic.
         def wipe(case):
-            shutil.rmtree(case.cp3_path.parent / ".cp3", ignore_errors=True)
+            project = project_root_of(case)
+            if not project.is_relative_to(AREAS_DIR):
+                project = case.cp3_path.parent
+            shutil.rmtree(project / ".cp3", ignore_errors=True)
         # A case only gets retried when its failure could come from build,
         # link or run load (stale intermediates, a mid-cleanup exe, an
         # oversubscribed link flap) - i.e. a run-mode case that did NOT fail

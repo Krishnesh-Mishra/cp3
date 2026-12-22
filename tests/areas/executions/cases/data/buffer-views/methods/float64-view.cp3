@@ -1,0 +1,19 @@
+import console from "std/console";
+
+export function checkFloat64ViewCopy(): undefined {
+  const doubles = new Float64Array([1.5]);
+  const doubleBuffer = Buffer.from(doubles);
+  console.log(doubleBuffer.length);
+  console.log(doubleBuffer.toString("hex"));
+  console.log(doubleBuffer.readDoubleLE(0));
+
+  doubles[0] = 2.5;
+  console.log(doubleBuffer.readDoubleLE(0));
+  console.log(Buffer.from(doubles).readDoubleLE(0));
+
+  const bytes = new Uint8Array([72, 105]);
+  const byteBuffer = Buffer.from(bytes);
+  bytes[0] = 74;
+  console.log(byteBuffer.toString());
+  console.log(bytes.join(","));
+}

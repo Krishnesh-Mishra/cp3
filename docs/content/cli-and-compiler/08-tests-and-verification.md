@@ -23,20 +23,20 @@ With no arguments, `cp3c test` discovers `.cp3` files under `tests/` or `test/` 
 From the repository root:
 
 ```powershell
-python tests/runner/run_tests.py
-python tests/runner/run_tests.py --filter typed-arrays --no-bench
-python tests/runner/run_tests.py --filter v0-2-5 --no-bench
-python tests/runner/run_tests.py --jobs 1 --verbose
-python tests/runner/run_tests.py --help
+python tests/runner/test_suite.py
+python tests/runner/test_suite.py --list-areas
+python tests/runner/test_suite.py --area executions --filter typed-arrays
+python tests/runner/test_suite.py --area errors --jobs 1 -- --verbose
+python tests/runner/test_suite.py --help
 ```
 
 These flags belong to this **Python runner** — not to `cp3c`. (`cp3c test` has no filter flag; see the linked lesson.) Confirm the available flags with `--help` in the checkout rather than copying a command from an older report. Use `--filter` to run a subset of cases, `--jobs 1` when isolating ordering or intermittent issues, and `--verbose` to show each case. The runner uses the compiler in the build tree unless `--cp3c` names a specific binary.
 
-Read `tests/cases/README.md` before adding a fixture. Do not edit an expected output merely to make a change pass; if the intended semantics have changed, update the expected output deliberately and state the reason the previous expectation was incorrect.
+Read `tests/README.md` before adding a fixture. Update expected output when the intended semantics change and document the reason.
 
 A check-mode case validates source-level behaviour only (parsing, module lookup, type rules, diagnostics); it cannot prove that generated C++ compiles or that the program behaves correctly at run time. A run-mode case builds and executes the program and checks its output and exit status. Match each claim to a case at its own layer, and pin the diagnostic code for error cases where the harness supports it.
 
-Packaging scenarios (build a package, pack it, install it, and consume it from another project) are driven by a separate runner under `tests/cases/legacy/v0.2.5/package-test/`. The suite runs after the language corpus and can be skipped with `--no-package-tests` (see `--help`).
+Run packaging scenarios with `python tests/runner/test_suite.py --area cli --filter package-scenarios`. These scenarios build, pack, install, and consume projects.
 
 ## Compiler build as a separate verification gate
 

@@ -1,0 +1,5 @@
+import { checkIntegerParsing } from "./methods/integers.cp3";
+import { checkFloatingPointParsing } from "./methods/floating-point.cp3";
+
+checkIntegerParsing();
+checkFloatingPointParsing();

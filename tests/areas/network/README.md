@@ -203,22 +203,22 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 | 48207 | phase S cp3 probe target |
 | 48209 | `--smoke-bench-server` |
 | 48216-48221 | phase B new-surface fixtures (one per fixture, see the port table in `run_network_suite.py`) |
-| 48226 | phase G `server_body_limit.cp3` |
-| 48227 | phase G `server_cors.cp3` |
-| 48228 | phase G `server_static.cp3` |
-| 48229 | phase G `server_cookie_parser.cp3` |
-| 48230 | phase G `server_trust_proxy.cp3` |
-| 48231 | phase G `server_onerror.cp3` |
-| 48232 | phase G `server_methods.cp3` |
-| 48233 | phase G `server_router.cp3` |
-| 48234 | phase G `fetch_formdata.cp3` |
-| 48235 | phase T `server_tls.cp3` (python urllib -> cp3 HTTPS) |
-| 48236 | phase T `wss_server_own.cp3` (python RFC6455-over-TLS client) |
+| 48226 | phase G `body-size-limit.cp3` |
+| 48227 | phase G `cors.cp3` |
+| 48228 | phase G `static-files.cp3` |
+| 48229 | phase G `cookie-parser.cp3` |
+| 48230 | phase G `trusted-proxy.cp3` |
+| 48231 | phase G `error-handler.cp3` |
+| 48232 | phase G `http-methods.cp3` |
+| 48233 | phase G `router.cp3` |
+| 48234 | phase G `fetch-form-data.cp3` |
+| 48235 | phase T `https-server.cp3` (python urllib -> cp3 HTTPS) |
+| 48236 | phase T `secure-websocket-echo-server.cp3` (python RFC6455-over-TLS client) |
 | 48208-48210 | phase T in-process TLS fetch/wss fixtures |
 
 The rest of 48201-48299 is reserved but unused. The suite never binds 8080
 (benchmarks) and never 48101-48104 (the pre-existing stdlib/network cases).
-48220 is shared by `server_path_eq.cp3` and `server_json_typed_payload.cp3`;
+48220 is shared by `exact-path-matching.cp3` and `typed-json-payload.cp3`;
 fixture runs are sequential, so the port is never bound twice at once.
 
 ## Pending surface and open findings
@@ -234,7 +234,7 @@ fixed, the check flips to `PASS` without edits.
   lower to the constant-false comma expression
   `cp3_truthy(((req).path, std::string("/teapot"), false))`. Codegen now
   resolves the documented `req.method` / `req.path` fields to `string`, so
-  `tests/areas/network/cases/server/server_path_eq.cp3` answers 418 and the check
+  `tests/areas/network/cases/http/exact-path-matching.cp3` answers 418 and the check
   runs as an ordinary regression.
 - F1 (top-level await rejection with a live listener): an unhandled
   `await res.json<number>()` mismatch against an object payload makes the
