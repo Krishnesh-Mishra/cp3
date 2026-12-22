@@ -1,7 +1,0 @@
-import console from "std/console";
-async function f(): Promise<f64> { await sleep(0); throw new Error("late"); }
-async function rejectImmediately(): Promise<f64> { throw new Error("x"); }
-async function fulfillWithSeven(): Promise<f64> { return 7; }
-try { await f(); } catch (e) { console.log("caught"); }
-try { await rejectImmediately(); console.log("no"); } catch (e) { console.log("caught"); }
-fulfillWithSeven().then((v) => { console.log(`v=${v}`); });

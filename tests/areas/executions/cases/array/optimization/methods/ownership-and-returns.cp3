@@ -1,0 +1,72 @@
+import console from "std/console";
+
+function compute(): f64 {
+  const data = [2, 4, 6];
+  return data.reduce((acc, x) => acc + x, 0);
+}
+function take(xs: f64[]): f64 { return xs.length as f64; }
+function len(s: string): f64 { return s.length as f64; }
+function read(o: { v: f64 }): f64 { return o.v; }
+function build(): f64[] { return [4, 5, 6]; }
+function fill(n: f64): f64[] {
+  const out: f64[] = [];
+  for (let i: f64 = 0; i < n; i++) { out.push(i * 10); }
+  return out;
+}
+
+export function checkOwnershipAndReturns(): undefined {
+    {
+    const a = [1, 2, 3];
+    const s = a.join(",");
+    console.log(s);
+    }
+    {
+    const o = { v: 99 };
+    console.log(`${o.v}`);
+    }
+    {
+    console.log(`${compute()}`);
+    }
+    {
+    const s = "last";
+    const up = s + "!";
+    console.log(up);
+    }
+    {
+    const a = [1, 2, 3];
+    console.log(`${take(a)}`);
+    }
+    {
+    console.log(`${len("hello")}`);
+    }
+    {
+    const o = { v: 42 };
+    console.log(`${read(o)}`);
+    }
+    {
+    const b = build();
+    console.log(b.join(","));
+    }
+    {
+    const s = "abc";
+    const t = "def";
+    console.log(s + t);
+    }
+    {
+    const a: f64[] = [];
+    for (let i: f64 = 0; i < 5; i++) { a.push(i); }
+    console.log(`${a.length} ${a.join(",")}`);
+    }
+    {
+    const a: f64[] = [1, 2, 3];
+    a.push(4);
+    console.log(`${a.length}`);
+    }
+    {
+    const a = [{ v: 1 }, { v: 2 }];
+    console.log(`${a[0].v + a[1].v}`);
+    }
+    {
+    console.log(fill(4).join(","));
+    }
+}

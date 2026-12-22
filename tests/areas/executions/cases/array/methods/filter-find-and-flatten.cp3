@@ -1,0 +1,38 @@
+import console from "std/console";
+
+export function checkFilterFindAndFlatten(): undefined {
+    {
+    let a = [1, 2, 3, 4];
+    console.log(a.filter(x => x % 2 === 0).join(","));
+    }
+    {
+    console.log([1, 2, 3].filter(x => x > 1).map(x => x + 1).join(","));
+    }
+    {
+    console.log(`${[1, 2, 3].filter(x => x > 9).length}`);
+    }
+    {
+    let a = [1, 2, 3];
+    console.log(a.find(x => x > 1) === 2);
+    }
+    {
+    console.log(["a", "b", "c"].find(s => s === "b"));
+    }
+    {
+    let a = [1, 2, 3];
+    console.log(a.findIndex(x => x > 1));
+    }
+    {
+    let a: f64[][] = [[1, 2], [3, 4]];
+    console.log(a.flat().join(","));
+    }
+    {
+    // `flat()` on an array whose elements are not arrays has nothing to flatten:
+    // the result is a copy of the receiver (JS).
+    const a = [1, 2, 3];
+    const b = a.flat();
+    console.log(b.join(","));
+    b.push(4);
+    console.log(a.length);
+    }
+}

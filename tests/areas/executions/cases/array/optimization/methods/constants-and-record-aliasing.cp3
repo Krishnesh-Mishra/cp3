@@ -1,0 +1,44 @@
+import console from "std/console";
+
+function mk(): { v: f64 } { return { v: 7 }; }
+function sumCoordinates(point: { x: f64; y: f64 }): f64 { return point.x + point.y; }
+function pick(o: { v: f64 }): f64 { const n = o.v; return n; }
+
+export function checkConstantsAndRecordAliasing(): undefined {
+    {
+    const k: f64 = 2 + 3 * 4;
+    console.log(`${k}`);
+    }
+    {
+    const s: string = "a" + "b" + "c";
+    console.log(s);
+    }
+    {
+    const n: f64 = (10 - 4) * 3;
+    console.log(`${n}`);
+    }
+    {
+    const flag: bool = 3 < 5;
+    console.log(flag);
+    }
+    {
+    const o = { v: 3 };
+    console.log(`${o.v}`);
+    }
+    {
+    const o = mk();
+    console.log(`${o.v}`);
+    }
+    {
+    const t = { x: 2, y: 4 };
+    console.log(`${sumCoordinates(t)}`);
+    }
+    {
+    const o = { a: 1 };
+    o.a = 9;
+    console.log(`${o.a}`);
+    }
+    {
+    console.log(`${pick({ v: 11 })}`);
+    }
+}

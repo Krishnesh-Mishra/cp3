@@ -1,0 +1,22 @@
+import console from "std/console";
+
+class Box { value: f64 = 0; }
+
+export function checkArrayIteration(): undefined {
+    {
+    let a = [1, 2, 3];
+    let s: f64 = 0;
+    for (let i: usize = 0; i < a.length; i = i + 1) { s = s + a[i]; }
+    console.log(`${s}`);
+    }
+    {
+    let out = [0, 0, 0];
+    let a = [1, 2, 3];
+    for (out[0] of a) { console.log(`${out[0]}`); }
+    }
+    {
+    let b = new Box();
+    let a = [1, 2, 3];
+    for (b.value of a) { console.log(`${b.value}`); }
+    }
+}

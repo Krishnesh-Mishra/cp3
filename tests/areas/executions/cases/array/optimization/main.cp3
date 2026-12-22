@@ -1,0 +1,23 @@
+import { checkLoopPipelines } from "./methods/loop-pipelines.cp3";
+import { checkConstantsAndRecordAliasing } from "./methods/constants-and-record-aliasing.cp3";
+import { checkArrayProcessing } from "./methods/array-processing.cp3";
+import { checkScalarEvaluation } from "./methods/scalar-evaluation.cp3";
+import { checkOwnershipAndReturns } from "./methods/ownership-and-returns.cp3";
+import { checkStringBuilders } from "./methods/string-builders.cp3";
+import { checkFunctionReturns } from "./methods/function-returns.cp3";
+import { checkLoopsAndStringFolding } from "./methods/loops-and-string-folding.cp3";
+import { checkCheckedIntegerPipelines } from "./methods/checked-integer-pipelines.cp3";
+import { checkJoinLastUse } from "./methods/join-last-use.cp3";
+import { checkJoinBeforeWriting } from "./methods/join-before-writing.cp3";
+
+checkLoopPipelines();
+checkConstantsAndRecordAliasing();
+checkArrayProcessing();
+checkScalarEvaluation();
+checkOwnershipAndReturns();
+checkStringBuilders();
+checkFunctionReturns();
+checkLoopsAndStringFolding();
+checkCheckedIntegerPipelines();
+checkJoinLastUse();
+checkJoinBeforeWriting();

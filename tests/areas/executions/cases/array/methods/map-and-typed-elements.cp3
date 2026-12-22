@@ -1,0 +1,32 @@
+import console from "std/console";
+
+function doubleValue(value: f64): f64 { return value * 2; }
+function firstValue(values: f64[]): f64 { return values[0]; }
+
+export function checkMapAndTypedElements(): undefined {
+    {
+    let a = [1, 2, 3];
+    console.log(a.map(x => x * 2).join(","));
+    }
+    {
+    const a = [1, 2, 3];
+    console.log(a.map(doubleValue).join(","));
+    }
+    {
+    console.log([1, 2].map(x => `${x}`).join(","));
+    }
+    {
+    let a: f64[][] = [[1, 2], [3, 4]];
+    console.log(a[1][0]);
+    }
+    {
+    let a = ["x", "y", "z"];
+    console.log(a[1]);
+    }
+    {
+    console.log(Array.of(1, 2, 3).join(","));
+    }
+    {
+    console.log(firstValue([7, 8]));
+    }
+}

@@ -1,0 +1,30 @@
+import console from "std/console";
+
+export function checkScalarEvaluation(): undefined {
+    {
+    const r: f64 = 7 % 3;
+    console.log(`${r}`);
+    }
+    {
+    const big: f64 = 1000000 * 3;
+    console.log(`${big}`);
+    }
+    {
+    let i = 0;
+    i++;
+    i += 5;
+    console.log(`${i}`);
+    }
+    {
+    const a: f64 = 1000 - 7 * 13;
+    console.log(`${a}`);
+    }
+    {
+    console.log(10 > 2);
+    console.log((5 + 5) === 10);
+    }
+    {
+    const msg = "done";
+    console.log(msg);
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "async.chained-values\n2\nab\nasync.async-results\nhi\n7\nhello\n1\nasync.undefined-result\na\nb\nasync.catch-recovery\n42\nasync.rejected-promises\ncaught\nhandled\nasync.finally-fulfillment\nfin\n7\nasync.finally-rejection\nfin\ncaught\nasync.ready-race\n1\na\nasync.all-continuations\n1,2\n3,1,2\n1,2,3\n30\n1-2-3\nasync.return-values\n1\n8\n7\n11\ndone\ninlined=5\nasync.await-and-combine-values\n27\n3\n6\n11\none\ntwo\n3\nran\ndone\nasync.promise-resolution\n3\n3\n1\nrejected\n7\nnope\n2\nasync.async-objects-and-rejections\nhi\n42\n5\n1\n0\n1\n2\na\nb\ncaught\nfinally\ncaught\nasync.try-catch-and-then\ncaught\ncaught\nv=7\nasync.promise-all-order-and-rejection\n3\n2\n3\n4\n2\n5\n2\n3\n1,2,3\nrejected\nfinally\nasync.combinator-settlement\n2\nsettled\n1\n42\nAggregateError\nAggregateError\nAll promises were rejected\ncaller\ncallee\nasync.async-body-before-continuation\nf-start\nsync\nthen\nasync.resolved-listener-order\nsync\n1\nt1\nt2\nasync.resolved-microtask-order\n1\n3\n2\n",
+  "exitCode": 0
+}

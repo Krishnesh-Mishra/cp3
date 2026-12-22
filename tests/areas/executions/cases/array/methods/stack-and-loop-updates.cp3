@@ -1,0 +1,56 @@
+import console from "std/console";
+
+export function checkStackAndLoopUpdates(): undefined {
+    {
+    let a = [1, 2, 3];
+    console.log(a.pop());
+    console.log(a.length);
+    }
+    {
+    let a = [1, 2, 3];
+    console.log(a);
+    }
+    {
+    let a = [1, 2];
+    a.push(3);
+    console.log(a.length);
+    }
+    {
+    const a: f64[] = [];
+    let i = -2;
+    const limit = 4;
+    while (i <= limit) {
+      a.push((i * 2) as f64);
+      i = i + 1;
+    }
+    let total: f64 = 0;
+    let k: usize = 0;
+    while (k < a.length) {
+      total = total + a[k];
+      k = k + 1;
+    }
+    const b: f64[] = [];
+    let j: f64 = 0;
+    while (j < 3.5) {
+      b.push(j);
+      j = j + 1;
+    }
+    console.log(`${total} ${a.length} ${b.length}`);
+    }
+    {
+    let a = ["x"];
+    a.push("y");
+    console.log(a[1]);
+    }
+    {
+    let a = [1, 2];
+    a.push(3);
+    a.push(4);
+    console.log(a[3]);
+    }
+    {
+    let a = [1, 2];
+    a.push(3);
+    console.log(a[2]);
+    }
+}

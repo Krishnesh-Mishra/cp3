@@ -1,4 +1,5 @@
 import console from "std/console";
+import { checkStringIterationValues } from "./methods/string-iteration-values.cp3";
 import { checkConcatenation } from "./methods/concatenation.cp3";
 import { checkUtf8Validation } from "./methods/utf8-validation.cp3";
 import { checkRegexMatching } from "./methods/regex-matching.cp3";
@@ -39,3 +40,5 @@ console.log("string.trimming-and-casing");
 checkTrimmingAndCasing();
 console.log("string.iteration");
 checkStringIteration();
+console.log("string.string-iteration-values");
+checkStringIterationValues();

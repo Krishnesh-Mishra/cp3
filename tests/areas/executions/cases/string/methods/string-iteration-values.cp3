@@ -1,0 +1,12 @@
+import console from "std/console";
+
+export function checkStringIterationValues(): undefined {
+    {
+    let s = "abc";
+    for (const ch of s) { console.log(ch); }
+    }
+    {
+    let s = "héllo";
+    for (const ch of s) { console.log(ch); }
+    }
+}

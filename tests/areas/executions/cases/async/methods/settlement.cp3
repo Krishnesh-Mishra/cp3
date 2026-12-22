@@ -1,0 +1,33 @@
+import console from "std/console";
+
+async function rejectAsynchronously(): Promise<f64> {
+    throw new Error("x");
+}
+
+export async function checkCatchRecovery(): Promise<undefined> {
+    await rejectAsynchronously().catch((error) => { return 42; }).then((value) => console.log(`${value}`));
+}
+
+export async function checkRejectedPromises(): Promise<undefined> {
+    const direct = Promise.reject(new Error("x")).catch((error) => { console.log("caught"); });
+    const asynchronous = rejectAsynchronously().catch((error) => { console.log("handled"); });
+    await direct;
+    await asynchronous;
+}
+
+export async function checkFinallyFulfillment(): Promise<undefined> {
+    await Promise.resolve(7).finally(() => { console.log("fin"); }).then((value) => console.log(`${value}`));
+}
+
+export async function checkFinallyRejection(): Promise<undefined> {
+    await rejectAsynchronously().finally(() => { console.log("fin"); }).catch((error) => { console.log("caught"); });
+}
+
+async function rejectAfterSleep(): Promise<f64> { await sleep(0); throw new Error("late"); }
+async function fulfillWithSeven(): Promise<f64> { return 7; }
+
+export async function checkTryCatchAndThen(): Promise<undefined> {
+    try { await rejectAfterSleep(); } catch (e) { console.log("caught"); }
+    try { await rejectAsynchronously(); console.log("no"); } catch (e) { console.log("caught"); }
+    await fulfillWithSeven().then((v) => { console.log(`v=${v}`); });
+}
