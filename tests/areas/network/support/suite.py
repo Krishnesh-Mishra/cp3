@@ -20,8 +20,8 @@ HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parents[2]
 FIXTURES = HERE / "cases"
 EXE = ".exe" if os.name == "nt" else ""
-SMOKE_HEALTH_SOURCE = (ROOT / "benchmarks" / "cases" / "health-server"
-                       / "cp3" / "src" / "index.cp3")
+SMOKE_HEALTH_SOURCE = (ROOT / "benchmarks" / "custom" / "cases" / "network"
+                       / "health-server" / "cp3" / "src" / "index.cp3")
 
 from referees import http as http_referee
 from referees import security as security_probes
@@ -706,7 +706,7 @@ class Suite:
 
     def run_smoke(self, smoke_port: int, scratch: Path) -> None:
         self.phase = "SM"
-        self.emit("[smoke] benchmarks/cases/health-server/cp3 contract via cp3 fetch "
+        self.emit("[smoke] benchmarks/custom/cases/network/health-server/cp3 contract via cp3 fetch "
                   "(no python in the request path)")
         scratch.mkdir(parents=True, exist_ok=True)
         if not SMOKE_HEALTH_SOURCE.is_file():

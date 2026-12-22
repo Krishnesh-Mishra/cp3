@@ -26,7 +26,7 @@ def main(argv=None) -> int:
     parser.add_argument("--skip-pending", action="store_true",
                         help="skip the known runtime-gap checks (B20)")
     parser.add_argument("--smoke-bench-server", action="store_true",
-                        help="run only the benchmarks/cases/health-server/cp3 smoke")
+                        help="run only the benchmarks/custom/cases/network/health-server/cp3 smoke")
     parser.add_argument("--smoke-port", type=int, default=PORT_SMOKE,
                         help=f"port for the smoke (default {PORT_SMOKE}; never 8080)")
     parser.add_argument("--scratch", default="",
