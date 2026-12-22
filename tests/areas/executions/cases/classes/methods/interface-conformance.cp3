@@ -16,14 +16,17 @@ interface Sized { size(): f64; }
 class Both { area(): f64 { return 1; } size(): f64 { return 2; } }
 interface Shape_4 { area(): f64; }
 class Circle_2 implements Shape_4 { area(): f64 { return 3; } }
-let shapes: Shape[] = [new Sq(), new Ci()];
-console.log(`${shapes[0].area() + shapes[1].area()}`);
-let q: Point = new P();
-console.log(`${q.x + q.y}`);
-console.log(run(new Formal()));
-let p: Point_2 = { x: 1, y: 2 };
-console.log(`${p.x}`);
-printArea(new Circle());
-let s: Shape_3 = new Both();
-let z: Sized = new Both();
-console.log(`${s.area()} ${z.size()}`);
+
+export function checkInterfaceConformance(): undefined {
+    let shapes: Shape[] = [new Sq(), new Ci()];
+    console.log(`${shapes[0].area() + shapes[1].area()}`);
+    let q: Point = new P();
+    console.log(`${q.x + q.y}`);
+    console.log(run(new Formal()));
+    let p: Point_2 = { x: 1, y: 2 };
+    console.log(`${p.x}`);
+    printArea(new Circle());
+    let s: Shape_3 = new Both();
+    let z: Sized = new Both();
+    console.log(`${s.area()} ${z.size()}`);
+}

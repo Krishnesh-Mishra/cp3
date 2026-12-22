@@ -18,13 +18,16 @@ class Point {
 }
 class P_2 { n: f64 = 1; }
 function getN(p: P_2): f64 { return p.n; }
-let make = (): f64 => {
-  let i = new Inner();
-  return i.value;
-};
-console.log(`${make()}`);
-console.log(`${new Outer().make()}`);
-console.log(`${makeClassValueForFieldRead()}`);
-const p: Point = { x: 1, y: 2 };
-console.log(`${p.x},${p.y}`);
-console.log(`${getN(new P_2())}`);
+
+export function checkClassValues(): undefined {
+    let make = (): f64 => {
+      let i = new Inner();
+      return i.value;
+    };
+    console.log(`${make()}`);
+    console.log(`${new Outer().make()}`);
+    console.log(`${makeClassValueForFieldRead()}`);
+    const p: Point = { x: 1, y: 2 };
+    console.log(`${p.x},${p.y}`);
+    console.log(`${getN(new P_2())}`);
+}

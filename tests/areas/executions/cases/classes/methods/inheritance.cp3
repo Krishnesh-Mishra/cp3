@@ -31,30 +31,33 @@ class Dog_5 {
     return this.name;
   }
 }
-let b = new B();
-console.log(`${b.x + b.y}`);
-let d = new Dog();
-console.log(`${d.legs()}`);
-let d_2 = new Dog_2();
-console.log(d_2.speak());
-const b_2: Base = new Impl();
-console.log(b_2.concrete());
-const plain = new Dog_3();
-console.log(`class:${plain.speak()}`);
-let s: Speaker = new Dog_3();
-console.log(`interface:${s.speak()}`);
-const x: A_2 = new C();
-console.log(`a-c:${x.greet()}`);
-const y: A_2 = new B_2();
-console.log(`a-b:${y.greet()}`);
-const z: B_2 = new C();
-console.log(`b-c:${z.greet()}`);
-const w: B_2 = new B_2();
-console.log(`b-b:${w.greet()}`);
-const a: Animal_3 = new Dog_4();
-console.log(a.greet());
-console.log(a.report());
-let value: Dog_5 | null = new Dog_5();
-console.log((value instanceof Dog_5).toString());
-value = null;
-console.log((value instanceof Dog_5).toString());
+
+export function checkInheritance(): undefined {
+    let b = new B();
+    console.log(`${b.x + b.y}`);
+    let d = new Dog();
+    console.log(`${d.legs()}`);
+    let d_2 = new Dog_2();
+    console.log(d_2.speak());
+    const b_2: Base = new Impl();
+    console.log(b_2.concrete());
+    const plain = new Dog_3();
+    console.log(`class:${plain.speak()}`);
+    let s: Speaker = new Dog_3();
+    console.log(`interface:${s.speak()}`);
+    const x: A_2 = new C();
+    console.log(`a-c:${x.greet()}`);
+    const y: A_2 = new B_2();
+    console.log(`a-b:${y.greet()}`);
+    const z: B_2 = new C();
+    console.log(`b-c:${z.greet()}`);
+    const w: B_2 = new B_2();
+    console.log(`b-b:${w.greet()}`);
+    const a: Animal_3 = new Dog_4();
+    console.log(a.greet());
+    console.log(a.report());
+    let value: Dog_5 | null = new Dog_5();
+    console.log((value instanceof Dog_5).toString());
+    value = null;
+    console.log((value instanceof Dog_5).toString());
+}

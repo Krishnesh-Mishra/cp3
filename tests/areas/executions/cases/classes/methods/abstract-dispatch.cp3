@@ -65,41 +65,44 @@ class Animal_3 {
   greet(): string { return `hi-${this.name()}`; }
 }
 class Dog_3 extends Animal_3 { name(): string { return "dog"; } }
-const s = new Square();
-console.log(`${s.area()} ${s.name()}`);
-const b: Base = new Crate();
-console.log(`${b.weight()} ${b.label()}`);
-console.log(`${new Box().value} ${new Box().value + 1}`);
-const m = new Meter();
-m.reading = 9;
-console.log(`${m.reading}`);
-m.reading = m.reading + 1;
-console.log(`${m.reading}`);
-const r = new Rect();
-console.log(`${r.area} ${r.area + 10}`);
-const a = new Acc();
-let r_2: f64 = 0;
-for (let i = 0; i < 5; i++) { r_2 = a.bump(); }
-console.log(`${r_2}`);
-const h = new Hot();
-for (let i_2 = 0; i_2 < 3; i_2++) { h.tick(); }
-console.log(`${h.a} ${h.b} ${h.c}`);
-const inc = (n: f64): f64 => n + 1;
-console.log(`${inc(41)}`);
-console.log(`${applyTwice(10)}`);
-const double = (n: f64): f64 => n * 2;
-const triple = (n: f64): f64 => n * 3;
-console.log(`${double(5) + triple(5)}`);
-const p = new Particle(1, 2, 3, 4);
-console.log(`${p.x + p.y + p.z + p.m}`);
-const p_2 = new Point(2, 3);
-console.log(`${p_2.sum()}`);
-console.log(`${new Builder(9).result()}`);
-const a_2: Animal = new Dog();
-console.log(a_2.speak());
-const animals: Animal_2[] = [new Dog_2(), new Cat(), new Dog_2()];
-for (const a_3 of animals) { console.log(a_3.speak()); }
-const b_2: Base_2 = new Sub();
-console.log(`${b_2.pick() + 1}`);
-const d: Animal_3 = new Dog_3();
-console.log(d.greet());
+
+export function checkAbstractDispatch(): undefined {
+    const s = new Square();
+    console.log(`${s.area()} ${s.name()}`);
+    const b: Base = new Crate();
+    console.log(`${b.weight()} ${b.label()}`);
+    console.log(`${new Box().value} ${new Box().value + 1}`);
+    const m = new Meter();
+    m.reading = 9;
+    console.log(`${m.reading}`);
+    m.reading = m.reading + 1;
+    console.log(`${m.reading}`);
+    const r = new Rect();
+    console.log(`${r.area} ${r.area + 10}`);
+    const a = new Acc();
+    let r_2: f64 = 0;
+    for (let i = 0; i < 5; i++) { r_2 = a.bump(); }
+    console.log(`${r_2}`);
+    const h = new Hot();
+    for (let i_2 = 0; i_2 < 3; i_2++) { h.tick(); }
+    console.log(`${h.a} ${h.b} ${h.c}`);
+    const inc = (n: f64): f64 => n + 1;
+    console.log(`${inc(41)}`);
+    console.log(`${applyTwice(10)}`);
+    const double = (n: f64): f64 => n * 2;
+    const triple = (n: f64): f64 => n * 3;
+    console.log(`${double(5) + triple(5)}`);
+    const p = new Particle(1, 2, 3, 4);
+    console.log(`${p.x + p.y + p.z + p.m}`);
+    const p_2 = new Point(2, 3);
+    console.log(`${p_2.sum()}`);
+    console.log(`${new Builder(9).result()}`);
+    const a_2: Animal = new Dog();
+    console.log(a_2.speak());
+    const animals: Animal_2[] = [new Dog_2(), new Cat(), new Dog_2()];
+    for (const a_3 of animals) { console.log(a_3.speak()); }
+    const b_2: Base_2 = new Sub();
+    console.log(`${b_2.pick() + 1}`);
+    const d: Animal_3 = new Dog_3();
+    console.log(d.greet());
+}

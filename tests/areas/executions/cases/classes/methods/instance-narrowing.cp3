@@ -1,0 +1,47 @@
+import console from "std/console";
+class Animal {
+  speak(): string {
+    return "...";
+  }
+}
+class Dog extends Animal {
+  speak(): string {
+    return "woof";
+  }
+}
+class Cat extends Animal {
+  speak(): string {
+    return "meow";
+  }
+}
+class Point {
+  constructor(public x: f64, private readonly y: f64) {}
+  sum(): f64 {
+    return this.x + this.y;
+  }
+}
+class Counter {
+  #value: f64 = 1;
+  increment(): undefined {
+    this.#value = this.#value + 1;
+  }
+  current(): f64 {
+    return this.#value;
+  }
+}
+
+export function checkInstanceNarrowing(): undefined {
+    const dog: Animal = new Dog();
+    const cat: Animal = new Cat();
+    const animal: Animal = new Animal();
+    console.log((dog instanceof Dog).toString());
+    console.log((dog instanceof Animal).toString());
+    console.log((cat instanceof Dog).toString());
+    console.log((animal instanceof Animal).toString());
+    console.log((animal instanceof Dog).toString());
+    const p = new Point(2, 3);
+    console.log(p.sum().toFixed(0));
+    const counter = new Counter();
+    counter.increment();
+    console.log(counter.current().toFixed(0));
+}

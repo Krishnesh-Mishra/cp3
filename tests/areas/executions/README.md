@@ -44,3 +44,11 @@ against each original fixture.
 | `types` checked numeric fixtures | `types/checked-numeric-operations` / one labeled output block per old fixture |
 | `data` Buffer construction and view fixtures | `data/buffer-views` |
 | `stdlib/parse/parse-integers` and `parse-floating-point` | `stdlib/parse/numeric-parsing` |
+| `classes/class-construction-and-abstract-methods`, `class-fields-and-linked-instances`, `class-values-and-object-literals`, `constructor-order-and-reference-identity`, `instanceof-and-class-parameters`, `methods-and-accessors`, `weak-class-references` | `classes` grouped project / corresponding `methods/*` check |
+| `classes/abstract-dispatch-and-accessors`, `class-inheritance`, `class-interface-conformance` | `classes` grouped project / `abstract-dispatch`, `inheritance`, `interface-conformance` checks |
+
+`classes/member-access-and-visibility`, `classes/optional-fields-and-static-state`, and
+`classes/static-members-and-initialization` stay independent projects: grouping them into
+`classes` fails on this compiler (the per-class `cp3_ts` overload hides the generic ones in
+imported modules, CP3401 on the anonymous-object return type, and static blocks re-running
+once per module). Their sources and expectations are unchanged.

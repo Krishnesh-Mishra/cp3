@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "class.construction\nA shape\n3 shape\n3\nAda\nAda\n42\n5\nclass.linked-instances\n6\n8\n10\ndoubler\n6\nhi\n7\n1\nhi\n0\n1\n2\nyo\n0\nsome\nclass.class-values\n9\n7\n3\n1,2\n1\nclass.constructor-order-and-identity\n1 2 3\n42 k true\n21\n10 3\n8 10\n6\n10\n15\ntrue\nfalse\ntrue\n99\ntrue\nfalse\n2\ndog\ncat\nother\ntrue\nfalse\nclass.instance-narrowing\ntrue\ntrue\nfalse\ntrue\nfalse\n5\n2\nclass.methods-and-accessors\n7\n5\n7\n5\n3\nnum\nstr\n6\n0\n42\n9\n1,2\n1,2\nb\n7\nclass.weak-references\n2\narray-store-ok\nmutual-cycle-ok\ncycle\ntrue\n1\n2\n3\n2\ncycle-ok\nclass.abstract-dispatch\n16 shape\n7 box\n21 22\n9\n10\n12 22\n5\n3 6 9\n42\n21\n25\n10\n5\n81\nwoof\nwoof\nmeow\nwoof\n42\nhi-dog\nclass.inheritance\n3\n4\nWoof\nconcrete(impl-speak)\nclass:woof\ninterface:woof\na-c:c\na-b:b\nb-c:c\nb-b:b\ndog-greet(base-greet)\ndog-report(dog-greet(base-greet)|base-greet)\ntrue\nfalse\nclass.interface-conformance\n7\n3\nHello Ada\n1\n3\n1 2\n",
+  "exitCode": 0
+}

@@ -19,15 +19,18 @@ class C { x: f64 = 42; }
 class Counter {
   count = 5;
 }
-let c = new Circle();
-c.describe();
-let c_2 = new Circle_2();
-console.log(`${c_2.area()} ${c_2.name()}`);
-console.log(`${new Box().value}`);
-let p = new P("Ada");
-console.log(p.name);
-let p_2 = new Person();
-console.log(p_2.name);
-let c_3 = new C();
-console.log(`${c_3.x}`);
-console.log(`${new Counter().count}`);
+
+export function checkConstruction(): undefined {
+    let c = new Circle();
+    c.describe();
+    let c_2 = new Circle_2();
+    console.log(`${c_2.area()} ${c_2.name()}`);
+    console.log(`${new Box().value}`);
+    let p = new P("Ada");
+    console.log(p.name);
+    let p_2 = new Person();
+    console.log(p_2.name);
+    let c_3 = new C();
+    console.log(`${c_3.x}`);
+    console.log(`${new Counter().count}`);
+}
