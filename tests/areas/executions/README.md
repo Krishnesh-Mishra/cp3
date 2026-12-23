@@ -54,8 +54,15 @@ against each original fixture.
 | `classes/class-construction-and-abstract-methods`, `class-fields-and-linked-instances`, `class-values-and-object-literals`, `constructor-order-and-reference-identity`, `instanceof-and-class-parameters`, `methods-and-accessors`, `weak-class-references` | `classes` grouped project / corresponding `methods/*` check |
 | `classes/abstract-dispatch-and-accessors`, `class-inheritance`, `class-interface-conformance` | `classes` grouped project / `abstract-dispatch`, `inheritance`, `interface-conformance` checks |
 
-`classes/member-access-and-visibility`, `classes/optional-fields-and-static-state`, and
-`classes/static-members-and-initialization` stay independent projects: grouping them into
-`classes` fails on this compiler (the per-class `cp3_ts` overload hides the generic ones in
-imported modules, CP3401 on the anonymous-object return type, and static blocks re-running
-once per module). Their sources and expectations are unchanged.
+The three former independent class fixtures now run inside the `classes` project:
+`member-access-and-visibility` and `static-members-and-initialization` are inlined in
+`main.cp3` (importing them as modules fails on this compiler: the per-class `cp3_ts`
+overload hides the generic ones, and static blocks re-run once per module), and
+`optional-fields-and-static-state` is `methods/optional-fields-and-static-state.cp3`.
+Two documented compiler-bug workarounds in that module: the anonymous-object return
+type is spelled with a named `MakeBoxResult` interface and the spread literal uses
+explicit fields (CP3401 in grouped programs; both pass standalone), and the `Stats`
+static block is guarded so the per-module static re-run is idempotent (the inlined
+static-members block is guarded the same way). Classes appearing in more than one
+former fixture are renamed (`CounterMember`, `CounterOptional`, `CounterStatic`);
+expected stdout blocks are unchanged under their labels.

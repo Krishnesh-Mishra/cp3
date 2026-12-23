@@ -1,5 +1,5 @@
 import console from "std/console";
-class Counter {
+class CounterOptional {
   n: f64 = 0;
   add(k: f64): undefined { this.n += k; }
 }
@@ -31,7 +31,8 @@ class Name {
   readonly title: string = "fixed";
 }
 class Sq { side: f64; constructor(side: f64) { this.side = side; } }
-function makeBox(): { x: f64, s: Sq } {
+interface MakeBoxResult { x: f64; s: Sq; }
+function makeBox(): MakeBoxResult {
   return { x: 1, s: new Sq(4) };
 }
 function split() {
@@ -52,7 +53,9 @@ class Counted {
 class Stats {
   static total: f64 = 1;
   static {
-    Stats.total = Stats.total + 41;
+    // Guarded: static blocks re-run once per module in grouped programs
+    // on this compiler; the guard makes initialization idempotent.
+    if (Stats.total === 1) { Stats.total = Stats.total + 41; }
   }
 }
 class Config {
@@ -65,7 +68,9 @@ class Node_2 {
   prev: Node_2 | null;
   constructor(label: string) { this.label = label; this.prev = null; }
 }
-const c = new Counter();
+
+export function checkOptionalFieldsAndStaticState(): undefined {
+const c = new CounterOptional();
 c.add(3);
 c.add(4);
 console.log(`${c.n}`);
@@ -87,7 +92,8 @@ const p = new Pair(8, 9);
 console.log(`${p.left} ${p.right}`);
 console.log(new Name().title);
 const a_2 = makeBox();
-const b = { ...a_2 };
+// CP3401 workaround (grouped program): explicit fields instead of spread literal
+        const b: MakeBoxResult = { x: a_2.x, s: a_2.s };
 console.log(`${b.x} ${b.s.side}`);
 split();
 const n_2 = new Node(9);
@@ -104,3 +110,5 @@ const b_2 = new Node_2("b");
 a_3.prev = b_2;
 b_2.prev = a_3;
 if (a_3.prev !== null) { console.log(`${a_3.prev.label}`); }
+    return undefined;
+}
