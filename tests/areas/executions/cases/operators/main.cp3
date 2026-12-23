@@ -10,6 +10,7 @@ import { checkPrecedence } from "./methods/precedence.cp3";
 import { checkConditionalExpressions } from "./methods/conditional-expressions.cp3";
 import { checkTypeInspection } from "./methods/type-inspection.cp3";
 import { checkIncrementAndDecrement } from "./methods/increment-and-decrement.cp3";
+import { checkAssignmentExpressions } from "./methods/assignment-expressions.cp3";
 
 checkArithmetic();
 checkBitwiseOperators();
@@ -23,3 +24,5 @@ checkPrecedence();
 checkConditionalExpressions();
 checkTypeInspection();
 checkIncrementAndDecrement();
+
+checkAssignmentExpressions();
