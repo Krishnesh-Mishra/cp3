@@ -1,0 +1,45 @@
+import console from "std/console";
+
+export function checkNativeNumericWidths(): undefined {
+
+// v0.3.0: a value of one native numeric type never flows into a slot of
+// another without parseTo, so every width change below is explicit and
+// checked - never a silent truncation or an implicit widening.
+let small: i16 = -300;
+let wide: i32 = parseTo<i32>(small);
+console.log(wide.toString());
+let widest: i64 = parseTo<i64>(wide);
+console.log(widest.toString());
+
+let u: u16 = 65535;
+let uWide: u32 = parseTo<u32>(u);
+console.log(uWide.toString());
+let uWidest: u64 = parseTo<u64>(uWide);
+console.log(uWidest.toString());
+
+let f: f32 = 1.25;
+console.log(f.toString());
+let d: f64 = 1.25;
+console.log(d.toString());
+
+let asFloat: f64 = parseTo<f64>(widest);
+console.log(`${asFloat + 0.5}`);
+
+let narrowed: f32 = parseTo<f32>(d);
+console.log(narrowed.toString());
+
+// An i8/i64 pair and a u8/u64 pair widen through the whole family.
+let a: i8 = -100;
+let b: i64 = parseTo<i64>(a);
+console.log(b.toString());
+let c: u8 = 200;
+let e: u64 = parseTo<u64>(c);
+console.log(e.toString());
+
+// The platform-width spellings are 64-bit on the supported targets.
+let isz: isize = -2;
+let usz: usize = 18446744073709551615;
+console.log(isz.toString());
+console.log(usz.toString());
+    return undefined;
+}

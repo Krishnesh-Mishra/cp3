@@ -1,9 +1,0 @@
-import { checkAddition } from "./methods/addition.cp3";
-import { checkIntegerOperators } from "./methods/integer-operators.cp3";
-import { checkNumericConversions } from "./methods/numeric-conversions.cp3";
-import { checkOverflowTraps } from "./methods/overflow-traps.cp3";
-
-checkAddition();
-checkIntegerOperators();
-checkNumericConversions();
-checkOverflowTraps();

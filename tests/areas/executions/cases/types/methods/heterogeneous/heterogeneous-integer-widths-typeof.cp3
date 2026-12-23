@@ -1,0 +1,33 @@
+import console from "std/console";
+class Box { v: i32 = 1; }
+
+export function checkHeterogeneousIntegerWidthsTypeof(): undefined {
+
+let wide: u64 = 42;
+let flag: bool = true;
+let frac: f32 = 1.5;
+let text: string = "hello";
+
+// @allowPerfCost("heterogeneous-union")
+let v: u64 | bool | f32 | string = wide;
+console.log(typeof v);
+v = flag;
+console.log(typeof v);
+v = frac;
+console.log(typeof v);
+v = text;
+console.log(typeof v);
+
+console.log(typeof 5);
+console.log(typeof 1.5);
+console.log(typeof true);
+console.log(typeof "s");
+console.log(typeof null);
+console.log(typeof undefined);
+
+const box = new Box();
+console.log(typeof box);
+const arr = [1, 2, 3];
+console.log(typeof arr);
+    return undefined;
+}
