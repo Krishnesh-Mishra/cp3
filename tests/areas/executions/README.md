@@ -47,7 +47,8 @@ against each original fixture.
 | `arrays-strings/string-methods` | `string` / character access, comparisons, padding, templates, and trimming |
 | `arrays-strings/string-for-of-snapshot` | `string` / iteration |
 | `types` checked numeric fixtures | `types/checked-numeric-operations` / one labeled output block per old fixture |
-| `data` Buffer construction and view fixtures | `data/buffer-views` |
+| `data` Buffer construction and view fixtures | `data` project / `methods/buffer/*` checks (incl. former `buffer-views` modules) |
+| `data` ambient-buffer-api, blob-parts, buffer-allocation-and-encoding, buffer-copy-views-and-owned-inputs, collection-integer-widths, collection-operations, concurrent-map-operations, file-handle-streams, file-metadata-and-content, filesystem-read-after-probe-drain, filesystem-stream-aliases, hash-input-representations, hash-integer-widths, map-key-integer-widths, map-keys-and-values, set-membership-and-iteration | `data` project / corresponding `methods/{buffer,collections,files}/*` checks (`map-keys-and-values` is inlined in `main.cp3`: its `Map<string, Point>` forEach fails lowering in an imported module; its named-callback sum blocks use inline arrows — grouped lowering loses const-arrow capture mutations) |
 | `stdlib/parse/parse-integers` and `parse-floating-point` | `stdlib/parse/numeric-parsing` |
 | `async/abort-controller-and-signals`, `async/async-arrow-expressions`, `async/await-in-spread-arguments`, `async/await-on-functions-and-methods`, `async/promise-race-order-and-rejection`, `async/shadowed-promise-continuations`, `async/timers-and-shadowed-sleep` | `async` project / `methods/<same-name>` async checks (detached work is flushed with a final `await sleep(...)` inside the check, preserving each block's output) |
 | `async/unhandled-rejection-exit-code`, `async/unhandled-rejection-terminates-process` (byte-identical pair) | `errors/async/<same-name>` (nonzero exit; lives with the diagnostics) |

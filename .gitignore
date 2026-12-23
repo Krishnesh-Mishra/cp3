@@ -58,6 +58,9 @@ __pycache__/
 
 # ---- test scratch ----
 /tests/**/.tmp/
+# Runtime scratch files cases write into their cwd (__cp3_<case>__.txt etc.);
+# most cases unlink them; stream cases may leave them behind.
+__cp3_*
 
 # ---- per-case compiler builds from running tests ----
 tests/areas/**/.cp3/
