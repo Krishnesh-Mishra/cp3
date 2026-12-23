@@ -1,15 +1,15 @@
 import console from "std/console";
-import { checkConstruction } from "./methods/construction.cp3";
-import { checkLinkedInstances } from "./methods/linked-instances.cp3";
-import { checkClassValues } from "./methods/class-values.cp3";
-import { checkConstructorOrderAndIdentity } from "./methods/constructor-order-and-identity.cp3";
-import { checkInstanceNarrowing } from "./methods/instance-narrowing.cp3";
-import { checkMethodsAndAccessors } from "./methods/methods-and-accessors.cp3";
-import { checkWeakReferences } from "./methods/weak-references.cp3";
-import { checkAbstractDispatch } from "./methods/abstract-dispatch.cp3";
-import { checkInheritance } from "./methods/inheritance.cp3";
-import { checkInterfaceConformance } from "./methods/interface-conformance.cp3";
-import { checkOptionalFieldsAndStaticState } from "./methods/optional-fields-and-static-state.cp3";
+import { checkConstruction } from "./methods/construction/construction.cp3";
+import { checkLinkedInstances } from "./methods/construction/linked-instances.cp3";
+import { checkClassValues } from "./methods/construction/class-values.cp3";
+import { checkConstructorOrderAndIdentity } from "./methods/construction/constructor-order-and-identity.cp3";
+import { checkInstanceNarrowing } from "./methods/instances/instance-narrowing.cp3";
+import { checkMethodsAndAccessors } from "./methods/dispatch/methods-and-accessors.cp3";
+import { checkWeakReferences } from "./methods/instances/weak-references.cp3";
+import { checkAbstractDispatch } from "./methods/dispatch/abstract-dispatch.cp3";
+import { checkInheritance } from "./methods/dispatch/inheritance.cp3";
+import { checkInterfaceConformance } from "./methods/dispatch/interface-conformance.cp3";
+import { checkOptionalFieldsAndStaticState } from "./methods/instances/optional-fields-and-static-state.cp3";
 
 // member-access-and-visibility (inlined: grouping via imported module fails on this compiler)
 class A { protected v: f64 = 1; getV(): f64 { return this.v; } }
