@@ -36,8 +36,9 @@ against each original fixture.
 | `stdlib/console_user_console_user_binding_console_user_binding` | `stdlib/console/shadowed-console` / user-defined console binding |
 | `stdlib/console_event_console_event_unknown_error_console_event_unknown_error` | `errors/stdlib/console/unknown-event` |
 | `stdlib/console_on_console_on_computed_event_error_console_on_computed_event_error` | `errors/stdlib/console/computed-event-name` |
-| `arrays-strings/binary-search-rejects-unsorted-array` | `array/binary-search-rejects-unsorted-array` (independent: nonzero exit) |
-| `arrays-strings/iteration-and-missing-values` | `array/iteration-and-missing-values` (independent: unawaited `for await` ordering) |
+| `arrays-strings/binary-search-rejects-unsorted-array` | `errors/array/binary-search-rejects-unsorted-array` (nonzero exit; lives with the diagnostics) |
+| `arrays-strings/iteration-and-missing-values` | `array` / `methods/iteration-and-missing-values` check (the `for await` is awaited in place, preserving output order) |
+| `arrays-strings/optimization-regressions`, `join-stages-last-use`, `join-preserves-last-use-before-write` | `array` / `methods/optimization-*` checks under the `array.optimization` label block |
 | `arrays-strings/string-index-out-of-range` | `string/string-index-out-of-range` (independent: nonzero exit) |
 | `arrays-strings/compile-checks/string-byte-index-compiles` | `string/compile-checks/string-byte-index-compiles` |
 | `perf-map/fallback_1_fallback_1` | `perf-map/map-updates` / missing-key fallback |
