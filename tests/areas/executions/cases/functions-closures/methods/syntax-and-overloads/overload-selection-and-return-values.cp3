@@ -9,6 +9,8 @@ function appendBang(ref s: string): undefined { s = s + "!"; }
 function make(): f64[] { return [1, 2]; }
 function makeRecordWithX(): { x: f64 } { return { x: 7 }; }
 function asNumber(x): f64 { return x; }
+
+export function checkOverloadSelectionAndReturnValues(): undefined {
 console.log(f(1));
 console.log(f(1, 2));
 console.log(describeArgumentType(1));
@@ -27,3 +29,5 @@ let a_2 = make();
 console.log(`${a_2.length}`);
 console.log(`${makeRecordWithX().x}`);
 console.log(`${asNumber(5)}`);
+    return undefined;
+}

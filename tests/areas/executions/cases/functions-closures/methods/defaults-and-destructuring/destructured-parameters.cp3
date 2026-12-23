@@ -17,10 +17,14 @@ function showPersonWithDefaultAge(): string {
   let { name: n, age: a = 18 } = person;
   return `${n} ${a}`;
 }
+
+export function checkDestructuredParameters(): undefined {
 console.log(show());
+{
 let person: { name: string, age?: f64 } = { name: "Ada" };
 let { name: n, age: a = 18 } = person;
 console.log(`${a}`);
+}
 console.log(`${add()}`);
 console.log(`${add({ a: 10, b: 20 })}`);
 for (let [a, b] = [1, 2]; a < b; a = a + 1) { console.log(`${a}`); }
@@ -30,3 +34,5 @@ console.log(showPersonWithDefaultAge());
 let person_2 = { name: "Ada", age: 36 };
 let { name: n_2, age: a_2 } = person_2;
 console.log(n_2 + a_2.toString());
+    return undefined;
+}

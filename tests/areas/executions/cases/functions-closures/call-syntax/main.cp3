@@ -1,3 +1,0 @@
-import { checkCallSyntax } from "./methods/call-syntax.cp3";
-
-checkCallSyntax();

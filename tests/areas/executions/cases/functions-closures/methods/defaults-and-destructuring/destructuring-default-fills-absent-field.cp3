@@ -1,8 +1,15 @@
 import console from "std/console";
+interface Person { name: string; age?: f64; }
+class Item {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+
+export function checkDestructuringDefaultFillsAbsentField(): undefined {
 
 // An interface with an optional field, omitted from the literal:
 // the pattern default fills the empty optional.
-interface Person { name: string; age?: f64; }
 let person: Person = { name: "Ada" };
 let { name: n, age: a = 18 } = person;
 console.log(`${n} ${a}`);
@@ -13,11 +20,8 @@ let { age: b = 0 } = shaped;
 console.log(`${b}`);
 
 // A class with an optional field never assigned: it reads undefined.
-class Item {
-  name: string;
-  note?: string;
-  constructor(name: string) { this.name = name; }
-}
 const it = new Item("x");
 if (it.note !== undefined) { console.log(it.note); } else { console.log("none"); }
 console.log(it.name);
+    return undefined;
+}

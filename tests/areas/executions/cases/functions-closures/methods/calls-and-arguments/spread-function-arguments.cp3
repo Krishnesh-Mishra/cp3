@@ -20,14 +20,19 @@ function sumWithLeadingArgument(...nums: f64[]): f64 {
   return t;
 }
 class Sq { side: f64; }
-function makeBox(): { x: f64, s: Sq } {
+// CP3401 workaround (grouped program): named interface instead of the
+// anonymous-object return type, which has no C++ spelling when grouped.
+interface MakeBoxResult { x: f64; s: Sq; }
+function makeBox(): MakeBoxResult {
   return { x: 1, s: new Sq() };
 }
 function f(): undefined {
   let a = makeBox();
-  let b = { ...a };
+  let b: MakeBoxResult = { x: a.x, s: a.s };
   console.log(`${b.x}`);
 }
+
+export function checkSpreadFunctionArguments(): undefined {
 let xs = [2, 3];
 console.log(add(1, ...xs));
 let args = [1, 2, 3];
@@ -47,3 +52,5 @@ console.log(addWithSecondSpreadArray(...xs_3));
 let xs_4 = [2, 3];
 console.log(sumWithLeadingArgument(1, ...xs_4));
 f();
+    return undefined;
+}

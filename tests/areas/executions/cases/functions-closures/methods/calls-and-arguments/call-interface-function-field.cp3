@@ -1,7 +1,10 @@
 import console from "std/console";
+interface Fn { run: (n: f64) => f64; }
+interface Handler { onEvent: (s: string) => string; }
+
+export function checkCallInterfaceFunctionField(): undefined {
 
 // A function-typed interface field assigned an arrow, then called.
-interface Fn { run: (n: f64) => f64; }
 let f: Fn = { run: (n) => n * 3 };
 console.log(`${f.run(2)}`);
 
@@ -11,7 +14,8 @@ let f2: Fn = { run: (n) => n + step };
 console.log(`${f2.run(5)}`);
 
 // A string-valued handler field, reassigned and called.
-interface Handler { onEvent: (s: string) => string; }
 let h: Handler = { onEvent: (s) => "a" + s };
 h.onEvent = (s) => "b" + s;
 console.log(h.onEvent("x"));
+    return undefined;
+}

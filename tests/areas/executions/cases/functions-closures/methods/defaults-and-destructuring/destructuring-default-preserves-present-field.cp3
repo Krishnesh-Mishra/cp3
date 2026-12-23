@@ -1,7 +1,14 @@
 import console from "std/console";
+interface Person { name: string; age?: f64; }
+class Item {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+
+export function checkDestructuringDefaultPreservesPresentField(): undefined {
 
 // An interface with an optional field, present in the literal.
-interface Person { name: string; age?: f64; }
 let person: Person = { name: "Ada", age: 36 };
 let { name: n, age: a = 18 } = person;
 console.log(`${n} ${a}`);
@@ -12,11 +19,8 @@ let { age: b = 0 } = shaped;
 console.log(`${b}`);
 
 // A class with an optional field, assigned after construction.
-class Item {
-  name: string;
-  note?: string;
-  constructor(name: string) { this.name = name; }
-}
 const it = new Item("a");
 it.note = "hi";
 console.log(`${it.name} ${it.note}`);
+    return undefined;
+}

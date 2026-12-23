@@ -89,6 +89,8 @@ function makeVarCounter(): () => f64 {
   var n = 0;
   return () => { n = n + 1; return n; };
 }
+
+export function checkClosureCaptureAndSharedState(): undefined {
 const xs = makePair();
 let total: f64 = 0;
 let i = 0;
@@ -160,4 +162,6 @@ console.log(`${f_5()}`);
 let fns: (() => f64)[] = [];
 for (let i_4 = 0; i_4 < 3; i_4++) {
   fns.push(() => i_4);
+}
+    return undefined;
 }

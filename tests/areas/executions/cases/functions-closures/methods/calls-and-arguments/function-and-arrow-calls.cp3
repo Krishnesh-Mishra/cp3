@@ -6,6 +6,8 @@ function returnFortyTwo(): f64 { return 42; }
 function returnOneForInterpolation(): f64 { return 1; }
 function returnOneAfterArrowCalls(): f64 { return 1; }
 class Adder { function sum(...nums: f64[]): f64 { let t: f64 = 0; for (const n of nums) { t = t + n; } return t; } }
+
+export function checkFunctionAndArrowCalls(): undefined {
 console.log(`${add(2, 3)}`);
 let addWithExpressionArrow = (a: f64, b: f64): f64 => a + b;
 console.log(`${addWithExpressionArrow(1, 2)}`);
@@ -26,3 +28,5 @@ let a = new Adder();
 console.log(`${a.sum(1, 2, 3)}`);
 console.log(`${a.sum()}`);
 console.log(`${returnOneAfterArrowCalls()}`);
+    return undefined;
+}

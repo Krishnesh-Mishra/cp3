@@ -18,6 +18,8 @@ function fact(n: f64): f64 {
   if (n <= 1) { return 1; }
   return n * fact(n - 1);
 }
+
+export function checkHigherOrderFunctionsAndRecursion(): undefined {
 console.log(show());
 console.log(`${apply((n) => n + 1, 5)}`);
 console.log(applyNamedFunction(double, 21));
@@ -33,3 +35,5 @@ console.log(`${f0()} ${f1()} ${f2()}`);
 console.log(`${sign(-5)}`);
 console.log(isEven(10));
 console.log(`${fact(5)}`);
+    return undefined;
+}

@@ -10,6 +10,8 @@ function greet(name: string = "World"): string { return "Hi " + name; }
 function combineDigitsWithDefaults(a: f64 = 1, b: f64 = 2): f64 { return a * 10 + b; }
 function greetWithExplicitName(name: string = "World"): string { return "Hi " + name; }
 function numberOrDefault(a: f64 = 7): f64 { return a; }
+
+export function checkArrayParameterDefaults(): undefined {
 let b = new Bag(1, 2, 3);
 console.log(`${b.total()}`);
 let fns: (() => f64)[] = [];
@@ -26,3 +28,5 @@ console.log(combineDigitsWithDefaults());
 console.log(combineDigitsWithDefaults(3));
 console.log(greetWithExplicitName("Ada"));
 console.log(numberOrDefault(undefined));
+    return undefined;
+}
