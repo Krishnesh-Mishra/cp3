@@ -49,6 +49,8 @@ against each original fixture.
 | `types` checked numeric fixtures | `types/checked-numeric-operations` / one labeled output block per old fixture |
 | `data` Buffer construction and view fixtures | `data/buffer-views` |
 | `stdlib/parse/parse-integers` and `parse-floating-point` | `stdlib/parse/numeric-parsing` |
+| `async/abort-controller-and-signals`, `async/async-arrow-expressions`, `async/await-in-spread-arguments`, `async/await-on-functions-and-methods`, `async/promise-race-order-and-rejection`, `async/shadowed-promise-continuations`, `async/timers-and-shadowed-sleep` | `async` project / `methods/<same-name>` async checks (detached work is flushed with a final `await sleep(...)` inside the check, preserving each block's output) |
+| `async/unhandled-rejection-exit-code`, `async/unhandled-rejection-terminates-process` (byte-identical pair) | `errors/async/<same-name>` (nonzero exit; lives with the diagnostics) |
 | `classes/class-construction-and-abstract-methods`, `class-fields-and-linked-instances`, `class-values-and-object-literals`, `constructor-order-and-reference-identity`, `instanceof-and-class-parameters`, `methods-and-accessors`, `weak-class-references` | `classes` grouped project / corresponding `methods/*` check |
 | `classes/abstract-dispatch-and-accessors`, `class-inheritance`, `class-interface-conformance` | `classes` grouped project / `abstract-dispatch`, `inheritance`, `interface-conformance` checks |
 

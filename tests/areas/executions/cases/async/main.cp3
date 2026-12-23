@@ -5,6 +5,13 @@ import { checkCatchRecovery, checkRejectedPromises, checkFinallyFulfillment, che
 import { checkReadyRace, checkAllContinuations, checkPromiseAllOrderAndRejection, checkCombinatorSettlement } from "./methods/combinators.cp3";
 import { checkPromiseResolution } from "./methods/resolution.cp3";
 import { checkAsyncObjectsAndRejections } from "./methods/objects-and-rejections.cp3";
+import { checkAbortControllerAndSignals } from "./methods/abort-controller-and-signals.cp3";
+import { checkAsyncArrowExpressions } from "./methods/async-arrow-expressions.cp3";
+import { checkAwaitInSpreadArguments } from "./methods/await-in-spread-arguments.cp3";
+import { checkAwaitOnFunctionsAndMethods } from "./methods/await-on-functions-and-methods.cp3";
+import { checkPromiseRaceOrderAndRejection } from "./methods/promise-race-order-and-rejection.cp3";
+import { checkShadowedPromiseContinuations } from "./methods/shadowed-promise-continuations.cp3";
+import { checkTimersAndShadowedSleep } from "./methods/timers-and-shadowed-sleep.cp3";
 
 console.log("async.chained-values");
 await checkChainedValues();
@@ -44,3 +51,24 @@ console.log("async.resolved-listener-order");
 await checkResolvedListenerOrder();
 console.log("async.resolved-microtask-order");
 await checkResolvedMicrotaskOrder();
+
+console.log("async.abort-controller-and-signals");
+await checkAbortControllerAndSignals();
+
+console.log("async.async-arrow-expressions");
+await checkAsyncArrowExpressions();
+
+console.log("async.await-in-spread-arguments");
+await checkAwaitInSpreadArguments();
+
+console.log("async.await-on-functions-and-methods");
+await checkAwaitOnFunctionsAndMethods();
+
+console.log("async.promise-race-order-and-rejection");
+await checkPromiseRaceOrderAndRejection();
+
+console.log("async.shadowed-promise-continuations");
+await checkShadowedPromiseContinuations();
+
+console.log("async.timers-and-shadowed-sleep");
+await checkTimersAndShadowedSleep();

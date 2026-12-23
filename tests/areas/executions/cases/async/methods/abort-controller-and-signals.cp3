@@ -1,10 +1,23 @@
 import console from "std/console";
 import fs from "std/fs";
-
 function expect(label: string, ok: bool): undefined {
     console.log(`${label}: ${ok ? "yes" : "no"}`);
     return undefined;
 }
+function abortPromise(signal: AbortSignal): Promise<undefined> {
+    return new Promise<undefined>((resolve, reject) => {
+        signal.addEventListener("abort", () => {
+            reject(new Error("AbortError"));
+        });
+    });
+}
+async function undefAfter(ms: f64): Promise<undefined> {
+    await sleep(ms);
+    return undefined;
+}
+
+export async function checkAbortControllerAndSignals(): Promise<undefined> {
+
 
 // Ambient AbortController (no import): lifecycle + reason.
 const c1 = new AbortController();
@@ -31,13 +44,6 @@ expect("array element aborted flags",
 // Executor reject captured by a later listener: the executor runs
 // synchronously once and returns, so a stored listener calling reject
 // must not reference the dead executor parameters.
-function abortPromise(signal: AbortSignal): Promise<undefined> {
-    return new Promise<undefined>((resolve, reject) => {
-        signal.addEventListener("abort", () => {
-            reject(new Error("AbortError"));
-        });
-    });
-}
 const c2 = new AbortController();
 const p2 = abortPromise(c2.signal);
 c2.abort();
@@ -49,10 +55,6 @@ try {
 }
 
 // Promise.race bridges void (sleep) and undefined promises both ways.
-async function undefAfter(ms: f64): Promise<undefined> {
-    await sleep(ms);
-    return undefined;
-}
 const never: Promise<undefined> = new Promise<undefined>(() => {});
 try {
     await Promise.race([sleep(30), never]);
@@ -92,3 +94,5 @@ hh.closeSync();
 expect("fs handle contents", fs.readFileSync(hlog) === "three\nfour\n");
 fs.unlinkSync(hlog);
 console.log("done");
+    return undefined;
+}

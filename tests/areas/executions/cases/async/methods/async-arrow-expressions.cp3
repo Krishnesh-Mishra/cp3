@@ -13,6 +13,8 @@ async function awaitPromiseContinuation(): Promise<undefined> {
     console.log(`then ${v}`);
   });
 }
+
+export async function checkAsyncArrowExpressions(): Promise<undefined> {
 {
 let label = ({ name, age }: { name: string, age: f64 }): string =>
   name + ":" + age.toString();
@@ -35,4 +37,6 @@ console.log(`${await double(21)}`);
 {
 await awaitPromiseContinuation();
 console.log("done");
+}
+    return undefined;
 }

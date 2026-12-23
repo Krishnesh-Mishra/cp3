@@ -1,8 +1,4 @@
 import console from "std/console";
-// A local `Promise` binding shadows the global. `Promise.resolve(1)` returns a
-// plain number, so `await` must use the ready (non-suspending) path: the callee
-// prints before the caller after f() returns. The valueAwait fast path would
-// wrongly suspend and print caller first.
 class FakePromise {
   resolve(v: f64): f64 {
     return v;
@@ -25,6 +21,12 @@ function registerCaptured(promise: Promise<string>): undefined {
     });
     label = "after";
 }
+
+export async function checkShadowedPromiseContinuations(): Promise<undefined> {
+// A local `Promise` binding shadows the global. `Promise.resolve(1)` returns a
+// plain number, so `await` must use the ready (non-suspending) path: the callee
+// prints before the caller after f() returns. The valueAwait fast path would
+// wrongly suspend and print caller first.
 f();
 console.log("caller");
 const source = Promise.withResolvers<string>();
@@ -33,3 +35,6 @@ source.promise.then(() => { console.log("second"); });
 source.promise.finally(() => { console.log("finally"); });
 source.resolve("settled");
 console.log("synchronous");
+await sleep(0);
+    return undefined;
+}

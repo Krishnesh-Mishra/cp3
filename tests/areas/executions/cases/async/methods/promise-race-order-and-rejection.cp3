@@ -16,6 +16,8 @@ function detach(): () => undefined {
         reject(new Error("late rejection"));
     };
 }
+
+export async function checkPromiseRaceOrderAndRejection(): Promise<undefined> {
 let r = await Promise.race([f(1, 5), f(2, 50)]);
 console.log(`${r}`);
 try { await Promise.race([bad(), slow()]); } catch (e) { console.log("raced"); }
@@ -31,3 +33,6 @@ try {
 const settle = detach();
 settle();
 console.log("synchronous");
+await sleep(0);
+    return undefined;
+}

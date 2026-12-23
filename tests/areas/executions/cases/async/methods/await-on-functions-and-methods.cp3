@@ -5,6 +5,8 @@ class Counter {
 class Adder {
   async add(a: f64, b: f64): Promise<f64> { return a + b; }
 }
+
+export async function checkAwaitOnFunctionsAndMethods(): Promise<undefined> {
 const f = async (): Promise<f64> => 1;
 console.log(`${await f()}`);
 const inc = async (n: f64): Promise<f64> => n + 1;
@@ -25,3 +27,6 @@ const p_2 = new Promise<f64>((resolve, reject) => { reject(new Error("x")); });
 try { await p_2; console.log("no"); } catch (e) { console.log("caught"); }
 Promise.resolve(1).then(() => { console.log("a"); }).then(() => { console.log("b"); });
 Promise.resolve(2).then(() => { console.log("c"); }).then(() => { console.log("d"); });
+await sleep(0);
+    return undefined;
+}
