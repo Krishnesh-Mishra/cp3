@@ -149,7 +149,9 @@ function nodeKey(node: Node, fallback: number): string {
 const cn = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' ');
 
 // ---------------------------------------------------------------------------
-// Tree rendering for both the desktop sidebar and mobile drawer.
+// Tree rendering — every row (page, folder, folder-index) shares one style:
+// same size, same weight, same colour. The active page is marked only by a
+// left indicator bar and full-strength colour, never by bolding.
 // ---------------------------------------------------------------------------
 
 interface TreeProps {
@@ -375,7 +377,6 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
       className={cn('docs-sidebar [grid-area:left]', collapsed && 'docs-sidebar-collapsed')}
     >
       <div className="docs-sidebar-head">
-        <span className="docs-sidebar-title">Contents</span>
         <a
           href="https://github.com/Krishnesh-Mishra/cp3"
           target="_blank"
@@ -389,10 +390,7 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
           <button
             type="button"
             aria-label="Hide Sidebar"
-            onClick={() => {
-              setCollapsed(true);
-              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.sidebar-reopen-btn')?.focus());
-            }}
+            onClick={() => setCollapsed(true)}
             className="docs-sidebar-head-btn"
           >
             <PanelLeft className="size-4" aria-hidden="true" />
@@ -419,50 +417,54 @@ export function DocsSidebarDrawer({ tree }: { tree: Root }) {
   const { open, setOpen } = useDocsSidebar();
   const close = useCallback(() => setOpen(false), [setOpen]);
 
-  const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!open) return;
-    const dialog = drawer.current!;
-    const desktop = matchMedia('(min-width: 768px)');
-    dialog.showModal();
-    dialog.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
-    desktop.addEventListener('change', close);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      desktop.removeEventListener('change', close);
-      dialog.close();
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
     };
   }, [open, close]);
 
   return (
-    <dialog
-      ref={drawer}
-      aria-label="Documentation sidebar"
-      onCancel={close}
-      onClick={event => {
-        if (event.target === event.currentTarget && event.clientX < event.currentTarget.getBoundingClientRect().left) close();
-      }}
-      className="docs-sidebar-drawer"
-    >
-      <div className="docs-sidebar-head docs-sidebar-drawer-head">
-        <span className="docs-sidebar-drawer-title">Documentation</span>
-        <button
-          type="button"
-          aria-label="Close Sidebar"
-          onClick={close}
-          className="docs-sidebar-head-btn"
-        >
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
-      <nav
-        aria-label="Documentation"
-        className="docs-sidebar-scroll"
-        data-benchmark-sidebar={parseRoute(pathname).path.startsWith('/benchmarks/') || undefined}
+    <>
+      <div
+        aria-hidden="true"
+        onClick={close}
+        className={cn('docs-sidebar-overlay', open && 'is-open')}
+      />
+      <aside
+        aria-label="Documentation sidebar"
+        aria-hidden={!open || undefined}
+        inert={!open || undefined}
+        className={cn('docs-sidebar-drawer', open && 'is-open')}
       >
-        <div className="docs-side-tree">
-          {open && <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />}
+        <div className="docs-sidebar-head docs-sidebar-drawer-head">
+          <span className="docs-sidebar-drawer-title">Documentation</span>
+          <button
+            type="button"
+            aria-label="Close Sidebar"
+            onClick={close}
+            className="docs-sidebar-head-btn"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
         </div>
-      </nav>
-    </dialog>
+        <nav
+          aria-label="Documentation"
+          className="docs-sidebar-scroll"
+          data-benchmark-sidebar={parseRoute(pathname).path.startsWith('/benchmarks/') || undefined}
+        >
+          <div className="docs-side-tree">
+            {open && <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />}
+          </div>
+        </nav>
+      </aside>
+    </>
   );
 }
