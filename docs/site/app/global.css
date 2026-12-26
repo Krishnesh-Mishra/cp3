@@ -50,12 +50,12 @@ body {
   background:
     radial-gradient(ellipse 39% 43% at 39% 47%, #9957ed89, #9957ed55 40%, #9957ed16 75%, transparent),
     radial-gradient(ellipse 39% 38% at 61% 53%, #527fff85, #527fff53 40%, #527fff16 75%, transparent);
-  opacity: .08;
+  opacity: .13;
   transform: translateX(23vmin);
 }
 
 .dark .page-aurora::before {
-  opacity: .2;
+  opacity: .3;
 }
 
 @media (prefers-reduced-motion: no-preference) {
