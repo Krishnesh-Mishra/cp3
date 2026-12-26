@@ -617,6 +617,25 @@ button.docs-side-row {
   padding-block: .625rem;
 }
 
+.docs-section-tabs .tabs__indicator {
+  background: var(--color-fd-foreground);
+  box-shadow: 0 -2px 8px color-mix(in srgb, var(--color-fd-foreground) 18%, transparent);
+}
+
+.docs-section-tabs .tabs__tab {
+  transition: color 180ms ease, translate 180ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .docs-section-tabs .tabs__tab:is(:hover, :focus-visible) > span {
+    translate: 0 -2px;
+  }
+
+  .docs-section-tabs .tabs__tab > span {
+    transition: translate 180ms var(--ease-out-strong);
+  }
+}
+
 /* HeroUI section tabs on small screens: natural tab widths (the list
    container scrolls with chevrons), labels never wrap */
 @media (max-width: 1023px) {

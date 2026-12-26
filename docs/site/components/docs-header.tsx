@@ -19,7 +19,7 @@ function GithubIcon({ className }: { className?: string }) {
   );
 }
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 
 // Header layout (LangChain-docs style):
 //   Row 1 - own top bar: brand, Level-1 links (Docs / API reference /
@@ -86,6 +86,9 @@ function isActive(tab: TabDef, pathname: string) {
   );
 }
 
+// The route replaces the header, so HeroUI loses the previous indicator's box.
+let pendingSlide: { href: string; rect: DOMRect; time: number } | undefined;
+
 export function DocsHeader({ version }: { version?: string | null }) {
   const { path: pathname, version: selectedVersion } = parseRoute(usePathname() ?? '/');
   const titles = archives[selectedVersion]?.titles;
@@ -116,12 +119,40 @@ export function DocsHeader({ version }: { version?: string | null }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => {
+  const strip = useRef<HTMLDivElement>(null);
+
+  function rememberIndicator(event: MouseEvent<HTMLDivElement>) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
+    const href = (event.target as Element).closest('a')?.getAttribute('href');
+    if (!href) return;
+    const indicator = strip.current?.querySelector('.tabs__indicator');
+    if (indicator) {
+      pendingSlide = { href, rect: indicator.getBoundingClientRect(), time: performance.now() };
+    }
+  }
+
+  useLayoutEffect(() => {
     // Bring the selected tab into view when the desktop strip scrolls.
-    document
-      .querySelector('.docs-section-tabs [data-selected="true"]')
-      ?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const tab = strip.current?.querySelector<HTMLAnchorElement>('[aria-selected="true"]');
+    tab?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [selected?.title, pathname]);
+
+  function slideIndicator(indicator: HTMLDivElement | null) {
+    if (!indicator) return;
+    const tab = indicator.closest('a');
+    const slide = pendingSlide;
+    pendingSlide = undefined;
+    if (!tab || !slide || tab.getAttribute('href') !== slide.href ||
+        performance.now() - slide.time > 5000 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const target = indicator.getBoundingClientRect();
+    const offset = slide.rect.left - target.left;
+    indicator.animate([
+      { transform: `translateX(${offset}px)`, width: `${slide.rect.width}px` },
+      { transform: 'translateX(0)', width: `${target.width}px` },
+    ], { duration: 260, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+  }
+
 
   return (
     <>
@@ -226,7 +257,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
       {/* Row 2: HeroUI secondary tabs (Level 2). Hidden on Releases:
           the sidebar already lists versions there. */}
       {l1.title !== 'Releases' && l2tabs.length > 0 && (
-      <div className="docs-desktop-nav mx-auto w-full min-w-0 max-w-[1600px] px-6">
+      <div ref={strip} onClickCapture={rememberIndicator} className="docs-desktop-nav mx-auto w-full min-w-0 max-w-[1600px] px-6">
         <Tabs
           variant="secondary"
           align="start"
@@ -246,7 +277,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
                   render={(domProps: any) => <Link {...domProps} />}
                 >
                   <span className="lg:pr-12">{tab.title}</span>
-                  <Tabs.Indicator />
+                  <Tabs.Indicator ref={slideIndicator} />
                 </Tabs.Tab>
               ))}
             </Tabs.List>
