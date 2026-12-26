@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { pack } from './pack.mjs';
 import { join } from 'node:path';
 import { landings, parseRoute } from '../lib/routes.mjs';
 
@@ -30,6 +31,7 @@ for (const prefix of readdirSync('out').filter(name => /^(latest|next|v\d+\.\d+\
   }
 }
 alias('/releases', '/releases/00-overview');
+pack();
 let bytes = 0;
 for (const file of readdirSync('out', { recursive: true })) {
   const info = statSync(join('out', file));

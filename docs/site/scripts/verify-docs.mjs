@@ -1,6 +1,7 @@
 // Run from docs/site after npm run build. Inspect actual exported links so
 // a development server can't mask a missing page on GitHub Pages.
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import { docUrl, parseRoute } from '../lib/routes.mjs';
 import { introduction } from './introduction.mjs';
@@ -12,6 +13,8 @@ const catalog = JSON.parse(read('lib/generated/catalog.json'));
 const preview = JSON.parse(read('lib/generated/preview.json'));
 const sitemap = read('out/sitemap.xml');
 for (const version of ['latest', 'next']) assert(sitemap.includes('/' + version + '/docs/introduction/'));
+const manifest = JSON.parse(read('out/pages/map.json'));
+const unpack = key => gunzipSync(readFileSync('out/pages/' + key + '.bin')).toString();
 const current = Object.keys(catalog)[0];
 const latest = Object.keys(catalog[current].titles);
 
@@ -24,12 +27,23 @@ assert.equal(docUrl('/api-reference/00-overview', 'v1.12.3'), '/v1.12.3/api-refe
 for (const version of ['next', 'latest', ...Object.keys(catalog)]) {
   const paths = version === 'next' ? preview : version === 'latest' ? latest : Object.keys(catalog[version].titles);
   assert(paths.includes('/introduction'), version);
+  const search = version === 'next' ? 'search' : 'archive-search/' + version;
+  const { documents } = JSON.parse(gunzipSync(readFileSync('out/api/' + search + '.bin')).toString());
+  assert(documents.some(doc => doc.url === docUrl('/introduction', version)), version);
   for (const path of paths) {
     const url = docUrl(path, version);
     assert.deepEqual(parseRoute(url + '/'), { version, path });
     assert(files.has(url.slice(1) + '/index.html'), url);
+    const dir = url.slice(1) + '/';
+    const keys = manifest[dir];
+    assert(keys && keys.length === 3, dir);
+    for (const key of keys) assert(files.has('pages/' + key + '.bin'), dir);
+    assert(read('out/' + dir + 'index.html').includes('data-page="' + keys.join(',') + '"'), dir);
     if (version === 'latest') {
-      const article = route => read('out' + route + '/index.html').match(/<main [\s\S]*?<\/main>/)?.[0];
+      const article = route => {
+        const dir = route.slice(1) + '/';
+        return JSON.parse(unpack(manifest[dir][2])).main.replaceAll('@DOC_VERSION@', dir.split('/')[0]);
+      };
       const pinned = article(docUrl(path, current));
       assert(pinned, path);
       assert.equal(article(url)?.replaceAll('/latest/', '/' + current + '/'), pinned, path);
