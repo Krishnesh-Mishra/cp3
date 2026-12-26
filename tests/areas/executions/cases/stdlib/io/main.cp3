@@ -1,0 +1,8 @@
+import console from "std/console";
+import { checkCallsAndTypeInference } from "./methods/calls-and-type-inference.cp3";
+import { checkOptionsAndPolling } from "./methods/options-and-polling.cp3";
+
+console.log("io.calls-and-type-inference");
+await checkCallsAndTypeInference();
+console.log("io.options-and-polling");
+await checkOptionsAndPolling();

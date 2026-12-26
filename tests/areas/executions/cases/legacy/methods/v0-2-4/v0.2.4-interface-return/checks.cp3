@@ -1,0 +1,10 @@
+import console from "std/console";
+import { makeFoo } from "./dep.cp3";
+const foo = makeFoo();
+
+export function checkV024InterfaceReturn(): undefined {
+if (foo !== undefined) {
+    console.log(foo.id);
+}
+    return undefined;
+}

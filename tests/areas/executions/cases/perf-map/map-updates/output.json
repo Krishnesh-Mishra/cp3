@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "map.fallback\n30\n100\n14\n1\n14\n1\nmap.fused-updates\nb,a\n2,42\n2\n0,1,2\n1,1,1\n3\nmap.signed-zero\n1\n11\n1\npos\npos\n1\n",
-  "exitCode": 0
-}

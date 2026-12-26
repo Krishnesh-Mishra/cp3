@@ -1,7 +1,10 @@
+import console from "std/console";
 import { checkAssertions, checkErrors, checkWarnings } from "./methods/messages";
 import { checkValueFormatting } from "./methods/value-formatting";
 import { checkStructuredOutput } from "./methods/structured-output";
 import { checkVisibilityAndReadKey } from "./methods/terminal";
+import { checkShadowedConsole } from "./methods/shadowed-console.cp3";
+import { checkConsoleObjectClassField } from "./methods/console-object-class-field.cp3";
 
 checkAssertions();
 checkErrors();
@@ -9,3 +12,8 @@ checkStructuredOutput();
 checkValueFormatting();
 checkWarnings();
 await checkVisibilityAndReadKey();
+
+console.log("console.object-class-field");
+checkConsoleObjectClassField();
+console.log("console.shadowed-console");
+checkShadowedConsole();

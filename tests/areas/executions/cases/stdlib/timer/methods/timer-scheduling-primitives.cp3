@@ -1,0 +1,12 @@
+import console from "std/console";
+import process from "std/process";
+
+export async function checkTimerSchedulingPrimitives(): Promise<undefined> {
+queueMicrotask(() => console.log("micro"));
+process.nextTick(() => console.log("tick"));
+setImmediate(() => console.log("immediate"));
+setTimeout(() => console.log("timer"), 10);
+console.log("sync");
+await sleep(20);
+    return undefined;
+}

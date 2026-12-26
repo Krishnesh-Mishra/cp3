@@ -1,3 +1,0 @@
-import console from "std/console";
-import dep from "./dep2.cp3";
-console.log(dep.greeting());

@@ -1,3 +1,4 @@
+import console from "std/console";
 import { checkAtIndexing } from "./methods/at-indexing";
 import { checkIndexBounds } from "./methods/index-bounds";
 import { checkOptimizationCandidates } from "./methods/optimization-candidates";
@@ -11,6 +12,7 @@ import { checkEvaluationOrder } from "./methods/evaluation-order";
 import { checkCapacityReservation } from "./methods/capacity-reservation";
 import { checkReturnedArrays } from "./methods/returned-arrays";
 import { checkVectorizedArrayOperations } from "./methods/vectorized-array-operations";
+import { checkAliasAndFanout } from "./methods/alias-and-fanout.cp3";
 
 checkAtIndexing();
 checkIndexBounds();
@@ -25,3 +27,6 @@ checkEvaluationOrder();
 checkCapacityReservation();
 checkReturnedArrays();
 checkVectorizedArrayOperations();
+
+console.log("perf-array.alias-and-fanout");
+await checkAliasAndFanout();

@@ -1,0 +1,19 @@
+import console from "std/console";
+
+export function checkConstructorGraphReferenceSlot(): undefined {
+
+class Parcel {
+  previous: Parcel | undefined;
+  constructor(previous: Parcel | undefined) { this.previous = previous; }
+}
+function write(ref slot: Parcel | undefined, p: Parcel): undefined {
+  slot = p;
+  return undefined;
+}
+const first = new Parcel(undefined);
+const second = new Parcel(first);
+write(first.previous, second);
+console.log(first.previous === second);
+console.log(second.previous === first);
+    return undefined;
+}

@@ -1,3 +1,4 @@
+import console from "std/console";
 import { checkConditionalBranches } from "./methods/conditional-branches.cp3";
 import { checkDestructuring } from "./methods/destructuring.cp3";
 import { checkForLoops } from "./methods/for-loops.cp3";
@@ -5,6 +6,7 @@ import { checkWhileAndDoWhile } from "./methods/while-and-do-while.cp3";
 import { checkControlFlowOptimizations } from "./methods/control-flow-optimizations.cp3";
 import { checkSwitchStatements } from "./methods/switch-statements.cp3";
 import { checkExceptionHandling } from "./methods/exception-handling.cp3";
+import { checkForInArrayIndices } from "./methods/for-in-array-indices.cp3";
 
 checkConditionalBranches();
 checkDestructuring();
@@ -13,3 +15,6 @@ checkWhileAndDoWhile();
 checkControlFlowOptimizations();
 checkSwitchStatements();
 checkExceptionHandling();
+
+console.log("control-flow.for-in-array-indices");
+checkForInArrayIndices();

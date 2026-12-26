@@ -1,5 +1,0 @@
-import console from "std/console";
-import { count, increment } from "./counter.cp3";
-increment();
-increment();
-console.log(`${count}`);

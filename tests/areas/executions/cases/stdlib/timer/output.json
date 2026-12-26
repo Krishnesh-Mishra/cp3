@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "timer.cancel-interval\n2\ntimer.timeout-callback-runs\nlater\ntimer.timeout-order\nsync\ntimer\ntimer.timer-scheduling-primitives\nsync\nmicro\ntick\nimmediate\ntimer\ntimer.timers\ndone\ndone\n",
+  "exitCode": 0
+}

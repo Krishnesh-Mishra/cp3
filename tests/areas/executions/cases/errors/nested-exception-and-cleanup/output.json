@@ -1,1 +1,0 @@
-{"mode":"run","stdout":"inner\ninner-finally\nouter-finally\nstart\ncaught\nend\ninteger division by zero\n","exitCode":0}

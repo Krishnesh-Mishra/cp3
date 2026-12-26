@@ -1,0 +1,9 @@
+import console from "std/console";
+import process from "std/process";
+
+export function checkProcessExitSuccess(): undefined {
+console.log("before");
+process.exit(0);
+console.log("after");
+    return undefined;
+}

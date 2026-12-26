@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "date.date-additional-integer-widths\n0\n1577966400123\n2147483647000\n-2208988800000\n31492799877\n2147483647000\ndate.date-additional-operations\n0\n4\n1970/1/1\n8\n2025\n1705321800000\ndate.date-basics\nnext\n86400000\n3600000\n60000\n1000\n1,20\n2020,5\nsame\nyes\nyes\nok\ndate.date-integer-widths\nparse\ndiff\nsettime\nsetyear\n",
+  "exitCode": 0
+}

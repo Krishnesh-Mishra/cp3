@@ -1,3 +1,0 @@
-import console from "std/console";
-import { triple } from "./mathx.cp3";
-console.log(`${triple(4)}`);

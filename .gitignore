@@ -64,6 +64,10 @@ __cp3_*
 
 # ---- per-case compiler builds from running tests ----
 tests/areas/**/.cp3/
+tests/areas/executions/cases/network/fetch-streamed-upload/upload.txt
+tests/areas/executions/cases/network/streamed-request-body/stream-upload.txt
+tests/areas/executions/cases/network/http-server-routing-and-requests/page.html
+tests/areas/executions/cases/network/http-server-routing-and-requests/public/
 
 # ---- vendored static libraries (D70: pinned builds shipped with cp3c) ----
 # Must stay after the *.a / *.lib rules above (last match wins).

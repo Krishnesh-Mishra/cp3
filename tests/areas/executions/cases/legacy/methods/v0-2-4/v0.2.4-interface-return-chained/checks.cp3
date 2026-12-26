@@ -1,0 +1,8 @@
+import console from "std/console";
+import { makeFoo } from "./dep.cp3";
+import { incFoo } from "./dep3.cp3";
+
+export function checkV024InterfaceReturnChained(): undefined {
+console.log(incFoo(makeFoo()).id);
+    return undefined;
+}

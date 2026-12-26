@@ -1,0 +1,17 @@
+import console from "std/console";
+import { checkCancelInterval } from "./methods/cancel-interval.cp3";
+import { checkTimeoutCallbackRuns } from "./methods/timeout-callback-runs.cp3";
+import { checkTimeoutOrder } from "./methods/timeout-order.cp3";
+import { checkTimerSchedulingPrimitives } from "./methods/timer-scheduling-primitives.cp3";
+import { checkTimers } from "./methods/timers.cp3";
+
+console.log("timer.cancel-interval");
+await checkCancelInterval();
+console.log("timer.timeout-callback-runs");
+await checkTimeoutCallbackRuns();
+console.log("timer.timeout-order");
+await checkTimeoutOrder();
+console.log("timer.timer-scheduling-primitives");
+await checkTimerSchedulingPrimitives();
+console.log("timer.timers");
+await checkTimers();

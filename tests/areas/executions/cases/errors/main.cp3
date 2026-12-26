@@ -1,5 +1,16 @@
+import console from "std/console";
 import { checkFinallyCleanup } from "./methods/finally-cleanup.cp3";
 import { checkExceptionRethrow } from "./methods/exception-rethrow.cp3";
+import { checkCatchBlocksAndContinuation } from "./methods/catch-blocks-and-continuation.cp3";
+import { checkExceptionPropagationAndCleanup } from "./methods/exception-propagation-and-cleanup.cp3";
+import { checkNestedExceptionAndCleanup } from "./methods/nested-exception-and-cleanup.cp3";
 
 checkFinallyCleanup();
 checkExceptionRethrow();
+
+console.log("errors.catch-blocks-and-continuation");
+await checkCatchBlocksAndContinuation();
+console.log("errors.exception-propagation-and-cleanup");
+checkExceptionPropagationAndCleanup();
+console.log("errors.nested-exception-and-cleanup");
+checkNestedExceptionAndCleanup();

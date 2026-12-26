@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "os.os-information\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nos.os-integer-widths\ncpus\ntotal\ntotalalias\nfreealias\nfree\n",
+  "exitCode": 0
+}

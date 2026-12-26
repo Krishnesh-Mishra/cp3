@@ -1,0 +1,66 @@
+import console from "std/console";
+import { Map } from "std/collections";
+console.log("object.additional-object-operations");
+{
+{
+console.log(Object.entries({ a: 1 })[0][0]);
+}
+{
+console.log(`${Object.entries({ a: 1, b: 2 }).length}`);
+}
+{
+console.log(Object.keys({ a: 1, b: 2 }).join(","));
+}
+{
+console.log(`${Object.keys({ a: 1 }).length}`);
+}
+{
+console.log(Object.values({ a: 1, b: 2 }).join(","));
+}
+{
+const a: f64[][] = [[1, 2], [3, 4]];
+const b = structuredClone(a);
+b[1][0] = 99;
+console.log(a[1][0]);
+console.log(b[1][0]);
+const o = { x: 1 };
+const p = structuredClone(o);
+p.x = 7;
+console.log(o.x);
+const m = new Map<string, f64>([["k", 1]]);
+const m2 = structuredClone(m);
+m2.set("k", 2);
+console.log(m.get("k"));
+console.log(m2.get("k"));
+}
+}
+console.log("object.object-operations");
+{
+{
+const target: { a: f64, b: f64 } = { a: 1, b: 2 };
+const result = Object.assign(target, { a: 9 });
+console.log(`${result.a}`);
+console.log(`${result.b}`);
+console.log(`${target.a}`);
+}
+{
+const obj: { x: f64 } = { x: 1 };
+const frozen = Object.freeze(obj);
+console.log(`${frozen.x}`);
+}
+{
+const a: f64 = NaN;
+const b: f64 = NaN;
+const c: f64 = 0;
+const d: f64 = -0;
+const e: f64 = 5;
+const f: f64 = 5;
+const g: string = "5";
+const h: string = "5";
+
+console.log(`${Object.is(a, b)}`);
+console.log(`${Object.is(c, d)}`);
+console.log(`${Object.is(e, f)}`);
+console.log(`${Object.is(g, h)}`);
+}
+}

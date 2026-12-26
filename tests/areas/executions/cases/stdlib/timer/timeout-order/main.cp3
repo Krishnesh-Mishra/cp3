@@ -1,3 +1,0 @@
-import console from "std/console";
-setTimeout(() => console.log("timer"), 0);
-console.log("sync");

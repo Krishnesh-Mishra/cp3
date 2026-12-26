@@ -1,0 +1,8 @@
+import console from "std/console";
+
+export async function checkTimeoutOrder(): Promise<undefined> {
+setTimeout(() => console.log("timer"), 0);
+console.log("sync");
+await sleep(20);
+    return undefined;
+}

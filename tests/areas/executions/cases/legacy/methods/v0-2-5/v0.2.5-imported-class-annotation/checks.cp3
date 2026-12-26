@@ -1,0 +1,12 @@
+import console from "std/console";
+import { Frame } from "./frame.cp3";
+
+export function checkV025ImportedClassAnnotation(): undefined {
+
+// An imported class is usable in an annotation position.
+function show(f: Frame): f64 {
+    return f.id;
+}
+console.log(show(new Frame()));
+    return undefined;
+}

@@ -1,5 +1,21 @@
 import console from "std/console";
 
+// Parameters retain their union types. Initializers narrow local bindings.
+function compareWithText(value: f64 | string): undefined {
+    console.log(value == "1");
+    console.log(value === "1");
+}
+
+function compareUnions(left: f64 | string, right: f64 | bool): undefined {
+    console.log(left == right);
+    console.log(left === right);
+}
+
+function compareWithNumber(value: f64 | string): undefined {
+    console.log(value === "1");
+    console.log(value == 1);
+}
+
 export function checkComparisons(): undefined {
 
     {
@@ -65,16 +81,11 @@ export function checkComparisons(): undefined {
     }
 
     {
-    let x: f64 | string = 1;
-    console.log(x == "1");
-    console.log(x === "1");
+    compareWithText(1);
     }
 
     {
-    let a: f64 | string = 1;
-    let b: f64 | bool = true;
-    console.log(a == b);
-    console.log(a === b);
+    compareUnions(1, true);
     }
 
     {
@@ -85,9 +96,7 @@ export function checkComparisons(): undefined {
     }
 
     {
-    let x: f64 | string = "1";
-    console.log(x === "1");
-    console.log(x == 1);
+    compareWithNumber("1");
     }
 
     {

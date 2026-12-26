@@ -1,0 +1,176 @@
+import console from "std/console";
+import { Map } from "std/collections";
+type Box = { a: f64 | undefined };
+function takeString(s: string): string { return s.toUpperCase(); }
+function pick(): "hello" | "world" { return "hello"; }
+type TruthinessCheckedBox = { a: f64 };
+class Node {
+    value: f64;
+    next: Node | null;
+    constructor(value: f64, next: Node | null) {
+        this.value = value;
+        this.next = next;
+    }
+}
+type Inner = { a: f64 | undefined };
+class Frame {
+    id: f64;
+    next: Frame | undefined;
+    constructor(id: f64, next: Frame | undefined) {
+        this.id = id;
+        this.next = next;
+    }
+}
+function parseFrame(f: Frame | undefined): Frame | undefined {
+    return f;
+}
+function walk(): undefined {
+    const frame = parseFrame(new Frame(1, new Frame(2, undefined)));
+    if (frame === undefined) return;
+    const frame2 = frame.next;
+    if (frame2 === undefined) return;
+    console.log(frame2.id);
+}
+class EntryFrame {
+    id: f64;
+    next: EntryFrame | undefined;
+    constructor(id: f64, next: EntryFrame | undefined) {
+        this.id = id;
+        this.next = next;
+    }
+}
+function parseEntryFrame(f: EntryFrame | undefined): EntryFrame | undefined {
+    return f;
+}
+function printEntryFrameId(): undefined {
+    const frame = parseEntryFrame(new EntryFrame(7, undefined));
+    if (frame === undefined) return;
+    console.log(frame.id);
+}
+type NonzeroBox = { a: f64 };
+class Counter {
+    n: f64 | undefined;
+    get(): f64 {
+        if (this.n === undefined) { return 0; }
+        return this.n + 1;
+    }
+}
+function boxNonzeroValue(n: f64): NonzeroBox | undefined {
+    if (n == 0) return undefined;
+    return { a: n };
+}
+function show(v: f64 | string): string {
+    if (typeof v === "string") {
+        return v.toUpperCase();
+    }
+    return String(v + 1);
+}
+function sum(v: f64 | string): f64 {
+    if (typeof v === "f64") {
+        return v + 1;
+    }
+    return v.length as f64;
+}
+
+export function checkV024TypeNarrowing(): undefined {
+{
+const next = (n: f64): f64 => {
+    let v: f64 | undefined = undefined;
+    if (v === undefined) {
+        v = n;
+    }
+    return v + 1;
+};
+console.log(next(41));
+}
+{
+let v: f64 | undefined = undefined;
+if (v === undefined) {
+    v = 4;
+} else {
+    v = v;
+}
+console.log(v + 1);
+}
+{
+console.log(takeString(pick()));
+}
+{
+const m = new Map<string, f64>();
+m.set("a", 40);
+const v = m.get("a");
+if (v === undefined) { console.log("none"); } else { console.log(v + 1); }
+const w = m.get("b");
+if (w === undefined) { console.log("missing"); } else { console.log(w + 1); }
+}
+{
+const box: Box = { a: 4 };
+if (box.a === undefined) { console.log("none"); } else { console.log(box.a + 1); }
+const loose: Box = { a: undefined };
+if (loose.a === undefined) { console.log("missed"); } else { console.log(loose.a + 1); }
+}
+{
+const head = new Node(1, new Node(2, null));
+const valueOf = (n: Node | null): f64 => {
+    if (n === null) {
+        return 0;
+    }
+    return n.value;
+};
+console.log(valueOf(head.next));
+console.log(valueOf(null));
+}
+{
+const b: TruthinessCheckedBox | undefined = { a: 7 };
+if (b) {
+    console.log(b.a + 1);
+}
+console.log(b ? b.a : -1);
+}
+{
+let v: f64 | undefined = undefined;
+if (v === undefined) {
+    v = 4;
+} else {
+    v = 5;
+}
+console.log(v + 1);
+}
+{
+const items: (string | undefined)[] = ["a", "bb", "ccc"];
+let total = 0;
+for (const it of items) {
+    if (it === undefined) {
+        break;
+    }
+    total = total + (it.length as i32);
+}
+console.log(total);
+}
+{
+const outer: { inner: Inner } = { inner: { a: 4 } };
+if (outer.inner.a === undefined) { console.log("no"); } else { console.log(outer.inner.a + 1); }
+}
+{
+walk();
+}
+{
+printEntryFrameId();
+}
+{
+const c = new Counter();
+console.log(c.get());
+}
+{
+const b = boxNonzeroValue(4);
+if (b) { console.log(b.a + 1); } else { console.log("missing"); }
+console.log(b ? b.a : -1);
+}
+{
+console.log(show(3));
+console.log(show("hi"));
+console.log(sum(41));
+console.log(sum("hello"));
+}
+    return undefined;
+}

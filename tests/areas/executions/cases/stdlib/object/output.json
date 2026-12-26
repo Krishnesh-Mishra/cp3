@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "object.additional-object-operations\na\n2\na,b\n1\n1,2\n3\n99\n1\n1\n2\nobject.object-operations\n9\n2\n9\n1\ntrue\nfalse\ntrue\ntrue\n",
+  "exitCode": 0
+}

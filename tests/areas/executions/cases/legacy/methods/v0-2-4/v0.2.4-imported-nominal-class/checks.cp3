@@ -1,0 +1,9 @@
+import console from "std/console";
+import { Frame } from "./frame.cp3";
+const f = new Frame();
+
+export function checkV024ImportedNominalClass(): undefined {
+console.log(f.id);
+console.log(f.ping());
+    return undefined;
+}

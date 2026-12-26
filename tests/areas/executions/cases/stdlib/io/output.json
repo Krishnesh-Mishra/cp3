@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "io.calls-and-type-inference\nrejected:std/io: invalid fd\n0,1,2,-1\ndone\nfailed:std/io: pollUntilDone failed\nunknown:std/io: pollUntilDone returned an unknown state\n7\nio.options-and-polling\ndone1:1\ndone2\ndone3\nstd/io: poll failed with code -5\nstd/io: unknown poll status code 77\nstd/io: invalid fd\nstart,poll:1,reading,error:std/io: invalid fd,finally\ncalls:3\nslow:3,true\nstd/io: timed out after 50 ms\nstart,timeout,finally\nAbortError: halt\nstart,abort,finally\ncheck boom\nstart,error:check boom,finally\n42\nnope\nstd/io: timed out after 50 ms\nstart,executor,timeout,finally\nAbortError: pre\nstarted:false\nabort,finally\n42\nblocking boom\nerror:blocking boom,finally\n42\n84\ntrue\nAbortError: aborted\nAbortError: user\n",
+  "exitCode": 0
+}

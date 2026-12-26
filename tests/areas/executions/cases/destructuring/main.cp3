@@ -1,0 +1,13 @@
+import console from "std/console";
+import { checkBindingAndAssignmentPatterns } from "./methods/binding-and-assignment-patterns.cp3";
+
+console.log("destructuring.binding-and-assignment-patterns");
+checkBindingAndAssignmentPatterns();
+
+// CP3507 applies inside functions. This regression exercises module-level lowering.
+let [first, second]: [f64 | undefined, f64 | undefined];
+let { x, y } = { x: 1, y: 2 };
+console.log(`${first}`);
+console.log(`${second}`);
+console.log(`${x}`);
+console.log(`${y}`);

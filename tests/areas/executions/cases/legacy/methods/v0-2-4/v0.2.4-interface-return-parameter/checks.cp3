@@ -1,0 +1,8 @@
+import console from "std/console";
+import { makeFoo } from "./dep.cp3";
+function useFoo(f: { id: f64 }): f64 { return f.id + 1; }
+
+export function checkV024InterfaceReturnParameter(): undefined {
+console.log(useFoo(makeFoo()));
+    return undefined;
+}

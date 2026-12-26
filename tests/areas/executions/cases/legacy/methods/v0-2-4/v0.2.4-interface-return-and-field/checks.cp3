@@ -1,0 +1,10 @@
+import console from "std/console";
+import { maybeFoo } from "./dep2.cp3";
+const foo = maybeFoo(true);
+
+export function checkV024InterfaceReturnAndField(): undefined {
+if (foo !== undefined) {
+    console.log(foo.id);
+}
+    return undefined;
+}

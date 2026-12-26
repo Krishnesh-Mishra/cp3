@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "channels.broadcast-channel-delivery\n1\n2\nchannels.message-channel-errors\nError: message failure\n2\nfalse\nchannels.message-channel-fifo\nfirst\nsecond\nreply 42\nchannels.message-port-worker-transfer\n7\nfalse\n",
+  "exitCode": 0
+}

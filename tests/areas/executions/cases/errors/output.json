@@ -1,1 +1,5 @@
-{"mode": "run", "stdout": "try\nfinally\ncatch\nfinally\nbody\ncleanup\nafter\nt\nfinally-count=1\ntry-finally\nfinally\n1\nfinally\n2\nfinally\nouter\ni=0\nfin\nfin\n1\nouter\nlevel3\nlevel2\nlevel1\nouter\nt\nf\ninner\ninner-finally\nouter-finally\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": "try\nfinally\ncatch\nfinally\nbody\ncleanup\nafter\nt\nfinally-count=1\ntry-finally\nfinally\n1\nfinally\n2\nfinally\nouter\ni=0\nfin\nfin\n1\nouter\nlevel3\nlevel2\nlevel1\nouter\nt\nf\ninner\ninner-finally\nouter-finally\nerrors.catch-blocks-and-continuation\ncaught\ncaught\nhandled\ncontinues\nError: boom\ninner\ncaught\nasync-caught\nasync-finally\nerrors.exception-propagation-and-cleanup\nboom\nError\nError: boom\ncaught\nouter\ncatch\nfinally\ntry\nfinally\nfinally\n1\nMyError\nMyError: bad thing\ndeep\nb\nError: boom\nError\nMyError: bad thing\nMyError\nError: boom\nError: traced\n    at helper\nerrors.nested-exception-and-cleanup\ninner\ninner-finally\nouter-finally\nstart\ncaught\nend\ninteger division by zero\n",
+  "exitCode": 0
+}

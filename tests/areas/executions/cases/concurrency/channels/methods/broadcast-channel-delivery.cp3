@@ -1,0 +1,25 @@
+import console from "std/console";
+import { BroadcastChannel } from "std/concurrency";
+
+export async function checkBroadcastChannelDelivery(): Promise<undefined> {
+
+const sender = new BroadcastChannel<f64>("updates");
+const listener = new BroadcastChannel<f64>("updates");
+const unrelated = new BroadcastChannel<f64>("unrelated");
+const closed = new BroadcastChannel<f64>("updates");
+closed.close();
+listener.on("message", (value) => {
+  console.log(value);
+  if (value == 2) {
+    sender.close();
+    unrelated.close();
+    listener.close();
+  }
+});
+sender.on("message", (value) => { console.log("unexpected echo"); });
+unrelated.on("message", (value) => { console.log("unexpected channel"); });
+sender.postMessage(1);
+sender.postMessage(2);
+await sleep(50);
+    return undefined;
+}

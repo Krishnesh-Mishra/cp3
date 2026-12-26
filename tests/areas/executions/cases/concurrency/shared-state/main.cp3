@@ -1,0 +1,8 @@
+import console from "std/console";
+import { checkAtomicsIntegerOperations } from "./methods/atomics-integer-operations.cp3";
+import { checkAtomicsWorkerCounter } from "./methods/atomics-worker-counter.cp3";
+
+console.log("shared-state.atomics-integer-operations");
+checkAtomicsIntegerOperations();
+console.log("shared-state.atomics-worker-counter");
+await checkAtomicsWorkerCounter();

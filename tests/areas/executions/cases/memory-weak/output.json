@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "memory-weak.tree-lifetimes-and-weak-references\n3 3\n2\nx,y,z\n2\naabb\n2\n3\n57\n1234\n2\n25\n3 3\n8 4\n5 5\n9 8\n5 2\n15\n3\n2\n3\n9\nabc abcd\n1,2,3 1,2,9\ny\n7\ntrue\ncycle-ok\n7\nmutual-weak-ok\n3\nself-ref-ok\nfalse\nweak-ok\ntrue\ntrue\n4950\n50\n10\n3\n3\n499500\n50\nabababab\n2 1\n30\n6\n9\na,b\n18\n3\nh\n42\n1,2,3\n2\n2\n2\n3\n2\n11\n2\n0,1,2,9\nmemory-weak.value-copies-and-weak-references\n1\n1\n123\n2\n42\nhey!\n8\n3 7\n1\n3\n1 1\n1,2\n10\n60\n16\n8\nxy\n3\n7\n6\n9\n11\n3\n18\n4,6,8\n16\n10\nhello\n42\nid-42\ntrue\n5 9\nabc\ntrue false\n42\n1 11\n",
+  "exitCode": 0
+}

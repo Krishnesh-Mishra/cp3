@@ -14,9 +14,10 @@ entry point calls the checks in a fixed order, and `output.json` records the
 expected stdout and exit code. Keep independent fixtures for checks that
 depend on diagnostics, process exit, a fresh process, or different build options.
 
-Each feature has its own minimal package manifest. This keeps shared compiler
-artifacts scoped to the feature and lets the runner execute different features
-in parallel. Fixtures with their own package manifests keep those settings.
+Each independently runnable project has its own package manifest. The compiler
+uses the nearest manifest to locate its build directory. A manifest above a
+collection of independent fixtures would serialize their builds. Worker, network
+and process fixtures keep separate build directories and run in parallel.
 
 Use kebab-case paths that describe the feature or behavior and descriptive
 lower camel case names for CP3 functions. Keep existing expectation output
@@ -47,6 +48,29 @@ against each original fixture.
 | `arrays-strings/string-methods` | `string` / character access, comparisons, padding, templates, and trimming |
 | `arrays-strings/string-for-of-snapshot` | `string` / iteration |
 | `types` checked numeric fixtures | `types/checked-numeric-operations` / one labeled output block per old fixture |
+| `types/*` (32 folder fixtures) | `types` project / `methods/{checked-integers,checked-operations,heterogeneous,native-numeric,primitives-and-unions}/*` checks |
+| `generics/*` (7), `memory/*` (12), `memory-weak/*` (3), `object/*` (2), `locale-apis/native-integer-formatting`, `destructuring/binding-and-assignment-patterns`, `native-only/numeric-rules` | corresponding single project / `methods/*` checks (`memory` splits into `constructor-graph/` + `cycles/`) |
+| `control-flow/for-in-array-indices` | `control-flow` project / check; `control-flow/spread-into-fixed-parameters` (check) -> `errors/control-flow/` |
+| `perf-int/*` (8), `perf-map/*` (6) | `perf-int` / `perf-map` projects / `methods/*` checks |
+| `perf-array/alias-and-fanout` | `perf-array` project / appended check; `negative-reference-index`, `out-of-range-reference-index` (nonzero exit) -> `errors/perf-array/` |
+| `errors/catch-blocks-and-continuation`, `errors/exception-propagation-and-cleanup`, `errors/nested-exception-and-cleanup` | `errors` project / checks; `uncaught-throw-*` (nonzero exit) -> `errors/errors/` |
+| `typed-arrays/runtime-errors/*` (5, nonzero exit) | `errors/typed-arrays/<same-name>` |
+| `syntax/compile-checks/comment-in-expression` (check) | `errors/syntax/comment-in-expression` |
+| `stdlib/console/shadowed-console` | `stdlib/console` project / appended check (its local `console` binding exits the process, so it runs last) |
+| `stdlib/fs/*`, `stdlib/json/*`, `stdlib/timer/*`, `stdlib/date/*`, `stdlib/env/*`, `stdlib/object/*`, `stdlib/os/*`, `stdlib/io/*` (former `cp3002` io cases), `stdlib/events/event-listeners` | corresponding `stdlib/<sub>` project / `methods/*` checks (stream/timer cases flush with an awaited sleep inside the check; `stdlib/process/process-exit-success` runs last in its project) |
+| `stdlib/parse/numeric-parsing` | flattened into `stdlib/parse` project |
+| `stdlib/compile-checks/*` (8, check mode) | `errors/stdlib/<sub>/<same-name>` |
+| `stdlib/process/process-exit-failure` (nonzero exit) | `errors/stdlib/process/process-exit-failure` |
+| `concurrency/channels/*`, `concurrency/shared-state/*`, `concurrency/parallel/*` | Grouped channel, atomics and parallel projects. The three shared-resource programs retain their own service definitions and worker graphs. |
+| `concurrency/workers/*` folder cases | stay folder-per-case (each case loads its own worker entry module) |
+| `concurrency/compile-checks/worker-check-valid-file` (check) | `errors/concurrency/worker-check-valid-file` |
+| `modules/*` run fixtures (10) | `modules` project / `methods/<case>/checks` with each case's helpers beside the check |
+| `modules/compile-checks/*` (19), `modules/default-export-function-declaration`, `modules/relative-specifier-forms` (check mode) | `errors/modules/<same-name>` |
+| `modules/preludes/*` | `errors/modules/preludes/*` checks CP3301 at each entry depth while prelude injection is disabled. |
+| `network/compile-checks/*` (7, check mode) | `errors/network/<same-name>` |
+| `network/*` run fixtures | stay folder-per-case (each binds its own server/port) |
+| `legacy/compile-checks/*` (10, check mode) | `errors/legacy/<same-name>` |
+| `legacy/*` versioned folders, `process/*` folders | stay folder-per-case (version fixtures / spawn+stdin isolation) |
 | `data` Buffer construction and view fixtures | `data` project / `methods/buffer/*` checks (incl. former `buffer-views` modules) |
 | `data` ambient-buffer-api, blob-parts, buffer-allocation-and-encoding, buffer-copy-views-and-owned-inputs, collection-integer-widths, collection-operations, concurrent-map-operations, file-handle-streams, file-metadata-and-content, filesystem-read-after-probe-drain, filesystem-stream-aliases, hash-input-representations, hash-integer-widths, map-key-integer-widths, map-keys-and-values, set-membership-and-iteration | `data` project / corresponding `methods/{buffer,collections,files}/*` checks (`map-keys-and-values` is inlined in `main.cp3`: its `Map<string, Point>` forEach fails lowering in an imported module; its named-callback sum blocks use inline arrows — grouped lowering loses const-arrow capture mutations) |
 | `stdlib/parse/parse-integers` and `parse-floating-point` | `stdlib/parse/numeric-parsing` |

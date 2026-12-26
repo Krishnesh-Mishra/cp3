@@ -1,0 +1,53 @@
+import console from "std/console";
+import { checkGenericBoxTypes } from "./methods/generic-box-types.cp3";
+import { checkGenericConstraints } from "./methods/generic-constraints.cp3";
+import { checkGenericFunctions } from "./methods/generic-functions.cp3";
+import { checkGenericIdentityAndInference } from "./methods/generic-identity-and-inference.cp3";
+import { checkGenericMethods } from "./methods/generic-methods.cp3";
+import { checkGenericSpecializationAndInheritance } from "./methods/generic-specialization-and-inheritance.cp3";
+
+interface Box<T> { value: T; }
+class NumBox { value: f64 = 1; }
+interface Box_2<T> { value: T; get(): T; }
+class NumBox_2 {
+  value: f64 = 1;
+  function get(): f64 { return this.value; }
+}
+class StrBox {
+  value: string = "s";
+  function get(): string { return this.value; }
+}
+class Box_3<T> {
+  value: T;
+  name: string = "box";
+  function toString(): string { return "Box(" + this.name + ")"; }
+}
+let b: Box<f64> = new NumBox();
+
+
+console.log("generics.generic-box-types");
+checkGenericBoxTypes();
+console.log("generics.generic-constraints");
+checkGenericConstraints();
+console.log("generics.generic-functions");
+checkGenericFunctions();
+console.log("generics.generic-identity-and-inference");
+checkGenericIdentityAndInference();
+console.log("generics.generic-interfaces");
+{
+console.log(b.value);
+let a: Box_2<f64> = new NumBox_2();
+let b_2: Box_2<string> = new StrBox();
+console.log(a.value);
+console.log(a.get());
+console.log(b_2.value);
+console.log(b_2.get());
+let b_3 = new Box_3<f64>();
+b_3.value = 5;
+console.log(b_3);
+console.log(`${b_3}`);
+}
+console.log("generics.generic-methods");
+checkGenericMethods();
+console.log("generics.generic-specialization-and-inheritance");
+checkGenericSpecializationAndInheritance();

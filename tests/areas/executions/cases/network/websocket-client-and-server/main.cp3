@@ -111,14 +111,14 @@ bad.on("close", (code, reason) => {
 await sleep(500);
 }
 {
-const server = new WebSocketServer({ port: 48113 });
+const server = new WebSocketServer({ port: 48561 });
 server.on("connection", (peer) => {
     peer.on("message", (message: Buffer) => {
         console.log(message.toString("hex"));
         peer.send(Buffer.from("ff000180ff7fee", "hex").slice(1, 6));
     });
 });
-const client = new WebSocket("ws://127.0.0.1:48113/");
+const client = new WebSocket("ws://127.0.0.1:48561/");
 client.on("open", () => {
     client.send(Buffer.from("ff808100feee", "hex").slice(1, 5));
 });

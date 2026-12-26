@@ -1,0 +1,22 @@
+import console from "std/console";
+function identity<T>(x: T): T { return x; }
+function identityWithExplicitText<T>(x: T): T { return x; }
+function identityWithExplicitBoolean<T>(x: T): T { return x; }
+function identityWithInferredText<T>(x: T): T { return x; }
+function identityWithMixedSpecializations<T>(x: T): T { return x; }
+
+export function checkGenericIdentityAndInference(): undefined {
+console.log(`${identity<f64>(5)}`);
+console.log(identityWithExplicitText<string>("hi"));
+console.log(`${identityWithExplicitBoolean<bool>(true)}`);
+console.log(identityWithInferredText("hi"));
+console.log(`${identityWithMixedSpecializations<f64>(1)} ${identityWithMixedSpecializations<string>("s")}`);
+const user: [f64, string, bool] = [1, "Krishnesh", true];
+console.log(user[0]);
+console.log(user[1]);
+console.log(user[2]);
+user[0] = 2;
+user[1] = "Hello";
+console.log(user[0], user[1]);
+    return undefined;
+}

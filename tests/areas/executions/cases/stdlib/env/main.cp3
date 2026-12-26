@@ -1,0 +1,5 @@
+import console from "std/console";
+import { checkEnvironmentValues } from "./methods/environment-values.cp3";
+
+console.log("env.environment-values");
+checkEnvironmentValues();

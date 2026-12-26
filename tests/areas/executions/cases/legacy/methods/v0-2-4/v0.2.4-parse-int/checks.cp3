@@ -1,0 +1,46 @@
+import console from "std/console";
+
+export function checkV024ParseInt(): undefined {
+{
+console.log(parseTo<f64>("2.5"));
+}
+{
+console.log(parseTo<f64>("4") === 4);
+}
+{
+const n = parseTo<i64>("123");
+console.log(n + 1);
+}
+{
+const n = parseTo<f64>("41");
+console.log((n / 10).toFixed(0));
+}
+{
+console.log(parseTo<i64>("8") / 2);
+}
+{
+if (parseTo<i64>("5") > 3) {
+    console.log("big");
+}
+}
+{
+if (parseTo<i64>("3") === 3) {
+    console.log("eq");
+}
+}
+{
+if (parseTo<i64>("9") >= 9) {
+    console.log("yes");
+}
+}
+{
+console.log(parseTo<i64>("42"));
+}
+{
+console.log(parseTo<i64>("2") + parseTo<i64>("1"));
+}
+{
+console.log(parseTo<i64>("0x10"));
+}
+    return undefined;
+}

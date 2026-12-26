@@ -1,0 +1,14 @@
+import console from "std/console";
+import { checkBroadcastChannelDelivery } from "./methods/broadcast-channel-delivery.cp3";
+import { checkMessageChannelErrors } from "./methods/message-channel-errors.cp3";
+import { checkMessageChannelFifo } from "./methods/message-channel-fifo.cp3";
+import { checkMessagePortWorkerTransfer } from "./methods/message-port-worker-transfer.cp3";
+
+console.log("channels.broadcast-channel-delivery");
+await checkBroadcastChannelDelivery();
+console.log("channels.message-channel-errors");
+await checkMessageChannelErrors();
+console.log("channels.message-channel-fifo");
+await checkMessageChannelFifo();
+console.log("channels.message-port-worker-transfer");
+await checkMessagePortWorkerTransfer();
