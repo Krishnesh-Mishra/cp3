@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/latest-link';
 import benchData from './benchmark-data.json';
 import { XkcdBar, XkcdPie } from './benchmark-charts';
 

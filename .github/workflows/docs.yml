@@ -5,6 +5,7 @@ on:
     branches:
       - master
     paths:
+      - "version.txt"
       - "README.md"
       - "docs/content/**"
       - "docs/site/**"
@@ -30,6 +31,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -43,6 +46,9 @@ jobs:
 
       - name: Build documentation
         run: npm run build
+
+      - name: Verify exported documentation and version links
+        run: node scripts/verify-docs.mjs
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

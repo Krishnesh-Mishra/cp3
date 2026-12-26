@@ -1,5 +1,8 @@
 'use client';
 
+import { VersionPicker } from './version-picker';
+import { archives } from '@/lib/versions';
+import { parseRoute, docUrl } from '@/lib/routes.mjs';
 import { Tabs } from '@heroui/react';
 import { useGlassLayout } from 'fumadocs-ui/layouts/glass';
 import { useDocsSidebar } from '@/components/docs-sidebar';
@@ -83,10 +86,21 @@ function isActive(tab: TabDef, pathname: string) {
 }
 
 export function DocsHeader({ version }: { version?: string | null }) {
-  const pathname = usePathname() ?? '/';
+  const { path: pathname, version: selectedVersion } = parseRoute(usePathname() ?? '/');
+  const titles = archives[selectedVersion]?.titles;
+  const available = (tab: TabDef) => !titles || tab.url.startsWith('/releases/') || Boolean(titles[tab.url]);
   const { slots } = useGlassLayout();
   const l1 = L1.find((tab) => isActive(tab, pathname)) ?? L1[0];
-  const l2tabs = L2[l1.title];
+  const l2tabs = L2[l1.title].filter(available);
+  if (l1.title === 'Docs' && titles?.['/00-welcome/00-welcome']) {
+    const sections = new Set<string>();
+    for (const url of Object.keys(titles)) {
+      const part = url.split('/')[1];
+      if (!/^\d+-/.test(part) || sections.has(part)) continue;
+      sections.add(part);
+      l2tabs.push({ title: part.slice(3).replaceAll('-', ' ').replace(/^./, c => c.toUpperCase()), url, match: ['/' + part + '/'] });
+    }
+  }
   const selected = l2tabs.find((tab) => isActive(tab, pathname)) ?? l2tabs[0];
   const sidebar = useDocsSidebar();
   const SearchFull = slots.searchTrigger ? slots.searchTrigger.full : undefined;
@@ -106,7 +120,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
     document
       .querySelector('.docs-section-tabs [data-selected="true"]')
       ?.scrollIntoView({ inline: 'center', block: 'nearest' });
-  }, [selected.title, pathname]);
+  }, [selected?.title, pathname]);
 
   return (
     <>
@@ -120,7 +134,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
       )}
     >
       {/* Row 1: top bar */}
-      <div className="mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2">
         <button
           type="button"
           aria-label="Toggle Sidebar"
@@ -134,22 +148,15 @@ export function DocsHeader({ version }: { version?: string | null }) {
         <Link href="/" className="flex shrink-0 items-center" aria-label="CP3 home">
           <Cp3Logo className="h-5 w-auto" />
         </Link>
-        {version && (
-          <Link
-            href="/releases/00-overview"
-            className="ml-2 hidden shrink-0 items-center rounded-full border border-fd-border px-2 py-0.5 text-xs font-medium text-fd-muted-foreground transition-colors hover:border-fd-primary/50 hover:text-fd-foreground sm:inline-flex"
-          >
-            {version}
-          </Link>
-        )}
+        {version && <VersionPicker path={pathname} selected={selectedVersion} />}
 
-        <nav aria-label="Documentation parts" className="ml-2 flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4 [&::-webkit-scrollbar]:hidden">
-          {L1.map((tab) => {
+        <nav aria-label="Documentation parts" className="ml-2 flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4 max-sm:order-last max-sm:basis-full max-sm:ml-0 max-sm:justify-between max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs [&::-webkit-scrollbar]:hidden">
+          {L1.filter(available).map((tab) => {
             const active = tab.title === l1.title;
             return (
               <Link
                 key={tab.title}
-                href={tab.url}
+                href={docUrl(tab.url, selectedVersion)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'group relative inline-flex whitespace-nowrap px-3 py-1.5 text-sm transition-colors',
@@ -196,12 +203,12 @@ export function DocsHeader({ version }: { version?: string | null }) {
 
       {/* Row 2: HeroUI secondary tabs (Level 2). Hidden on Releases:
           the sidebar already lists versions there. */}
-      {l1.title !== 'Releases' && (
+      {l1.title !== 'Releases' && l2tabs.length > 0 && (
       <div className="mx-auto w-full min-w-0 max-w-[1600px] px-4 sm:px-6">
         <Tabs
           variant="secondary"
           align="start"
-          selectedKey={selected.url}
+          selectedKey={selected?.url}
           aria-label={`${l1.title} sections`}
           className="docs-section-tabs w-full "
         >
@@ -212,7 +219,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
                   key={tab.url}
                   className='text-center max-w-fit'
                   id={tab.url}
-                  href={tab.url}
+                  href={docUrl(tab.url, selectedVersion)}
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   render={(domProps: any) => <Link {...domProps} />}
                 >

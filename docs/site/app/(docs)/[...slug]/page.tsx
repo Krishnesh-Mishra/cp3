@@ -1,3 +1,7 @@
+import { Archive } from '@/components/archive';
+import { article } from '@/lib/history';
+import { docUrl, landings, parseRoute } from '@/lib/routes.mjs';
+import { archives, versions } from '@/lib/versions';
 import { DocPage } from '@/components/doc-page';
 import { source } from '@/lib/source';
 import {
@@ -10,16 +14,47 @@ import { Footer } from 'fumadocs-ui/layouts/glass/page/slots/footer';
 import { DocsTocMobile, DocsTocRail } from '@/components/docs-toc';
 import { getMDXComponents } from '@/components/mdx';
 import { ScrollShadow } from '@heroui/react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 
 export default async function Page({ params }: { params: Promise<{ slug: string[] }> }) {
-  const { slug } = await params;
+  const url = '/' + (await params).slug.join('/');
+  if (process.env.NODE_ENV === 'development') {
+    if (url === '/releases') redirect('/releases/00-overview');
+    const prefix = url.split('/')[1];
+    if (prefix === 'latest' || versions.includes(prefix)) {
+      for (const [section, target] of Object.entries(landings)) {
+        if (url === '/' + prefix + section) redirect('/' + prefix + target);
+      }
+    }
+  }
+  const { version, path } = parseRoute(url);
+  if (version !== 'latest') {
+    const title = archives[version]?.titles[path];
+    if (!title || docUrl(path, version) !== url) notFound();
+    return (
+      <Archive version={version}>
+        <main id="nd-page" className="flex flex-col gap-2 min-w-0 [grid-area:main]">
+          <Breadcrumb />
+          <ScrollShadow orientation="vertical" hideScrollBar size={36} className="max-h-[calc(100dvh-10rem)] w-full">
+            <DocsTitle>{title}</DocsTitle>
+            <DocsBody>
+              <div dangerouslySetInnerHTML={{ __html: article(version, path) }} />
+            </DocsBody>
+            <Footer />
+          </ScrollShadow>
+        </main>
+      </Archive>
+    );
+  }
+  const slug = path.slice(1).split('/');
+  if (docUrl(path) !== url) redirect(docUrl(path));
   const page = source.getPage(slug);
   if (!page) notFound();
 
   const MDX = page.data.body;
+  const RelativeLink = createRelativeLink(source, page);
 
   // Same structure as fumadocs' DocsPage, except the prev/next Footer
   // lives inside the HeroUI ScrollShadow pane: it is revealed by
@@ -48,7 +83,9 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
             <MDX
               components={getMDXComponents({
                 // this allows you to link to other pages with relative file paths
-                a: createRelativeLink(source, page),
+                a: ({ href, ...props }) => {
+                  return <RelativeLink {...props} href={href?.startsWith('/') ? docUrl(href) : href} />;
+                },
               })}
             />
           </DocsBody>
@@ -61,7 +98,21 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
 }
 
 export function generateStaticParams() {
-  return source.generateParams();
+  const urls = source.getPages().map(page => page.url);
+  for (const version of versions) {
+    for (const path of Object.keys(archives[version].titles)) urls.push(docUrl(path, version));
+  }
+  if (process.env.NODE_ENV === 'development') {
+    const existing = new Set(urls);
+    for (const prefix of ['latest', ...versions]) {
+      for (const [section, target] of Object.entries(landings)) {
+        if (existing.has('/' + prefix + target)) urls.push('/' + prefix + section);
+      }
+    }
+    urls.push('/releases');
+    urls.push(...source.getPages().map(p => parseRoute(p.url).path));
+  }
+  return [...new Set(urls)].map(url => ({ slug: url.slice(1).split('/') }));
 }
 
 export async function generateMetadata({
@@ -69,7 +120,9 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string[] }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  const { version, path } = parseRoute('/' + (await params).slug.join('/'));
+  if (version !== 'latest') return { title: archives[version]?.titles[path] };
+  const slug = path.slice(1).split('/');
   const page = source.getPage(slug);
   if (!page) notFound();
 

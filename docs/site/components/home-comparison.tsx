@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Activity, ArrowUpRight, Check, CodeXml, Copy, FileCode2, X } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/latest-link';
 import styles from '@/app/home.module.css';
 import httpResults from './home-http-results.json';
 

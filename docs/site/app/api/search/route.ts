@@ -9,19 +9,9 @@ export const revalidate = false;
 // - Remaining pages are tagged by tier ("docs" first, then "api-reference",
 //   then "other") so prioritisation is recorded in the index itself.
 function tierForUrl(url: string): string {
-  if (url.startsWith('/api-reference/')) return 'api-reference';
-  if (url.startsWith('/benchmarks/')) return 'benchmarks';
-  if (
-    url.startsWith('/language/') ||
-    url.startsWith('/standard-library/') ||
-    url.startsWith('/package-management/') ||
-    url.startsWith('/cli-and-compiler/') ||
-    url.startsWith('/introduction') ||
-    url.startsWith('/quick-start') ||
-    url.startsWith('/for-js-developers')
-  ) {
-    return 'docs';
-  }
+  if (url.startsWith('/latest/api-reference/')) return 'api-reference';
+  if (url.startsWith('/latest/benchmarks/')) return 'benchmarks';
+  if (url.startsWith('/latest/docs/')) return 'docs';
   return 'other';
 }
 
@@ -29,7 +19,7 @@ function tierForUrl(url: string): string {
 // (the pages themselves remain fully navigable).
 const filteredSource = Object.create(source) as typeof source;
 filteredSource.getPages = () =>
-  source.getPages().filter((page) => !page.url.startsWith('/benchmarks/'));
+  source.getPages().filter((page) => !page.url.startsWith('/latest/benchmarks/'));
 
 export const { staticGET: GET } = createFromSource(filteredSource, {
   // https://docs.orama.com/docs/orama-js/supported-languages

@@ -1,6 +1,7 @@
 'use client';
 
 import type { Folder, Item, Node, Root } from 'fumadocs-core/page-tree';
+import { parseRoute } from '@/lib/routes.mjs';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, PanelLeft, X } from 'lucide-react';
@@ -213,11 +214,12 @@ function FolderRow({
   const containsActive = useMemo(() => containsUrl(folder, pathname), [folder, pathname]);
   const shouldOpen = (folder.defaultOpen ?? true) || containsActive;
   const [open, setOpen] = useState(shouldOpen);
+  const [visited, setVisited] = useState(shouldOpen);
   useEffect(() => {
-    if (shouldOpen) setOpen(true);
+    if (shouldOpen) { setOpen(true); setVisited(true); }
   }, [shouldOpen]);
 
-  const toggle = useCallback(() => setOpen((v) => !v), []);
+  const toggle = () => { setVisited(true); setOpen(v => !v); };
   const chevron = (
     <ChevronDown className="docs-side-chevron-icon" data-open={open || undefined} aria-hidden="true" />
   );
@@ -255,7 +257,7 @@ function FolderRow({
       <div className={cn('docs-side-panel', open && 'is-open')} inert={!open || undefined}>
         <div className="docs-side-panel-inner">
           <div className="docs-side-children docs-side-tree">
-            {folder.children.map((child, i) => (
+            {visited && folder.children.map((child, i) => (
               <SidebarNode key={nodeKey(child, i)} node={child} pathname={pathname} onNavigate={onNavigate} />
             ))}
           </div>
@@ -329,7 +331,7 @@ function useSidebarNodes(tree: Root, pathname: string): Node[] {
         landingUrls.add(normUrl(`/${rootFolder.$ref.folder}/00-overview`));
       }
       if (landingUrls.size > 0) {
-        base = base.filter((n) => !(n.type === 'page' && landingUrls.has(normUrl(n.url))));
+        base = base.filter((n) => !(n.type === 'page' && landingUrls.has(parseRoute(normUrl(n.url)).path)));
       }
     } else {
       base = [];
@@ -399,7 +401,7 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
         ref={scrollRef}
         aria-label="Documentation"
         className="docs-sidebar-scroll"
-        data-benchmark-sidebar={pathname.startsWith('/benchmarks/') || undefined}
+        data-benchmark-sidebar={parseRoute(pathname).path.startsWith('/benchmarks/') || undefined}
       >
         <div className="docs-side-tree">
           <SidebarTree nodes={nodes} pathname={pathname} />
@@ -456,10 +458,10 @@ export function DocsSidebarDrawer({ tree }: { tree: Root }) {
         <nav
           aria-label="Documentation"
           className="docs-sidebar-scroll"
-          data-benchmark-sidebar={pathname.startsWith('/benchmarks/') || undefined}
+          data-benchmark-sidebar={parseRoute(pathname).path.startsWith('/benchmarks/') || undefined}
         >
           <div className="docs-side-tree">
-            <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />
+            {open && <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />}
           </div>
         </nav>
       </aside>

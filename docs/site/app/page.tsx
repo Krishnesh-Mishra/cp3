@@ -1,6 +1,7 @@
+import { current } from '@/lib/versions';
 import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import { ArrowRight, ArrowUpRight, Download } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/latest-link';
 import { baseOptions } from '@/lib/layout.shared';
 import { HeroWave } from '@/components/hero-wave';
 import { FeatureArt } from '@/components/home-art';
@@ -12,9 +13,9 @@ import { highlights } from '@/components/home-results';
 import styles from './home.module.css';
 
 const navigation = [
-  { text: 'Docs', url: '/introduction' },
-  { text: 'API reference', url: '/api-reference/00-overview' },
-  { text: 'Benchmarks', url: '/benchmarks/overview' },
+  { text: 'Docs', url: '/latest/docs/introduction' },
+  { text: 'API reference', url: '/latest/api-reference/00-overview' },
+  { text: 'Benchmarks', url: '/latest/benchmarks/overview' },
   { text: 'Releases', url: '/releases/00-overview' },
 ];
 
@@ -97,8 +98,8 @@ export default function HomePage() {
               <Download size={17} /> Download
             </a>
           </div>
-          <Link href="/releases/v0.4.1" className={styles.release}>
-            What’s new in CP3 v0.4.1 <ArrowRight size={15} />
+          <Link href={`/releases/${current}`} className={styles.release}>
+            What’s new in CP3 {current} <ArrowRight size={15} />
           </Link>
         </section>
         <HomeCodeWindow />

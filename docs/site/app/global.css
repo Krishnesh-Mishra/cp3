@@ -32,6 +32,10 @@ html {
   padding-top: 7.5rem;
 }
 
+@media (max-width: 639px) {
+  #nd-page { padding-top: 8.5rem; }
+}
+
 /* anchored headings land below the sticky header, not under it */
 #nd-page :is(h2, h3, h4)[id] {
   scroll-margin-top: 7rem;

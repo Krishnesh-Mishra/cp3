@@ -1,3 +1,4 @@
+import { docUrl } from './routes.mjs';
 import { loader } from 'fumadocs-core/source';
 import { defineDocs } from 'fumadocs-mdx/macro';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
@@ -19,12 +20,10 @@ const docs = defineDocs({
 // fumadocs itself doesn't bundle an icon set, so map names here
 const pageIcons = { Lightbulb, Rocket, Code2, Bot } as const;
 
-/**
- * The documentation lives at the site root (baseUrl '/'), the same layout the
- * previous MkDocs site used, so existing URLs keep working.
- */
+
 export const source = loader({
   baseUrl: '/',
+  url: slugs => docUrl('/' + slugs.join('/')),
   source: docs.toFumadocsSource(),
   icon: (icon) => {
     const Icon = icon ? pageIcons[icon as keyof typeof pageIcons] : undefined;

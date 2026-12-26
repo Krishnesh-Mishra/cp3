@@ -1,0 +1,33 @@
+# CP3 documentation site
+
+Run `npm ci` in this directory with Node.js 24 and a full Git checkout including tags.
+Use `npm run dev` for the local preview. The normal production command is
+`npm run build`. Set `CP3_BASE_PATH` to override the default production prefix
+`/cp3`. Run `node scripts/verify-docs.mjs` after exporting with the same prefix.
+
+## Editing and releases
+
+Edit the repository README to change the introduction. The preparation step
+parses Markdown, rewrites repository links and refreshes the checked-in
+`docs/content/introduction.md` used by offline documentation. Run
+`node scripts/prepare.mjs` to refresh it without regenerating benchmarks.
+
+The default `/latest/docs/`, `/latest/api-reference/` and `/latest/benchmarks/`
+routes use the documentation from the current checkout. The badge follows the
+highest stable release in the archive. A URL starting with a release number,
+such as `/v0.3.1/docs/introduction/`, reads the documentation at that revision.
+The homepage and release notes are shared. The export emits small redirects for
+unversioned bookmarks.
+
+Each stable `vMAJOR.MINOR.PATCH` tag reachable from the checkout supplies a
+snapshot. Two historical releases have explicit commit fallbacks in
+`scripts/history.mjs`. If a tag arrives after the documentation build, rerun
+the Documentation workflow on master. A shallow clone lacks the data needed
+to assemble older releases.
+
+Snapshots use the Markdown and benchmark data from the release. Historical
+MDX is read as data, with tabular results in place of interactive charts.
+Archived search matches page names and paths. The build shares identical
+article bodies during preparation and exports standalone pages for direct
+links. The size check covers the full output directory including navigation
+payloads, search, assets and redirects.

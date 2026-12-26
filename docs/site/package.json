@@ -5,7 +5,7 @@
   "description": "CP3 documentation site (fumadocs / Next.js static export to GitHub Pages).",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "node scripts/generate-benchmarks.mjs && node scripts/prepare.mjs && node scripts/generate-llms.mjs && next build",
+    "build": "node scripts/generate-benchmarks.mjs && node scripts/prepare.mjs && node scripts/generate-llms.mjs && next build && node scripts/export.mjs",
     "generate-benchmarks": "node scripts/generate-benchmarks.mjs",
     "generate-llms": "node scripts/generate-llms.mjs"
   },
@@ -33,6 +33,9 @@
     "typescript": "^7.0.2",
     "remark": "^15.0.1",
     "remark-gfm": "^4.0.1",
-    "unist-util-visit": "^5.2.0"
+    "unist-util-visit": "^5.2.0",
+    "remark-rehype": "^11.1.2",
+    "hast-util-to-html": "^9.0.6",
+    "github-slugger": "^2.0.0"
   }
 }

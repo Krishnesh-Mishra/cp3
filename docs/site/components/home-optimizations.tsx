@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/latest-link';
 import {
   DispatchArt, EscapeArt, EventLoopArt, FusionArt, IcebergArt,
   RuntimeArt, TextArt, VectorArt, WorkerArt, runtimeDiagramLabel,

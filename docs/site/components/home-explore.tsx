@@ -5,7 +5,7 @@ import {
   Fingerprint, FolderOpen, Globe, HardDrive, Keyboard, Link2, LockKeyhole,
   Regex, Settings2, Sigma, Terminal, TextCursorInput, Timer, Workflow,
 } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/components/latest-link';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { highlights } from './home-results';
 import { CopyButton } from './home-comparison';
