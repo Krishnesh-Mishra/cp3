@@ -5,7 +5,10 @@ import { WheelForward } from './wheel-forward';
 import { archives } from '@/lib/versions';
 import { docUrl } from '@/lib/routes.mjs';
 import type { Folder, Root } from 'fumadocs-core/page-tree';
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { usePathname } from 'next/navigation';
+import { Check, Clipboard, TriangleAlert } from 'lucide-react';
 
 // Build the tree from the shared release index, keeping it out of each page payload.
 function navigation(version: string): Root {
@@ -36,11 +39,51 @@ function navigation(version: string): Root {
   return root;
 }
 
+function CopyCode({ block }: { block: HTMLElement }) {
+  const [status, setStatus] = useState<'Copy' | 'Copied' | 'Copy failed'>('Copy');
+  useEffect(() => {
+    if (status === 'Copy') return;
+    const timer = setTimeout(() => setStatus('Copy'), 1800);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
+    const code = block.querySelector('code');
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      setStatus('Copied');
+    } catch {
+      setStatus('Copy failed');
+    }
+  }
+
+  const Icon = status === 'Copied' ? Check : status === 'Copy failed' ? TriangleAlert : Clipboard;
+  return (
+    <button type="button" className="archive-copy" title={status} data-copied={status === 'Copied' || undefined}
+      onClick={copy} aria-live="polite">
+      <Icon size={16} aria-hidden="true" />
+      <span className="sr-only">{status === 'Copy' ? 'Copy code' : status}</span>
+    </button>
+  );
+}
+
+// Release HTML stays static. Hydrate only the actions beside the examples.
+function CodeActions() {
+  const pathname = usePathname();
+  const [blocks, setBlocks] = useState<HTMLElement[]>([]);
+  useEffect(() => {
+    setBlocks(Array.from(document.querySelectorAll<HTMLElement>('#nd-page .archive-code')));
+  }, [pathname]);
+  return blocks.map((block, i) => createPortal(<CopyCode block={block} />, block, String(i)));
+}
+
 export function Archive({ version, children }: { version: string; children: ReactNode }) {
   const tree = useMemo(() => navigation(version), [version]);
   return (
     <DocsShell tree={tree} version={version}>
       <WheelForward />
+      <CodeActions />
       {children}
     </DocsShell>
   );

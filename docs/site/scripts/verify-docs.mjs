@@ -40,6 +40,12 @@ for (const version of ['next', 'latest', ...Object.keys(catalog)]) {
   }
 }
 
+// Highlighting for released documentation must survive a static export.
+const intro = read('out/latest/docs/introduction/index.html').split('</main>')[0];
+assert.match(intro, /<figure class="archive-code not-prose"/);
+assert.match(intro, /<span style="--l:#[0-9a-f]+;--d:#[0-9a-f]+">/i);
+assert(!intro.includes('--d:undefined'));
+
 let count = 0;
 for (const file of files) {
   if (!file.endsWith('index.html')) continue;
