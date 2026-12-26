@@ -8,7 +8,8 @@ parsing, help, `init`, `check`, `build`, `run`, `fmt`, `dev`, `clean`,
 
 The suite is deterministic and local. It does not use the network, install a
 compiler, touch the real user configuration, or install anything into a real
-editor. Every case gets a fresh directory under `build/scratch/cli-tests/`.
+editor. Each case gets a fresh directory under `cp3-cli-tests` in the system
+temporary directory, outside the repository's package tree.
 Successful case directories are deleted after the run; failing ones and
 `--keep` runs are retained for inspection.
 

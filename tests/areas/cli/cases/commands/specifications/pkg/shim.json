@@ -254,6 +254,12 @@
       "argv": [
         "doctor"
       ],
+      "setup": {
+        "dirs": [
+          "{run}/_shim/src",
+          "{run}/_shim/vendor/third_party"
+        ]
+      },
       "requires": [
         "windows",
         "command:cp3"

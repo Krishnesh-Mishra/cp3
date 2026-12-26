@@ -415,8 +415,8 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "build needs a .cp3 file",
-            "Usage:"
+            "no package.json found",
+            "give a file path for 'build'"
           ]
         }
       }

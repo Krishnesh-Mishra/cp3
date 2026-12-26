@@ -1201,9 +1201,7 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
             if o.case.spec.get("mode", "check") != "run":
                 return False
             detail = str(o.detail).lower()
-            return "compilation failed" not in detail and not re.search(
-                r"\berror:\s*cp\d{4}\b", detail
-            )
+            return "compilation failed" not in detail and "error:" not in detail
 
         transient_indices = [
             i for i, o in enumerate(outcomes)
@@ -1212,18 +1210,15 @@ def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int
         if not transient_indices:
             return outcomes
 
-        tiers = [
-            (f"{args.jobs} parallel", args.jobs),
-            (f"{max(1, args.jobs // 4)} parallel", max(1, args.jobs // 4)),
-            ("serial", 1),
-        ]
-        for tier_label, tier_jobs in tiers:
+        tiers = list(dict.fromkeys((args.jobs, max(1, args.jobs // 4), 1)))
+        for tier_jobs in tiers:
             failing_indices = [
                 i for i in transient_indices
                 if outcomes[i].status == "failed"
             ]
             if not failing_indices:
                 break
+            tier_label = "serial" if tier_jobs == 1 else f"{tier_jobs} parallel"
             for project in {project_root_of(outcomes[i].case) for i in failing_indices}:
                 wipe_build_outputs(project)
             if not args.json:

@@ -2,9 +2,13 @@ import console from "std/console";
 import fs from "std/fs";
 
 export async function checkFileStreamComputedEvent(): Promise<undefined> {
-let rs = fs.readFileStream("__cp3_fs_missing__.txt");
-let ev = "error";
-rs.on(ev, () => { console.log("caught"); });
-await sleep(50);
+    const stream = fs.readFileStream("__cp3_fs_missing__.txt");
+    const event = "error";
+    const { promise: finished, resolve: complete } = Promise.withResolvers<i32>();
+    stream.on(event, () => {
+        console.log("caught");
+        complete(0 as i32);
+    });
+    await finished;
     return undefined;
 }

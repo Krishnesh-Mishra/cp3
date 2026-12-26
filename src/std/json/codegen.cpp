@@ -1695,7 +1695,7 @@ std::string Generator::emitJsonParser(const CallExpr& c) {
     needsJson_ = true;
     return "([&]{ auto cp3_fn = " + callback +
            "; return ::cp3::runtime::json::StreamParser(" + path +
-           ", [cp3_fn](const std::string& cp3_raw){ " + resultCppType +
+           ", [cp3_fn](const std::string& cp3_raw) mutable { " + resultCppType +
            " cp3_v = " + parseExpr + "; cp3_fn(" + callArgs + "); }); }())";
 }
 

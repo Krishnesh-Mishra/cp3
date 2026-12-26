@@ -14,7 +14,7 @@
 #
 # Design rules:
 #   * stdlib only (Python 3.9+; developed on 3.14)
-#   * one fresh temp root per case under build/scratch/cli-tests/<run>/
+#   * one fresh temp root per case outside the repository's package tree
 #   * isolated HOME/USERPROFILE/LOCALAPPDATA/APPDATA/TEMP/CP3_CONFIG_DIR
 #   * CRLF and ANSI normalized before assertions; output paths use "/"
 #   * exact exit codes; failing cases print a copy-paste repro command
@@ -44,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -55,7 +56,7 @@ CLI_ROOT = Path(__file__).resolve().parent
 CASES_DIR = CLI_ROOT / "specifications"
 FIXTURES_DIR = CLI_ROOT / "fixtures"
 EXPECTED_DIR = CLI_ROOT / "expected"
-SCRATCH_ROOT = REPO_ROOT / "build" / "scratch" / "cli-tests"
+SCRATCH_ROOT = Path(tempfile.gettempdir()) / "cp3-cli-tests"
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 DEFAULT_TIMEOUT = 30.0

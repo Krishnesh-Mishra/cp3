@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import zlib
 from dataclasses import dataclass
 from datetime import datetime
@@ -432,7 +433,7 @@ class Suite:
         self.phase = "D"
         self.emit("[phase D] cp3 WebSocketServer (48206) -> python RFC6455 client")
         proc = self.start_server("websocket/websocket-echo-server.cp3", "ws_server_own")
-        if proc is None or not wait_port(PORT_WS_CP3, 20):
+        if proc is None or not wait_port(PORT_WS_CP3, self.budget()):
             for cid, name, _check in PHASE_D_SEQUENCE:
                 self.add(cid, name, "FAIL", "cp3 ws server never became ready")
             if proc is not None:
@@ -496,7 +497,7 @@ class Suite:
         # against the loopback CA and expects 200/ok; T3b uses the default
         # trust store and must reject the self-signed cert.
         proc = self.start_server("tls/https-server.cp3", "server_tls")
-        if proc is None or not wait_port(PORT_TLS_HTTPS, 20):
+        if proc is None or not wait_port(PORT_TLS_HTTPS, self.budget()):
             self.add("T3a", "python urllib over verified TLS (cp3 HTTPS server)",
                      "FAIL", "cp3 HTTPS server never became ready")
             self.add("T3b", "python urllib without the CA rejects the self-signed cert",
@@ -518,8 +519,9 @@ class Suite:
         try:
             urllib.request.urlopen(url, timeout=8)
             ok, detail = False, "cert unexpectedly verified"
-        except ssl.SSLError as exc:
-            ok = "CERTIFICATE_VERIFY_FAILED" in str(exc)
+        except (ssl.SSLError, urllib.error.URLError) as exc:
+            reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+            ok = isinstance(reason, ssl.SSLCertVerificationError)
             detail = str(exc)
         except Exception as exc:  # noqa: BLE001
             ok, detail = False, str(exc)
@@ -528,7 +530,7 @@ class Suite:
         self.stop_server(proc, "server_tls")
         # T4: python RFC6455-over-TLS client against the cp3 TLS WebSocketServer.
         proc = self.start_server("tls/secure-websocket-echo-server.cp3", "wss_server_own")
-        if proc is None or not wait_port(PORT_TLS_WSS, 20):
+        if proc is None or not wait_port(PORT_TLS_WSS, self.budget()):
             for cid, name, _check in PHASE_T_WSS_SEQUENCE:
                 self.add(cid, name, "FAIL", "cp3 WSS server never became ready")
             self.add("T4", "python RFC6455-over-TLS client observations (echo/binary/pong/close)",
@@ -554,7 +556,7 @@ class Suite:
         self.phase = "S"
         self.emit("[phase S] python security probes -> cp3 server (48207)")
         proc = self.start_server("security/security-probe-target.cp3", "server_probe_target")
-        if proc is None or not wait_port(PORT_PROBE, 20):
+        if proc is None or not wait_port(PORT_PROBE, self.budget()):
             self.add("S0", "probe target server ready", "FAIL", "never accepted connections")
             if proc is not None:
                 self.stop_server(proc, "server_probe_target")

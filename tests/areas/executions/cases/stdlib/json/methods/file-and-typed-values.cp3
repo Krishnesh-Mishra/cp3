@@ -188,9 +188,14 @@ const path = "__cp3_json_stream_from_file__.json";
 fs.writeFileSync(path, '[{"id":1,"name":"Ada"},{"id":2,"name":"Bo"},{"id":3,"name":"Cy"}]');
 const streamParser = JSON.parser<Row_2>("$.*", (row) => { console.log(`${row.id}`); });
 const stream = fs.readFileStream(path);
+const { promise: finished, resolve: complete } = Promise.withResolvers<i32>();
 stream.on("data", (chunk) => { streamParser.write(chunk); });
-stream.on("end", () => { streamParser.end(); fs.unlinkSync(path); });
+stream.on("end", () => {
+    streamParser.end();
+    fs.unlinkSync(path);
+    complete(0 as i32);
+});
+await finished;
 }
-await sleep(500);
     return undefined;
 }

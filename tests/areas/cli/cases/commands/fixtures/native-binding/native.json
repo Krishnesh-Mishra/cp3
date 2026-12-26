@@ -13,7 +13,7 @@
   "abi": "cxx20-libstdc++",
   "target": "x86_64-w64-mingw32",
   "libclangVersion": "20.1.0",
-  "contentHash": "b312feb7d4059388abff5a224104d578a38bc8d9e8f5d7a6512a0479175bdb4a",
+  "contentHash": "2c1311ee9d6fead7f494f8210e9856b5eef4749288ed3e7cbd7003a6a3c2b154",
   "functions": [
     {
       "name": "add",

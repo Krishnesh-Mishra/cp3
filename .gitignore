@@ -84,4 +84,3 @@ docs/site/next-env.d.ts
 
 # ---- local scratch (build/corpus logs, probe fixtures; never committed) ----
 .log/
-

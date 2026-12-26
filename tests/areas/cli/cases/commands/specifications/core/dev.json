@@ -69,7 +69,8 @@
         "stderr": {
           "contains": [
             "CP3201",
-            "build reported problems (exit 1)"
+            "build reported problems",
+            "(exit 1)"
           ]
         }
       }
@@ -93,7 +94,8 @@
         "stderr": {
           "contains": [
             "CP3401",
-            "build reported problems (exit 1)"
+            "build reported problems",
+            "(exit 1)"
           ]
         }
       }
@@ -125,7 +127,7 @@
       "expect": {
         "exit": 2,
         "stderr": {
-          "contains": "dev needs a .cp3 file to watch"
+          "contains": ["no package.json found", "give a file path for 'dev'"]
         }
       }
     },

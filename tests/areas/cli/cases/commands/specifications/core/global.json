@@ -183,7 +183,7 @@
       "expect": {
         "exit": 2,
         "stderr": {
-          "contains": "--release and --debug are mutually exclusive"
+          "contains": "--release, --debug and --incremental are mutually exclusive"
         }
       }
     },

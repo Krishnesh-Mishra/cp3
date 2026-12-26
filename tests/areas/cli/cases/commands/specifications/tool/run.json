@@ -226,8 +226,8 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "run needs a .cp3 file",
-            "Usage:"
+            "no package.json found",
+            "give a file path for 'run'"
           ]
         }
       }

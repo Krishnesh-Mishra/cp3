@@ -1,6 +1,6 @@
 import console from "std/console";
 import JSON from "std/json";
-interface Rec {
+interface ScoreRecord {
   id: f64;
   score: f64;
 }
@@ -14,7 +14,7 @@ const values: f64[] = [
 console.log(JSON.stringify(values));
 }
 {
-const r = JSON.parse<Rec>('{"id":48271,"score":93.5}');
+const r = JSON.parse<ScoreRecord>('{"id":48271,"score":93.5}');
 console.log(`${r.id} ${r.score}`);
 }
 {
