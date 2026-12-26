@@ -11,7 +11,7 @@
 #   python tests/areas/cli/cases/packages/scenarios/v0.2.6/cases/pak/legacy-format-reject/make_legacy_pak.py
 #
 # Output is byte-identical on every run (tar member headers and the gzip
-# stream are pinned to mtime 0), mirroring tests/areas/cli/cli_tests.py
+# stream are pinned to mtime 0), mirroring tests/areas/cli/cases/commands/cli_tests.py
 # (write_cp3pak / build_source_cp3pak: USTAR tar inside gzip, mtime zero).
 #
 # The pak is a hand-fabricated LEGACY (formatVersion 1) archive:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/network/security_probes.py - phase S probes of the network suite.
+# tests/areas/network/referees/security.py - phase S probes of the network suite.
 #
 # Every probe is a python client (stdlib only) attacking the cp3 server fixture
 # (security-probe-target.cp3, port 48207). The contract each probe must prove:

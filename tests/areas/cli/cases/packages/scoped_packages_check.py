@@ -167,7 +167,10 @@ def main():
         run(clone, "install", error="integrity mismatch")
 
         left = project(work, "class-left", "class-kit", "1.0.0",
-                       "export class Box { value: i32; constructor() { this.value = 1; } }\n"
+                       "export class Box {\n"
+                       "  value: i32; constructor() { this.value = 1; }\n"
+                       '  async reply(): Promise<string> { return "ok"; }\n'
+                       "}\n"
                        "export function make(): Box { return new Box(); }")
         right = project(work, "class-right", "class-kit", "2.0.0",
                         "export class Box { value: i32; constructor() { this.value = 2; } }\n"
@@ -182,6 +185,13 @@ def main():
                           'console.log(new OtherBox().value);\nconsole.log(different.value);\n', package=False)
         run(classes, "install", str(left), "--name", "left")
         run(classes, "install", str(right), "--name", "right")
+        (classes / "src/factory.cp3").write_text(
+            'import console from "std/console";\n'
+            'import { make } from "left";\n'
+            'const box = make();\n'
+            'const reply = await box.reply();\n'
+            'console.log(reply === "ok", reply !== "other");\n', encoding="utf-8")
+        assert run(classes, "run", "src/factory.cp3").strip() == "true true"
         assert run(classes, "run").splitlines() == ["1", "1", "2", "2"]
         class_entry = classes / "src/index.cp3"
         class_entry.write_text(class_entry.read_text(encoding="utf-8") +

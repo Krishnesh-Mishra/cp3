@@ -1,9 +1,9 @@
 // =============================================================================
 // tests/network/fixtures/fetch_referee.cp3 - phase A fixture.
 //
-// The python referee (http_referee.py, port 48201) is the authority: this
+// The python referee (referees/http.py, port 48201) is the authority: this
 // program drives the documented `fetch` surface against it and prints one
-// machine-checkable line per check (`id|field|field`). run_network_suite.py
+// machine-checkable line per check (`id|field|field`). run_network.py
 // asserts every line AND the referee's own request log.
 //
 // docs/standard-library/04-imported-std-modules.md, section `network`:
@@ -17,7 +17,7 @@ import { Map } from "std/collections";
 import { fetch } from "std/network";
 
 interface User {
-  id: number;
+  id: f64;
   name: string;
 }
 
@@ -83,9 +83,9 @@ headers.set("x-probe", "yes");
 let r13 = await fetch(`${BASE}/headers`, { headers });
 console.log(`A13|${r13.status}|${await r13.text()}|${r13.headers.get("x-referee")}`);
 
-// json<number>() over a real socket.
+// json<f64>() over a real socket.
 let r14 = await fetch(`${BASE}/json/number`);
-console.log(`A14|${r14.status}|${await r14.json<number>()}`);
+console.log(`A14|${r14.status}|${await r14.json<f64>()}`);
 
 // json<User>() with a reified interface (the JSON.parse<T> shape tables).
 let r15 = await fetch(`${BASE}/json/user`);
@@ -96,12 +96,12 @@ console.log(`A15|${r15.status}|${user.id}|${user.name}`);
 let r16a = await fetch(`${BASE}/json/string`);
 console.log(`A16a|${r16a.status}|${await r16a.json<string>()}`);
 let r16b = await fetch(`${BASE}/json/bool`);
-console.log(`A16b|${r16b.status}|${await r16b.json<boolean>()}`);
+console.log(`A16b|${r16b.status}|${await r16b.json<bool>()}`);
 
 // Shape validation: a mismatched T rejects catchably, like JSON.parse<T>.
 try {
   let r17 = await fetch(`${BASE}/json/user`);
-  await r17.json<number>();
+  await r17.json<f64>();
   console.log("A17|resolved");
 } catch (e) {
   console.log(`A17|rejected|${e}`);

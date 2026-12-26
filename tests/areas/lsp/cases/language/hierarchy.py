@@ -89,7 +89,7 @@
 # K failed`.
 #
 # Usage (from the repo root):
-#   python tests\areas\lsp\cases\hierarchy_parser_check.py --cp3c build\windows-release\bin\cp3c.exe
+#   python tests\areas\lsp\cases\language\hierarchy.py --cp3c build\windows-release\bin\cp3c.exe
 # =============================================================================
 
 import argparse

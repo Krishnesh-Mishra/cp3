@@ -737,7 +737,7 @@ public:
     void json(const ::cp3::runtime::json::Value& data, double status = 0.0);
     /// `res.send(status?)`: whatever has been buffered, empty if nothing.
     /// A numeric payload keeps this pinned cp3 meaning (status + empty
-    /// body; tests/network B12); `res.send(payload)` with a string/Buffer/
+    /// body; tests/areas/network/cases/http/http-round-trip.cp3 B12); `res.send(payload)` with a string/Buffer/
     /// object lowers to `sendText`/`sendBytes`/`sendJsonText` instead.
     void send(double status = 0.0);
     /// `res.send(string)`: text/html body (the Express payload arm); mirrors

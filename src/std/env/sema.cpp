@@ -69,7 +69,7 @@ std::string objectKey(const ObjectProperty& p) {
 /// The value expression of the options object's `default` entry, or nullptr
 /// when `options` is not an object literal carrying one (`{ default: v }` is
 /// the documented shape; the `default: v` named-argument spelling stays the
-/// open question recorded by the `_ambiguous` marker).
+/// open question recorded in tests/areas/errors/cases/stdlib/env/get-named-argument-syntax).
 Expr* defaultOption(Expr* options) {
     if (!options || options->kind != NodeKind::ObjectLiteral) return nullptr;
     const auto& literal = static_cast<const ObjectLiteral&>(*options);

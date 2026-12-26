@@ -31,7 +31,7 @@ For a single private, thread-confined class, `src/codegen/src/support/class/cons
 
 Proven records use `LocalRef` and allocate directly through the application's allocator. On last release, the generated `cp3_dag_release` visitor detaches owning fields. A child joins the worklist only when its last owner disappears. The runtime reuses the dead reference count for the next pointer. The worklist belongs to one release operation, requires no additional heap allocation and keeps stack usage independent of graph depth. User-written recursive traversals still use the call stack.
 
-The six `tests/cases/executions/memory/construction_dag_*` fixtures cover sharing, a 100,000-node chain and four collector fallbacks. Check generated factories as well as output. The shared and deep cases should emit `makeLocalTypedRef` and the other four should emit `makeCycleRef`. The runtime driver in `src/runtime/tests/cycle_test.cpp` checks live counts after releasing duplicate edges and an independently held leaf.
+The six constructor-graph checks in `tests/areas/executions/cases/memory/methods/constructor-graph/` cover sharing, a 100,000-node chain and four collector fallbacks. Check generated factories as well as output. The shared and deep cases should emit `makeLocalTypedRef` and the other four should emit `makeCycleRef`. The runtime driver in `src/runtime/tests/cycle_test.cpp` checks live counts after releasing duplicate edges and an independently held leaf.
 
 ### Windows x64 measurements
 

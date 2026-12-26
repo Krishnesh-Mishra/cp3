@@ -1,6 +1,6 @@
 # CLI and developer-experience tests
 
-`run_cli_tests.py` is a stdlib-only declarative harness for the command line
+`cli_tests.py` (`tests/areas/cli/cases/commands/cli_tests.py`) is a stdlib-only declarative harness for the command line
 surface of `cp3c` and the Windows `cp3.cmd` shim. The language runner
 (`tests/runner/run_tests.py`) executes `.cp3` programs; this suite exercises
 parsing, help, `init`, `check`, `build`, `run`, `fmt`, `dev`, `clean`,
@@ -25,10 +25,10 @@ Successful case directories are deleted after the run; failing ones and
 ## Running
 
 ```powershell
-python tests\areas\cli\cli_tests.py --fast
-python tests\areas\cli\cli_tests.py --full
-python tests\areas\cli\cli_tests.py --filter init --list
-python tests\areas\cli\cli_tests.py --filter global,init --json > cli-results.json
+python tests\areas\cli\cases\commands\cli_tests.py --fast
+python tests\areas\cli\cases\commands\cli_tests.py --full
+python tests\areas\cli\cases\commands\cli_tests.py --filter init --list
+python tests\areas\cli\cases\commands\cli_tests.py --filter global,init --json > cli-results.json
 ```
 
 | Option | Meaning |
@@ -299,8 +299,8 @@ predicate is not met. Full mode adds the compile and link cases.
 
 Nothing needs to be registered. Discovery reads every `*.json` under
 `tests/areas/cli/cases/`, so a new manifest file is picked up automatically. Golden
-files belong in `tests/areas/cli/expected/` and are referenced with `equals_file`.
+files belong in `tests/areas/cli/cases/commands/expected/` and are referenced with `equals_file`.
 
 Fixture recipes such as deterministic `.cp3pak` archives live in
-`run_cli_tests.py` (`materialize_fixture`) so the suite creates them on demand
+`cli_tests.py` (`materialize_fixture`) so the suite creates them on demand
 instead of checking in binary archives.

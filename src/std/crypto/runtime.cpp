@@ -8,7 +8,7 @@
 // Backend notes: libsodium 1.0.22 static (vendor/third_party/libsodium, D70). Do not
 // gate AES-256-GCM on crypto_aead_aes256gcm_is_available(): in this pinned
 // build it returns 0 while the round-trip works (known-answer covered by
-// tests/cases/stdlib/crypto_*), so this TU never consults it.
+// tests/areas/executions/cases/stdlib/crypto), so this TU never consults it.
 //
 // The exact surface (names, digest encodings, the AES envelope and the throw
 // sites) is documented in cp3/std/crypto.hpp.

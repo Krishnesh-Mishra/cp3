@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/cli/cli_tests.py - declarative CLI/UX test harness for cp3c and the
+# tests/areas/cli/cases/commands/cli_tests.py - declarative CLI/UX test harness for cp3c and the
 # `cp3` command shim.
 #
 # The language runner (tests/runner/run_tests.py) executes .cp3 programs; this
@@ -22,10 +22,10 @@
 #   * no network, no real editor installs, no corpus, no benchmarks
 #
 # Usage:
-#   python tests/areas/cli/cli_tests.py --fast
-#   python tests/areas/cli/cli_tests.py --full --keep
-#   python tests/areas/cli/cli_tests.py --filter init --list
-#   python tests/areas/cli/cli_tests.py --filter global,init --json > out.json
+#   python tests/areas/cli/cases/commands/cli_tests.py --fast
+#   python tests/areas/cli/cases/commands/cli_tests.py --full --keep
+#   python tests/areas/cli/cases/commands/cli_tests.py --filter init --list
+#   python tests/areas/cli/cases/commands/cli_tests.py --filter global,init --json > out.json
 #
 # Exit codes: 0 no failures, 1 at least one failure (or an XPASS), 2 usage or
 # harness error.
@@ -1621,7 +1621,7 @@ def results_to_json(
 # -----------------------------------------------------------------------------
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="run_cli_tests.py",
+        prog="cli_tests.py",
         description="Declarative CLI test harness for cp3c and the cp3 shim.",
     )
     parser.add_argument("--cp3c", default=None, help="path to cp3c(.exe)")

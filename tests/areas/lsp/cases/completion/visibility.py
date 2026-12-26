@@ -72,7 +72,7 @@
 # Exit code 0 when every check passes, 1 otherwise.
 #
 # Usage (from the repo root):
-#   python tests\areas\lsp\cases\completion_visibility_check.py --cp3c build\windows-release\bin\cp3c.exe
+#   python tests\areas\lsp\cases\completion\visibility.py --cp3c build\windows-release\bin\cp3c.exe
 #
 # Expected at HEAD (source-derived PREDICTIONS, this file was written without
 # running the server; run it to confirm):

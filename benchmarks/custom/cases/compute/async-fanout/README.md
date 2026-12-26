@@ -68,7 +68,7 @@ commands and raw runs.
    `unknown` and `values.length` / `values[i]` are CP3002. The fold therefore
    runs inside `tick` when each timer resolves: the same 10,000 additions, in
    resolution order, produce the same integer. Consequence for the landed
-   surface: `tests/cases/async/promise_all_values.cp3` and
+   surface: `tests/areas/executions/cases/async/methods/promises/combinators.cp3` and
    `promise_all_length.cp3` currently fail with the same CP3002.
 
 Both adaptations are ranked as fixes in the wave report.

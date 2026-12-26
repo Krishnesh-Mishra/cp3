@@ -42,10 +42,10 @@ PHASE_A_SPEC = {
                                "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")),
     "A13": ("Init.headers Map sent + res.headers read",
             exact("200", "yes", "net")),
-    "A14": ("json<number>() typed read", exact("200", "42")),
+    "A14": ("json<f64>() typed read", exact("200", "42")),
     "A15": ("json<User>() reified interface read", exact("200", "7", "alice")),
     "A16a": ("json<string>() typed read", exact("200", "hi")),
-    "A16b": ("json<boolean>() typed read", exact("200", "true")),
+    "A16b": ("json<bool>() typed read", exact("200", "true")),
     "A17": ("json<T>() shape mismatch rejects catchably",
             rejected_with("JSON payload is not a number")),
 }

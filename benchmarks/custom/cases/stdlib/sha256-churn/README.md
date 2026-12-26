@@ -31,7 +31,7 @@ entry, so runs are deterministic and integer-exact.
 
 The cp3 entry passes the `Buffer` from `std/data` straight to
 `crypto.sha256` (the documented `string | Buffer` argument), matching the
-landed surface in `tests/cases/stdlib/01/crypto/sha256/`.
+landed surface in `tests/areas/executions/cases/stdlib/crypto/`.
 
 ## Why cpp and rust are omitted
 

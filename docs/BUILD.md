@@ -9,8 +9,8 @@ at the end. Repository-relative paths below are from the repo root.
 | Path | Contents |
 | --- | --- |
 | `src/` | Compiler and runtime C++ sources (`lexer`, `parser`, `sema`, `codegen`, `runtime`, `cli`, `std/…`) |
-| `tests/cases/` | Conformance corpus (`*.cp3` + `expected` output) |
-| `tests/runner/run_tests.py` | The conformance/benchmark harness |
+| `tests/areas/` | Conformance corpus by area (`executions`, `errors`, `cli`, `lsp`, `network`, `native-install`); each case is a folder with `main.cp3` + `output.json` |
+| `tests/runner/run_tests.py` | The conformance harness (executions+errors corpus); `tests/runner/test_suite.py` dispatches all areas |
 | `benchmarks/` | Benchmark cases and runners |
 | `docs/` | This documentation; `docs/content/` is the site source |
 | `vendor/` | Third-party sources and build scripts (`vendor/tools/`) |
@@ -157,17 +157,16 @@ packaging `std/network` and `std/crypto`. See `dist/packaging/README.md`.
 Run everything from the repository root.
 
 ```sh
-python tests/runner/run_tests.py --jobs N        # corpus (N parallel cp3c subprocesses)
-python tests/runner/run_tests.py --bench --jobs N # corpus, then the benchmark pass (default)
-python tests/runner/run_tests.py --no-bench      # correctness only
-python tests/runner/run_tests.py --filter json --no-bench
-python tests/runner/run_tests.py --jobs 1        # strictly sequential
+python tests/runner/test_suite.py --area executions   # execution corpus
+python tests/runner/test_suite.py --area errors       # diagnostic corpus
+python tests/runner/run_tests.py                      # executions+errors corpus directly
+python tests/runner/run_tests.py --filter json        # substring filter
+python tests/runner/run_tests.py --jobs 1             # strictly sequential
 ```
 
 - `--jobs N` sets the corpus concurrency; the default is one per logical
-  CPU. `--bench` is now the default after the corpus pass and is the
-  explicit way to request it; the benchmark pass itself always runs
-  sequentially. `--bench-args` forwards arguments to the benchmark runner.
+  CPU. The corpus runner never runs benchmarks (see below); benchmark
+  entry points are separate.
 - The runner auto-detects `build/windows-release/bin/cp3c.exe` on Windows
   and `build/linux-release/bin/cp3c` elsewhere, plus the legacy
   `build/bin` layout; if nothing usable is found it configures and builds
@@ -184,9 +183,8 @@ python tests/runner/run_tests.py --jobs 1        # strictly sequential
 ## Benchmark entry points
 
 ```sh
-python tests/runner/run_tests.py --bench --jobs N           # bench pass after the corpus
-python benchmarks/runner/run_suite.py --only health-server --reps N
-python benchmarks/runner/run_suite.py --only hello-world,string-churn --reps 7
+python benchmarks/custom/runner/run_suite.py --only health-server --reps N
+python benchmarks/custom/runner/run_suite.py --only hello-world,string-churn --reps 7
 ```
 
 `--only` takes a comma-separated list of task names (run with no arguments
@@ -194,7 +192,7 @@ or `--help` to print the full list). `--reps N` sets the measured repetitions
 per language (default 3). Other useful flags: `--except`, `--seconds`,
 `--concurrency`, `--clients`/`--single-clients`, `--warmup`, `--strict`
 (exit 1 when the gate prints any WARN), `--results <dir>` (tee raw output).
-`benchmarks/runner/run_benchmark.py` is a thin forwarding wrapper around
+`benchmarks/custom/runner/run_benchmark.py` is a thin forwarding wrapper around
 `run_suite.py` with the same flags. The runner auto-builds cp3c into the
 canonical preset tree when missing, or pass `--cp3c PATH`.
 

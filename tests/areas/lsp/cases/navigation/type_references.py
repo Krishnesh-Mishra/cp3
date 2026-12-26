@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/lsp/cases/refs_type_positions_check.py - Family B: goto-references does not
+# tests/areas/lsp/cases/navigation/type_references.py - Family B: goto-references does not
 # report the whole set of reference sites at type positions / implements
 # clauses / new-expressions (22 checks, ids B-01 .. B-22).
 #

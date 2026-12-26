@@ -27,7 +27,7 @@
 // both are stateless apart from the validated encoding label.
 //
 // -----------------------------------------------------------------------------
-// SEMANTICS (pinned by tests/cases/stdlib/02/text)
+// SEMANTICS (pinned by tests/areas/errors/cases/stdlib/text)
 // -----------------------------------------------------------------------------
 //   * Only UTF-8 exists. The encoding label is normalized (ASCII whitespace
 //     trimmed, lowercased) and `"utf-8"` / `"utf8"` are accepted; any other

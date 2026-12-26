@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/network/ws_rfc6455_tls.py - the phase T (TLS) RFC6455 client.
+# tests/areas/network/referees/websocket_tls.py - the phase T (TLS) RFC6455 client.
 #
 # Identical protocol behavior to ws_rfc6455.client_check, but the connection
 # is wrapped in TLS and verified against fixtures/tls/cert.pem (the suite

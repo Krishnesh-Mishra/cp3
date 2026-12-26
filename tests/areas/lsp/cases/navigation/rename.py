@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/lsp/cases/rename_check.py - acceptance pins for Family I (rename propagates
+# tests/areas/lsp/cases/navigation/rename.py - acceptance pins for Family I (rename propagates
 # to only a subset of references), 10 checks.
 #
 # Drives a real `cp3c lsp` process over stdio (no ports, no third-party

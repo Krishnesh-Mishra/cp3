@@ -58,7 +58,7 @@
 # not a licence to weaken the pin.
 #
 # Usage (from the repo root):
-#   python tests\areas\lsp\cases\goto_same_file_check.py --cp3c build\windows-release\bin\cp3c.exe
+#   python tests\areas\lsp\cases\navigation\same_file.py --cp3c build\windows-release\bin\cp3c.exe
 # =============================================================================
 import argparse
 import os

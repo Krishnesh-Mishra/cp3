@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/lsp/cases/cross_module_check.py - verification suite for the cross-module
+# tests/areas/lsp/cases/navigation/cross_module.py - verification suite for the cross-module
 # defect families (A, D and E) pinned from the defects report. Each check
 # states the DESIRED behaviour; checks that fail at this build are open
 # compiler defects, marked with the family and item they pin. Checks that

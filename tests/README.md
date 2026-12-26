@@ -36,21 +36,26 @@ Windows development-watch scenario runs on explicit request.
 ## Conformance fixture format
 
 This directory holds the conformance cases for `cp3c`. The format below is
-**frozen** - the harness (`tests/runner/run_tests.py`) and every existing case
-already depend on it. Do not change it; add new cases instead.
+the contract between fixtures and the harness (`tests/runner/run_tests.py`):
+`output.json` with `mode`/`stdout`/`exitCode`/`error` (see schema below).
 
 ## Layout
 
 ```
 tests/areas/<area>/cases/
   <category>/                 one folder per feature area
-    <name>.cp3                the source under test
-    <name>.expect.json        the expected result (frozen schema below)
+    main.cp3                  the entry point under test
+    output.json               the expected result (schema below)
+    package.json              project manifest (scope name)
+    methods/                  behavior modules the entry point calls
 ```
 
-A case is a pair `<category>/<name>.cp3` + `<category>/<name>.expect.json`,
-or a project with `main.cp3` and `output.json` in the same folder.
-The harness discovers the expectation file and derives its source path.
+A case is a folder holding `main.cp3` and `output.json`. The harness
+discovers every `output.json` under the cases directory and pairs it with
+the sibling `main.cp3`. Feature folders group compatible checks into one
+project (`main.cp3` calls `methods/<behavior>.cp3` checks in a fixed order);
+checks that need isolation (diagnostics, nonzero exit, fresh process) stay
+as independent folders.
 
 > **Ownership:** each `<category>/` folder maps to one feature area; a wave
 > adds new cases inside the areas it touches. Crossing into another area needs
@@ -58,7 +63,7 @@ The harness discovers the expectation file and derives its source path.
 > new files to `arrays-strings/` under such a grant (new files only, no
 > existing case edited).
 
-## `.expect.json` schema
+## `output.json` schema
 
 ```jsonc
 {

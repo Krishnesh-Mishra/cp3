@@ -43,10 +43,10 @@ def main(argv=None) -> int:
 
     cp3c = Path(args.cp3c).resolve()
     if not cp3c.is_file():
-        sys.stderr.write(f"run_network_suite: cp3c not found: {cp3c}\n")
+        sys.stderr.write(f"run_network: cp3c not found: {cp3c}\n")
         return 2
     if args.smoke_bench_server and args.smoke_port == 8080:
-        sys.stderr.write("run_network_suite: --smoke-port 8080 is off limits\n")
+        sys.stderr.write("run_network: --smoke-port 8080 is off limits\n")
         return 2
 
     suite = Suite(cp3c, Path(args.results) if args.results else None,
@@ -62,7 +62,7 @@ def main(argv=None) -> int:
             wanted = [p.strip().upper() for p in args.only.split(",") if p.strip()]
             unknown = [p for p in wanted if p not in (*PHASES, FETCH_POOL)]
             if unknown:
-                sys.stderr.write(f"run_network_suite: unknown phase(s): {','.join(unknown)}; "
+                sys.stderr.write(f"run_network: unknown phase(s): {','.join(unknown)}; "
                                  f"known: {','.join(PHASES)}\n")
                 return 2
             selected = wanted or PHASES

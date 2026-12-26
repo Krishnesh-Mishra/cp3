@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/network/http_referee.py - the independent HTTP referee of the network
+# tests/areas/network/referees/http.py - the independent HTTP referee of the network
 # verification suite (phase A: python server, cp3 `fetch` client).
 #
 # A small ThreadingHTTPServer whose endpoints exercise the documented `fetch`

@@ -18,7 +18,7 @@ python tests/areas/cli/cases/packages/scenarios/v0.2.5/runner.py --cases tests/a
 
 The helper is deterministic (tar member headers and the gzip stream are
 pinned to mtime 0) and prints the archive's byte size; the member layout
-mirrors `tests/areas/cli/cli_tests.py` (`write_cp3pak` / `build_cp3pak`, both
+mirrors `tests/areas/cli/cases/commands/cli_tests.py` (`write_cp3pak` / `build_cp3pak`, both
 `formatVersion` 2:
 USTAR tar inside gzip, mtime zero):
 

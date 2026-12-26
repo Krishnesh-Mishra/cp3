@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# tests/areas/network/ws_rfc6455.py - a minimal, strict RFC6455 implementation for
+# tests/areas/network/referees/websocket.py - a minimal, strict RFC6455 implementation for
 # the network verification suite (python side only).
 #
 #   * EchoServer: python WebSocket server; the suite's phase C fixture connects

@@ -19,7 +19,7 @@ python tests/areas/cli/cases/packages/scenarios/v0.2.5/runner.py [--verbose] [--
 The suite also runs through the legacy area:
 
 ```bash
-python tests/runner/test_suite.py --area legacy -- --filter package-scenarios
+python tests/runner/test_suite.py --area cli -- --filter package-scenarios
 python tests/runner/test_suite.py --area executions -- --filter v0.2.5-
 python tests/areas/cli/cases/packages/scenarios/v0.2.5/runner.py --filter pak
 ```

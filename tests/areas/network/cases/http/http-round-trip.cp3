@@ -3,7 +3,7 @@
 //
 // A cp3 server exercised by the cp3 `fetch` client over a real socket, so the
 // server is verified without python in the request path. Every line is
-// machine-checkable (`id|field|field`); run_network_suite.py asserts them.
+// machine-checkable (`id|field|field`); run_network.py asserts them.
 //
 // Covered: fixed text, res.status(), chained res.header(), chunked
 // res.write()+res.end(), json scalars (res.json), req.method/req.path,
@@ -64,7 +64,7 @@ app.get("/send", (req, res) => {
   res.send(203);
 });
 
-const PORT = 48204;
+const PORT: u16 = 48204;
 app.listen(PORT, () => {});
 
 const B = `http://127.0.0.1:${PORT}`;

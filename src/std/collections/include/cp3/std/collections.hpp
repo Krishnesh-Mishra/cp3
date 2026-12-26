@@ -32,7 +32,7 @@
 //                             parameters in (value, key) / (value) order
 //
 // -----------------------------------------------------------------------------
-// SEMANTICS (pinned by tests/cases/stdlib/map_* and set_*)
+// SEMANTICS (pinned by tests/areas/executions/cases/data/methods/collections/*)
 // -----------------------------------------------------------------------------
 //   * Insertion-ordered (DECISIONS D44): iteration visits the entries in the
 //     order the keys were first set, `Set` likewise for values; deleting a key

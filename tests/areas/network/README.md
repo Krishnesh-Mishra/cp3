@@ -24,7 +24,7 @@ listens on 48237 and verifies negotiated encodings, response headers, binary
 streaming, and middleware scope.
 
 The benchmark pre-flight smoke (compiles, boots and contract-checks
-`benchmarks/cases/health-server/cp3`; never times anything; never binds 8080 -
+`benchmarks/custom/cases/network/health-server/cp3`; never times anything; never binds 8080 -
 the smoke passes its port to the bench entry through argv):
 
     python tests/areas/network/run_network.py --cp3c <cp3c> --smoke-bench-server
@@ -32,8 +32,7 @@ the smoke passes its port to the bench entry through argv):
 
 The corpus cases for this wave (self-contained run cases, ports 48105-48114):
 
-    python tests/runner/run_tests.py --no-bench --jobs 6 --cp3c <cp3c>
-           --filter network_suite_
+    python tests/runner/test_suite.py --area executions -- --filter executions/network
 
 Exit codes: `0` only when every executed check passes; `1` when any check
 failed or is `PENDING SURFACE`; `2` for usage errors (missing cp3c, unknown
@@ -45,17 +44,17 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 
 ## Files
 
-- `run_network_suite.py` - the orchestrator: phases, checkers, port map, smoke
+- `run_network.py` + `support/suite.py` - the orchestrator: phases, checkers, port map, smoke
   mode, `--json` / `--results` output (raw logs plus `checks.json` and
   `run.txt` per run).
-- `http_referee.py` - phase A python `ThreadingHTTPServer`: fixed statuses,
+- `referees/http.py` - phase A python `ThreadingHTTPServer`: fixed statuses,
   echo (method/path/body/headers as JSON), redirect, slow endpoint, binary
   payload, JSON endpoints, and a request log that acts as the independent half
   of phase A (A12).
-- `ws_rfc6455.py` - stdlib RFC 6455 server and client (handshake, frame codec,
+- `referees/websocket.py` - stdlib RFC 6455 server and client (handshake, frame codec,
   text and binary frames, ping/pong, close codes) used by phases C and D; no
   pip, no downloads.
-- `security_probes.py` - phase S probes; each asserts survival of the server
+- `referees/security.py` - phase S probes; each asserts survival of the server
   and a correct response afterwards, plus the per-probe invariant (for example,
   a CRLF-injected header must never appear in a response).
 - `fixtures/{client,server}/*.cp3` - the cp3 side: fetch client (A), server owner (B), WebSocket
@@ -175,7 +174,7 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 | 500 isolation under real sockets | S9 | throwing handler -> 500 for that request only, server survives |
 | unregistered method | S10 | observed `404` (docs silent), server survives |
 
-### corpus run cases (tests/cases/v0-3-2/network/suite, ports 48105-48114)
+### corpus run cases (tests/areas/executions/cases/network, ports 48105-48114; former v0-3-2 fixture names below)
 
 | case | port | covers |
 | --- | --- | --- |
@@ -202,7 +201,7 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 | 48206 | phase D cp3 `WebSocketServer` |
 | 48207 | phase S cp3 probe target |
 | 48209 | `--smoke-bench-server` |
-| 48216-48221 | phase B new-surface fixtures (one per fixture, see the port table in `run_network_suite.py`) |
+| 48216-48221 | phase B new-surface fixtures (one per fixture, see the port table in `support/suite.py`) |
 | 48226 | phase G `body-size-limit.cp3` |
 | 48227 | phase G `cors.cp3` |
 | 48228 | phase G `static-files.cp3` |

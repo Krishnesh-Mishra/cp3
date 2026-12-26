@@ -39,7 +39,7 @@ escape cases are green only after the clean break lands.
 temporary copy before running the install rejection check.
 
 Deterministic (mtime-pinned tar headers and gzip stream), mirrors
-`tests/areas/cli/cli_tests.py`.
+`tests/areas/cli/cases/commands/cli_tests.py`.
 
 ## What each fixture pins
 
@@ -101,7 +101,7 @@ the new format. They are no longer red by design:
   carries ONLY the authored `.cp3` sources plus `package.json` and
   `cp3pak.json` (`"formatVersion": 2`, `main` as authored) and no `pak/`.
 - `tests/areas/cli/cases/packages/scenarios/v0.2.5/README.md` - status table updated accordingly.
-- `tests/areas/cli/cli_tests.py` fixture builders (`build_cp3pak`,
+- `tests/areas/cli/cases/commands/cli_tests.py` fixture builders (`build_cp3pak`,
   `build_excluded_source_cp3pak`, `build_cached_cp3pak`,
   `build_native_cp3pak`) now emit `formatVersion` 2; the removed builders
   (`build_source_cp3pak` and the `local-dep-source` / `native-source-dep`

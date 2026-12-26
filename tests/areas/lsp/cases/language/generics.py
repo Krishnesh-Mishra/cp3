@@ -48,7 +48,7 @@
 #     body to see from one document).
 # Usage (from the repo root):
 #   python tests\areas\lsp\cases\generic_intel_check.py
-# or: python tests\areas\lsp\cases\generic_intel_check.py --cp3c build\windows-release\bin\cp3c.exe
+# or: python tests\areas\lsp\cases\language\generics.py --cp3c build\windows-release\bin\cp3c.exe
 # =============================================================================
 import argparse
 import os
