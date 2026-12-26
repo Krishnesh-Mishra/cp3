@@ -355,7 +355,6 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
     <aside
       id="nd-sidebar"
       aria-label="Documentation sidebar"
-      inert={collapsed || undefined}
       className={cn('docs-sidebar [grid-area:left]', collapsed && 'docs-sidebar-collapsed')}
     >
       <div className="docs-sidebar-head">
@@ -363,6 +362,7 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
           href="https://github.com/Krishnesh-Mishra/cp3"
           target="_blank"
           rel="noreferrer"
+          inert={collapsed || undefined}
           aria-label="GitHub"
           className="docs-sidebar-head-btn"
         >
@@ -371,8 +371,9 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
         {collapsible && (
           <button
             type="button"
-            aria-label="Hide Sidebar"
-            onClick={() => setCollapsed(true)}
+            aria-label={collapsed ? "Show Sidebar" : "Hide Sidebar"}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
             className="docs-sidebar-head-btn"
           >
             <PanelLeft className="size-4" aria-hidden="true" />
@@ -380,6 +381,7 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
         )}
       </div>
       <nav
+        inert={collapsed || undefined}
         ref={scrollRef}
         aria-label="Documentation"
         className="docs-sidebar-scroll"

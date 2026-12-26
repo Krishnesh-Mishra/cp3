@@ -5,11 +5,11 @@ import { archives } from '@/lib/versions';
 import { parseRoute, docUrl } from '@/lib/routes.mjs';
 import { Tabs } from '@heroui/react';
 import { useGlassLayout } from 'fumadocs-ui/layouts/glass';
-import { MobilePages, useDocsSidebar } from '@/components/docs-sidebar';
+import { MobilePages } from '@/components/docs-sidebar';
 import { MobileMenu } from './mobile-menu';
 import { Cp3Logo } from '@/components/cp3-logo';
 import Link from 'next/link';
-import { ChevronDown, ChevronRight, PanelLeft } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -104,7 +104,6 @@ export function DocsHeader({ version }: { version?: string | null }) {
   }
   const section = l2tabs.find(tab => isActive(tab, pathname));
   const selected = section ?? l2tabs[0];
-  const sidebar = useDocsSidebar();
   const SearchFull = slots.searchTrigger ? slots.searchTrigger.full : undefined;
   const SearchSm = slots.searchTrigger ? slots.searchTrigger.sm : undefined;
   const ThemeSwitch = slots.themeSwitch;
@@ -256,16 +255,6 @@ export function DocsHeader({ version }: { version?: string | null }) {
       </div>
       )}
     </header>
-    {sidebar.collapsible && sidebar.collapsed && (
-      <button
-        type="button"
-        aria-label="Show Sidebar"
-        onClick={() => sidebar.setCollapsed(false)}
-        className="docs-desktop-nav sidebar-reopen-btn fixed left-4 top-[104px] z-30 flex size-10 items-center justify-center rounded-full border border-fd-border bg-fd-popover text-fd-muted-foreground shadow-lg transition-all duration-200 hover:scale-105 hover:text-fd-foreground active:scale-95"
-      >
-        <PanelLeft className="size-5" />
-      </button>
-    )}
     </>
   );
 }

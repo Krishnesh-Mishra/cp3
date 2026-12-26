@@ -4,7 +4,7 @@ import path from 'node:path';
 import { remark } from 'remark';
 import gfm from 'remark-gfm';
 import rehype from 'remark-rehype';
-import { toHtml } from 'hast-util-to-html';
+import { rehypeCode } from 'fumadocs-core/mdx-plugins/rehype-code';
 import { visit } from 'unist-util-visit';
 import Slugger from 'github-slugger';
 import { docUrl } from '../lib/routes.mjs';
@@ -25,6 +25,7 @@ const versions = Object.keys(refs).sort((a,b) => b.localeCompare(a, 'en', { nume
 if (!versions.includes('v0.1.0')) throw new Error('Fetch the full release history and tags before building docs');
 
 const markdown = remark().use(gfm).use(rehype);
+const highlight = remark().use(rehypeCode, { cache: new Map() });
 const slug = file => '/' + file.replace(/\.mdx?$/, '').replace(/(^|\/)index$/, '');
 const text = node => node.value ?? node.children?.map(text).join('') ?? '';
 const repo = 'https://github.com/Krishnesh-Mishra/cp3/blob/';
@@ -114,7 +115,7 @@ function render(body, file, paths, revision) {
     node.properties[attr] = (route || local.startsWith('/releases/')
       ? docUrl(route ?? local, 'VERSION') : repo + revision + '/' + path.posix.join('docs/content', resolved)) + (hash ? '#' + hash : '');
   });
-  return { html: toHtml(tree), structuredData: { headings, contents } };
+  return { tree, structuredData: { headings, contents } };
 }
 
 // Chapter indexes precede their lessons, even when Git lists index.md last.
@@ -141,6 +142,7 @@ function previewPages() {
 const catalog = {};
 const articles = {};
 const cache = new Map();
+const bodies = [];
 const search = [];
 const suggestions = { next: previewPages() };
 for (const version of versions) {
@@ -160,12 +162,15 @@ for (const version of versions) {
     const heading = body.trimStart().split('\n')[0];
     if (heading === '# ' + titles[key]) body = body.trimStart().slice(heading.length);
     if (file.endsWith('.mdx')) body = benchmark(body, metrics);
-    const { html, structuredData } = render(body, file, paths, revision);
-    if (!cache.has(html)) {
-      cache.set(html, cache.size);
+    const { tree, structuredData } = render(body, file, paths, revision);
+    // Share identical articles across tags. Source positions vary with frontmatter.
+    const keyData = JSON.stringify(tree, (key, value) => key === 'position' ? undefined : value);
+    if (!cache.has(keyData)) {
+      cache.set(keyData, cache.size);
+      bodies.push(JSON.stringify(await highlight.run(tree), (key, value) => key === 'position' ? undefined : value));
       search.push(structuredData);
     }
-    content[key] = cache.get(html);
+    content[key] = cache.get(keyData);
   }
   if (!titles['/introduction']) {
     titles['/introduction'] = titles[slug(intro)];
@@ -181,7 +186,7 @@ for (const version of versions) {
     })));
 }
 writeFileSync(output + '/catalog.json', JSON.stringify(catalog));
-writeFileSync(output + '/articles.json', JSON.stringify({ articles, bodies: [...cache.keys()] }));
+writeFileSync(output + '/articles.json', JSON.stringify({ articles, bodies }));
 writeFileSync(output + '/search.json', JSON.stringify({ articles, search }));
 writeFileSync(output + '/search-start.json', JSON.stringify(suggestions));
 console.log('[docs]', versions.length, 'releases,', cache.size, 'distinct articles');

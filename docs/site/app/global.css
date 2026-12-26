@@ -28,6 +28,7 @@ html {
 
 /* Reserve the header's actual height, including wrapped navigation. */
 #fd-glass-layout {
+  --sidebar-width: 280px;
   grid-template-areas: "header header header header header"
                        "left left-margin main right-margin right" !important;
   grid-template-rows: auto minmax(0, 1fr) !important;
@@ -75,14 +76,14 @@ html {
 /* layout column widths, driven by whether our sidebar/TOC rail is present */
 @media (min-width: 768px) {
   #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) {
-    --fd-left-width: 280px;
+    --fd-left-width: var(--sidebar-width);
   }
 }
 
 /* narrower sidebar on md-lg so the article keeps comfortable width */
 @media (min-width: 768px) and (max-width: 1100px) {
-  #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) {
-    --fd-left-width: 248px;
+  #fd-glass-layout {
+    --sidebar-width: 248px;
   }
 }
 
@@ -91,16 +92,32 @@ html {
   display: flex;
   flex-direction: column;
   margin: 0;
+  width: var(--sidebar-width);
+  justify-self: start;
   background: transparent;
-  transition:
-    transform 260ms var(--ease-out-strong),
-    visibility 260ms;
+  transition: transform 260ms var(--ease-out-strong);
 }
 
 .docs-sidebar-collapsed {
-  transform: translateX(calc(-100% - 1rem));
+  /* Leave the last header control 12px from the viewport edge. */
+  transform: translateX(calc(-100% + 3.5rem));
   pointer-events: none;
-  visibility: hidden;
+  z-index: 30;
+}
+
+.docs-sidebar-collapsed button[aria-expanded].docs-sidebar-head-btn {
+  pointer-events: auto;
+}
+
+.docs-sidebar-scroll,
+.docs-sidebar-head > a {
+  transition: clip-path 260ms var(--ease-out-strong);
+  clip-path: inset(0);
+}
+
+.docs-sidebar-collapsed .docs-sidebar-scroll,
+.docs-sidebar-collapsed .docs-sidebar-head > a {
+  clip-path: inset(0 100% 0 0);
 }
 
 .docs-mobile-nav { display: none; }
@@ -548,37 +565,6 @@ button.docs-side-row {
   #nd-page > [data-slot="scroll-shadow"] > h1 { line-height: 1.25; }
   #nd-page > [data-slot="scroll-shadow"] > p { font-size: 1rem; margin-bottom: 1.25rem; }
 }
-/* Archived HTML has bare tables and pre blocks. MDX supplies its own wrappers. */
-#nd-page .prose > div:not([class]) :is(table, pre) {
-  max-width: 100%;
-  overflow-x: auto;
-}
-#nd-page .prose > div:not([class]) pre {
-  margin-block: 1.25rem;
-  padding: 1rem 1.125rem;
-  border: 1px solid var(--color-fd-border);
-  border-radius: .75rem;
-  background: var(--color-fd-card);
-  color: var(--color-fd-foreground);
-  font: .875rem/1.65 var(--font-mono);
-  white-space: pre;
-  tab-size: 2;
-}
-#nd-page .prose > div:not([class]) pre > code {
-  display: block;
-  width: max-content;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  white-space: inherit;
-}
-#nd-page .prose > div:not([class]) > table {
-  display: block;
-  width: fit-content;
-}
-
 /* Keep the last search result reachable with a short viewport or keyboard. */
 #fd-search-list { max-height: min(460px, calc(100dvh - 6rem)); }
 @media (max-height: 540px) {
@@ -603,29 +589,39 @@ button.docs-side-row {
   }
 }
 
-/* floating reopen-sidebar button pops in below the header */
-.sidebar-reopen-btn {
-  animation: reopen-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+figure.shiki {
+  border: 0;
+  background: color-mix(in srgb, var(--color-fd-card) 72%, transparent);
+  backdrop-filter: blur(12px);
 }
 
-@keyframes reopen-pop {
-  from {
-    opacity: 0;
-    transform: translateX(-8px) scale(0.85);
+@media (prefers-reduced-motion: no-preference) {
+  figure.shiki button[aria-live] {
+    transition: scale 140ms ease, color 160ms ease;
   }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
+
+  figure.shiki button[aria-live]:active {
+    scale: 0.88;
   }
+
+  figure.shiki button[data-checked] svg {
+    animation: copy-confirm 280ms var(--ease-out-strong);
+  }
+}
+
+@keyframes copy-confirm {
+  from { opacity: 0; transform: scale(.55) rotate(-18deg); }
+  65% { transform: scale(1.13); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #nd-page,
-  .sidebar-reopen-btn {
+  #nd-page {
     animation: none;
   }
 
-  /* sidebar/TOC motion collapses to instant state changes */
+  .docs-sidebar-scroll,
+  .docs-sidebar-head > a,
   .docs-side-panel,
   .docs-side-chevron-icon,
   .docs-sidebar,

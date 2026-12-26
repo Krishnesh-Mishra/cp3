@@ -41,7 +41,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
           <ScrollShadow orientation="vertical" hideScrollBar size={36} className="w-full">
             <DocsTitle>{title}</DocsTitle>
             <DocsBody>
-              <div dangerouslySetInnerHTML={{ __html: article(version, path) }} />
+              {article(version, path)}
             </DocsBody>
             <Footer />
           </ScrollShadow>
