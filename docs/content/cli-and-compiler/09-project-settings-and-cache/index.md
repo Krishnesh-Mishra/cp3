@@ -1,22 +1,30 @@
 ---
 title: Project settings
 ---
-A CP3 project consists of two primary elements: a `package.json` file that defines the project, and an entry `.cp3` file that defines the program start point. All other artifacts, including generated C++, cached objects, installed packages, and lockfiles, are working storage created by the compiler under `.cp3/`. This chapter describes the settings file and the environment variables; how the `.cp3/` storage is organised and when cached output is reused is described in [Build cache and reuse](/internal-engineering/11-build-cache/).
+A **project root** contains `package.json`. A program can also depend on tracked files under `.cp3/`. The directory name alone does not tell you whether a file can be regenerated.
 
 ## Project layout
 
 ```text
-my-project/
-  package.json          ← project settings (edited manually)
-  src/index.cp3         ← program entry (the "main")
-  .cp3/                 ← compiler working storage (safe to delete)
+readings/
+  package.json              Project settings and dependency requirements
+  lock.json                 Exact resolutions and native binding records
+  src/index.cp3             Application entry
+  native/                   Editable native source projects
+  .cp3/
+    packages/embedded/      Snapshots distributed with the project
+    packages/reference/     Restored release dependencies
+    native/                 Installed SDK snapshots
+    build/                  Generated source
+    cache/                  Reusable build products and download cache
+    out/                    Executable or package archive
 ```
 
-`cp3c init` creates the first two files; the compiler creates `.cp3/` on demand. If `.cp3/` is incorrect, `cp3c clean` (or `cp3c clean --all`) deletes it and the next build recreates it. Cleaning never modifies source files or settings. The contents of `.cp3/` are described in [Build cache and reuse](/internal-engineering/11-build-cache/).
+`cp3 init` creates the manifest, the entry and Git ignore rules. The other paths appear as the project acquires dependencies or produces build output. Commit the root lockfile, embedded snapshots and required native SDKs with the source. Use [`clean`](../01-cli-commands/04-fmt-and-clean.md) to discard build products and [`install`](../01-cli-commands/10-dependencies.md) to restore referenced packages.
 
 ## Lessons in this chapter
 
-1. [Manifest fields](./01-manifest-fields.md) — every `package.json` field read by the toolchain, its default, and the fields that are now hard errors.
+1. [Manifest fields](./01-manifest-fields.md) — entry points, package contents and compiler settings.
 2. [Environment variables](./04-environment-variables.md) — the `CP3_*` variables read by the compiler from the shell environment.
 
 ## The project root rule

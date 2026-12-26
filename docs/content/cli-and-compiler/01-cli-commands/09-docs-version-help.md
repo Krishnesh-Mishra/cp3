@@ -52,7 +52,7 @@ Common pitfall: `-v` **after** a command means `--verbose`, not version. `cp3c r
 
 `help` as the first word, or `-h` / `--help` as the first word, prints the full usage text (commands, options, exit codes) to standard output and exits `0`. With no arguments, `cp3c` prints the same usage and exits `0`.
 
-After any other command word, `--help` is **not** special: `cp3c build --help` is an unknown-option usage error (exit `2`). The only commands with their own help flags are `cp3c toolchain help` (also `toolchain --help`), `cp3c docs --help`, and `cp3c native-install --help`.
+Use `cp3c create --help`, `cp3c docs --help`, `cp3c native-install --help` or `cp3c init-native --help` for command-specific options. For shared options use `cp3c help`.
 
 The usage text is a summary. Most value flags accept both `--name value` and `--name=value` forms. If the summary and the observed behaviour of a command disagree, the observed behaviour prevails.
 

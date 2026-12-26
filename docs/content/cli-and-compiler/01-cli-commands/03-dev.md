@@ -15,6 +15,10 @@ cp3c dev
 
 Run `warm` before a long session. It performs the one-time cold build in advance, so the first save in `dev` does not stall.
 
+## Native source changes
+
+A project can keep editable C or C++ code under `native/<binding>/`. The native manifest controls the watch set with `watchUnderDev`. To include those inputs, initialize with `--watch` or set that field to `true`. With the default `false`, use a deliberate build to apply a native source edit. [Build C code in a CP3 project](/package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project/) shows both source directories.
+
 ## Watched files
 
 `dev` watches every file the program depends on — the entry file, every local import, and shared prelude files — plus the project's `package.json`.

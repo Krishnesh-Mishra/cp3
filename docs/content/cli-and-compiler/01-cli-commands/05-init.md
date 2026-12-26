@@ -23,6 +23,8 @@ Always:
 - `<dir>/package.json` — name, `version` `1.0.0`, description, author (only when given), `type`, `main` (`src/index.cp3`), a `scripts` block (`start`, `verify`, `build` invoking `cp3c run|check|build` on the entry), and a `build` block (`{ "bundleNativeDlls": true }` for applications, `{ "files": ["README.md"] }` for packages). All fields are listed in [Manifest fields](../09-project-settings-and-cache/01-manifest-fields.md).
 - `<dir>/src/index.cp3` — for an application, a minimal program; for a package, a library entry exporting a sample `add` function.
 
+The scaffold also writes `.gitignore` if absent. It excludes generated build output, downloaded references and local link state while allowing embedded and native snapshots to be tracked. A pre-existing `.gitignore` is preserved even with `--force`.
+
 For `"type": "package"` only: `<dir>/README.md`, listed in `build.files` so it ships inside the package.
 
 If a scaffold file already exists it is left unchanged and reported — unless `--force` (or `-f`) is given, in which case the scaffold files are overwritten. Unrelated files are never touched.

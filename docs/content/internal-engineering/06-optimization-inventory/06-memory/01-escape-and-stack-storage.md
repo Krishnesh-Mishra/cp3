@@ -42,7 +42,7 @@ The compiler admits local class and array allocation sites under the following c
 
 ### Stack local arrays
 
-`const a: T[] = []` with only supported uses stays on CP3's array ABI. The proof accepts `.length` in both type modes, including the native `usize` result.
+`const a: T[] = []` with only supported uses stays on CP3's array ABI. The proof accepts `.length` with its `usize` result.
 
 ## Disqualifying conditions
 

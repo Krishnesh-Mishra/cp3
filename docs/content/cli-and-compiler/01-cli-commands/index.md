@@ -20,7 +20,7 @@ In the second line, `--verbose-input` is *not* a compiler flag. It is passed to 
 
 ## Help and version placement
 
-Help is available only as the first word:
+Use any of these forms for the compiler as a whole.
 
 ```sh
 cp3c help
@@ -31,17 +31,9 @@ cp3c --version
 cp3c -v
 ```
 
-`help` and `version` work only as the **first word**, or with `-h`/`--help`/`-v`/`--version` as the first word. After a command they are errors:
+After a command, the meaning depends on the command. For example, `cp3c -v` prints the compiler version, `cp3c run -v` requests verbose build output, and `cp3c install --version "^1.2.0"` supplies a dependency requirement when adding a source.
 
-```sh
-cp3c build --help
-```
-
-```text
-cp3c: unknown option '--help'
-```
-
-That exits with code `2` (a usage error — see below). Three commands are the exceptions, because they read their own arguments: `cp3c toolchain help`, `cp3c docs --help`, and `cp3c native-install --help` all print their own help. `cp3c lsp` and `cp3c dap` accept only `--stdio` and nothing else.
+`create`, `docs`, `native-install` and `init-native` provide their own `--help`. Use `cp3c help` for the shared options. The editor transports `lsp` and `dap` accept only `--stdio`.
 
 ## Exit codes
 
@@ -64,7 +56,6 @@ A few parser rules apply everywhere:
 - `--release`, `--debug`, and `--incremental` cannot be combined; giving two is a usage error.
 - `--pgo` and `--pgo-generate` cannot be combined.
 - `--pgo-generate` needs the release profile.
-- `--project` and `--global` belong only to `cp3c toolchain`.
 - Most value flags accept both `--name value` and `--name=value`.
 
 Each lesson below states the default value of every flag it lists.
@@ -82,8 +73,12 @@ Each lesson below states the default value of every flag it lists.
 | [Scripts and hooks](./07-scripts-and-hooks.md) | any script name | Run scripts stored in `package.json`. |
 | [Editor, LSP, and DAP](./08-editor-lsp-and-dap.md) | `editor-plugin`, `lsp`, `dap` | Connect editors: install the extension, serve language features, and support debugging. |
 | [Docs, version, help](./09-docs-version-help.md) | `docs`, `version`, `help` | Read the bundled guide; report the compiler version. |
+| [Create from an example](./05a-create.md) | `create` | Copy a starter into a project directory. |
+| [Dependencies](./10-dependencies.md) | `install`, `tree`, `update`, `remove` | Resolve and inspect the package graph. |
+| [Package tools](./11-package-tools.md) | `publish`, `link`, `unlink`, `exec` | Distribute a library or run its tools. |
+| [Native projects](./12-native-projects.md) | `init-native`, `native-install` | Build or import a native SDK. |
 
-See [Native toolchains](../05-native-toolchains.md) for C++ compiler selection and [Package Management](/package-management/00-overview) for package commands and native bindings. [Build profiles and PGO](../11-build-profiles-and-pgo.md) covers build flags such as `--release`, `--no-lto`, and `--pgo`.
+See [Package Management](/package-management/00-overview) for package commands and native bindings. [Build profiles and PGO](../11-build-profiles-and-pgo.md) covers build flags such as `--release`, `--no-lto`, and `--pgo`.
 
 ## File shorthand
 
@@ -97,7 +92,7 @@ This is equivalent to `cp3c run app.cp3 one two`: the compiler builds the file a
 
 ## Project scripts
 
-If a project defines a named script in `package.json`, entering its name runs the script: `cp3c start`. Built-in command words remain reserved; a script cannot shadow `run`. [Scripts and hooks](./07-scripts-and-hooks.md) states the exact rule, including the three legacy exceptions.
+If a project defines a named script in `package.json`, entering its name runs the script: `cp3c start`. Built-in command words remain reserved; a script cannot shadow `run`. [Scripts and hooks](./07-scripts-and-hooks.md) states the exact rule, including the precedence of built-in commands.
 
 ## Related pages
 

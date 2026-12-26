@@ -21,6 +21,10 @@ import native "sdk" as sdk;
 
 The binding uses the same C and C++ call conventions as bindings created with `native-install`. The earlier [Installation and calls](../01-install-and-call/index.md) pages explain that interface.
 
+## C or C++ in the same repository
+
+Use `cp3 init-native` to add a source project under `native/<name>/`. A normal `cp3 run` or `cp3 build` prepares the library and generates its binding in `.cp3/native/<name>/`. [Build C code in a CP3 project](/package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project/) follows the generated function from its header to a running application, then changes the implementation and verifies the rebuild.
+
 ## Contents of this section
 
 - [Initialize a native source project](./01-initialize-a-project.md) — choose its name, language, build mode and source distribution policy.

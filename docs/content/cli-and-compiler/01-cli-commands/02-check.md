@@ -19,7 +19,7 @@ With no file, `check` resolves the entry exactly like `run` and `build` (`src/in
 ## What `check` reports
 
 - Errors in the entry file and in every local import and installed package the program reaches.
-- Invalid project metadata. An obsolete `typeSystem` field is rejected with a link to the [native scalar type guide](/language/04-numbers/02-native-fixed-width-types/).
+- Invalid project metadata. Check the field named in the diagnostic against [Manifest fields](../09-project-settings-and-cache/01-manifest-fields.md).
 - Declaration and member problems of the kind that a full build would otherwise report, without writing any files. An invalid dependency is therefore also reported by `check`.
 - For a `"type": "package"` project whose entry exports nothing, a warning that the package has no public surface.
 
@@ -31,7 +31,6 @@ With no file, `check` resolves the entry exactly like `run` and `build` (`src/in
 | --- | --- | --- |
 | `--report` | off | Print additional detail about reference cycles in the program. Described below. |
 | `--verbose` | off | Formatted diagnostic rendering (coloured on a terminal) and additional detail. |
-| `--toolchain`, `--strict-toolchain` | saved choice | Accepted by the shared parser; `check` itself never invokes a C++ compiler, so these do not change its work. |
 
 All other shared flags (profiles, PGO, `--show-runtime`, …) are parsed and ignored by `check`. Accordingly, `cp3c check --release` is equivalent to `cp3c check`.
 

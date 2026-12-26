@@ -69,7 +69,7 @@ This serves the documentation embedded in the compiler on loopback, port `4173` 
 | --- | --- | --- |
 | `CP3xxxx` code and span | Read / load / check | CP3 rejected the source or an imported interface. The binary was never built. |
 | Generated `.cpp` with a C++ diagnostic | Native compile | Compiler/runtime/toolchain issue, or a code-generation bug — report it. |
-| `undefined symbol` / missing library | Link | A native dependency is missing or misconfigured. Check the toolchain. |
+| `undefined symbol` / missing library | Link | A native dependency is missing or misconfigured. Check the SDK target, library paths and exported symbol names. |
 | Stack trace or thrown value after launch | Execution | The built program failed at runtime. It is a program bug until proven otherwise. |
 
 Note the limit of `cp3c check`: it reports source-level errors, including some that would otherwise appear only during a build. A successful result proves nothing about C++ compilation, linking, or execution. It nevertheless provides a rapid initial verification and should be used routinely. How the complete build proceeds is described in [How a build flows](/internal-engineering/08-compilation-pipeline/).
@@ -83,7 +83,7 @@ Include all of the following items; omission is the principal cause of delayed r
 - the full diagnostic output, earliest first;
 - the exact command executed
 - the failing stage (reading, loading, checking, native compile, link, run).
-- For code-generation or performance issues: the generated C++ from the same build (use `--show-runtime`), the toolchain choice (`cp3c toolchain current`), the profile and flags, and measurement details.
+- For code-generation or performance issues: the generated C++ from the same build (use `--show-runtime`), the `--verbose` build output, the profile and flags, and measurement details.
 
 A screenshot of a timing graph is not sufficient.
 

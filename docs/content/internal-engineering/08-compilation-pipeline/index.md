@@ -44,10 +44,11 @@ All build outputs are stored under `.cp3/` in the project root (the nearest dire
 | `.cp3/cache/` | Compiled objects, the build manifest, the link stamp. |
 | `.cp3/out/` | The linked executable, or a `.cp3pak` for package projects. |
 | `.cp3/packages/`, `.cp3/native/`, `.cp3/link/` | Installed packages, native bindings, extracted link caches. |
-| `.cp3/lock.json` | What was installed, from where, with content hashes. |
+| `lock.json` | Dependency edges, exact versions, source identities and native SDK records. |
+| `.cp3/lock.json` | Workspace development links. |
 | `.cp3/pgo/` | The auto-detected profiling data for release builds. |
 
-`cp3c clean` removes the first three directories; `cp3c clean --all` also removes packages, bindings, and the lockfile. The full storage layout, the creating and removing command for each entry, and the distinction between text in `build/` and objects in `cache/` are given in [The `.cp3` folder](../11-build-cache/02-the-dot-cp3-folder.md); user-facing settings are documented in [Project settings and cache](/cli-and-compiler/09-project-settings-and-cache/).
+`cp3c clean` removes the first three directories; in a locked project `cp3c clean --all` also clears restored references. The full storage layout, the creating and removing command for each entry, and the distinction between text in `build/` and objects in `cache/` are given in [The `.cp3` folder](../11-build-cache/02-the-dot-cp3-folder.md); user-facing settings are documented in [Project settings and cache](/cli-and-compiler/09-project-settings-and-cache/).
 
 ## Failure location by diagnostic
 
@@ -55,7 +56,7 @@ All build outputs are stored under `.cp3/` in the project root (the nearest dire
 | --- | --- | --- |
 | `CP3xxxx` code with a `.cp3` file and line | Steps 1–3 | CP3 rejected the source. Fix the code; nothing was built. |
 | A `.cpp` file name with a C++ diagnostic | Step 5 (compile) | Generated or runtime C++ failed to compile — usually a compiler bug or an incompatible C++ toolchain. Report it with the CP3 source. |
-| `undefined symbol` / missing library | Step 5 (link) | A native dependency is missing or the toolchain/target mismatches. Check [Native toolchains](/cli-and-compiler/05-native-toolchains). |
+| `undefined symbol` / missing library | Step 5 (link) | A native dependency is missing or the toolchain/target mismatches. Check [SDK targets](/package-management/03-native-libraries/01-install-and-call/07-sdk-targets/). |
 | Stack trace or thrown value after launch | Step 6 | The program built and ran; the failure is in the program itself. |
 
 Two conclusions are significant: a successful `check` result proves steps 1–3 only. A C++ error at step 5 always originates from a CP3 construct; attach that CP3 source to any defect report, not only the generated file.

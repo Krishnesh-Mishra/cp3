@@ -71,12 +71,12 @@ This procedure is rarely required, and it is brief:
 
 1. Run `cp3c clean` and rebuild. This is the normal reset procedure.
 2. Run `cp3c clean --all` if *installed packages or bindings* are also suspect.
-3. Record `cp3c toolchain current` and the profile with any defect report; a cache anomaly without those values cannot be diagnosed reliably.
+3. Record `cp3c version`, the build profile and verbose build output with a defect report.
 
 Common pitfalls:
 
 - **Comparing timings across profiles.** Incremental and release measurements concern different programs (different `-O` levels, LTO, and caching). Fix the profile first.
-- **Editing files under `.cp3/` to correct staleness.** All contents there are regenerated or key-checked. Run `clean`; do not edit.
+- **Editing a generated unit.** Correct the input and rebuild. The cache can replace generated files on the next build.
 - **Expecting a release build to be incremental.** It clears by design. Release builds are slower on every invocation by contract; use `run` for the editing loop and `build` for the artifact.
 - **Expecting per-header invalidation.** The include tree is fingerprinted as one unit. A single runtime header edit rebuilds every object; that breadth is the stated cost of not tracking per-file header dependencies.
 

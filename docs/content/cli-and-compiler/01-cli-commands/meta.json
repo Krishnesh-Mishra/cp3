@@ -7,9 +7,13 @@
     "03-dev",
     "04-fmt-and-clean",
     "05-init",
+    "05a-create",
     "06-test",
     "07-scripts-and-hooks",
     "08-editor-lsp-and-dap",
-    "09-docs-version-help"
+    "09-docs-version-help",
+    "10-dependencies",
+    "11-package-tools",
+    "12-native-projects"
   ]
 }

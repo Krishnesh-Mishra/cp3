@@ -48,8 +48,6 @@ If no file is found, the command prints a hint to pass a file path or run `cp3c 
 | `--verbose`, `-v` (after the command) | off | Print the selected C++ compiler and the build steps. |
 | `--show-runtime`, `--show` | off | Copy the runtime sources this build used into `.cp3/build/_runtime/`, read-only. See [Generated C++ inspection](../10-generated-cpp-inspection.md). |
 | `--max-memory <MB\|N%>` | 70% of system RAM | Limit the memory used during the build. A percentage such as `50%` is taken of total physical RAM. |
-| `--toolchain <clang[@version]\|path>` | saved choice | Use this C++ compiler for this one command only. See [Native toolchains](../05-native-toolchains.md). |
-| `--strict-toolchain` | off | Fail if a saved exact compiler pin is missing, instead of falling back. |
 | Release-only flags (`--no-lto`, `--no-native`, `--no-unroll`, `--strict-fp`, `--opt-level`, `--pgo`, `--pgo-generate`, `--no-pgo`) | profile defaults | Described in full in [Build profiles and PGO](../11-build-profiles-and-pgo.md). |
 
 Two parser details are significant:

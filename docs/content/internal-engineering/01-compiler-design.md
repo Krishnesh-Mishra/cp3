@@ -1,7 +1,7 @@
 ---
 title: Compiler design
 ---
-CP3 is always built the same way: **your `.cp3` source is translated to C++23, and that C++ is handed to Clang.** There is no intermediate representation, no bytecode, no interpreter, and no second backend. This page walks the whole path: from the project folder on disk, through the frontend, code generation, and the native build, to the executable that lands in `.cp3/out`.
+For an application, CP3 translates checked source into C++23, compiles the generated units and links a native executable. For a package, CP3 collects verified source and assets in a portable archive.
 
 This chapter is the summary map of that path. The stage-by-stage account, with the point at which each command stops and the form in which each failure appears, is given in [Compilation pipeline](./08-compilation-pipeline/index.md). The storage layout and reuse mechanics summarized under Stage 1 and Incremental builds are given in full in [Build cache and reuse](./11-build-cache/index.md).
 
@@ -11,11 +11,11 @@ This chapter is the summary map of that path. The stage-by-stage account, with t
 main.cp3 ──► module graph ──► semantic analysis ──► C++23 text ──► clang++ ──► .cp3/out/main[.exe]
 ```
 
-Every stage is mandatory. A failure in an earlier stage prevents later stages from running: a syntax or type error never reaches Clang, and Clang is never asked to compile invalid CP3 semantics. The generated C++ is an implementation artifact; it may be inspected, but it is not the language specification.
+A source diagnostic prevents generation of the affected application. Native source projects can run their own preparation step before CP3 checks the entry module.
 
 ## Stage 1 — project discovery and the `.cp3` folder
 
-Commands find the project root by walking up from the entry file to the nearest `package.json` (`src/cli/src/pkg/cache/cache.cpp` `findProjectRoot`). The first `cp3c build` (or `run`) creates a `.cp3` directory at that root. `cp3c init` itself only scaffolds `package.json` and `src/index.cp3` — `.cp3/` appears on the first build.
+Commands find the project root by walking up from the entry file to the nearest `package.json` (`src/cli/src/pkg/cache/cache.cpp` `findProjectRoot`). `cp3c init` writes the manifest, the source entry and Git ignore rules. Dependency installation and native project preparation can populate `.cp3/` before the first application build.
 
 What lives in `.cp3/`:
 
@@ -24,13 +24,13 @@ What lives in `.cp3/`:
 | `.cp3/build/` | Generated C++ only (D61): one `.cpp`/`.hpp` pair per unit (`src/index.cpp`), plus `cp3_program.hpp` for multi-unit builds, and PCH artifacts (Incremental profile only). |
 | `.cp3/cache/` | Native object files mirroring the source tree (`src/index.o`), stock runtime objects under `_runtime/`, `build-manifest.txt` (the v3 incremental manifest), `incremental-program-cache` (per-unit fragment cache), the `<exe>.link-stamp`, and the link-arguments response file (`link-objects.rsp`) when it would exceed the command-line limit. |
 | `.cp3/out/` | The linked executable (`<entry-stem>` or `<entry-stem>.exe`), or a `.cp3pak` for package projects. |
-| `.cp3/packages/<name>/` | Installed CP3 packages (unpacked from `.cp3pak` archives). |
+| `.cp3/packages/` | Embedded snapshots and restored references, indexed by package keys in the root `lock.json`. |
 | `.cp3/native/<id>/` | Native SDK bindings installed by `cp3c native-install` (`native.json` + a generated `.cp3` surface + the copied libraries). |
 | `.cp3/link/<name>/` | Extracted `.cp3pak` link caches for artifact links (directory links are used in place). |
-| `.cp3/lock.json` | Package lockfile with content hashes. |
+| `.cp3/lock.json` | Local development link records. The project dependency graph is in `lock.json` at the project root. |
 | `.cp3/pgo/default.profdata` | The auto-detected PGO profile used by release builds when present. |
 
-`cp3 clean` removes `.cp3/build`, `.cp3/cache`, and `.cp3/out`. `cp3 clean --all` additionally removes `.cp3/packages`, `.cp3/lock.json`, and `.cp3/native`. Link caches under `.cp3/link/` are removed only by `cp3c unlink`.
+`cp3 clean` removes build, cache and output directories. See [Cleaning levels](./11-build-cache/02-the-dot-cp3-folder.md#cleaning-levels) before clearing package state.
 
 The generated translation units are never compiled from anywhere but `.cp3/build`. When you pass `--show-runtime`, the CLI copies the runtime headers and the runtime translation units selected for this program into `.cp3/build/_runtime/` — a **show-only mirror** for inspection (it is never fed back to the compiler, is created only once, and is wiped by `clean`).
 
@@ -74,8 +74,7 @@ clang++ --target=x86_64-w64-windows-gnu --sysroot=<mingw> \
 
 Key properties:
 
-- **Clang is the only compiler.** cp3c validates every candidate by compiling, linking, and running a one-line C++23 program before accepting it. Minimum version is Clang 16. On Windows, CP3 targets **MinGW-w64 GNU** (never the MSVC triple); the target is rewritten automatically, and a sysroot is located by probing.
-- **Resolution order** for the toolchain choice: `--toolchain` flag → `CP3_TOOLCHAIN` env → the project's `package.json` `"toolchain"` object → the global config (`%APPDATA%\cp3\toolchain.conf` on Windows, `$XDG_CONFIG_HOME/cp3/toolchain.conf` elsewhere) → newest usable installed Clang. A pinned version that is no longer present causes the build to fail under `--strict-toolchain`; without that option, resolution falls back with a warning.
+- **Compiler identity.** The distribution supplies the native compiler, target flags and system libraries. The cache key incorporates the compiler version, path, language standard, target flags and bundled system library version.
 - **Compile fan-out** within a build is bounded by `std::thread::hardware_concurrency()`, overridable with `CP3C_BUILD_PARALLEL=<n>`. The manifest is written by a single thread after the pool drains.
 - **Shared build slots** cap simultaneous native compiles, precompiled-header builds and links across CP3 processes. The default is the smaller of eight and the available logical CPUs. Set `CP3C_BUILD_SLOTS=<n>` consistently across your shells to adjust the shared cap, or set it to `0` to disable coordination. Frontend checks and user programs run independently of slots. CP3 uses named mutexes in the Windows session and file locks per user on Unix.
 - **Profiles** differ in flags and in cache behavior:
@@ -120,7 +119,6 @@ Related commands:
 | Content-keyed object reuse | Incremental builds reuse unchanged module and runtime objects. A shared-header or toolchain fingerprint change invalidates the dependent objects. |
 | Precompiled generated prologue | The incremental profile can reuse a precompiled header for standard and runtime headers. The portable path compiles the same prologue normally. |
 | Parallel translation-unit compilation | Independent C++ compile jobs run concurrently within a build. Linking waits for the required objects. |
-| Bundled Clang | Full distributions supply a pinned compiler and native dependencies for supported targets. See [Build profiles](/cli-and-compiler/11-build-profiles-and-pgo) for the profile and toolchain choices. |
 | Release link and profile optimizations | Release requests LTO, native ISA selection, and `-fno-plt` on Linux. Non-debug builds place functions and data in separate sections so the linker can discard unreachable sections. Instrumented PGO supports profile collection and use. Source-level module evaluation still follows import order. |
 | Native checked arithmetic | Add, subtract, and multiply use the compiler's overflow intrinsics on Clang and GCC, including signed and unsigned 64-bit multiplication. Division and remainder retain their explicit traps or defined edge-case results. |
 | Concrete generic instantiation | Codegen emits C++ function, class, and member templates for supported CP3 generics. The native backend instantiates them at the concrete call-site types without a generic value box. |
@@ -135,7 +133,7 @@ Open work includes more comprehensive module invalidation, ThinLTO comparisons, 
 
 - [Compilation pipeline](./08-compilation-pipeline/index.md) — the stage-by-stage account and failure triage
 - [Build cache and reuse](./11-build-cache/index.md) — the `.cp3` layout and reuse keys behind the incremental summary above
-- [Native toolchains](/cli-and-compiler/05-native-toolchains) — toolchain resolution, pins, and the wizard
+- [Package resolution](./13-package-resolution/index.md) covers instance keys, graph validation and SDK ownership.
 - [Project settings and cache](/cli-and-compiler/09-project-settings-and-cache/) — manifest fields and user-facing settings
 - [Generated C++ inspection](/cli-and-compiler/10-generated-cpp-inspection) — reading the output this page produces
 - [Ownership and garbage collection](./06-optimization-inventory/03-ownership-and-garbage-collection.md) — what the generated C++ says about your objects

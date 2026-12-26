@@ -24,6 +24,10 @@ Read the C declaration from the function name outwards. `message_size` takes one
 
 The **binding** makes this call available to CP3. Create the binding by installing a compiled SDK or authoring a native source project. A binding belongs to its owning CP3 project and can expose one public interface across several validated native targets. The import selects that binding, and `sdk` is the local name you chose for it.
 
+## C or C++ in the same repository
+
+Use `cp3 init-native` to add a source project under `native/<name>/`. A normal `cp3 run` or `cp3 build` prepares the library and generates its binding in `.cp3/native/<name>/`. [Build C code in a CP3 project](/package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project/) follows the generated function from its header to a running application, then changes the implementation and verifies the rebuild.
+
 ## Terminology
 
 - **SDK** stands for software development kit. It supplies the headers, any compiled libraries and the instructions for using them together.
@@ -51,5 +55,5 @@ A comment containing `@cp3` belongs to a header. It records a rule such as which
 ## Related chapters
 
 - [Authoring a package](../02-authoring-packages/01-create-a-package.md#wrap-a-native-binding) explains how to offer a regular CP3 import to the users of a library.
-- [Native toolchains](/cli-and-compiler/05-native-toolchains/) describes the tools required for a target.
+- [Native commands](/cli-and-compiler/01-cli-commands/12-native-projects/) lists the options for both workflows.
 - [Native bindings](/internal-engineering/12-native-bindings/) describes how the compiler reads a header and builds the call.

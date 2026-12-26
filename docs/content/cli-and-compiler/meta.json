@@ -6,7 +6,6 @@
   "pages": [
     "00-overview",
     "01-cli-commands",
-    "05-native-toolchains",
     "06-diagnostics",
     "08-tests-and-verification",
     "09-project-settings-and-cache",

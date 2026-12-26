@@ -52,7 +52,7 @@ A compact `native-project.json` for a CP3-managed source project on Windows has 
   "includeDirs": ["include"],
   "headers": ["include/sdk.h"],
   "targets": {
-    "x86_64-w64-mingw32": {
+    "x86_64-w64-windows-gnu": {
       "linkLibraries": ["lib/libsdk.dll.a"],
       "runtimeLibraries": ["runtime/sdk.dll"]
     }
@@ -62,7 +62,19 @@ A compact `native-project.json` for a CP3-managed source project on Windows has 
 
 The name corresponds to the project directory and the binding. The include roots and public header paths are relative to the native source project. The targets describe the build outputs for compatible native toolchains.
 
-CP3 compiles C and C++ source files from the conventional `src/` directory. Shared libraries are the default, with target-dependent linking and runtime files. A more advanced native build can configure its own source and build settings.
+CP3 compiles C and C++ source files from the conventional `src/` directory. Shared libraries are the default, with target-dependent linking and runtime files. ## Control compilation
+
+| Field | Meaning |
+| --- | --- |
+| `sources` | Explicit project-relative implementation paths. When empty, CP3 collects `.c`, `.cc`, `.cpp` and `.cxx` files under `src/`. |
+| `cStandard`, `cppStandard` | Language standards for C and C++ translation units. The defaults are `c17` and `c++20`. |
+| `defines` | Preprocessor definitions for compilation. |
+| `nativeDependencies` | Names of SDKs required by this project. CP3 prepares local dependencies first. A dependency cycle fails the build. |
+| `systemLibraries` | Additional library names for the shared link. |
+| `linkage` | Shared by default. A static build needs one archive output, no runtime output and an available `llvm-ar` or `ar`. |
+| `environmentInputs` | Environment variable names whose values affect build reuse. |
+
+Keep `targets` consistent with `linkage`. Changing a shared library to a static archive also changes the expected files. A shared build expects one link library and one runtime library. The link library is the file used to resolve symbols when building the caller. The runtime library supplies the implementation when the caller runs.
 
 ## Call from CP3
 

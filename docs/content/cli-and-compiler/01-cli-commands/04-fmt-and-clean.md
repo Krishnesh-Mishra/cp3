@@ -45,22 +45,17 @@ Common pitfall: expecting `fmt` to correct errors or apply an extensive style gu
 
 It deliberately **keeps** `.cp3/native/` (native SDK bindings), because regenerating those bindings can be expensive and they originate from an external SDK.
 
-`cp3c clean --all` additionally removes:
+## What `--all` removes
 
-- `.cp3/packages/` — installed packages;
-- `.cp3/native/` — native bindings;
-- `.cp3/lock.json` — the lockfile recording what was installed.
+Check for `lock.json` **in the current directory** before using `--all`. A file named `.cp3/lock.json` holds local link information and serves a different purpose.
 
-Each removed path is reported on standard error (`removed <path>`). With `--verbose`, paths that do not exist are reported as "nothing to remove". Exit is `0` on success.
-
-| Situation | Use |
+| Project state | Additional paths removed by `cp3c clean --all` |
 | --- | --- |
-| "Something looks stale; rebuild from scratch" | `cp3c clean` |
-| "Also forget installed packages and bindings" | `cp3c clean --all` |
-| "Format source text" | `cp3c fmt <file>` (not `clean`) |
+| Root `lock.json` present | `.cp3/packages/reference/` |
+| Root `lock.json` absent | `.cp3/packages/`, `.cp3/native/` and `.cp3/lock.json` |
 
-## Common pitfalls
+In a locked project, embedded dependencies and native SDK snapshots remain in place. After removing the referenced packages, run `cp3c install` to restore them. Downloading a private release requires repository access.
 
-- **Running `clean` in the wrong directory.** It operates on `./.cp3/` in the current directory only and does not search parent directories for a project. Run it from the project root.
-- **Unexpected scope of `--all`.** Plain `clean` never touches `.cp3/link/` (linked-package caches are removed by `cp3 unlink`; see [Packages and .cp3pak](/package-management/00-overview)). `--all` removes all build storage, including the lockfile.
-- **Confusing the two clean operations.** `clean` here deletes outputs of the current project. It has no relation to rebuilding the CP3 compiler itself, which uses CMake (see the [overview](../00-overview.md)).
+Use plain `cp3c clean` to investigate a stale build. Before removing any package or native directory, verify that you have the original inputs or a committed copy. A local snapshot can be the only available copy of a dependency.
+
+[Project restoration](../../package-management/01-using-packages/06-lockfile-and-restore.md) explains which files a checkout needs.

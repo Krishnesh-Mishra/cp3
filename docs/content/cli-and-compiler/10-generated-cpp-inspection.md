@@ -20,7 +20,7 @@ ls .cp3/build
 
 The generated sources may be split across several files. Begin with the file containing the function in question, then follow includes and helper calls. Searching one file and concluding that a helper does not exist is invalid; helpers often reside in another generated file.
 
-Retain the exact output together with the compiler version (`cp3c version`), the build profile, and the toolchain (`cp3c toolchain current`) when reporting a code-generation issue. Generated code without its build context is incomplete evidence.
+Retain the exact output together with the compiler version (`cp3c version`), the build profile, and the `--verbose` build output when reporting a code-generation issue. Generated code without its build context is incomplete evidence.
 
 ## Mapping CP3 constructs to generated code
 
@@ -47,8 +47,8 @@ An optimisation report from the native compiler counts as evidence only when it 
 Record the full native command (`--verbose` prints it), the first compiler error, the generated source path, and the CP3 source that produced it. Then determine the owning layer:
 
 - **Generated code is incorrect for valid CP3** → compiler defect. Report with the CP3 reproducer and the generated artifact.
-- **A header or library cannot be satisfied by the toolchain** → toolchain or target problem (see [Native toolchains](./05-native-toolchains.md)).
-- **Link failure (`undefined symbol`)** → inspect library search paths, link order, target architecture, runtime objects, and toolchain selection. A link failure is distinct from a compile failure and requires separate treatment.
+- **A header or library cannot be satisfied by the toolchain** → check the target and the [native SDK paths](./01-cli-commands/12-native-projects.md).
+- **Link failure (`undefined symbol`)** → inspect library search paths, link order, target architecture, runtime objects, and library compatibility. A link failure is distinct from a compile failure and requires separate treatment.
 - A successful `cp3c check` result distinguishes none of these conditions, because it does not reach this stage (see [Check](./01-cli-commands/02-check.md)).
 
 Do not patch the generated `.cpp` as the correction. The patch is removed at the next build, and the report must be directed at the owning layer.

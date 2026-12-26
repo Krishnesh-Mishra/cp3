@@ -5,7 +5,7 @@ icon: Rocket
 ---
 This guide creates a standard application project, checks its source, runs the program, and builds a release executable. CP3 can also scaffold a package; a package project defines a library with exports rather than a program entry point.
 
-A full CP3 installation includes its native toolchain. Check your installation with `cp3 --version`. If you are coming from Node.js, the [JavaScript and TypeScript guide](./for-js-developers/index.md) walks through imports, sorting, checked JSON, and HTTP middleware.
+Check your installation with `cp3 --version`. If you are coming from Node.js, the [JavaScript and TypeScript guide](./for-js-developers/index.md) walks through imports, sorting, checked JSON, and HTTP middleware.
 
 ## 1. Creating an application
 
@@ -30,6 +30,7 @@ The scaffold manifest contains a `main` entry, standard command scripts, and a `
 
 ```text
 hello-app/
+├── .gitignore
 ├── package.json
 └── src/
     └── index.cp3
@@ -71,7 +72,7 @@ cp3 run src/index.cp3
 
 `run` compiles as needed, links the executable, and starts it. You may omit the path when the CLI can find the project manifest and its `main` value. Run the command from the intended project directory so the nearest `package.json` is the one used.
 
-The first run may take longer because the native compiler must build generated sources and runtime support. Later runs can reuse compatible cached build products. A changed source dependency, compiler, toolchain, target, or build option can invalidate some of that cache. See [Project settings and build cache](./cli-and-compiler/09-project-settings-and-cache/index.md).
+The first run may take longer because the native compiler must build generated sources and runtime support. Later runs can reuse compatible cached build products. A changed source dependency, compiler, target, or build option can invalidate some of that cache. See [Project settings and build cache](./cli-and-compiler/09-project-settings-and-cache/index.md).
 
 ## 6. Building an executable
 
@@ -79,7 +80,7 @@ The first run may take longer because the native compiler must build generated s
 cp3 build src/index.cp3 --release
 ```
 
-The build command compiles and links without launching the program. The release profile uses optimized native compilation options available in the installed CP3 version and selected toolchain. Record the profile and native compiler version when comparing performance.
+The build command compiles and links without launching the program. The release profile uses optimized native compilation options available in the installed CP3 version. Record the profile and CP3 version when comparing performance.
 
 Use `--debug` when you want unoptimized code and debug information. Use `--incremental` for a development build that prioritizes reuse and short rebuilds. The exact supported options are available from:
 
@@ -95,14 +96,9 @@ The default manifest includes commands named `start`, `verify`, and `build`. The
 
 The application scaffold enables `bundleNativeDlls` in its build section. To make a library that other CP3 projects can import, see [Create a package](/package-management/02-authoring-packages/01-create-a-package/).
 
-## 8. Project build versus compiler build
+## 8. Add C code to the application
 
-There are two separate builds:
-
-- **Build the CP3 compiler:** from the CP3 repository, CMake compiles compiler and runtime targets into the development build tree.
-- **Build a CP3 program:** the `cp3` CLI checks a project, generates C++, calls the native application toolchain, and links an executable in that project's output tree.
-
-Rebuilding the compiler is necessary after changing compiler source. It is not necessary for an ordinary `.cp3` source edit. The application build cache and the repository's CMake object files are separate.
+To add a native library to the same project, run `cp3 init-native --name sensor --language c --yes`. This creates an editable C project under `native/sensor/`. The next build prepares its binding. [Build C code in a CP3 project](/package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project/) shows the generated header, the import and the effect of an edit.
 
 ## 9. Common pitfalls
 
@@ -112,7 +108,6 @@ Rebuilding the compiler is necessary after changing compiler source. It is not n
 | Entry file not found | Check the current directory, explicit source path, and `main` field in the nearest manifest. |
 | Import not found | Check exact module spelling and whether it is a local module or an exported `std/*` module. |
 | Type mismatch | Check the declared type, inferred width, and any explicit conversions. |
-| Native compiler unavailable | Run `cp3 toolchain` and configure a supported compiler. |
 | Native compile or link error | Preserve generated source and the full command; `cp3 check` does not run these later stages. |
 | Program exits with an error | Distinguish a CP3 exception from a process exit status and inspect the source path shown by the runtime. |
 
@@ -134,6 +129,6 @@ The parameter and return annotations are checked by CP3. Change one argument to 
 
 - [JS/TS Migration Guide](./for-js-developers/index.md)
 - [Bindings and declarations](/language/02-variables-and-constants)
-- [Type-system selection](/language/04-numbers/02-native-fixed-width-types)
+- [Native numeric types](/language/04-numbers/02-native-fixed-width-types)
 - [CLI commands](./cli-and-compiler/01-cli-commands/index.md)
 - [Compilation pipeline](./internal-engineering/08-compilation-pipeline/index.md)

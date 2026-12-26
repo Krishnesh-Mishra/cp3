@@ -83,10 +83,6 @@ Keep the released artifact bytes for that version stable. Consumer lockfiles and
 
 An author can use a local output replacement during development, but an already published version is an immutable release identity once pinned by consumers.
 
-## Older package archives
-
-CP3 has previously used package archives carrying an author manifest and a hidden flat lock. Consult the legacy compatibility and migration notes in [The lockfile and project restoration](../01-using-packages/06-lockfile-and-restore.md) when using an older checkout. A version 1 archive containing transpiled C++ is a historical format; rebuilding from source with the current compiler is the appropriate release workflow.
-
 ## Next step
 
 [Sharing one resource between loops](./03-sharing-a-resource.md) covers one pattern for packages wrapping connections and clients.

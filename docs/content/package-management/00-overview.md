@@ -18,6 +18,10 @@ console.log(add(20.0, 22.0)); // 42
 
 The package name on the import line connects the program to an installed library. The package version determines the implementation that the application uses.
 
+## C or C++ in the same repository
+
+Use `cp3 init-native` to add a source project under `native/<name>/`. A normal `cp3 run` or `cp3 build` prepares the library and generates its binding in `.cp3/native/<name>/`. [Build C code in a CP3 project](/package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project/) follows the generated function from its header to a running application, then changes the implementation and verifies the rebuild.
+
 ## Terminology
 
 1. **Dependency** — a package requested by another package or application. A dependency has a name in the importing scope and a version requirement.

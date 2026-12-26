@@ -16,6 +16,7 @@ The user guides describe the behavior of CP3. This section describes the reasons
 | 5 | [Generics and the build](./10-generics-and-the-build.md) | How is a generic declaration checked once and emitted as a C++ template, and where is the resulting instantiation inspected? |
 | 6 | [Build cache and reuse](./11-build-cache/index.md) | How is build output laid out under `.cp3`, and by what keys does reuse decide whether a fragment, an object, or a link can be repeated? |
 | 7 | [Native bindings](./12-native-bindings/index.md) | How does CP3 discover SDKs, describe native declarations, and turn imports into linked calls? |
+| 8 | [Package resolution](./13-package-resolution/index.md) | How are dependency versions, native projects and installed files associated with the importing package? |
 
 ## Chapter conventions
 

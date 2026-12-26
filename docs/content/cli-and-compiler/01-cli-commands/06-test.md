@@ -36,7 +36,7 @@ Inside a `"type": "package"` project, each test file is still built as a runnabl
 
 ## Flags
 
-`test` honours the shared build flags for each file it builds — profiles (`--release`/`--incremental`/`--debug`), `--verbose`, `--toolchain`, `--max-memory`, `--show-runtime` — because each test file is built and run like a program. It adds no flag of its own: there is no filter flag, no `--watch`, and no way to pass arguments to the test programs through `cp3c test`. To select a subset, name the files explicitly.
+`test` honours the shared build flags for each file it builds — profiles (`--release`/`--incremental`/`--debug`), `--verbose`, `--max-memory`, `--show-runtime` — because each test file is built and run like a program. It adds no flag of its own: there is no filter flag, no `--watch`, and no way to pass arguments to the test programs through `cp3c test`. To select a subset, name the files explicitly.
 
 ## Output and exit behaviour
 

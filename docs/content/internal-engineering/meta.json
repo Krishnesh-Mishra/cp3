@@ -11,6 +11,7 @@
     "08-compilation-pipeline",
     "10-generics-and-the-build",
     "11-build-cache",
-    "12-native-bindings"
+    "12-native-bindings",
+    "13-package-resolution"
   ]
 }

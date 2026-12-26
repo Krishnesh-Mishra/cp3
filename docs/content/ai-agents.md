@@ -71,7 +71,7 @@ The top of `llms.txt` carries the rules agents most often get wrong:
 - Native numeric types everywhere: integer literals start at `i32` and widen, fractions are `f64`, lengths are `usize`, no implicit conversions — parse with `parseTo<T>(text)`.
 - Conditions must be `boolean`; out-of-range array indices throw at runtime.
 - Fixed-shape objects only: runtime-keyed data belongs in a `Map` from `std/collections`; there is no `for...in`, `delete`, or `arguments` on plain objects.
-- Imports are `std/...` modules or relative local modules. npm and Node packages do not import into CP3.
+- Use relative paths for local modules, `std/...` for the standard library and the declared import name for installed packages. Resolve bindings with `import native "id" as alias;`.
 - Workflow: `cp3 init` to scaffold, `cp3 check` to type-check quickly, `cp3 run` to build and run, `cp3 build` for the release executable in `.cp3/out/`.
 
 ## Related pages

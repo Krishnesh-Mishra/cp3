@@ -49,9 +49,8 @@ We call CP3 a **surface-level language**. At the surface, you work with familiar
 ```ts
 import { createServer } from "std/network";
 import console from "std/console";
-import os from "std/os";
 
-const app = createServer({ threads: os.cpus() });
+const app = createServer();
 
 app.get("/hello/:name", (req, res) => {
   const name = req.params.get("name");
@@ -63,7 +62,7 @@ app.listen(3000, () => {
 });
 ```
 
-That's a multi-core HTTP server with routing and JSON responses, built entirely with the standard library.
+This server handles HTTP requests on one event loop and returns a JSON response for each matching route.
 
 [Download CP3](https://github.com/Krishnesh-Mishra/cp3/releases/latest), save the example as `main.cp3`, and run it.
 
@@ -87,7 +86,7 @@ You'll find it in `.cp3/out/`.
 
 ### Native performance
 
-CP3 compiles through C++ and Clang. It uses escape analysis, loop fusion, range streaming, and callback specialization to reduce allocations and repeated work. Release builds also support link-time and profile-guided optimization.
+CP3 compiles programs to native executables. It uses escape analysis, loop fusion, range streaming, and callback specialization to reduce allocations and repeated work. Release builds also support link-time and profile-guided optimization.
 
 [Inside the compiler →](./internal-engineering/06-optimization-inventory/index.md)
 
@@ -99,7 +98,7 @@ Write classes, arrays, and closures without managing allocations by hand. CP3 co
 
 ### Bring your C and C++ libraries
 
-Use supported C and C++ APIs from any CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
+Use supported C and C++ APIs from any CP3 project. To keep C or C++ source in the same repository, [add a native source project](./package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project.md). For an existing library, supply the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
 
 For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a CP3 project.
 
@@ -144,11 +143,11 @@ const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
 
 ### Use the whole machine
 
-Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. The server above uses one event loop per logical CPU — each loop is an isolated Worker with its own module state, so globals, counters, and caches are not shared between loops.
+Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. Use `cp3 create server-multithreaded my-server` to start a [worker cluster](./standard-library/25-concurrency/06-http-worker-clusters.md) with one server per worker.
 
 ### Ship a native executable
 
-Build for your target platform and distribute the executable with any external native libraries it needs. The full CP3 distribution includes its own Clang toolchain, so you can build offline after installation.
+Build for your target platform and distribute the executable with any external native libraries it needs. After installing CP3 and restoring project dependencies, you can build offline.
 
 ## How fast is CP3?
 

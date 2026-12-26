@@ -12,7 +12,7 @@ The module graph may be represented as nodes and edges: each file is a node, and
 ## Modules gathered
 
 - **Project files**, reached by relative imports, each compiled as a module unit.
-- **Installed packages**, located under `.cp3/packages/<name>/` (or at linked locations recorded in `.cp3/lock.json`). Imports preserve exported types.
+- **Installed packages** resolved from the importing owner’s dependency edges. A local development link can resolve to a working directory or an extracted archive. See [Package resolution](../13-package-resolution/index.md).
 - **Standard modules** (`std/...`), resolved by the compiler itself.
 - **Native bindings** named by `import native "id" as alias`, loaded from `.cp3/native/<id>/` (see [Native interop](/package-management/03-native-libraries/)).
 - **Prelude files** injected automatically by the compiler, which declare the built-in names available to every program.
@@ -23,13 +23,13 @@ The **project root** is the nearest directory containing `package.json`, searchi
 ## Failure modes
 
 - An import names a file or package that does not exist.
-- Invalid manifests and retired numeric settings stop project loading.
+- An invalid manifest, missing snapshot or inconsistent lockfile prevents resolution.
 - Circular imports are **not** an automatic error. CP3 handles many cycles automatically. Only cycles that cannot be made safe are reported (expose them with `cp3c check --report`; see [Check](/cli-and-compiler/01-cli-commands/02-check)).
 
 ## Inspection
 
-- The `.cp3/packages/` folder shows installed packages; `.cp3/lock.json` records the origin of each package (user-facing settings in [Project settings and cache](/cli-and-compiler/09-project-settings-and-cache/); storage layout in [The `.cp3` folder](../11-build-cache/02-the-dot-cp3-folder.md)).
-- `cp3c dev` watches precisely the files in the graph. If a save does *not* trigger a rebuild, the file is probably not in the graph.
+- `cp3 tree --json` displays the lock graph. Follow the import name from `root.dependencies` or the importing instance’s `dependencies` to its record under `packages`.
+- `cp3c dev` watches imported files and selected native project inputs. Check `watchUnderDev` when an edit to C or C++ does not trigger a rebuild.
 - Missing-import diagnostics name the importing file and span.
 
 ## Effect of the graph on later stages

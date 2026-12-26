@@ -1,0 +1,9 @@
+{
+  "title": "Package resolution",
+  "defaultOpen": false,
+  "pages": [
+    "01-instances-and-imports",
+    "02-install-transactions",
+    "03-native-builds"
+  ]
+}

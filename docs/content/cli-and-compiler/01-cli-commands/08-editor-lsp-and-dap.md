@@ -5,6 +5,8 @@ Three commands provide editor integration. **LSP** (Language Server Protocol) is
 
 `lsp` and `dap` are normally launched by the editor. This lesson describes the arguments each command accepts, for manual invocation and for misconfigured editors.
 
+The language server also reads [documentation comments](/language/01-language-basics/02a-documentation-comments) for hover text, completions and signature help.
+
 ## Examples
 
 ```sh
