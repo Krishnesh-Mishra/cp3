@@ -124,10 +124,10 @@ The generated entry point fills `argv` before your first statement. The environm
 | --- | --- | --- |
 | `argv` | `string[]` | Command-line words; element 0 is the executable name |
 | `env` | `Map<string, string>` | The settings notebook: `get` (→ `undefined` if absent), `has`, `set` |
-| `exit(code)` | `void` | Flush stdio and terminate now with `code` |
+| `exit(code)` | `undefined` | Flush stdio and terminate now with `code` |
 | `exitCode` | `f64` (`i32` native) | Stored exit code (default `0`); assigning does not exit |
 | `cwd()` | `string` | Current working directory |
-| `chdir(path)` | `void` | Move the working directory; throws on failure |
+| `chdir(path)` | `undefined` | Move the working directory; throws on failure |
 | `pid` / `ppid` | `f64` (`u32` native) | Your id / your parent's id (`0` = no named parent) |
 | `platform` | `string` | `"win32"`, `"darwin"`, or `"linux"` |
 | `arch` | `string` | `"x64"` or `"arm64"` |

@@ -1,5 +1,5 @@
 ---
-title: Advanced Types
+title: Unions and type expressions
 ---
 ## What this chapter covers
 

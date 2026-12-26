@@ -69,7 +69,7 @@ Do not confuse the `in` **operator** with the `for...in` **loop**: the loop enum
 | arrays, objects, class instances | `"object"` |
 | functions | `"function"` |
 
-There is no `"number"` or `"boolean"` result — those spellings are retired type names (see [Rejected Type Names](/language/03-data-types/04-rejected-type-names)). `typeof` is also a **narrowing guard**: `typeof x === "string"` proves the kind inside the branch.
+Use `typeof` as a narrowing guard. Inside the branch guarded by `typeof x === "string"`, the compiler treats `x` as a string.
 
 ## Ranges: `a..b`
 

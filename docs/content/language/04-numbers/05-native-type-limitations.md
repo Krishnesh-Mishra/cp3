@@ -1,23 +1,18 @@
 ---
 title: Native Type Limitations
 ---
-## What this lesson covers
+## Scalar types
 
-CP3 deliberately has a *small scalar tier*: a closed list of numeric spellings with exact checking, not a parser for arbitrary Rust or C++ declarations. This lesson states what is supported, what spellings mean nothing (and what error results instead), the heterogeneous-union rule, and the diagnostic codes — so a refusal is always predictable.
+| Kind | Types |
+| --- | --- |
+| Signed integer | `i8`, `i16`, `i32`, `i64`, `i128`, `isize` |
+| Unsigned integer | `u8`, `u16`, `u32`, `u64`, `u128`, `usize` |
+| Floating point | `f32`, `f64`, `f128` |
+| Logical value and text | `bool`, `string` |
 
-## The words in plain language
+`isize` and `usize` follow the target's pointer width. The 128-bit integers require native support for 128-bit integer operations. `f128` requires IEEE binary128 support and the corresponding text conversions.
 
-- The **native scalar list** is the complete supported vocabulary: `i8 i16 i32 i64 i128 isize`, `u8 u16 u32 u64 u128 usize`, `f32 f64 f128`, `bool`, `string`. `f128` requires a toolchain with IEEE binary128 support and its corresponding text conversion library.
-- **Unsupported** here means two different refusals, and the message states which:
-  - *Unknown name* — the spelling is not in the vocabulary at all. A did-you-mean suggestion is produced from the supported list (for example `u33` suggests `u32`).
-  - *Retired alias* — `number` or `boolean` written as a type annotation. Use `f64` or `bool`. Both are `CP3414`.
-- There is no **pointer/reference annotation spelling** in CP3 source. Annotations name CP3 value kinds; borrowing/ownership belongs to the interop boundary (see below), not to a type declarator.
-
-## What is supported — and its one platform note
-
-Everything in the scalar list above, including `i128`/`u128` (backed by `__int128` on x86_64; a target without that type reports a clear compile error rather than silently narrowing). `isize`/`usize` are machine-width (64-bit on the supported targets). Other language kinds include: `undefined`, `null`, `object`, arrays, classes, interfaces, nullish unions over one native type (below), generics, enums, promises.
-
-Spellings borrowed from Rust/C++ declarations such as `char`, `str`, `long double`, `wchar_t`, `auto`, `std::string_view`, and `long long` are available through native bindings when mapped to a supported CP3 type. In CP3 source, these spellings and the retired `r_'…'`/`c_'…'`/`ts_'…'` prefixes produce their respective unknown-name or migration diagnostics.
+A native binding maps the declared C or C++ type to its CP3 representation for the selected target. Inspect the generated declaration before choosing the type of an argument.
 
 ## Pointers, references, and array declarators
 
@@ -28,14 +23,14 @@ CP3 annotations name scalar **values**. Consequently:
 
 ## The heterogeneous-union rule
 
-A nullish union over one native type, such as `u32 | undefined` or `i64 | null`, uses an optional value and needs no acknowledgement. A union with multiple non-nullish native alternatives — different widths (`i64 | u32`) or a native kind beside `string`/`bool` (`i32 | string`) — is a **heterogeneous union**: stored as an inline tagged value, it works once acknowledged with `// @allowPerfCost("heterogeneous-union")` immediately above the declaration (or on its alias, or at the generic instantiation site that creates it), or with `"heterogeneous-union"` in `compiler.allowPerfCost` in the declaring package's `package.json`. Without acknowledgement it is `CP3422`. The existing value unions (`f64 | string` and family) and tagged unions from native imports are grandfathered and need no acknowledgement; in the importing file you can annotate a value with the same alternatives as a native import's result. [Heterogeneous unions and arrays](/language/09-advanced-types/03-heterogeneous-unions-and-arrays) teaches the syntax, exact-name `typeof` guards, and limits — including that a heterogeneous union containing both `null` and `undefined` is not supported yet (`CP3422` even when acknowledged). [Return a tagged C union](/package-management/03-native-libraries/02-native-data/03-structs-and-unions/03-unions/#return-a-tagged-c-union)
+A nullish union over one native type, such as `u32 | undefined` or `i64 | null`, uses an optional value and needs no acknowledgement. A union with multiple non-nullish native alternatives — different widths (`i64 | u32`) or a native kind beside `string`/`bool` (`i32 | string`) — is a **heterogeneous union**: stored as an inline tagged value, it works once acknowledged with `// @allowPerfCost("heterogeneous-union")` immediately above the declaration (or on its alias, or at the generic instantiation site that creates it), or with `"heterogeneous-union"` in `compiler.allowPerfCost` in the declaring package's `package.json`. Without acknowledgement it is `CP3422`. Value unions (`f64 | string` and family) and tagged unions from native imports need no acknowledgement; in the importing file you can annotate a value with the same alternatives as a native import's result. [Heterogeneous unions and arrays](/language/09-advanced-types/03-heterogeneous-unions-and-arrays) teaches the syntax, exact-name `typeof` guards, and limits — including that a heterogeneous union containing both `null` and `undefined` is not supported yet (`CP3422` even when acknowledged). [Return a tagged C union](/package-management/03-native-libraries/02-native-data/03-structs-and-unions/03-unions/#return-a-tagged-c-union)
 
 ## Diagnostic codes for this chapter
 
 | Code | Meaning |
 | --- | --- |
 | `CP3302` | Cannot find a type name (plain unknown spelling, with a suggestion where one is close) |
-| `CP3414` | Retired alias or prefix spelling, or `bigint` — with a supported suggestion in the message |
+| `CP3414` | Unsupported scalar name or prefix |
 | `CP3411` | Implicit numeric conversion or mixed-kind arithmetic — convert explicitly with `parseTo<T>(x)` (or a checked numeric `as`) |
 | `CP3401` | Type mismatch — including unrepresentable `parseTo` string literals and literal indices out of range |
 | `CP3422` | Heterogeneous union without acknowledgement (or with both `null` and `undefined`, not yet supported) |
@@ -45,17 +40,8 @@ A nullish union over one native type, such as `u32 | undefined` or `i64 | null`,
 | `CP3809` | Numeric condition (`if (count)`) — banned in CP3 |
 | `CP3521` | Warning: `parseTo` with a non-literal string outside a `try` block |
 
-Use the code to search the test suite for the pinned behaviour; use the source span to find the first declaration or expression that caused the mismatch. Message wording may evolve; the distinction — unknown name, retired alias, illegal conversion, unacknowledged union — is the stable contract.
+## Native calls
 
-## The safe documentation rule
-
-Do not describe a type as ABI-compatible merely because its name resembles a Rust or C type. A scalar annotation documents *checking*; widths on the wire, calling conventions, ownership, and linking live at the [interop boundary](/package-management/03-native-libraries/) and must be verified there (generated declaration, platform-width assumptions, linked implementation).
-
-## Recap
-
-- Supported spellings are a closed list; everything else is an unknown-name or wrong-mode refusal with a suggestion — never a guessed representation.
-- No pointer/reference/declarator spellings in annotations; `T[]` is the CP3 array kind, and foreign ownership is an interop concern.
-- One native type may join a nullish union with no acknowledgement. Heterogeneous unions (multiple non-nullish native alternatives) need the `CP3422` acknowledgement; imported tagged unions are grandfathered.
-- The codes above are the chapter's whole refusal vocabulary — read the message and apply the named fix.
+The width of a value is only one part of the calling convention. Check the generated declaration, the target of the linked library and the lifetime of any returned storage. [Native data](/package-management/03-native-libraries/02-native-data/) covers these requirements.
 
 Back to: [Numbers overview](/language/04-numbers) · [Numeric Rules](/language/04-numbers/03-numeric-rules) · [Data Types](/language/03-data-types).

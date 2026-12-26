@@ -32,8 +32,6 @@ You get these three tools with no import line at all — only `console` still ne
 import console from "std/console";
 ```
 
-There is no `std/data` module, and no `std/buffer` module either. Common pitfall: writing `import { Buffer } from "std/data"` (or `"std/buffer"`). Do not. There is no such module — importing either one is the same unknown-module error as importing `std/randomlib`. Just use `Buffer` directly.
-
 ## Buffer, Blob, or File — which one do I pick?
 
 Ask yourself one question first: **do I need to change the bytes after I make them?**
@@ -83,7 +81,7 @@ The rule to retain is: **assignment aliases, `from` copies, views share.**
 1. A byte is one box holding a number from `0` to `255`.
 2. A Buffer is a changeable row of byte boxes. A string is text for people. They are not the same tool.
 3. A Blob is a sealed packet of bytes with a type label. A File is a Blob with a name and a last-changed time.
-4. `Buffer`, `Blob`, and `File` are builtins — no import line, ever. Importing `std/data` or `std/buffer` is an unknown-module error.
+4. Use `Buffer`, `Blob` and `File` directly in any module.
 5. To see text, call `.toString()`. To see raw bytes, print the Buffer itself.
 
 Next lesson: [Creating Buffers](/language/14-buffers-and-binary-data/01-creating-buffers).

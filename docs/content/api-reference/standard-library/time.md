@@ -29,8 +29,8 @@ The console provides named timers for diagnostic output (see [Console](./console
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `console.time` | `time(label?: string): void` | A label (default `"default"`) | `void` | Starts (or restarts) the stopwatch under that label. Nothing prints yet. |
-| `console.timeEnd` | `timeEnd(label?: string): void` | A label (default `"default"`) | `void` | Prints `label: <ms>ms` (milliseconds, three decimals) to the normal output and removes the label. For a label never started, it prints nothing there and instead writes `Timer "label" does not exist` to the error output. |
+| `console.time` | `time(label?: string): undefined` | A label (default `"default"`) | `undefined` | Starts (or restarts) the stopwatch under that label. Nothing prints yet. |
+| `console.timeEnd` | `timeEnd(label?: string): undefined` | A label (default `"default"`) | `undefined` | Prints `label: <ms>ms` (milliseconds, three decimals) to the normal output and removes the label. For a label never started, it prints nothing there and instead writes `Timer "label" does not exist` to the error output. |
 
 Neither clock is ever moved by the wall clock; use [Date](./date.md) for wall-clock time and `process.hrtime()` (see [Process](./process.md)) for raw monotonic readings.
 

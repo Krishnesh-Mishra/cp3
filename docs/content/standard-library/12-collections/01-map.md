@@ -19,7 +19,7 @@ A CP3 `Map` is a set of labelled boxes: each key labels one stored value, and a 
 1. Write `new Map<K, V>()` with your two type arguments. You now hold an empty warehouse: `size` is `0`.
 2. Call `counts.set("apples", 3)`: store value `3` under key `"apples"`.
 3. Call `set` again with the same key: the value is **replaced**, and — important — the entry **keeps its original position** in the order. Replacing is not re-inserting.
-4. `set` returns `void`, meaning it hands back no useful value. In particular, CP3's `set` does **not** return the Map, so it cannot be chained like `m.set(a, 1).set(b, 2)`. (JavaScript's Map *does* return itself. CP3's does not. Write separate lines.)
+4. `set` returns `undefined`, meaning it hands back no useful value. In particular, CP3's `set` does **not** return the Map, so it cannot be chained like `m.set(a, 1).set(b, 2)`. (JavaScript's Map *does* return itself. CP3's does not. Write separate lines.)
 
 ```ts
 import console from "std/console";
@@ -205,7 +205,7 @@ Step by step:
 **Rules worth knowing cold:**
 
 - The first argument must be an **array**. `groupBy` does not accept a general iterable or a Set.
-- The callback must return a key — returning nothing (`void`) is a compile-time error.
+- The callback must return a key — returning nothing (`undefined`) is a compile-time error.
 - The key type `K` is whatever the callback returns. It is not restricted to strings (numbers and booleans work too, subject to the same primitive-key rule as any Map), which is exactly why this returns a Map rather than a plain record. There is a sibling, `Object.groupBy`, for the string-keyed record form; it lives with the global object helpers, outside this course.
 - The result groups are ordinary arrays. `byFirst.get("a")` returns the pile list; because a pile is created for every key present, a `get` for a *seen* key never yields `undefined` — but a `get` for an unseen key still can. Keep the `has` habit.
 

@@ -9,11 +9,11 @@ Import the names you need from `"std/concurrency"`:
 import { SharedResource, Worker, Thread } from "std/concurrency";
 ```
 
-Import `Worker`, `Thread` and `parallel` exactly as spelled, without an alias: those spellings are recognised by the compiler by name, so `Worker as W` or `parallel as p` is **not** recognised as the worker/parallel construct (a no-go pinned by the `std_concurrency_aliased_*` test cases; the cascading `CP3401` diagnostics never mention aliasing). The same two names are also available through the compatibility specifier `"std/worker"` (`import { Worker, Thread } from "std/worker"`), and both `Worker` (`new Worker(...)`) and `parallel.*` work with no import at all — the import never changes their meaning. `SharedResource`, by contrast, is reached only through `"std/concurrency"`, and its recognition is binding-aware: an aliased import (`SharedResource as SR`) is recognised too.
+Use the exact names `Worker`, `Thread` and `parallel`. The compiler recognizes these constructs by name. `SharedResource` is resolved through its import binding and can be aliased.
 
 | Facility | Import | Where the work runs | Asynchronous? |
 | --- | --- | --- | --- |
-| `Worker` / `Thread` | `"std/concurrency"`, `"std/worker"`, or ambient (no import) | A separate OS thread with its own event loop and its own module state | No — workers communicate by typed messages (`postMessage` / `request`) |
+| `Worker` / `Thread` | `"std/concurrency"`, or ambient (no import) | A separate OS thread with its own event loop and its own module state | No — workers communicate by typed messages (`postMessage` / `request`) |
 | `parallel.*` | Ambient spelling (no import needed); an exact-name import is also accepted | A native thread pool, for the duration of one synchronous call | No — the calling thread blocks; pool threads have no event loop |
 | `SharedResource<T>` | `"std/concurrency"` only | The underlying object `T` lives on a dedicated runtime owner thread; each caller's handle stays on the caller's loop | Yes — creation returns a promise, and forwarded-call completion is delivered on the caller's loop |
 
@@ -30,7 +30,7 @@ Worker payloads are copyable values (numbers, strings, booleans, arrays, records
 
 ## `parallel.*` — the bounded pool (ambient spelling, documented here)
 
-`parallel` is documented with `std/concurrency`, not as a language builtin (the old language-apis `parallel` page is now a pointer here). The spelling needs no import, and an exact-name import never turns it into a callable object or namespace value — the compiler recognises the `parallel.for` / `parallel.reduce` / `parallel.run` spellings by exact name, directly. It distributes CPU-bound work across a pool of native threads, synchronously: the calling thread blocks for the duration of one call, closures run on pool threads without an event loop, and results are returned to the calling thread. The induction variable `i` has the signed index width (`isize`); arithmetic on it typically needs an explicit cast (`(i as f64)`).
+`parallel` needs no import, and an exact-name import never turns it into a callable object or namespace value — the compiler recognises the `parallel.for` / `parallel.reduce` / `parallel.run` spellings by exact name, directly. It distributes CPU-bound work across a pool of native threads, synchronously: the calling thread blocks for the duration of one call, closures run on pool threads without an event loop, and results are returned to the calling thread. The induction variable `i` has the signed index width (`isize`); arithmetic on it typically needs an explicit cast (`(i as f64)`).
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
@@ -332,8 +332,7 @@ See [Message ports and broadcast channels](/standard-library/25-concurrency/08-m
 ## Related pages
 
 - [Concurrency teaching chapter](/standard-library/25-concurrency/) — the mental model, workers done right, `SharedResource` in depth, and choosing between loops, workers, `parallel`, and shared handles
-- [parallel](../language-apis/parallel.md) — moved: this page is now the canonical `parallel.*` signature home; that page is a pointer
 - [Network](./network.md) — raw sockets a shared protocol client is typically built on, and the multi-loop server whose loops need `SharedResource` to share deliberately
 - [HTTP Worker clusters](/standard-library/25-concurrency/06-http-worker-clusters.md) — one server per worker, isolated module state, and a common listening port
 - [Worker modules](/language/12-modules-and-imports/01-importing-and-exporting-modules) — the worker construct behind `Worker` / `Thread`
-- [Import-free constructors](/standard-library/12-collections) — the ambient `Worker` / `Thread` names
+- [Worker entry points](/standard-library/25-concurrency/02-workers)

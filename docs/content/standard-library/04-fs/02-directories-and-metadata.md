@@ -156,10 +156,10 @@ cleaned up
 | `statSync` / `stat` | `(path): FileStats` | Facts about the destination (follows links) |
 | `lstatSync` / `lstat` | `(path): FileStats` | Facts about the entry itself (links described as links) |
 | `existsSync` | `(path): bool` | Point-in-time existence; no async twin exists |
-| `accessSync` / `access` | `(path, mode?): void` | Throws/rejects unless accessible under mode |
-| `unlinkSync` / `unlink` | `(path): void` | Remove a file only |
-| `rmdirSync` / `rmdir` | `(path): void` | Remove one empty directory |
-| `rmSync` / `rm` | `(path, options?: {recursive?, force?}): void` | Files and (recursive) trees; force tolerates missing |
+| `accessSync` / `access` | `(path, mode?): undefined` | Throws/rejects unless accessible under mode |
+| `unlinkSync` / `unlink` | `(path): undefined` | Remove a file only |
+| `rmdirSync` / `rmdir` | `(path): undefined` | Remove one empty directory |
+| `rmSync` / `rm` | `(path, options?: {recursive?, force?}): undefined` | Files and (recursive) trees; force tolerates missing |
 
 `FileStats` fields: `size`, `isFile`, `isDirectory`, `isSymbolicLink`, `modifiedAt`, `accessedAt`, `createdAt`. `Dirent` fields: `name`, `isFile`, `isDirectory`, `isSymbolicLink`.
 

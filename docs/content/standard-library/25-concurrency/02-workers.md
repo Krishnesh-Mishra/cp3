@@ -1,7 +1,7 @@
 ---
 title: "Workers: file and inline entries"
 ---
-Chapter 1 described workers as geography. This page makes you fluent in the construct that puts a whole program on another thread deliberately: `Worker`, with its two entry spellings, its typed channel, and its payload rules. The next page (messages, lifecycle, retention, supervisors) assumes this one.
+A `Worker` starts a program on its own thread. Its entry point and channel types determine which messages the creator can send and receive.
 
 ## Definitions
 
@@ -10,7 +10,6 @@ Chapter 1 described workers as geography. This page makes you fluent in the cons
 3. **A channel** is the typed message path between a worker and its creator. Its types are declared once, on the worker entry: `Thread<In, Out>`, where `In` travels creator→worker and `Out` travels worker→creator. `undefined` in a direction means no values travel that way.
 4. **A handle** is the creator-side object `new Worker(...)` returns. It is *owning* and *move-only*: while a handle lives in a suspended frame, its worker lives; when the handle is destroyed, the worker terminates. (Retention — where a handle may live — is next page's main subject.)
 5. **A payload** is a message value. Ordinary payloads are deep-copied value types: numbers, strings, booleans, arrays, records, enums, and unions/options of those. Explicit sharing through atomic buffers and explicit message-port transfers have their own rules. Live sockets, promises and functions cannot cross as ordinary messages.
-6. **`std/worker`** is a compatibility specifier aliasing the worker half of `std/concurrency`: `import { Worker, Thread } from "std/worker"` reaches the same constructs. There was no such specifier before the consolidation; the ambient spelling below is the original path and remains fully supported.
 
 ## The mechanism in one paragraph
 
@@ -18,7 +17,7 @@ Chapter 1 described workers as geography. This page makes you fluent in the cons
 
 ## The two spellings of `new Worker(...)`
 
-`Worker` works with no import at all: `new Worker(...)` is recognised by its exact name. The import spellings write the same construct explicitly — `import { Worker, Thread } from "std/concurrency"`, or `import { Worker, Thread } from "std/worker"` — always with the exact names, never aliased (aliased imports are a pinned no-go: `Worker as W` fails with cascading `CP3401` diagnostics that never mention aliasing; see Pitfalls). Importing never changes the construct's meaning; it only writes the door down in your file the way the rest of the standard library is written.
+Use `new Worker(...)` directly or import `Worker` and `Thread` from `"std/concurrency"`. Keep their declared names so the compiler can recognize the worker entry and check its channel types.
 
 ### File workers: `new Worker("./impl.cp3")`
 
@@ -129,7 +128,6 @@ Worker entry shape and payload rules are checked under one diagnostic family, `C
 
 Two access facts complete the picture:
 
-- The ambient spelling and the imports are interchangeable doors to the same construct (`new Worker(...)` with no import; exact-name imports from `"std/concurrency"` or `"std/worker"`). An exact-name import shadows the ambient binding and behaves identically.
 - Aliased imports are **not** recognised (`Worker as W` fails; the pinned `std_concurrency_aliased_worker` case). The diagnostics never say "you aliased it" — they report that `W` is not a constructor. If a worker site fails that way, check the import spelling first. (`SharedResource` differs here — aliased imports work — because its recognition follows the imported binding; the basics page covers it.)
 
 ## Choosing file vs inline
@@ -157,7 +155,7 @@ Two access facts complete the picture:
 2. Inline workers: synthesised entry, no enclosing locals; module-level helper functions may be called; mutable enclosing state may not.
 3. Payloads are deep-copied values (numbers, strings, booleans, arrays, records, enums, unions) — mutation and identity never cross; handles, sockets, promises, and functions cannot cross at all.
 4. The boundary is checked whole under `CP3905`–`CP3916`: annotation required, literal path required, copyable payloads required.
-5. Workers and `parallel` are exact-name constructs (ambient or exact-name import from `"std/concurrency"`/`"std/worker"`); aliased imports fail loudly and opaquely.
+5. Keep the declared names when importing worker constructs from `"std/concurrency"`.
 
 ## Next step
 

@@ -92,7 +92,7 @@ A listener **never consumes** an event that a pending `input()` or `readKey()` a
 import console from "std/console";
 
 const seen: string[] = [];
-const watch = (line: string): unknown => {
+const watch = (line: string): undefined => {
   seen.push(line);
   return undefined;
 };
@@ -133,8 +133,8 @@ Two consequences to carry away:
 | --- | --- | --- |
 | `input(prompt?)` | `Promise<string>` | Write prompt, read one line; `""` at EOF; never rejects |
 | `readKey()` | `Promise<string>` | One keypress (named keys by name, others by character); `""` at EOF |
-| `on(event, listener)` | `void` | Observe `"keypress"` / `"line"` / `"close"` without consuming |
-| `off(event, listener)` | `void` | Remove that exact listener registration |
+| `on(event, listener)` | `undefined` | Observe `"keypress"` / `"line"` / `"close"` without consuming |
+| `off(event, listener)` | `undefined` | Remove that exact listener registration |
 
 ## Recap
 

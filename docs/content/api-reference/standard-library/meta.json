@@ -4,10 +4,12 @@
   "description": "Signatures for every std/... module",
   "pagesIndex": "00-overview",
   "pages": [
+    "imports",
     "console",
     "env",
     "process",
     "fs",
+    "io",
     "path",
     "os",
     "math",

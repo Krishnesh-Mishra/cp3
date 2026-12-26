@@ -95,4 +95,4 @@ Interfaces (previous lesson) are checklists; classes are runtime objects with co
 - `as const` preserves exact literal shapes (feeding `keyof typeof`) and rejects writes through the value.
 - An enum name is a kind accepting exactly its members; unassigned number-backed members count from `0`.
 
-Next: [Retired type names](/language/03-data-types/04-rejected-type-names) — the three spellings CP3 rejects, and their replacements.
+See [Choosing a type](/language/03-data-types/04-rejected-type-names) for declarations and function results.

@@ -29,8 +29,10 @@ import "./setup.cp3"; // side-effect import: run the module, bind nothing
 
 Rules that matter:
 
-- **Standard modules** (`std/console`, `std/collections`, …) each expose specific forms — follow the [standard-library overview](/standard-library/00-overview) per module. For example `std/console` uses a default namespace (`console.log`), while `std/collections` uses named exports (`{ Map }`). Some names are not modules at all: `Buffer`, `Blob`, `File`, and `EventEmitter` are language builtins, always in reach with no import — and there is no `std/data`, `std/buffer`, or `std/events` module to import them from, so importing any of those specifiers is the same unknown-module error as importing `std/randomlib`.
-- **Project modules** use relative specifiers like `"./math.cp3"`. The classification rule is mechanical: a specifier starting with `./` or `../`, or ending in `.cp3`, names a **local file** (`"x.cp3"` is a local file); any other bare specifier (`"x"` with no dot) names a **package**.
+- **Standard modules** have a fixed set of [default and named exports](/api-reference/standard-library/imports). Use `Buffer`, `Blob`, `File` and `EventEmitter` directly.
+- **Package imports** use a dependency name from the importing package's manifest. The [package resolver](/internal-engineering/13-package-resolution/) follows that package's dependency graph.
+- **Native imports** bind a declared SDK. For example, `import native "sensor" as sensor;` makes the SDK's generated declarations available through `sensor`. See [C in a CP3 project](/package-management/03-native-libraries/07-native-source-projects/00-c-in-a-cp3-project).
+- **Project modules** use file specifiers such as `"./math.cp3"`, resolved relative to the importing file.
 - A **missing named export** is a compile-time error at the import site, naming what is missing — not a link failure later.
 - The default import's local name is chosen by the importer: `import whatever from "./x.cp3"` binds the default export as `whatever`.
 

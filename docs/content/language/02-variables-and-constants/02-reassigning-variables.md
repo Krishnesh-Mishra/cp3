@@ -138,4 +138,4 @@ Two further contexts:
 - Every disguise of const reassignment (`=`, `+=`, `++`, through a closure) is a compile error.
 - Changing contents through a label (`scores[1] = 9`) is not reassignment, and `const` allows it.
 
-Next lesson: [`var`: the legacy way](/language/02-variables-and-constants/03-the-var-keyword-and-hoisting) — the older keyword and its one surprising behaviour.
+[The var keyword and hoisting](./03-the-var-keyword-and-hoisting.md) explains how declaration order affects the value of a binding.

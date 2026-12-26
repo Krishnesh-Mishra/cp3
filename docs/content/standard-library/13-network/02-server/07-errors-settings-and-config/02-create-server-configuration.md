@@ -22,9 +22,9 @@ The options must be an object literal (literal keys) — computed keys are a com
 
 ## Every key, one by one
 
-### `threads` — legacy single-loop setting
+### `threads` — one server per event loop
 
-Omit `threads` or pass `threads: 1` to create one server on the current event loop. A value greater than one is rejected. Move the worker count into your supervisor and call `createServer()` once per worker. The [HTTP Worker cluster guide](/standard-library/25-concurrency/06-http-worker-clusters.md) shows the migration and explains per-worker state and shutdown.
+Omit `threads` or pass `threads: 1` to create one server on the current event loop. A value greater than one is rejected. Move the worker count into your supervisor and call `createServer()` once per worker. The [HTTP Worker cluster guide](/standard-library/25-concurrency/06-http-worker-clusters.md) explains per-worker state and shutdown.
 
 ### `tls` — serve the site over encrypted doors (https)
 

@@ -28,7 +28,7 @@ Step by step:
 ## Step 2: failure behavior
 
 - A **write error** (unwritable path, wrong permissions, full disk) throws (sync door) or rejects (promise door) — catch it at your boundary with the path in the message.
-- There is no partial-result value: success is `void`/`Promise<void>`. If your flow needs the serialized text too, call `JSON.stringify` yourself and write via `fs` — owning both texts explicitly.
+- There is no partial-result value: success is `undefined`/`Promise<undefined>`. If your flow needs the serialized text too, call `JSON.stringify` yourself and write via `fs` — owning both texts explicitly.
 
 ## Step 3: the overwrite warning (inherited, repeated on purpose)
 

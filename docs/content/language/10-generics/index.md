@@ -41,7 +41,7 @@ console.log(words.get()); // hi
 - [Generic Functions, Classes, and Interfaces](/language/10-generics/01-generic-functions-classes-and-interfaces) — `function identity<T>`, generic classes and interfaces, generic aliases, generic methods, inference vs explicit arguments.
 - [Generic Constraints and Defaults](/language/10-generics/02-generic-constraints-and-defaults) — `extends` bounds, `=` defaults, and what the checker rejects.
 
-The built-in utility types (`Partial`, `Pick`, `Record`, `Parameters`, `Awaited`, …) and type-level queries (`keyof`, `T[K]`, type-position `typeof`) are taught in [Advanced Types](/language/09-advanced-types/06-utility-types-and-type-queries), where the rest of the type-level toolbox lives.
+The built-in utility types (`Partial`, `Pick`, `Record`, `Parameters`, `Awaited`, …) and type-level queries (`keyof`, `T[K]`, type-position `typeof`) are taught in [Unions and type expressions](/language/09-advanced-types/06-utility-types-and-type-queries), where the rest of the type-level toolbox lives.
 
 All of this is resolved during semantic analysis — generics emit no run-time objects of their own. Generic parameters connect a declaration's inputs and outputs so relationships between types are preserved and checked.
 

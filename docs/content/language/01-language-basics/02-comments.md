@@ -9,7 +9,7 @@ Comments are text written for humans that the compiler skips over. CP3 has two f
 
 - A **line comment** starts with `//` and runs to the end of the line. Everything after `//` on that line is ignored.
 - A **block comment** starts with `/*` and ends at the first `*/`. It may span lines and sit between tokens: `let /* the count */ count = 1;`.
-- Comments are **trivia**: the compiler discards them before parsing, so they never affect what the program does — except for the newline facts below.
+- Documentation comments are attached to declarations for the editor. Ordinary comments separate tokens without adding executable statements.
 
 ## The two forms
 
@@ -61,4 +61,4 @@ comments after a block
 - Block comments do not nest, and an unterminated one is an error (`CP3104`).
 - A newline right after `return` ends the return statement — keep the value on the same line.
 
-Next lesson: [Statements, Expressions, and Blocks](/language/01-language-basics/03-statements-expressions-and-blocks).
+See [Documentation comments](./02a-documentation-comments.md) for `/** … */` and `///`.

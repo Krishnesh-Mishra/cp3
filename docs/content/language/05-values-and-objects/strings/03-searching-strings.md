@@ -44,7 +44,7 @@ console.log(`${line.startsWith("i")}`); // false
 
 `indexOf` returns the position of the **first** occurrence, or `-1` if there is none. `lastIndexOf` returns the position of the **last** occurrence, or `-1`.
 
-One fact must be stated very carefully here, because older CP3 documentation got it wrong: the returned position counts **code points** (whole characters), *not* bytes. `indexOf` works out the byte position where the match starts, then counts how many whole characters come before it. For English text bytes and characters coincide, so the difference only shows with accented letters or emoji — but it is real, and it is verified here against the runtime.
+The returned position counts Unicode code points. `indexOf` finds the matching byte offset and counts the code points before that offset. ASCII text has one byte per code point. For a string containing accented characters or emoji, the two positions can differ.
 
 ```ts
 import console from "std/console";

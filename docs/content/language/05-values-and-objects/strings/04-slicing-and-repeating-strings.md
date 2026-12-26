@@ -98,7 +98,7 @@ console.log("Target".slice(-2)); // et
 
 ## The older spelling: `substr(start, length?)`
 
-`substr` is the legacy companion to `slice`/`substring`: it counts **bytes** from the start, then takes a stated **length in bytes** — where `slice` and `substring` state an *end position* instead. A negative start counts back from the end. Prefer `slice`/`substring` in new code (they state the job in end positions); reach for `substr` when reading older JavaScript-shaped code.
+`substr(start, length)` reads up to `length` bytes beginning at `start`. A negative start counts from the end. The second argument to `slice` and `substring` specifies an end position.
 
 ```ts
 import console from "std/console";

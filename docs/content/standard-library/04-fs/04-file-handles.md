@@ -44,11 +44,11 @@ Every `FileHandle` method returns a promise (the handle itself is already open; 
 | `read` | `(len?, position?): Promise<Buffer>` | Read up to `len` bytes (default 65536; **negative length reads to EOF**). Resolves with a `Buffer` of the bytes actually read (fewer at EOF). |
 | `write` | `(data: string \| Buffer, position?): Promise<f64>` | Write text or bytes; resolves with the byte count written. |
 | `readFile` | `(): Promise<Buffer>` | Read from the **current offset** to EOF — the handle is *not* rewound first. |
-| `writeFile` | `(data: string \| Buffer): Promise<void>` | Write at the current offset **without truncating** — bytes past what you write survive untouched. |
-| `truncate` | `(len?): Promise<void>` | Resize the open file (default 0). |
-| `sync` / `datasync` | `(): Promise<void>` | Flush to stable storage (data-only for `datasync`). |
+| `writeFile` | `(data: string \| Buffer): Promise<undefined>` | Write at the current offset **without truncating** — bytes past what you write survive untouched. |
+| `truncate` | `(len?): Promise<undefined>` | Resize the open file (default 0). |
+| `sync` / `datasync` | `(): Promise<undefined>` | Flush to stable storage (data-only for `datasync`). |
 | `stat` | `(): Promise<FileStats>` | Metadata of the open file (chapter 02's `FileStats`). |
-| `close` | `(): Promise<void>` | Close the handle. **Idempotent** (closing twice is fine); later operations reject. |
+| `close` | `(): Promise<undefined>` | Close the handle. **Idempotent** (closing twice is fine); later operations reject. |
 | `createReadStream` / `createWriteStream` | `(): ReadStream / WriteStream` | Streams over *this* open file (chapter 05) — do not close the handle while a stream is live. |
 
 ### The position rule (the one subtlety)

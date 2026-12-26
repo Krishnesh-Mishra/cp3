@@ -194,7 +194,7 @@ For the curious: `get<T>` conversion is a small template — `string` passes thr
 | `env.get<f64>(key, { default })` | `f64` | Returns the default |
 | `env.get<bool>(key, { default })` | `bool` | Returns the default |
 | `env.has(key)` | `bool` | `false` (also `false` for empty OS values; `true` for values your program wrote, even empty ones) |
-| `env.load(path)` | `void` | Throws if the file cannot be opened |
+| `env.load(path)` | `undefined` | Throws if the file cannot be opened |
 
 ## Recap
 

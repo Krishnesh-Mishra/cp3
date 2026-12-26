@@ -20,7 +20,7 @@ The argument selects four workers. Set the `PORT` environment variable to serve 
 | `src/cluster.cp3` | Once | Start workers, retain their handles, and handle worker errors and shutdown. |
 | `src/app.cp3` | Once per worker | Create the HTTP server, register routes, and initialize the worker's clients and caches. |
 
-The cluster wrapper's `createServer({ threads: count })` is an application function. Inside the worker, the import from `std/network` supplies the single-loop `createServer()`. If you previously passed a worker count greater than one to `std/network`, move that count to the supervisor and move the server setup to the worker's entry.
+The cluster wrapper's `createServer({ threads: count })` is an application function. Inside the worker, the import from `std/network` supplies the single-loop `createServer()`. The supervisor starts each worker and each worker configures its own server.
 
 ## Configure and start the worker server
 

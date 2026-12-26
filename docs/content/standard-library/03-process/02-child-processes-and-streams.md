@@ -99,7 +99,7 @@ Both launchers take the same optional third argument: an options object literal 
 | --- | --- | --- |
 | `env` | `Map<string, string>` | The child's environment. It starts from the contents of your `process.env` Map, and the entries here overlay it. A value of `""` deletes that variable from the child's environment. Omitting `env` gives the child the `process.env` Map contents. |
 | `cwd` | `string` | The child's working directory. An invalid `cwd` is a launch failure: `spawn` throws, `exec` rejects. |
-| `timeout` | `number` | Milliseconds before the child's tree is killed. `<= 0` or omitted means no timeout. |
+| `timeout` | `f64` | Milliseconds before the child's tree is killed. `<= 0` or omitted means no timeout. |
 | `signal` | `AbortSignal` | An abort signal. If it is already aborted at launch, `spawn` throws and `exec` rejects; aborting it later kills the child's tree. |
 
 ```ts
@@ -131,7 +131,7 @@ const code = await child.wait();
 Step by step:
 
 1. `write(string)` sends a string into the child's input channel, and `write(buffer: Buffer)` sends raw bytes — use the `Buffer` form when the child expects binary input.
-2. `closeStdin(): void` signals end-of-file on the child's input: a child that reads until EOF now sees all the input you wrote, then the end of it. Calling it more than once is harmless (it is idempotent), and any `write` after it is a **no-op**.
+2. `closeStdin(): undefined` signals end-of-file on the child's input: a child that reads until EOF now sees all the input you wrote, then the end of it. Calling it more than once is harmless (it is idempotent), and any `write` after it is a **no-op**.
 3. `await child.wait()` then collects the exit code the child leaves after processing everything.
 
 ### Stopping a child — `child.kill()`
@@ -171,7 +171,7 @@ Step by step:
 3. `writev(buffers: Buffer[])` writes several buffers in order and flushes once at the end; an empty list is a no-op. Use it when you have many pieces but want a single flush.
 4. `flush()` flushes the underlying stream on demand.
 
-Whether you are attached to a terminal is part of the stream's surface: `isTTY: boolean`, `columns: number`, and `rows: number`. When the stream is a terminal, `isTTY` is `true` and `columns`/`rows` are its current size; otherwise (piped or redirected — the usual case in tests and CI) `isTTY` is `false` and `columns`/`rows` are `0`.
+Whether you are attached to a terminal is part of the stream's surface: `isTTY: bool`, `columns: f64`, and `rows: f64`. When the stream is a terminal, `isTTY` is `true` and `columns`/`rows` are its current size; otherwise (piped or redirected — the usual case in tests and CI) `isTTY` is `false` and `columns`/`rows` are `0`.
 
 ### Reading your stdin — `process.stdin`
 
@@ -188,10 +188,10 @@ console.log("got:", line);
 | `readLines(): Promise<string[]>` | Every remaining line, terminators removed (`\r\n` counts as one) |
 | `readLine(): Promise<string>` | The next line, terminator removed; `""` at EOF; successive calls never lose bytes |
 | `read(): Promise<Buffer>` | The next raw chunk of bytes; an empty `Buffer` at EOF |
-| `readInto(buffer: Buffer): Promise<number>` | Copies up to `buffer.length` bytes into `buffer` at offset 0 and resolves with the count copied; `0` at EOF |
-| `setRawMode(enabled: boolean): void` | Raw terminal mode for individual keystrokes (`true` on, `false` restores); a no-op when stdin is not a TTY (pipes and files) |
+| `readInto(buffer: Buffer): Promise<f64>` | Copies up to `buffer.length` bytes into `buffer` at offset 0 and resolves with the count copied; `0` at EOF |
+| `setRawMode(enabled: bool): undefined` | Raw terminal mode for individual keystrokes (`true` on, `false` restores); a no-op when stdin is not a TTY (pipes and files) |
 | `on("line" \| "close", listener)` | Observe each completed line, or EOF once (payload `""`). A tap: never consumes a line a pending `readLine` also sees |
-| `close(): void` | Stop accepting new reads; already-pending reads settle normally |
+| `close(): undefined` | Stop accepting new reads; already-pending reads settle normally |
 
 Reading raw bytes instead of lines — for binary input, or for reading into a buffer you reuse:
 
@@ -272,21 +272,21 @@ Do not port Node code by swapping only the import path: identify which behavior 
 | `exec(cmd, args, options?)` | `Promise<ExecResult>` | Run, capture all output, resolve with `{stdout, stderr, exitCode}`; rejects only on launch failure (timeout/abort resolve too) |
 | `spawn(cmd, args, options?)` | `SpawnHandle` | Start now; `on`/`write`/`closeStdin`/`wait`/`kill`; launch failure throws |
 | `options.env` / `cwd` / `timeout` / `signal` | — | Child env overlaid on `process.env` (`""` deletes); working directory; timeout in milliseconds kills the tree; `AbortSignal` kills the tree on abort |
-| `child.on("data"\|"stderr"\|"exit", cb)` | `void` | Live output chunks / exit code |
+| `child.on("data"\|"stderr"\|"exit", cb)` | `undefined` | Live output chunks / exit code |
 | `child.wait()` | `Promise<i32>` | The exit code, awaitable and repeatable; immediate if already exited |
-| `child.write(text)` / `child.write(buffer)` | `void` | Write a string or raw bytes to the child's stdin; no-op after close |
-| `child.closeStdin()` | `void` | Signal EOF on the child's stdin; idempotent |
-| `child.kill()` / `kill({tree})` | `void` | Request termination (direct child, or the whole tree with `{tree: true}`); `"exit"` still fires |
-| `stdout.write(s)` / `stderr.write(s)` | `void` | Emit `s` with no newline, then flush |
-| `stdout.write(buffer)` / `stderr.write(buffer)` | `void` | Emit raw bytes with no newline, then flush |
-| `stdout.writev(buffers)` / `stderr.writev(buffers)` | `void` | Emit `Buffer[]` in order, one flush at the end; empty is a no-op |
-| `stdout.flush()` / `stderr.flush()` | `void` | Flush the underlying stream |
-| `stdout.isTTY` / `stderr.isTTY`; `columns`; `rows` | `boolean`; `number`; `number` | Terminal facts: `false`/`0`/`0` when piped or redirected |
+| `child.write(text)` / `child.write(buffer)` | `undefined` | Write a string or raw bytes to the child's stdin; no-op after close |
+| `child.closeStdin()` | `undefined` | Signal EOF on the child's stdin; idempotent |
+| `child.kill()` / `kill({tree})` | `undefined` | Request termination (direct child, or the whole tree with `{tree: true}`); `"exit"` still fires |
+| `stdout.write(s)` / `stderr.write(s)` | `undefined` | Emit `s` with no newline, then flush |
+| `stdout.write(buffer)` / `stderr.write(buffer)` | `undefined` | Emit raw bytes with no newline, then flush |
+| `stdout.writev(buffers)` / `stderr.writev(buffers)` | `undefined` | Emit `Buffer[]` in order, one flush at the end; empty is a no-op |
+| `stdout.flush()` / `stderr.flush()` | `undefined` | Flush the underlying stream |
+| `stdout.isTTY` / `stderr.isTTY`; `columns`; `rows` | `bool`; `f64`; `f64` | Terminal facts: `false`/`0`/`0` when piped or redirected |
 | `stdin.readAll()` / `readLines()` / `readLine()` | promises | Settle at EOF, never reject |
 | `stdin.read()` | `Promise<Buffer>` | Next raw chunk; empty `Buffer` at EOF |
-| `stdin.readInto(buffer)` | `Promise<number>` | Copy up to `buffer.length` bytes at offset 0; resolves the count, `0` at EOF |
-| `stdin.setRawMode(enabled)` | `void` | Raw terminal mode for keystrokes; no-op when stdin is not a TTY |
-| `stdin.on("line"\|"close", cb)` / `stdin.close()` | `void` | Observe lines/EOF (tap); stop new reads |
+| `stdin.readInto(buffer)` | `Promise<f64>` | Copy up to `buffer.length` bytes at offset 0; resolves the count, `0` at EOF |
+| `stdin.setRawMode(enabled)` | `undefined` | Raw terminal mode for keystrokes; no-op when stdin is not a TTY |
+| `stdin.on("line"\|"close", cb)` / `stdin.close()` | `undefined` | Observe lines/EOF (tap); stop new reads |
 
 ## Recap
 

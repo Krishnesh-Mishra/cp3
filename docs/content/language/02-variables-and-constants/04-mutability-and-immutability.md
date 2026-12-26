@@ -112,7 +112,7 @@ Prefer the narrowest label rule that matches the code. It tells the checker — 
 - **`Object.freeze` and friends** mark values in a small registry: freeze *queries* (`isFrozen`) work through variables and on nested values, but *write* enforcement (the `Object.assign` throw) only follows the directly-visible form, and freeze is never deep — nested values stay unfrozen. The exact surface is taught in [Global builtins](/language/05-values-and-objects/objects/09-the-object-builtin). Do not build a safety argument on it.
 - **Typed arrays** apply their slot conversion rules and support integer index types; do not transfer ordinary-array assumptions to them — see [Typed arrays](/standard-library/16-typed-arrays).
 
-## Common misconceptions, retired
+## Common misconceptions
 
 - *"`const` means immutable object."* It means the binding cannot be reassigned. Contents follow their own rules.
 - *"`let` makes a value dynamically typed."* The kind is still enforced on every assignment.

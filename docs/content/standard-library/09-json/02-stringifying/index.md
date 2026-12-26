@@ -24,12 +24,12 @@ A round trip -- stringify, then `parse<T>` back to the declared shape -- is a te
 ## The map of this chapter
 
 1. [Stringifying a value](./01-stringify-a-value.md) -- the basic `JSON.stringify(value)` call, what does not translate automatically, and the convert-first idiom.
-2. [Replacer and spacing options](./02-replacer-and-space-options.md) -- callback replacer, `string[]` allowlist, `space` indentation, and the legacy number form; no reviver is exposed.
+2. [Replacer and spacing options](./02-replacer-and-space-options.md) -- callback replacer, `string[]` allowlist, `space` indentation.
 
 ## Recap
 
 1. `stringify` translates JSON-model values to compact text; it is not an object dump, so convert functions, class internals, maps, buffers, and dates deliberately first.
-2. A callback replacer rewrites or omits per member and a `string[]` replacer allowlists names; `space` pretty-prints, and the legacy two-argument number form should give way to the explicit three-argument spelling.
+2. A callback replacer rewrites or omits per member and a `string[]` replacer allowlists names; `space` pretty-prints.
 3. You supply no type argument to `stringify`, and there is no reviver on the way in -- parsing-side conversion stays in explicit code after `parse<T>`.
 
 Next: [Stringifying a value](./01-stringify-a-value.md).

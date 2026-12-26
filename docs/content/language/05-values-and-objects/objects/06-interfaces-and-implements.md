@@ -120,7 +120,7 @@ Optional members (`note?: string`) may be omitted in literals; when read, they y
 
 ## Index signatures on shapes
 
-Interfaces and object type literals may carry an index signature — `[name: string]: T` (any string-named property is a `T`) or `[n: number]: T` (the key type is spelled with the literal names `string` or `number`). Member access then resolves to the index value type, and literals with extra properties are accepted *if* they match the index type. This is the shape-level tool for "a record of numbers"; a run-time `Map` is the collection-level tool when keys are truly dynamic ([Object Literals and Aliasing](/language/05-values-and-objects/objects/01-object-literals)).
+Interfaces and object type literals may carry an index signature — `[name: string]: T` (any string-named property is a `T`) or `[n: f64]: T` (the key type is spelled with the literal names `string` or `number`). Member access then resolves to the index value type, and literals with extra properties are accepted *if* they match the index type. This is the shape-level tool for "a record of numbers"; a run-time `Map` is the collection-level tool when keys are truly dynamic ([Object Literals and Aliasing](/language/05-values-and-objects/objects/01-object-literals)).
 
 ```ts
 interface ScoreTable {

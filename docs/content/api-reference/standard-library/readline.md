@@ -26,8 +26,8 @@ All reads share the buffered line queue used by [`process.stdin`](./process.md),
 | --- | --- | --- | --- | --- |
 | `reader.readLine` | `readLine(): Promise<string>` | — | `Promise<string>` | The next line — or `""` at end-of-input, or immediately once this reader is closed. |
 | `reader.readLines` | `readLines(): Promise<string[]>` | — | `Promise<string[]>` | Every remaining line — an empty list once this reader is closed. |
-| `reader.on` | `on(event: "line" \| "close", listener: (value: string) => void): void` | `"line"` or `"close"`, and a function (which may take no parameter) | `void` | Listens in the background: `"line"` per completed line (ending removed), `"close"` once at end-of-input with `""`. Listening is a *tap* — it never consumes a line that a pending `readLine()` also sees. |
-| `reader.close` | `close(): void` | — | `void` | Detaches this reader: its listeners stop firing and its later reads resolve immediately. Stdin itself stays open for other consumers. The reader handle is copyable, and copies share the closed flag. |
+| `reader.on` | `on(event: "line" \| "close", listener: (value: string) => undefined): undefined` | `"line"` or `"close"`, and a function (which may take no parameter) | `undefined` | Listens in the background: `"line"` per completed line (ending removed), `"close"` once at end-of-input with `""`. Listening is a *tap* — it never consumes a line that a pending `readLine()` also sees. |
+| `reader.close` | `close(): undefined` | — | `undefined` | Detaches this reader: its listeners stop firing and its later reads resolve immediately. Stdin itself stays open for other consumers. The reader handle is copyable, and copies share the closed flag. |
 
 One input method per program: `console.input()`/`readKey()` run their own reader on the same keyboard stream, and racing them against readline gives undefined output. This module offers no line editing, history, completion or backpressure — and remember `readLines()` only resolves at end-of-input.
 

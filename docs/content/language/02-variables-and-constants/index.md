@@ -3,7 +3,7 @@ title: Variables and Constants
 ---
 ## What this chapter covers
 
-Every program starts by giving values names it can reuse. This chapter covers **variable declarations** with `let` and `const`: creating a name, changing its value, the legacy `var`, the difference between reassigning a name and mutating what it points at (**mutability** and **immutability**), where a name can be seen (**scope** and **hoisting**), and unpacking several values into several names at once (**destructuring**).
+Every program starts by giving values names it can reuse. This chapter covers **variable declarations** with `let` and `const`: creating a name, changing its value, `var`, the difference between reassigning a name and mutating what it points at (**mutability** and **immutability**), where a name can be seen (**scope** and **hoisting**), and unpacking several values into several names at once (**destructuring**).
 
 ## The words in plain language
 
@@ -50,7 +50,7 @@ Start with `const`. If reassignment is refused, the compiler is reporting that t
 
 - [Declaring Variables with let and const](/language/02-variables-and-constants/01-declaring-variables-with-let-and-const) — the two everyday keywords, type annotations, several names at once, and starting a name with no value.
 - [Reassigning Variables](/language/02-variables-and-constants/02-reassigning-variables) — changing values with `=`, `+=`, and `++`; what the compiler rejects (reassigning a `const`, changing the kind of value).
-- [The var Keyword and Hoisting](/language/02-variables-and-constants/03-the-var-keyword-and-hoisting) — the legacy keyword, its one distinctive behaviour (a name that exists *before* its line, holding `undefined`), and why new code avoids it.
+- [The var Keyword and Hoisting](/language/02-variables-and-constants/03-the-var-keyword-and-hoisting) covers the value observed before initialization.
 - [Mutability and Immutability](/language/02-variables-and-constants/04-mutability-and-immutability) — moving a label is not the same as changing what is inside the box: `const` arrays and objects, aliasing, and `freeze`.
 - [Scope, Hoisting, and Initialization](/language/02-variables-and-constants/05-scope-hoisting-and-initialization) — where a name can be seen, why reading it before its line is an error, and what value a name starts with.
 - [Destructuring](/language/02-variables-and-constants/06-destructuring) — unpacking positions or fields from one value into several names at once.
@@ -63,7 +63,7 @@ Start with `const`. If reassignment is refused, the compiler is reporting that t
 
 ## Recap
 
-- A binding is a labelled box: `const` glues the label down, `let` permits moving it, `var` is the legacy loose label.
+- `const` fixes the binding. `let` and `var` allow reassignment.
 - Reassignment (`name = newValue`) moves the label; it never changes a binding's kind.
 - Scope says where a name means something; destructuring unpacks one value into many names.
 

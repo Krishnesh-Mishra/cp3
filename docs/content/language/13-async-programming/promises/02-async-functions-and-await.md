@@ -167,7 +167,6 @@ Expected output:
 - **Awaiting in a non-async function.** `CP3506`. Either mark the function `async` (and its callers handle a promise) or move the await to the top level.
 - **Expecting the callee to finish before the caller continues.** `await` always yields to the queue; "caller" before "callee" is normal — see the pinned examples above. Use `.then(...)` callbacks to observe the same ordering from outside.
 - **Returning a wrapped promise twice.** `return await p;` and `return p;` both land on the unwrapped kind in an async function; use the direct adoption (`return p;`) where adoption is intended.
-- **Annotating `void` inside the promise.** `Promise<void>` is refused (`CP3420`); write `Promise<undefined>`.
 - **Assuming async means faster or parallel.** It means *pausable*, on one event loop. CPU work belongs in `parallel.*` or a worker.
 
 ## Related lessons

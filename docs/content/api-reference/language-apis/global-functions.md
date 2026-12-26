@@ -20,7 +20,7 @@ Use `parseTo<i64>(text)` for an integer or `parseTo<f64>(text)` for a floating-p
 | `isNaN` | `isNaN(value: f64): bool` | Tests directly whether the value is `NaN`. |
 | `isFinite` | `isFinite(value: f64): bool` | Tests whether the value is finite. |
 
-`NaN` and `Infinity` are predefined `f64` constants. `Number`, `parseInt`, and `parseFloat` are not CP3 builtins. For conversions between native values, use checked `parseTo<T>` or `value as T`.
+`NaN` and `Infinity` are predefined `f64` constants. For conversions between native values, use checked `parseTo<T>` or `value as T`.
 
 ## Converting values to text or booleans
 

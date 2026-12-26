@@ -40,7 +40,7 @@ In other words: **only the name is hoisted; the value is not.** The whole declar
 
 Because `var` belongs to the enclosing function (or module top level), blocks do not contain it. The compiler collects `var` names by walking nested blocks, loop bodies, branches, and `try` bodies — but it never descends into a nested function: a `var` inside a function belongs to that function alone, not to the function that contains it.
 
-Practically, this means legacy code sometimes reads like this:
+An earlier read can observe the value before initialization.
 
 ```ts
 function total(): f64 {
@@ -72,7 +72,7 @@ The hoisted-`undefined` behaviour hides a class of bugs: a misspelled or prematu
 | `let` / `const` | Compile error | No — block-scoped |
 | `var` | Legal; value is `undefined` | Yes — function-scoped |
 
-Prefer `const`/`let` in new code. Use `var` only when existing code deliberately relies on the legacy behaviour above.
+Use `const` when a name stays bound to the same value and `let` for reassignment. Use `var` when the declaration requires function scope.
 
 ## Common mistakes
 

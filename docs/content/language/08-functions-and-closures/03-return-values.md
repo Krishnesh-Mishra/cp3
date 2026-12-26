@@ -68,7 +68,7 @@ function f(): f64 {
 }
 ```
 
-Statements after a terminating statement (`return`, `throw`, `break`, `continue`) in the same block are dead — they never run. CP3 does not currently diagnose them: the `CP3505` code exists in the diagnostic table but is never emitted, and constant-false branches are not tracked either. Dead lines compile silently, so read for them and delete them, or restructure so the code is reachable.
+Statements after a terminating statement (`return`, `throw`, `break`, `continue`) in the same block are dead — they never run. Move required work before the terminating statement.
 
 ## `return` inside `finally` — CP3 differs from JavaScript
 

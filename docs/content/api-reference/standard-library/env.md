@@ -18,7 +18,7 @@ This module is distinct from the `process.env` map (see [Process](./process.md))
 | `env.get` | `env.get<T>(key: string): T` | The setting's name | `T` | Reads a setting as the type named in `<>` (text when `<>` is omitted). Throws if the setting is missing and no default was given. |
 | `env.get` (with default) | `env.get<T>(key: string, options: { default: T }): T` | The name, and a fallback object | `T` | Reads the setting, or hands back `options.default` when it is missing. When `<T>` is omitted, the type is inferred from the default value. |
 | `env.has` | `env.has(key: string): bool` | The setting's name | `bool` | Yes if the setting is present (see the empty-value rule below). |
-| `env.load` | `env.load(path: string): void` | A file path (relative to the working directory unless absolute) | `void` | Reads a `.env`-style file into this process's settings (`process.env`), so later `env.get`/`has` can see them. Throws if the file cannot be opened. Does not touch the parent shell or the file itself. Children you launch start from the `process.env` Map contents, so values loaded here pass down by default (an `env` launch option can overlay or delete entries). |
+| `env.load` | `env.load(path: string): undefined` | A file path (relative to the working directory unless absolute) | `undefined` | Reads a `.env`-style file into this process's settings (`process.env`), so later `env.get`/`has` can see them. Throws if the file cannot be opened. Does not touch the parent shell or the file itself. Children you launch start from the `process.env` Map contents, so values loaded here pass down by default (an `env` launch option can overlay or delete entries). |
 
 ## When a setting is missing or empty
 

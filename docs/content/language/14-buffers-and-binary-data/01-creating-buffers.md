@@ -13,7 +13,7 @@ Every example in this chapter starts with the same import line:
 import console from "std/console";
 ```
 
-That line lets you print with `console.log(...)`. `Buffer` itself needs **no import at all** — it is a language builtin, always in reach (there is no `std/data` module to import it from; writing `import { Buffer } from "std/data"` is an unknown-module error).
+The import provides `console.log`. `Buffer` is available directly.
 
 ## Way 1: `Buffer.from(text)` — bytes from text
 

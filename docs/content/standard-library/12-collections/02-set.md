@@ -18,7 +18,7 @@ A CP3 `Set` is a container without duplicates: an element is either present or a
 
 1. `new Set<T>()` builds an empty guest list. One type argument: the element type.
 2. `seen.add(value)` writes the name down — unless it is already there, in which case nothing changes. Adding a duplicate is not an error; it is a no-op that keeps the element's **first position**.
-3. `add` returns `void` in CP3. Like Map's `set`, it does not hand back the Set, so no chaining. (JavaScript's `add` returns the Set itself; CP3's deliberately does not. Write separate lines.)
+3. `add` returns `undefined` in CP3. Like Map's `set`, it does not hand back the Set, so no chaining. (JavaScript's `add` returns the Set itself; CP3's deliberately does not. Write separate lines.)
 
 ```ts
 import console from "std/console";

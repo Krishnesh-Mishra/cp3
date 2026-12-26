@@ -14,7 +14,7 @@ A binding can hold many kinds of values, and the compiler records which kind (**
   - `undefined` — *no value (yet)*: a `let x;` start, or an omitted optional argument.
   - `null` — an *explicit* nothing: a value deliberately set to "empty" by the program.
   They are not interchangeable: a `f64 | undefined` box refuses `null`, and vice versa. The [undefined and null](/language/03-data-types/02-undefined-and-null) lesson explains when to use each.
-- `object` is CP3's spelling for "an untyped value": the box stores whatever the initializer holds, and in return offers *no* named fields. It is covered in [Rejected Type Names](/language/03-data-types/04-rejected-type-names) as the legal replacement for the banned `unknown`/`any` spellings.
+- `object` is CP3's spelling for "an untyped value": the box stores whatever the initializer holds, and in return offers *no* named fields. It is covered in [Choosing a type](/language/03-data-types/04-rejected-type-names) as the legal replacement for the banned `unknown`/`any` spellings.
 
 ## The everyday kinds, at a glance
 
@@ -27,7 +27,7 @@ A binding can hold many kinds of values, and the compiler records which kind (**
 | `null` | Explicitly empty | `let x: string \| null = null;` | [undefined and null](/language/03-data-types/02-undefined-and-null) |
 | `T[]` / `[A, B]` | Lists and fixed-position tuples | `const ids: f64[] = [3, 5];` | [Arrays and Tuples](/language/05-values-and-objects/arrays/01-arrays-and-tuples) |
 | object shapes / interfaces | Named field checklists | `const u: User = { name: "Asha" };` | [Object Shapes and Interfaces](/language/05-values-and-objects/objects/02-object-shapes-and-interfaces) |
-| `object` | Untyped stored value; no fields offered | `let data: object = response;` | [Rejected Type Names](/language/03-data-types/04-rejected-type-names) |
+| `object` | Untyped stored value; no fields offered | `let data: object = response;` | [Choosing a type](/language/03-data-types/04-rejected-type-names) |
 
 The checker uses these kinds *before* a program runs. `let mode = "safe"; mode = "fast";` is fine (same kind), while the next line, `mode = 3;`, is a compile error — not because `let` is strict about any particular intention, but because the recorded kind is enforced on every assignment.
 
@@ -54,10 +54,10 @@ Expected output:
 - [Booleans](/language/03-data-types/01-booleans) — `true`/`false`, the `!` operator, conditions, and CP3's ban on numeric conditions.
 - [undefined and null](/language/03-data-types/02-undefined-and-null) — the two nothings, optionality, strict equality, and the `??` fallback operator.
 - [Type Inference and Annotations](/language/03-data-types/03-type-inference-and-annotations) — when the compiler fills in the kind, when it must be written, and how integer literals widen.
-- [Rejected Type Names: any, void, and unknown](/language/03-data-types/04-rejected-type-names) — the three spellings CP3 rejects on purpose, and what to write instead.
+- [Choosing a type](./04-rejected-type-names.md) covers fields, parameters, results and external input.
 - [Fixing Type Errors](/language/03-data-types/05-fixing-type-errors) — a field guide to the real diagnostic codes (`CP3401`, `CP3411`, `CP3302`, …) and the fix each one is asking for.
 
-Kinds made of other kinds — unions (`A | B`), narrowing, literal types, utility types — live in [Advanced Types](/language/09-advanced-types), where the values for them are also in scope.
+Kinds made of other kinds — unions (`A | B`), narrowing, literal types, utility types — live in [Unions and type expressions](/language/09-advanced-types), where the values for them are also in scope.
 
 ## Choosing a type — a working checklist
 
@@ -72,6 +72,6 @@ Before writing an annotation, answer four questions:
 
 - A type is an enforced promise about a box's contents; inference writes the promise automatically, annotations write it explicitly — either way it is checked on every use.
 - `undefined` (no value yet) and `null` (explicitly empty) are different kinds and never substitute for each other.
-- Numbers and strings have their own chapters; unions spell "one of these kinds" and live in Advanced Types.
+- Numbers and strings have their own chapters; unions spell "one of these kinds" and live in Unions and type expressions.
 
 Next lesson: [Booleans](/language/03-data-types/01-booleans).

@@ -1,5 +1,5 @@
 {
-  "title": "Advanced Types",
+  "title": "Unions and type expressions",
   "defaultOpen": false,
   "pages": [
     "01-nullable-and-union-types",

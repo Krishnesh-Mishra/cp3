@@ -17,10 +17,10 @@ The namespace is closed: an unsupported member is a compile-time diagnostic. The
 | --- | --- | --- | --- | --- |
 | `process.argv` | `process.argv: string[]` | — | `string[]` | The command-line arguments the program was started with; the first item is the program's own name. |
 | `process.env` | `process.env: Map<string, string>` | — | `Map<string, string>` | This process's settings as a lookup table (use `.get()`/`.set()` — no bracket spelling). Empty operating-system values start out absent; see [env](./env.md). |
-| `process.exit` | `process.exit(code: i32): void` | The exit code to report | `void` | Flushes output, then stops the program with that code. Nothing after it runs. |
+| `process.exit` | `process.exit(code: i32): undefined` | The exit code to report | `undefined` | Flushes output, then stops the program with that code. Nothing after it runs. |
 | `process.exitCode` | `process.exitCode: i32` | — | `i32` | The stored exit code (starts at 0). Setting it changes the code the program will report when it ends normally — it does not stop anything by itself. |
 | `process.cwd` | `process.cwd(): string` | — | `string` | The folder the program is currently working in. |
-| `process.chdir` | `process.chdir(path: string): void` | A folder path | `void` | Moves the working folder there. Throws on failure. |
+| `process.chdir` | `process.chdir(path: string): undefined` | A folder path | `undefined` | Moves the working folder there. Throws on failure. |
 | `process.pid` | `process.pid: u32` | — | `u32` | This program's own process id (a number the operating system assigns). This identifier is a `u32`. |
 | `process.ppid` | `process.ppid: u32` | — | `u32` | The id of the program that started this one (its parent). |
 | `process.uptime` | `process.uptime(): f64` | — | `f64` | Seconds since the program started, measured steadily (clock changes do not affect it). |
@@ -29,16 +29,16 @@ The namespace is closed: an unsupported member is a compile-time diagnostic. The
 | `process.platform` | `process.platform: string` | — | `string` | `"win32"`, `"darwin"` or `"linux"` — the kind of operating system running the program. |
 | `process.arch` | `process.arch: string` | — | `string` | `"x64"` or `"arm64"` — the processor kind. |
 | `process.version` | `process.version: string` | — | `string` | The CP3 runtime version string. |
-| `process.nextTick` | `process.nextTick(callback: () => void): void` | A function taking no arguments | `void` | Queues the callback to run before timers and promise continuations, in order. The earliest "run this soon" available. |
-| `process.onShutdown` | `process.onShutdown(listener: (code: i32) => void): void` | A function taking the exit code | `void` | Shorthand for listening to `"exit"` once: runs exactly once, in registration order, when the program is ending. |
-| `process.on` | `process.on(event: "SIGINT" \| "SIGTERM" \| "exit" \| "unhandledRejection", listener: (value: string) => void): void` | An event name (string literal) and a listener | `void` | Registers a lifecycle listener (payloads in the table below). Listeners run synchronously, in registration order; a listener may also take no parameter. |
+| `process.nextTick` | `process.nextTick(callback: () => undefined): undefined` | A function taking no arguments | `undefined` | Queues the callback to run before timers and promise continuations, in order. The earliest "run this soon" available. |
+| `process.onShutdown` | `process.onShutdown(listener: (code: i32) => undefined): undefined` | A function taking the exit code | `undefined` | Shorthand for listening to `"exit"` once: runs exactly once, in registration order, when the program is ending. |
+| `process.on` | `process.on(event: "SIGINT" \| "SIGTERM" \| "exit" \| "unhandledRejection", listener: (value: string) => undefined): undefined` | An event name (string literal) and a listener | `undefined` | Registers a lifecycle listener (payloads in the table below). Listeners run synchronously, in registration order; a listener may also take no parameter. |
 
 ## Running other programs (child processes)
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `process.exec` | `process.exec(cmd: string, args: string[], options?: { env?: Map<string, string>, cwd?: string, timeout?: number, signal?: AbortSignal }): Promise<ExecResult>` | The program to run, its arguments as a list, and an optional options object (fields below) | `Promise<ExecResult>` | Runs a program start-to-finish and waits. The result holds its full `stdout` text, `stderr` text and `exitCode`. It only rejects when the program cannot even be *started* (including an invalid `cwd`, or a `signal` already aborted at launch) — a program that runs and fails still resolves, so check `exitCode`; a timeout or a later abort likewise kills the child's tree and then resolves with the captured output and `exitCode`. All output is buffered in memory. |
-| `process.spawn` | `process.spawn(cmd: string, args: string[], options?: { env?: Map<string, string>, cwd?: string, timeout?: number, signal?: AbortSignal }): SpawnHandle` | The program, its arguments, and an optional options object (fields below) | `SpawnHandle` | Starts a program and hands back a handle immediately; outcomes arrive as events (below). A program that cannot be started (including an invalid `cwd`, or a `signal` already aborted at launch) throws right away. There is no shell parsing — pass arguments separately, never glue them into one string. |
+| `process.exec` | `process.exec(cmd: string, args: string[], options?: { env?: Map<string, string>, cwd?: string, timeout?: f64, signal?: AbortSignal }): Promise<ExecResult>` | The program to run, its arguments as a list, and an optional options object (fields below) | `Promise<ExecResult>` | Runs a program start-to-finish and waits. The result holds its full `stdout` text, `stderr` text and `exitCode`. It only rejects when the program cannot even be *started* (including an invalid `cwd`, or a `signal` already aborted at launch) — a program that runs and fails still resolves, so check `exitCode`; a timeout or a later abort likewise kills the child's tree and then resolves with the captured output and `exitCode`. All output is buffered in memory. |
+| `process.spawn` | `process.spawn(cmd: string, args: string[], options?: { env?: Map<string, string>, cwd?: string, timeout?: f64, signal?: AbortSignal }): SpawnHandle` | The program, its arguments, and an optional options object (fields below) | `SpawnHandle` | Starts a program and hands back a handle immediately; outcomes arrive as events (below). A program that cannot be started (including an invalid `cwd`, or a `signal` already aborted at launch) throws right away. There is no shell parsing — pass arguments separately, never glue them into one string. |
 
 The shared `spawn`/`exec` options object — every field optional:
 
@@ -46,7 +46,7 @@ The shared `spawn`/`exec` options object — every field optional:
 | --- | --- | --- |
 | `env` | `Map<string, string>` | The child's environment, starting from the contents of the `process.env` Map with these entries overlaid; a value of `""` deletes that variable. Omitting `env` gives the child the `process.env` Map contents. |
 | `cwd` | `string` | The child's working directory. An invalid `cwd` is a launch failure: `spawn` throws, `exec` rejects. |
-| `timeout` | `number` | Milliseconds before the child's tree is killed. `<= 0` or omitted means no timeout. |
+| `timeout` | `f64` | Milliseconds before the child's tree is killed. `<= 0` or omitted means no timeout. |
 | `signal` | `AbortSignal` | If already aborted at launch, `spawn` throws and `exec` rejects; aborting it later kills the child's tree. |
 
 A spawned child is driven through its handle — listen for these announcements, and register listeners immediately:
@@ -61,12 +61,12 @@ The `SpawnHandle` members:
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `write` | `write(text: string): void` | Text to send | `void` | Sends text to the child's input. Writing after the child closed its input does nothing. |
-| `write` | `write(buffer: Buffer): void` | Raw bytes to send | `void` | Sends raw bytes to the child's input. Writing after the child closed its input does nothing. |
-| `closeStdin` | `closeStdin(): void` | — | `void` | Signals end-of-file on the child's input, so a child reading until EOF can finish. Idempotent; later writes are no-ops. |
+| `write` | `write(text: string): undefined` | Text to send | `undefined` | Sends text to the child's input. Writing after the child closed its input does nothing. |
+| `write` | `write(buffer: Buffer): undefined` | Raw bytes to send | `undefined` | Sends raw bytes to the child's input. Writing after the child closed its input does nothing. |
+| `closeStdin` | `closeStdin(): undefined` | — | `undefined` | Signals end-of-file on the child's input, so a child reading until EOF can finish. Idempotent; later writes are no-ops. |
 | `wait` | `wait(): Promise<i32>` | — | `Promise<i32>` | The child's exit code — the same payload as the `"exit"` announcement. Repeatable, and resolves immediately if the child has already exited. |
-| `kill` | `kill(): void` | — | `void` | Asks the child itself to stop; it then reports `"exit"` with a platform-dependent non-zero code. |
-| `kill` | `kill(options?: { tree: boolean }): void` | `{ tree: true }` for the whole descendant tree; `{ tree: false }` for the child only | `void` | With `tree: true`, terminates the child and its descendants (a descendant walk on Windows, the child's process group on POSIX); with `tree: false`, the child only. |
+| `kill` | `kill(): undefined` | — | `undefined` | Asks the child itself to stop; it then reports `"exit"` with a platform-dependent non-zero code. |
+| `kill` | `kill(options?: { tree: bool }): undefined` | `{ tree: true }` for the whole descendant tree; `{ tree: false }` for the child only | `undefined` | With `tree: true`, terminates the child and its descendants (a descendant walk on Windows, the child's process group on POSIX); with `tree: false`, the child only. |
 
 Callbacks arrive as ordinary event-loop tasks.
 
@@ -95,13 +95,13 @@ Listeners run synchronously, in registration order. When a listener takes a payl
 
 | Name | Signature | Parameters | Returns | What it does |
 | --- | --- | --- | --- | --- |
-| `write` | `write(text: string): void` | A string (no newline is appended) | `void` | Writes the text exactly as given and flushes it straight away. |
-| `write` | `write(buffer: Buffer): void` | Raw bytes | `void` | Writes the bytes exactly as given (no encoding conversion, no newline) and flushes. |
-| `writev` | `writev(buffers: Buffer[]): void` | A list of buffers | `void` | Writes the buffers in order, with one flush at the end. An empty list is a no-op. |
-| `flush` | `flush(): void` | — | `void` | Flushes the underlying stream. |
-| `isTTY` | `isTTY: boolean` | — | `boolean` | `true` when the stream is attached to a terminal; `false` when piped or redirected. |
-| `columns` | `columns: number` | — | `number` | The terminal's current width when attached to one; `0` when piped or redirected. |
-| `rows` | `rows: number` | — | `number` | The terminal's current height when attached to one; `0` when piped or redirected. |
+| `write` | `write(text: string): undefined` | A string (no newline is appended) | `undefined` | Writes the text exactly as given and flushes it straight away. |
+| `write` | `write(buffer: Buffer): undefined` | Raw bytes | `undefined` | Writes the bytes exactly as given (no encoding conversion, no newline) and flushes. |
+| `writev` | `writev(buffers: Buffer[]): undefined` | A list of buffers | `undefined` | Writes the buffers in order, with one flush at the end. An empty list is a no-op. |
+| `flush` | `flush(): undefined` | — | `undefined` | Flushes the underlying stream. |
+| `isTTY` | `isTTY: bool` | — | `bool` | `true` when the stream is attached to a terminal; `false` when piped or redirected. |
+| `columns` | `columns: f64` | — | `f64` | The terminal's current width when attached to one; `0` when piped or redirected. |
+| `rows` | `rows: f64` | — | `f64` | The terminal's current height when attached to one; `0` when piped or redirected. |
 
 `process.stdin` members (all of them settle normally at end-of-input; none ever reject):
 
@@ -111,10 +111,10 @@ Listeners run synchronously, in registration order. When a listener takes a payl
 | `readLines` | `readLines(): Promise<string[]>` | — | `Promise<string[]>` | Every remaining line as a list, line endings removed (`\r\n` counts as one ending). |
 | `readLine` | `readLine(): Promise<string>` | — | `Promise<string>` | The next line, ending removed; `""` at end-of-input. Calling repeatedly never loses bytes between calls. |
 | `read` | `read(): Promise<Buffer>` | — | `Promise<Buffer>` | The next raw chunk of bytes; an empty `Buffer` at end-of-input. |
-| `readInto` | `readInto(buffer: Buffer): Promise<number>` | A buffer to copy into (at offset 0) | `Promise<number>` | Copies up to `buffer.length` bytes and resolves with the count copied; `0` at end-of-input. |
-| `setRawMode` | `setRawMode(enabled: boolean): void` | `true` for raw mode, `false` to restore | `void` | Raw terminal mode, for reading individual keystrokes. A no-op when stdin is not a TTY (pipes and files). |
-| `on` | `on(event: "line" \| "close", listener: (value: string) => void): void` | `"line"` or `"close"`, and a function | `void` | Listens in the background: `"line"` per completed line, `"close"` once at end-of-input with `""`. Listening does not steal lines from a pending `readLine()` — both see the same stream. |
-| `close` | `close(): void` | — | `void` | Stops accepting new reads; reads already pending still settle normally. |
+| `readInto` | `readInto(buffer: Buffer): Promise<f64>` | A buffer to copy into (at offset 0) | `Promise<f64>` | Copies up to `buffer.length` bytes and resolves with the count copied; `0` at end-of-input. |
+| `setRawMode` | `setRawMode(enabled: bool): undefined` | `true` for raw mode, `false` to restore | `undefined` | Raw terminal mode, for reading individual keystrokes. A no-op when stdin is not a TTY (pipes and files). |
+| `on` | `on(event: "line" \| "close", listener: (value: string) => undefined): undefined` | `"line"` or `"close"`, and a function | `undefined` | Listens in the background: `"line"` per completed line, `"close"` once at end-of-input with `""`. Listening does not steal lines from a pending `readLine()` — both see the same stream. |
+| `close` | `close(): undefined` | — | `undefined` | Stops accepting new reads; reads already pending still settle normally. |
 
 Do not mix the raw reads (`read()`/`readInto()`) with the line reads (`readLine()`/`readLines()`) in one program: they draw on the same pump with separate consumption, so bytes taken one way are not seen the other way.
 

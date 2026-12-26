@@ -88,8 +88,8 @@ Namespace-level text IO works on whole strings: reads bulk-load the file and dec
 | Pair | Signature | In one sentence |
 | --- | --- | --- |
 | `readFileSync` / `readFile` | `(path: string, encoding?: string): string` (promise twin: `Promise<string>`) | Whole file as UTF-8 text; encoding arg accepted and ignored |
-| `writeFileSync` / `writeFile` | `(path: string, data: string): void` (`Promise<void>`) | Replace entire contents; creates if missing; not atomic |
-| `appendFileSync` / `appendFile` | `(path: string, data: string): void` (`Promise<void>`) | Add at end; creates if missing; no separator added |
+| `writeFileSync` / `writeFile` | `(path: string, data: string): undefined` (`Promise<undefined>`) | Replace entire contents; creates if missing; not atomic |
+| `appendFileSync` / `appendFile` | `(path: string, data: string): undefined` (`Promise<undefined>`) | Add at end; creates if missing; no separator added |
 
 ## Recap
 

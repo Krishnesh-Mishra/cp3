@@ -76,7 +76,7 @@ function announce(message: string): undefined {
 }
 ```
 
-(The full, runnable form with the import is in the [Functions chapter](/language/08-functions-and-closures/01-declaring-and-calling-functions).) A bare `return;` is accepted inside such a function. The TypeScript spelling `void` is rejected (`CP3420`) — see [Retired type names](/language/03-data-types/04-rejected-type-names). A promise that produces nothing is spelled `Promise<undefined>`.
+(The full, runnable form with the import is in the [Functions chapter](/language/08-functions-and-closures/01-declaring-and-calling-functions).) A bare `return;` is accepted inside such a function. The TypeScript spelling `void` is rejected (`CP3420`) — see [Choosing a type](/language/03-data-types/04-rejected-type-names). A promise that produces nothing is spelled `Promise<undefined>`.
 
 ## Optional chaining, previewed
 

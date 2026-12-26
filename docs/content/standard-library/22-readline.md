@@ -124,10 +124,10 @@ One pump thread owns `fd 0`: it reads raw bytes, splits them into lines (`\n` te
 | `readline.readLines` | `readLines(): Promise<string[]>` | All remaining lines to EOF; resolves only at EOF |
 | `readline.readAll` | `readAll(): Promise<string>` | All remaining input as one string; never rejects |
 | `readline.createReader` | `createReader(): LineReader` | A line reader over stdin |
-| `reader.on` | `on(event: "line" \| "close", listener): void` | Observe lines/close without consuming them |
+| `reader.on` | `on(event: "line" \| "close", listener): undefined` | Observe lines/close without consuming them |
 | `reader.readLine` | `readLine(): Promise<string>` | `""` at EOF or after this reader is closed |
 | `reader.readLines` | `readLines(): Promise<string[]>` | All remaining lines; empty array after close |
-| `reader.close` | `close(): void` | Detach this reader only; stdin stays open for others |
+| `reader.close` | `close(): undefined` | Detach this reader only; stdin stays open for others |
 
 ## Recap
 

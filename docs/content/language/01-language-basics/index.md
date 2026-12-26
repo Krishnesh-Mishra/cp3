@@ -40,7 +40,8 @@ Read it top to bottom: load the console module, declare a function, create a nam
 ## The map of this chapter
 
 - [Your First CP3 Program](/language/01-language-basics/01-your-first-program) — what a source file is, how top-level code runs, and what `import` lines do.
-- [Comments](/language/01-language-basics/02-comments) — line comments, block comments, and the two ways comments bite (unterminated blocks, values stranded after `return`).
+- [Comments](./02-comments.md) covers line and block comments.
+- [Documentation comments](./02a-documentation-comments.md) describes hover text, parameter help and examples.
 - [Statements, Expressions, and Blocks](/language/01-language-basics/03-statements-expressions-and-blocks) — semicolons and automatic insertion, `return` on one line, and blocks as scope.
 
 ## Recap

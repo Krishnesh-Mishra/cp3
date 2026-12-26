@@ -1,30 +1,28 @@
 ---
 title: "JSON"
 ---
-## Definition
-
-Programs speak different internal languages. A web service written in one language must hand data to a program written in another; that data must survive being stored in a file and read back by a third program next year. **JSON** (JavaScript Object Notation) is the agreed neutral envelope for that exchange: a text format built from exactly six kinds of value — objects with string keys, arrays, strings, numbers, booleans, and null. Nothing else exists in JSON. No functions, no class instances, no dates-as-dates (dates travel as strings), no maps-as-maps.
-
-`std/json` is the customs office for that envelope, in both directions:
-
-- **`stringify`** — your CP3 value → JSON text (for sending, storing, logging).
-- **`parse<T>`** — JSON text → a CP3 value, *checked against the shape `T` you demand*. This checking is the heart of the module: CP3 does not trust the text; it validates the decoded shape at runtime and refuses mismatches.
-- **`verify<T>`** — the same checking, answering only yes/no, never throwing.
-- **File twins** (`parseFile`, `stringifyToFile`, sync and promise forms) — the same customs office with a file door.
-- **Streaming parser** (`parser<T>(...)`) — for input that arrives in chunks too large or too incremental to hold as one string: each completed value is checked and delivered the moment it finishes.
-
-Step 0, the import — note the binding name, it is load-bearing:
+JSON represents data with objects, arrays, strings, numbers, booleans and `null`. Use `std/json` to decode these values into a declared CP3 type or to encode a CP3 value as text.
 
 ```ts
 import JSON from "std/json";
+
+interface Station {
+  id: string;
+  active: bool;
+}
+
+const station = JSON.parse<Station>('{"id":"A","active":true}');
+const text = JSON.stringify({ id: station.id, active: station.active });
 ```
 
-Bind the import as `JSON`. The compiler recognizes the `JSON` namespace identifier; other spellings are not the module. Values that are not part of the JSON data model (functions, class instances with behavior, maps, buffers, closures) require deliberate conversion **before** serialization — JSON is a data interchange format, not an object snapshot. Chapter 02 explains exactly what happens to non-JSON values.
+The type argument tells the decoder which properties to require and how to interpret their values. A syntactically valid document with `"active": "yes"` fails this check because `active` must be a boolean. Use `JSON.verify<Station>` when only the validation result matters.
 
-## The four chapters
+For input that arrives in chunks, `JSON.parser<T>` delivers values as they become complete. The file functions combine reading or writing a path with the same conversions.
+
+## Reading and writing JSON
 
 1. [Reading JSON text into values](./01-parsing/index.md) — [Parsing typed JSON](./01-parsing/01-parse-typed-json.md) (`JSON.parse<T>`, the mandatory type argument, runtime shape validation) and [Verifying and validating](./01-parsing/02-verify-and-validate.md) (`JSON.verify<T>` plus application-level rules).
-2. [Turning values into JSON text](./02-stringifying/index.md) — [Stringifying a value](./02-stringifying/01-stringify-a-value.md) and [Replacer and spacing options](./02-stringifying/02-replacer-and-space-options.md) (callback replacer, allowlist, `space` indentation, the legacy number form).
+2. [Turning values into JSON text](./02-stringifying/index.md) — [Stringifying a value](./02-stringifying/01-stringify-a-value.md) and [Replacer and spacing options](./02-stringifying/02-replacer-and-space-options.md) (callback replacer, allowlist, `space` indentation).
 3. [JSON in files](./03-files/index.md) — [Parsing a file](./03-files/01-parse-a-file.md) and [Stringifying to a file](./03-files/02-stringify-to-files.md).
 4. [Streaming large JSON](./04-streaming/index.md) — [Streaming parser](./04-streaming/01-streaming-parser.md) (incremental `JSON.parser<T>(...)` with path selection).
 
@@ -36,15 +34,15 @@ Bind the import as `JSON`. The compiler recognizes the `JSON` namespace identifi
 | `JSON.parseFileSync<T>(path)` | `T` | Type argument required (`CP3208`); throws on read failure, malformed JSON, or shape mismatch (including a missing required field) |
 | `JSON.parseFile<T>(path)` | `Promise<T>` | Type argument required (`CP3208`); rejects with the same class of error on read/parse/shape failure |
 | `JSON.stringify(value, replacer?, space?)` | JSON text as `string` | Unsupported values follow the serializer's runtime rules (chapter 02) |
-| `JSON.stringifyToFileSync(path, value)` | `void` | Overwrites the file; throws on write error |
-| `JSON.stringifyToFile(path, value)` | `Promise<void>` | Overwrites the file; rejects on write error |
+| `JSON.stringifyToFileSync(path, value)` | `undefined` | Overwrites the file; throws on write error |
+| `JSON.stringifyToFile(path, value)` | `Promise<undefined>` | Overwrites the file; rejects on write error |
 | `JSON.verify<T>(text)` | `bool` | Type argument required (`CP3208`); never throws — `false` on malformed JSON, a duplicate key, or a shape mismatch |
 | `JSON.parser<T>(onValue)` | `StreamParser` handle | Type argument required (`CP3208`); delivers each top-level value (path `"$"`) to `onValue` |
 | `JSON.parser<T>(path, onValue)` | `StreamParser` handle | Type argument required (`CP3208`); delivers values matching `path` (e.g. `"$.*"`, `"$.data.*"`) |
-| `parser.write(chunk)` | `void` | `chunk` is `string \| Buffer`; throws synchronously (`ParseError`) when the chunk completes a malformed or mistyped value — that value never reaches the callback, and the parser is dead afterwards |
-| `parser.end()` | `void` | Flushes a trailing scalar; throws synchronously if input is truncated |
+| `parser.write(chunk)` | `undefined` | `chunk` is `string \| Buffer`; throws synchronously (`ParseError`) when the chunk completes a malformed or mistyped value — that value never reaches the callback, and the parser is dead afterwards |
+| `parser.end()` | `undefined` | Flushes a trailing scalar; throws synchronously if input is truncated |
 
-`replacer` is an ECMAScript replacer callback `(key, value) => replacement` (returning `undefined` omits a property) or a `string[]` allowlist of property names; `space` (number or string) controls pretty-print indentation. For back-compat, `stringify(value, indentNumber)` is still accepted as the second argument. A reviver callback is not exposed.
+Use a callback to replace individual values or a `string[]` to select object properties. The third argument controls indentation.
 
 ## Combined example
 
@@ -59,7 +57,7 @@ interface Settings {
 
 const settings = JSON.parse<Settings>('{"retries":3,"endpoint":"https://api.example.com"}');
 console.log(settings.endpoint, settings.retries * 2);
-console.log(JSON.stringify(settings));
+console.log(JSON.stringify({ retries: settings.retries, endpoint: settings.endpoint }));
 console.log(JSON.verify<Settings>('{"retries":"three"}')); // false — shape mismatch, no throw
 ```
 
@@ -71,11 +69,6 @@ https://api.example.com 6
 false
 ```
 
-## Recap and next step
+## Next steps
 
-1. JSON is a six-value neutral envelope; the module converts both ways, and `parse<T>` *validates* — it does not merely cast.
-2. The type argument is mandatory on every typed entry point (`CP3208` without it).
-3. Files and streaming reuse the exact same validation engine; only the door changes.
-
-Next: [Parsing typed JSON](./01-parsing/01-parse-typed-json.md).
-Related: [File system](../04-fs/) for the raw text path, [cryptography](../10-crypto/) for hashing payloads before storage.
+[Parsing typed JSON](./01-parsing/01-parse-typed-json.md) explains how the declared result type affects validation. The [file system](../04-fs/) chapter describes how to read the original text when an application needs access to it before decoding.

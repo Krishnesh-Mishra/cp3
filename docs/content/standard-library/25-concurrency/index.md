@@ -5,7 +5,7 @@ Concurrency is the discipline of running several pieces of work at overlapping m
 
 ## What this chapter teaches, and where it sits
 
-This is the standard library's threading chapter. `Worker`/`Thread`, `parallel.*`, and `SharedResource` are collected under one import door — `std/concurrency` (with `"std/worker"` as a compatibility alias for the worker half) — and taught here, in one place, in learning order. They are deliberately **not** taught as language builtins: the [global builtins chapter](/language/15-global-built-ins/index) lists only the ambient spellings and points here, and the [Asynchronous programming chapter](/language/13-async-programming/index) keeps a short pointer subchapter that draws the async-vs-parallel line. If you arrived from those chapters, you are in the right place; everything threading-related lives in the pages below, with exact signatures on the [concurrency reference page](/api-reference/standard-library/concurrency.md).
+`std/concurrency` provides `Worker`, `Thread`, `parallel` and `SharedResource`. This chapter covers worker entry points, message ownership, parallel computation and access to resources that belong to a particular thread. See the [concurrency reference](/api-reference/standard-library/concurrency.md) for signatures.
 
 ## The mechanisms at a glance
 
@@ -71,7 +71,7 @@ Two earlier chapters are assumed. The [server chapter](../13-network/02-server/i
 
 ## Imports and the aliasing rule
 
-The import door is `"std/concurrency"`; `"std/worker"` is a compatibility alias for the worker half:
+Import the constructs used by your module.
 
 ```ts
 import { SharedResource, Worker, Thread } from "std/concurrency";

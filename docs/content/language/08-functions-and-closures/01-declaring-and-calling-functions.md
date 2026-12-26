@@ -38,7 +38,7 @@ done
 ```
 
 1. `add` declares two `f64` parameters and a `f64` result. Every `return` path must produce a `f64`.
-2. `report` declares `undefined` as its result kind: "this function exists for its effect (printing) and hands back nothing useful". Inside it, a bare `return;` would also be legal. This is the CP3 spelling — `void` is rejected (`CP3420`; see [Retired type names](/language/03-data-types/04-rejected-type-names)).
+2. `report` declares `undefined` as its result kind: "this function exists for its effect (printing) and hands back nothing useful". Inside it, a bare `return;` would also be legal. This is the CP3 spelling — `void` is rejected (`CP3420`; see [Choosing a type](/language/03-data-types/04-rejected-type-names)).
 3. Calls are checked against the signature: wrong argument *count* is `CP3403`, wrong argument *kind* is a type mismatch (`CP3401` family), calling a name that is not a function at all is refused as well.
 
 ## Calling before the definition line
@@ -59,7 +59,7 @@ Expected output:
 42
 ```
 
-Function declarations are hoisted within their block: the checker registers every declaration's signature before checking the block's statements, so order between a call and its declaration does not matter. Two mutually-calling functions (`isEven`/`isOdd`) work the same way. Do not rely on this to write tangled code — top-down reading order is kinder — but do recognise it when legacy code calls helpers defined below.
+Function declarations are hoisted within their block: the checker registers every declaration's signature before checking the block's statements, so order between a call and its declaration does not matter. Two mutually-calling functions (`isEven`/`isOdd`) work the same way.
 
 ## Recursion, the honest shape
 
@@ -116,7 +116,6 @@ CP3 accepts a parameter with no annotation (`function asNumber(x): f64 { return 
 ## Common pitfalls
 
 - **Forgetting a return path.** Returning on the tested path is not returning on every path. Let the `CP3504` message identify the uncovered arm, then close it.
-- **Annotating `: void` out of TypeScript habit.** Rejected (`CP3420`); write `: undefined`.
 - **Calling with the wrong count.** Missing and extra arguments are both `CP3403` errors — unless the parameters are optional, defaulted, or rest (next lesson).
 - **Assuming arrow bindings hoist like declarations.** A `const` arrow exists only from its line (see [Arrow functions](/language/08-functions-and-closures/04-arrow-functions)).
 

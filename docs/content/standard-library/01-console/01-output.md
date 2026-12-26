@@ -103,11 +103,11 @@ Each call renders its arguments with the runtime's printable-value formatter, jo
 
 | Member | Result | Effect |
 | --- | --- | --- |
-| `log(...args)` | `void` | stdout, space-joined, newline |
-| `info(...args)` | `void` | stdout, same as `log` |
-| `warn(...args)` | `void` | stderr, space-joined, newline |
-| `error(...args)` | `void` | stderr, same as `warn` |
-| `assert(condition, ...args)` | `void` | stderr `Assertion failed...` only when false; never throws |
+| `log(...args)` | `undefined` | stdout, space-joined, newline |
+| `info(...args)` | `undefined` | stdout, same as `log` |
+| `warn(...args)` | `undefined` | stderr, space-joined, newline |
+| `error(...args)` | `undefined` | stderr, same as `warn` |
+| `assert(condition, ...args)` | `undefined` | stderr `Assertion failed...` only when false; never throws |
 
 ## Recap
 

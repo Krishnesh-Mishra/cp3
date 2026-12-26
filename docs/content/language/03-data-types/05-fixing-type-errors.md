@@ -14,9 +14,9 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 ## The procedure (use it every time)
 
 1. **Jump to the first error's location.** Read the two kinds it names (source kind, destination kind). If the message does not name kinds, read the whole sentence — CP3's messages are written to be acted on.
-2. **Decide which side is wrong.** Usually the *declaration* side: a missing annotation, a too-narrow inferred kind, or a retired spelling such as `number`. Sometimes the *value* side: the wrong kind of value was produced for that slot.
+2. Compare the declared type with the expression that produced the value. Choose the one that describes the intended operation.
 3. **Change one thing, re-check.** Run `cp3 check` (or use the editor diagnostics). One fix at a time keeps cause and effect visible; three speculative edits do not.
-4. **If the kinds look identical, suspect freshness or a retired spelling.** Fresh-literal excess-property checks and retired type names such as `number` produce "impossible-looking" mismatches — both have dedicated sections below.
+4. For a fresh object literal, check the property names as well as their types.
 
 ## Field guide: the common diagnostic codes
 
@@ -34,16 +34,16 @@ Type errors are readable once the diagnostic format is understood. Every CP3 dia
 | `CP3410` | error | Missing required property | Supply the field the shape demands |
 | `CP3411` | error | Mixed numeric kinds; numeric conversions must be explicit | Convert one side explicitly with `parseTo<T>(x)` (or a checked `x as T` for numerics) |
 | `CP3412` | error | Generic constraint not satisfied | Supply a type argument that meets the `extends` bound (see [Generics](/language/10-generics)) |
-| `CP3414` | error | Unknown or retired type | Use a supported scalar type such as `f64`, `i32`, or `u64`, and use `bool` for logical values. |
-| `CP3415` | error | Invalid condition (a `void` condition) | Give the condition a boolean (or nullish-guard) kind |
+| `CP3414` | error | Unsupported scalar type | Use a supported scalar type such as `f64`, `i32`, or `u64`, and use `bool` for logical values. |
+| `CP3415` | error | Condition has no usable result | Give the condition a boolean (or nullish-guard) kind |
 | `CP3416` | error | No matching overload | Some overload exists, none accepts these arguments — adjust the call or add the overload (see [Functions](/language/08-functions-and-closures/02-function-parameters)) |
-| `CP3420` / `CP3421` | error | Retired spellings `void` / `unknown` | `undefined`; concrete type or `object` — see [Retired type names](/language/03-data-types/04-rejected-type-names) |
+| `CP3420` / `CP3421` | error | Unsupported annotation | `undefined`; concrete type or `object` — see [Choosing a type](/language/03-data-types/04-rejected-type-names) |
 | `CP3504` | error | Function can fall off the end without returning | Return on every path, or annotate the result `undefined` (see [Functions](/language/08-functions-and-closures/01-declaring-and-calling-functions)) |
 | `CP3506` | error | `await` outside an async function or the top level | Mark the function `async`, or move the `await` to the top level |
 | `CP3507` | error | Destructuring declaration without an initializer (function-local) | Give the pattern a source value — see [Destructuring](/language/02-variables-and-constants/06-destructuring) |
 | `CP3520` | warning | Loose `==` against a nullish literal | Use `===` per flavour (`undefined` and `null` are different kinds) |
 | `CP3521` | warning | `parseTo` on a non-literal string outside `try` | Wrap in `try`/`catch`, or parse a checked literal |
-| `CP3806` | error | Banned `any` annotation | Concrete type or `object` — see [Retired type names](/language/03-data-types/04-rejected-type-names) |
+| `CP3806` | error | Banned `any` annotation | Concrete type or `object` — see [Choosing a type](/language/03-data-types/04-rejected-type-names) |
 | `CP3809` | error | Numeric condition (`if (count)`) | Write the comparison: `if (count > 0)` — see [Boolean](/language/03-data-types/01-booleans) |
 
 Exact message wording can evolve between releases; the code and the named kinds are the stable contract. When a message and this table disagree, believe the message.
@@ -64,10 +64,10 @@ let narrow: u32 = wide;  // CP3411 — convert explicitly:
 
 Each commented line fails for the reason its neighbouring comment states. Notice the pedagogical order CP3 is teaching: when the value is *intended*, the annotation is wrong — widen the annotation to a union (`string | undefined` still refuses `12`; `string | f64` would accept it) rather than fighting the assignment.
 
-## The two "impossible-looking" mismatches
+## Check the declaration and initializer
 
 1. **Freshness.** `{ id: 1, value: [1], extra: true }` assigned directly to a `SomeType` annotation fails with an excess-property error naming `extra`, while the same object stored in a variable first assigns cleanly. The literal is fresh and checked exactly; the variable is checked structurally (required fields must match, extras tolerated). See [Object shapes](/language/05-values-and-objects/objects/02-object-shapes-and-interfaces).
-2. **Retired spellings.** `number` and `boolean` are not CP3 types; use `f64` and `bool` (and fixed-width spellings such as `i32`/`u64` where the width matters). See [Numeric types](/language/04-numbers/02-native-fixed-width-types).
+2. **Numeric widths.** A value inferred as `f64` may need an explicit conversion before assignment to an integer field. See [Numeric types](/language/04-numbers/02-native-fixed-width-types).
 
 ## Common pitfalls
 
@@ -79,7 +79,7 @@ Each commented line fails for the reason its neighbouring comment states. Notice
 ## Recap
 
 - Fix the first diagnostic, change one thing, re-check. Repeat.
-- The general mismatch is `CP3401`; arity is `CP3403`; const reassignment is `CP3408`; numeric mixing is `CP3411`; retired vocabulary is `CP3414`.
-- Fresh-literal strictness and retired spellings explain the two mismatches that look impossible.
+- The general mismatch is `CP3401`; arity is `CP3403`; const reassignment is `CP3408`; numeric mixing is `CP3411`; an unsupported scalar type is `CP3414`.
+- Check object literals for missing and unexpected fields.
 
 Next chapter: [Mutability](/language/02-variables-and-constants/04-mutability-and-immutability) — replacing a binding's value versus changing the contents it points at.

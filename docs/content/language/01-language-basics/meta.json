@@ -4,6 +4,7 @@
   "pages": [
     "01-your-first-program",
     "02-comments",
+    "02a-documentation-comments",
     "03-statements-expressions-and-blocks"
   ]
 }

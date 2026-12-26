@@ -23,7 +23,7 @@ async (req, res, next) => { ... }        // asynchronous helper (may await)
 
 - `req` / `res` are the request/response objects from the request and response sections.
 - `next` is a callable continuation: `next()` passes the request onward; `await next()` passes it onward *and resumes you afterwards* (before/after wrapping). It takes **no arguments** — see the errors subsection for how failures are signalled instead.
-- Return value: handlers may be sync (`void`) or async (`Promise<undefined>`); the dispatcher treats both uniformly and waits for async ones. The `: undefined` annotation style appears in older tests; unannotated arrows are the modern habit and type just as well.
+- Return value: handlers may be sync (`undefined`) or async (`Promise<undefined>`); the dispatcher treats both uniformly and waits for async ones. The `: undefined` annotation style appears in older tests; unannotated arrows are the modern habit and type just as well.
 
 ## Registration forms
 

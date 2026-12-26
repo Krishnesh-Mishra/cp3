@@ -1,40 +1,22 @@
 ---
 title: Standard library overview
 ---
-This section documents the standard library as a sequence of chapters. Each module requires three items of knowledge before use:
+The CP3 standard library ships with the compiler. Import modules by their `std/` specifiers. Each module declares the operations and types it provides.
 
-1. **Where it lives** — the import statement.
-2. **What it does** — the problem it solves, stated in plain terms.
-3. **Common pitfalls** — the errors that occur most frequently in practice.
-
-Each chapter follows the same order: definition of the concept, worked code, a short account of the underlying mechanism, further operating details, watch-outs, and a recap. All sections are part of the documentation and are presented without omission.
-
-## What "standard library" means
-
-A *library* is code someone else wrote that your program can reuse. It is the opposite of writing everything yourself every time.
-
-A *standard* library means CP3 ships it with the compiler. It is imported directly; no separate installation step exists.
-
-## How importing works
-
-To use a tool, you first say where it lives. In CP3 that sentence is called an **import**. It looks like this:
+## Default and named imports
 
 ```ts
 import console from "std/console";
-import math from "std/math";
+import Math from "std/math";
 
-console.log(math.sqrt(81));
+console.log(Math.sqrt(81));
 ```
 
-Read it step by step:
+The first import binds the output module to `console`. The second provides `Math.sqrt`. The program prints `9`.
 
-1. `import console from "std/console";` — import the console module as `console`.
-2. `import math from "std/math";` — import the math module as `math`.
-3. `console.log(math.sqrt(81));` — "Use math to find the square root of 81, then print it. The answer is 9."
+### Import forms
 
-### Two import shapes
-
-Most modules provide one **default** object containing the module members. That is the shape above: `console.log`, `math.sqrt`.
+Most modules provide one **default** object containing the module members. That is the shape above: `console.log`, `Math.sqrt`.
 
 Some modules instead provide **named** exports, imported by name:
 
@@ -42,13 +24,20 @@ Some modules instead provide **named** exports, imported by name:
 import { env } from "std/env";
 ```
 
-In other words: a module is imported either as a whole, through its default object, or by named export.
+The available import forms depend on the module. See [Module imports](/api-reference/standard-library/imports) for the default and named exports.
 
-### The collections special case
+### Collections and built-in values
 
-The collections family (`Map`, `Set`, `LRUCache`, `MultiMap`, `ConcurrentMap`, `Queue`, `Stack`, `PriorityQueue`, `RingBuffer`, `BitSet`) is available **without any import at all**, the same way TypeScript makes them ambient — always in reach. Writing `import { Map, Set } from "std/collections"` also works and changes nothing. See [Collections](/standard-library/12-collections/).
+Import the collection types used by the program from `std/collections`. The same module exposes maps, sets, queues, stacks, caches and other [collections](./12-collections/).
 
-`Buffer`, `Blob`, and `File` are likewise ambient language builtins: always in reach, with no import at all. There is no `std/data` (or `std/buffer`) module to import them from — writing `import { Buffer } from "std/data"` is the same unknown-module error as importing any module that does not exist, such as `std/randomlib`. See [Buffer, Blob, and File](/language/14-buffers-and-binary-data/).
+```ts
+import { Map, Set } from "std/collections";
+
+const names = new Map<string, string>();
+const active = new Set<string>();
+```
+
+`Buffer`, `Blob` and `File` are built into the language. See [Buffer, Blob, and File](/language/14-buffers-and-binary-data/).
 
 ### Type-only imports
 
@@ -58,13 +47,13 @@ For annotation positions — places where you name a type but run no code — fo
 import { URL, URLSearchParams } from "std/url/types";
 ```
 
-`Buffer`, `Blob`, and `File` are builtins, so they need no import for annotation positions either — there is no `std/data/types` module. There is deliberately no `std/collections/types`. Type-only imports run no runtime code, so they never pull in the module they describe.
+Use `Buffer`, `Blob` and `File` directly in type annotations. Type-only imports do not load runtime code.
 
-### Common pitfalls
+### Check an import
 
-1. **Using a name without importing it.** `console.log(...)` only works after the import on the line above it. Confidence does not substitute for the import sentence.
-2. **Importing the wrong shape.** If a module exports a named piece, a default import gives you nothing useful. Check the first code block of each chapter.
-3. **Assuming unknown names "work like JavaScript".** They do not. The compiler recognizes the `std/*` specifiers in this section, and an unknown module or unknown member of a closed surface is a compile-time error. A familiar name is not a promise. See [Modules and imports](/language/12-modules-and-imports/01-importing-and-exporting-modules).
+1. If the compiler cannot find a name, check that the file using it contains the import.
+2. For a missing export, compare the default or named import with the module's declaration.
+3. For a missing module, check its specifier and the dependencies of the importing package. See [Modules and imports](/language/12-modules-and-imports/01-importing-and-exporting-modules).
 
 ## What is *not* a stdlib module
 
@@ -79,6 +68,7 @@ Read the chapters in this order. The order is the course order: basics first, bi
 | [Console](./01-console/) | `std/console` | Printing to the screen and reading one line or one key from the keyboard. |
 | [Environment](./02-env.md) | `std/env` | Reading settings the operating system hands your program, and loading a `.env` file. |
 | [Process](./03-process/) | `std/process` | Your program's own facts (arguments, id, working directory) and running other programs as children. |
+| [I/O readiness and completion](/api-reference/standard-library/io) | `std/io` | Wait for descriptor readiness, observe native progress or run a blocking call off the event loop. |
 | [File system](./04-fs/) | `std/fs` | Reading, writing, copying, and deleting files and folders on disk. |
 | [Path](./05-path.md) | `std/path` | Building and taking apart file paths as pure text. |
 | [Operating system](./06-os.md) | `std/os` | Facts about the machine: its name, home folder, CPUs, and memory. |
@@ -127,9 +117,9 @@ Many modules here are *closed* namespaces. That is a technical word for a simple
 Why does that matter? Because of mistakes like this:
 
 ```ts
-import math from "std/math";
+import Math from "std/math";
 
-math.squareroot(81); // compile-time error: no such member
+Math.squareroot(81); // compile-time error: no such member
 ```
 
 The compiler stops you immediately and suggests the real names (`sqrt`). A wrong name can never quietly become `undefined` at runtime. When a chapter says "closed surface", it simply means: *only the members listed in that chapter exist, and typos are caught before your program ever runs.*
@@ -137,7 +127,7 @@ The compiler stops you immediately and suggests the real names (`sqrt`). A wrong
 ## Recap
 
 1. The standard library ships with CP3. Import a module before using its members.
-2. Most modules import as one default object; a few import named pieces; collections and `Buffer`/`Blob`/`File` need no import at all.
+2. Use named imports for collections. `Buffer`, `Blob` and `File` are available directly.
 3. Strings and arrays are language builtins, not imports.
 4. Library signatures use fixed numeric widths.
 5. Failures come in two shapes: throws (now) and rejected promises (later).
