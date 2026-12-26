@@ -1858,7 +1858,7 @@ void Analyzer::checkCreateServerOptions(CallExpr& call) {
                        "createServer() 'threads' must be an integer >= 1");
             } else if (literalCount != 1.0) {
                 report(diagcode::kTypeMismatch, anchorSpan(prop->value->span),
-                       "createServer() no longer accepts threads > 1. Use a Worker cluster "
+                       "createServer() requires threads <= 1. Use a Worker cluster "
                        "from std/concurrency (cp3 create server-multithreaded <app>).");
             }
             continue;

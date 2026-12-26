@@ -1,5 +1,5 @@
 import console from "std/console";
-class Bag { items: f64[]; constructor(...nums: f64[]) { this.items = nums; } function total(): f64 { let t: f64 = 0; for (const n of this.items) { t = t + n; } return t; } }
+class Bag { items: f64[]; constructor(...nums: f64[]) { this.items = nums; } total(): f64 { let t: f64 = 0; for (const n of this.items) { t = t + n; } return t; } }
 function f(): undefined {
   let empty: f64[] = [];
   let [a = 7] = empty;

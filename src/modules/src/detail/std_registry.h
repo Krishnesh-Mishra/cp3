@@ -20,9 +20,4 @@ namespace cp3::modules {
 // The returned pointer is stable for the lifetime of the process.
 const ExportSurface* stdModuleSurface(std::string_view specifier);
 
-// The removed-module message for a specifier that was once a std module
-// (currently only `std/log`), or nullptr when the specifier was never one.
-// The returned pointer is stable for the lifetime of the process.
-const char* removedModuleMessage(std::string_view specifier);
-
 }  // namespace cp3::modules

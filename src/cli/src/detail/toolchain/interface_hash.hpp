@@ -153,8 +153,7 @@ std::string classDeclToInterfaceShape(const ClassDeclaration& decl);
 //   line 1+: "extends <type>" per extendsTypes entry (source order), then the
 //            members in source order:
 //            "prop <name>[?]: <type> [readonly]"
-//            "method <name>[?](<params>) -> <ret> [function]"   (function
-//             suffix only when hasFunctionKeyword)
+//            "method <name>[?](<params>) -> <ret>"
 //            "index (<keyType>) -> <valueType> [readonly]"
 //            "unknown <NodeKindName>"  (unknown member kinds)
 // Lines are joined by '\n' with no trailing newline.

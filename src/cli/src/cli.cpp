@@ -69,7 +69,7 @@ void printUsage(std::FILE* out) {
         "  link <path>        Link a local package directory or .cp3pak\n"
         "  unlink <name>      Remove a link and its link cache\n"
         "  editor-plugin      Editor extension wizard/actions (alias editor-plugins)\n"
-        "  exec <pkg> [args]  Run a package's bundled tool\n"
+        "  exec <tool> [args] Run a command declared in a package bin mapping\n"
         "  lsp [--stdio]      Language server on stdio (for editor integrations)\n"
         "  dap [--stdio]      Debug adapter on stdio (for editor debugging)\n"
         "  docs [--port n]    Serve bundled docs in the background on localhost\n"

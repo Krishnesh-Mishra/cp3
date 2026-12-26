@@ -17,7 +17,7 @@ function greet(): string {
 /// A greeter.
 class Greeter {
   /// Greets the given name.
-  function speak(name: string): string {
+  speak(name: string): string {
     return "hi " + name;
   }
 }

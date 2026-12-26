@@ -11,16 +11,16 @@ class NumBox { value: f64 = 1; }
 interface Box_2<T> { value: T; get(): T; }
 class NumBox_2 {
   value: f64 = 1;
-  function get(): f64 { return this.value; }
+  get(): f64 { return this.value; }
 }
 class StrBox {
   value: string = "s";
-  function get(): string { return this.value; }
+  get(): string { return this.value; }
 }
 class Box_3<T> {
   value: T;
   name: string = "box";
-  function toString(): string { return "Box(" + this.name + ")"; }
+  toString(): string { return "Box(" + this.name + ")"; }
 }
 let b: Box<f64> = new NumBox();
 

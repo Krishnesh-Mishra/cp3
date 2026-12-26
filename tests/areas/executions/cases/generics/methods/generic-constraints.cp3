@@ -1,7 +1,7 @@
 import console from "std/console";
-interface Shape { function area(): f64; }
+interface Shape { area(): f64; }
 function areaOf<T extends Shape>(s: T): f64 { return s.area(); }
-class Sq { function area(): f64 { return 4; } }
+class Sq { area(): f64 { return 4; } }
 interface HasId { id: f64; }
 function idOf<T extends HasId>(x: T): f64 { return x.id; }
 class User { id: f64 = 7; }
@@ -10,8 +10,8 @@ class P { name: string = "Ada"; }
 function describe<T extends Named>(x: T): string { return x.name; }
 interface Point2 { x: f64; }
 function getX<T extends Point2>(p: T): f64 { return p.x; }
-interface Shape_2 { function area(): f64; }
-class Circle { function area(): f64 { return 3; } }
+interface Shape_2 { area(): f64; }
+class Circle { area(): f64 { return 3; } }
 function totalArea<T extends Shape_2>(items: T[]): f64 {
   let s: f64 = 0;
   for (let it of items) { s = s + it.area(); }

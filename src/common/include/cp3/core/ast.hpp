@@ -862,7 +862,6 @@ struct MethodSignature : SignatureMember {
     ExprPtr key;
     bool computed = false;
     bool optional = false;
-    bool hasFunctionKeyword = false;  // `function log(...)` vs `log(...)`
     TypeParamList typeParams;
     ParamList params;
     TypePtr returnType;

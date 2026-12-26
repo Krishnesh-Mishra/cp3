@@ -5,6 +5,6 @@
   "error": {
     "code": "CP3414",
     "line": 2,
-    "contains": "type prefix was removed"
+    "contains": "unsupported type prefix"
   }
 }

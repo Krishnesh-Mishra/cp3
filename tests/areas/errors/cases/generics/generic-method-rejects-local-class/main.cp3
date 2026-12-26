@@ -2,7 +2,7 @@ import console from "std/console";
 
 function f(): f64 {
   class C {
-    function identity<T>(x: T): T { return x; }
+    identity<T>(x: T): T { return x; }
   }
   const c = new C();
   return c.identity(1);

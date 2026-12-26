@@ -120,7 +120,7 @@ NativeNameResult resolveNativeTypeName(const std::string& prefix,
                                        const std::string& spelling) {
     (void)spelling;
     return fail(NativeNameStatus::Unsupported,
-                std::string("the ") + prefix + "_'...' type prefix was removed. "
+                std::string("unsupported type prefix '") + prefix + "_'. "
                 "Use a plain CP3 type such as i32, u64, f64, or bool.");
 }
 

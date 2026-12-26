@@ -200,7 +200,7 @@ ServerConfig validateServerConfig(const ServerConfig& config) {
     }
     if (out.threads > 1.0) {
         fail(ServerConfigErrorCode::kInvalidConfig,
-             "createServer() no longer accepts threads > 1. Use a Worker cluster "
+             "createServer() requires threads <= 1. Use a Worker cluster "
              "from std/concurrency (cp3 create server-multithreaded <app>).");
     }
     checkCount(out.maxConnections, "maxConnections", 2147483647.0);

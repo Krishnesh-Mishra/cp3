@@ -8,23 +8,23 @@ function identityUsedInNestedCall<T>(x: T): T { return x; }
 class Box<T> {
   value: T;
   constructor(v: T) { this.value = v; }
-  function get(): T { return this.value; }
+  get(): T { return this.value; }
 }
 class Box_2<T> {
   value: T;
   constructor(v: T) { this.value = v; }
-  function get(): T { return this.value; }
+  get(): T { return this.value; }
 }
 class Box_3<T> {
   value: T;
   constructor(v: T) { this.value = v; }
-  function get(): T { return this.value; }
+  get(): T { return this.value; }
 }
 class Box_4<T> { value: T; }
 class Box_5<T> {
   value: T;
-  function set(v: T): undefined { this.value = v; }
-  function get(): T { return this.value; }
+  set(v: T): undefined { this.value = v; }
+  get(): T { return this.value; }
 }
 function first<T>(xs: T[]): T { return xs[0]; }
 function last<T>(xs: T[]): T { return xs[xs.length - 1]; }
@@ -48,8 +48,8 @@ class Pair<K, V> { key: K; value: V; }
 interface Box_7<T> { value: T; }
 class NumBox { value: f64 = 1; }
 interface Box_8<T> { value: T; get(): T; }
-class NumBox_2 { value: f64 = 1; function get(): f64 { return this.value; } }
-class StrBox { value: string = "s"; function get(): string { return this.value; } }
+class NumBox_2 { value: f64 = 1; get(): f64 { return this.value; } }
+class StrBox { value: string = "s"; get(): string { return this.value; } }
 abstract class Shape {
   abstract area(): f64;
   name(): string { return "shape"; }

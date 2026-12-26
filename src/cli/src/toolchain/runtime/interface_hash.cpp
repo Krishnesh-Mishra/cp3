@@ -310,7 +310,6 @@ std::string signatureMemberLine(const SignatureMember& member) {
             line += paramsText(m.params);
             line += ") -> ";
             line += typePtrText(m.returnType.get());
-            addSuffix(line, m.hasFunctionKeyword, "function");
             return line;
         }
         case NodeKind::IndexSignature: {

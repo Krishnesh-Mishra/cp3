@@ -159,14 +159,9 @@ ClassMemberPtr ParserImpl::parseClassMember() {
     if (mods.isStatic && check(TokenKind::LBrace)) {
         return parseStaticBlock(mods);
     }
-    if (match(TokenKind::KwFunction)) {
-        // Legacy `function method(...) {}` spelling: accepted (doc comments
-        // in the stdlib corpus use it); TypeScript `method(...) {}` is the
-        // preferred form, both parse as the same MethodDeclaration.
-        if (check(TokenKind::Star)) {
-            report(diagcode::kUnexpectedToken, "generators are not supported");
-            (void)advance();
-        }
+    if (check(TokenKind::KwFunction) && peek(1).kind == TokenKind::Identifier) {
+        report(diagcode::kUnexpectedToken, "declare a method with its name and parameter list");
+        (void)advance();
         return parseMethodMember(mods);
     }
     if (looksLikeAccessor()) {
@@ -340,11 +335,8 @@ SignatureMemberPtr ParserImpl::parseSignatureMember() {
         return parseIndexSignature(start, isReadonly);
     }
 
-    bool hasFunction = false;
-    if (match(TokenKind::KwFunction)) {
-        hasFunction = true;
-    } else if (check(TokenKind::KwAsync) && peek(1).kind == TokenKind::KwFunction) {
-        hasFunction = true;
+    if (check(TokenKind::KwFunction) && peek(1).kind == TokenKind::Identifier) {
+        report(diagcode::kUnexpectedToken, "declare a method with its name and parameter list");
         (void)advance();
     }
 
@@ -357,7 +349,6 @@ SignatureMemberPtr ParserImpl::parseSignatureMember() {
         method->key = std::move(key);
         method->computed = computed;
         method->optional = optional;
-        method->hasFunctionKeyword = hasFunction;
         method->typeParams = parseTypeParamsIfPresent();
         method->params = parseParamList();
         if (match(TokenKind::Colon)) method->returnType = parseType();

@@ -76,11 +76,6 @@
 // as an `"error"` event rather than a crash, and `terminate()` is
 // idempotent. There is no shared memory and there are no locks exposed.
 //
-// `std/worker` is registered as a compatibility alias specifier for the
-// worker half (`{ Worker, Thread }`). Note: no `std/worker` specifier
-// existed before this module (it was CP3601 "cannot find module"); the
-// pre-existing path was, and remains, the ambient `Worker` construct.
-//
 // -----------------------------------------------------------------------------
 // CODEGEN CONTRACT (unchanged by this module)
 // -----------------------------------------------------------------------------

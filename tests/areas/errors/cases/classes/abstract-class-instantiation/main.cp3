@@ -1,2 +1,2 @@
-abstract class Shape { abstract function area(): f64; }
+abstract class Shape { abstract area(): f64; }
 let s = new Shape();

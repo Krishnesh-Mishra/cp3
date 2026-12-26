@@ -15,7 +15,7 @@ namespace cp3 {
 
 void Analyzer::checkBannedAny(const SourceSpan& span) {
     report(diagcode::kAnyTypeBanned, span,
-           "the 'any' type is banned; use 'unknown' or a concrete type");
+           "the 'any' type is banned; use a concrete type or a type parameter");
 }
 
 void Analyzer::reportBannedArguments(const SourceSpan& span) {

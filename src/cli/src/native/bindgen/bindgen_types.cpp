@@ -235,7 +235,7 @@ MappedType Binder::mapType(CXType type, bool parameter) const {
             return mapped;
         default:
             mapped.reason = "type '" + typeSpelling(type) +
-                            "' is outside the beta-one native map";
+                            "' has no supported native binding";
             return mapped;
     }
     mapped.reason = "unsupported native C array element type or non-parameter array";
@@ -412,7 +412,7 @@ MappedType Binder::mapPointer(CXType type, bool parameter) const {
     }
     if (!isArithmeticKind(canonical.kind)) {
         mapped.reason = "class/struct pointer type '" + spelling +
-                        "' needs ownership metadata that beta one does not have";
+                        "' needs explicit ownership metadata";
         return mapped;
     }
     const bool byte = plainChar || canonical.kind == CXType_SChar ||
@@ -554,8 +554,7 @@ MappedType Binder::mapRecord(CXType type) const {
         return mapped;
     }
     mapped.reason = "type '" + spelling +
-                    "' is outside the beta-one native map (beta one supports "
-                    "simple classes, enums and primitives)";
+                    "' has no supported native binding";
     return mapped;
 }
 

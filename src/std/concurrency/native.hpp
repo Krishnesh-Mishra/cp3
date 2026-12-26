@@ -24,11 +24,6 @@
 // construct without the import is unchanged. The row supplies only the
 // generated-code include root for cp3/std/concurrency.hpp (the module
 // entry header), selected when a program imports "std/concurrency".
-//
-// "std/worker" (the compatibility alias specifier registered alongside
-// this module) intentionally has no row of its own: specifiers without a
-// row are ignored by selectNativePackages, and the worker backend needs
-// nothing import-driven.
 // =============================================================================
 #pragma once
 

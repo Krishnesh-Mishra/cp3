@@ -1362,7 +1362,7 @@ HttpServer::HttpServer(double threads) {
     }
     if (threads > 1.0) {
         throw Thrown::make(
-            "std/network: createServer() no longer accepts threads > 1. Use a Worker cluster "
+            "std/network: createServer() requires threads <= 1. Use a Worker cluster "
             "from std/concurrency (cp3 create server-multithreaded <app>).");
     }
     impl_ = std::make_shared<detail::ServerImpl>();

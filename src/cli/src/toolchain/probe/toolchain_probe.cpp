@@ -392,7 +392,7 @@ CandidateStatus probeToolchainProgram(const ToolchainCandidate& candidate,
     status.banner = firstLine(versionOut);
     if (!isClangBanner(status.banner)) {
         status.problem =
-            "not a Clang compiler; beta one supports Clang only";
+            "unsupported compiler executable";
         return status;
     }
     status.version = normalizeCompilerVersion(status.banner);

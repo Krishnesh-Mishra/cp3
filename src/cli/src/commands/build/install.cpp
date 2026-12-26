@@ -3,16 +3,8 @@
 //
 // OWNERSHIP: cli module (src/cli/**). Implements cp3::cli::cmdInstall.
 //
-// Beta one sources: a local `.cp3pak` / unpacked package directory, or a public
-// GitHub repository URL (latest non-prerelease release, `.cp3pak` assets,
-// interactive selector or --auto). A local install is copied into
-// `.cp3/packages/<name>/`; a GitHub install is downloaded with the system curl
-// and recorded with repo/tag/asset and a SHA-256. Installing a local `.cp3pak`
-// FILE (not a directory) asks first whether the source file may be deleted
-// once the install succeeds; the default answer is no, and a non-interactive
-// invocation never prompts nor deletes. Linked packages are never
-// overwritten without --force, and a bare package name is not guessed as a
-// path: named registry installs are explicitly out of beta one.
+// Use explicit paths for local packages and repository URLs for GitHub.
+// A bare name does not select a directory, even if one exists in the project.
 // =============================================================================
 #include <cctype>
 #include <cstdio>
@@ -204,7 +196,7 @@ bool installDependency(const std::string& name, const std::string& spec,
     if (kind != DepKind::Local) {
         std::fprintf(stderr,
                      "cp3c: cannot install '%s' from '%s': named registry "
-                     "installs are not available in beta one; use a file: "
+                     "installs are unsupported; use a file: "
                      "path, a GitHub release URL, or 'cp3 link <path>'\n",
                      name.c_str(), spec.c_str());
         return false;
@@ -337,11 +329,11 @@ int cmdInstall(const CliOptions& opt) {
     if (isUrl(spec)) {
         std::fprintf(stderr,
                      "cp3c: only https://github.com/<owner>/<repo> URLs are "
-                     "supported for remote installs in beta one\n");
+                     "supported for remote installs\n");
         return kExitUsageError;
     }
 
-    // A bare name is always a registry name in beta one, even when a
+    // A bare name is always a registry name, even when a
     // same-named directory exists: local paths must be explicit ("./pkg",
     // "../pkg", an absolute path, or a .cp3pak file). This keeps a future
     // registry from silently resolving to whatever happens to be on disk.

@@ -1,1 +1,1 @@
-{"mode": "check", "stdout": "", "exitCode": 1, "error": {"code": "CP3xxxx", "line": 1, "col": 1, "contains": "any"}}
+{"mode": "check", "stdout": "", "exitCode": 1, "error": {"code": "CP3806", "line": 1, "col": 1, "contains": "use a concrete type or a type parameter"}}

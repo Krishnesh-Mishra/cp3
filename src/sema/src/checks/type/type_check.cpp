@@ -629,8 +629,8 @@ bool Analyzer::primitiveTypeOf(const std::string& name, Type& out,
     // `bigint` is not a cp3 type in any mode.
     if (name == "number" || name == "boolean") {
         report(diagcode::kUnknownType, span,
-               "the type '" + name +
-                   "' was removed; use '" +
+               "unsupported type '" + name +
+                   "'. Use '" +
                    (name == "number" ? std::string("f64")
                                      : std::string("bool")) +
                    "'");
@@ -904,13 +904,12 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
     // token wins), so no behaviour changes beyond the diagnostic.
     if (nt.name == "void") {
         report(diagcode::kVoidTypeBanned, nt.span,
-               "the 'void' type is removed; annotate the return as "
-               "'undefined' instead");
+               "invalid type 'void'. Use 'undefined' for a function without a result");
         return Type::undefined();
     }
     if (nt.name == "unknown") {
         report(diagcode::kUnknownTypeBanned, nt.span,
-               "the 'unknown' type is removed; use a concrete type, or "
+               "invalid type 'unknown'. Use a concrete type, or "
                "'object' for an untyped value");
         return Type::unknown();
     }

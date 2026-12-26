@@ -5,7 +5,7 @@
 //
 // Beta one publishes an artifact only: `publish` runs the same package build as
 // `cp3c build`, then reports (and optionally copies with --out) the resulting
-// .cp3pak. There is no registry server and no upload path in beta one.
+// .cp3pak. There is no registry server and no upload path.
 // =============================================================================
 #include <cstdio>
 #include <string>
@@ -283,8 +283,7 @@ int cmdPublish(const CliOptions& opt) {
             printPublishJson(info);
         } else {
             std::fprintf(stderr,
-                         "cp3c: dry run: no .cp3pak was built (registry "
-                         "publishing is not part of beta one)\n");
+                         "cp3c: dry run: no .cp3pak was built\n");
             printPublishHuman(info);
         }
         return kExitSuccess;
@@ -296,8 +295,7 @@ int cmdPublish(const CliOptions& opt) {
         printPublishJson(info);
     } else {
         std::fprintf(stderr,
-                     "cp3c: published %s %s (artifact only; beta one has no "
-                     "registry)\n",
+                     "cp3c: published %s %s (local archive)\n",
                      info.name.c_str(), info.version.c_str());
         printPublishHuman(info);
     }

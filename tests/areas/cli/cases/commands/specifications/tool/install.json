@@ -592,7 +592,7 @@
     {
       "group": "install",
       "name": "bare-registry-spec-rejected",
-      "description": "bare registry spec rejected in beta one",
+      "description": "bare registry spec rejected",
       "argv": [
         "install"
       ],

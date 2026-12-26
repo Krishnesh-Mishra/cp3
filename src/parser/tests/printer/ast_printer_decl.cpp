@@ -145,8 +145,8 @@ bool printFieldMember(const Node* n, int ind) {
         }
         case NodeKind::MethodSignature: {
             const auto& x = *static_cast<const MethodSignature*>(n);
-            std::printf("  computed=%d optional=%d hasFunction=%d params=%zu\n",
-                        x.computed ? 1 : 0, x.optional ? 1 : 0, x.hasFunctionKeyword ? 1 : 0,
+            std::printf("  computed=%d optional=%d params=%zu\n",
+                        x.computed ? 1 : 0, x.optional ? 1 : 0,
                         x.params.size());
             printNode(x.key.get(), ind + 2);
             printTypeParams(x.typeParams, ind + 2);
