@@ -34,18 +34,19 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
     if (url === path) redirect(docUrl(path, archives.latest.titles[path] ? 'latest' : 'next'));
     const title = archives[version]?.titles[path];
     if (!title || docUrl(path, version) !== url) notFound();
+    const { body, toc } = article(version, path);
     return (
       <Archive version={version}>
         <main id="nd-page" className="flex flex-col gap-2 min-w-0 [grid-area:main]">
           <Breadcrumb />
           <ScrollShadow orientation="vertical" hideScrollBar size={36} className="w-full">
             <DocsTitle>{title}</DocsTitle>
-            <DocsBody>
-              {article(version, path)}
-            </DocsBody>
+            <DocsTocMobile items={toc} />
+            <DocsBody>{body}</DocsBody>
             <Footer />
           </ScrollShadow>
         </main>
+        <DocsTocRail items={toc} />
       </Archive>
     );
   }
