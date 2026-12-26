@@ -131,6 +131,7 @@ export default function HomePage() {
       <footer className={styles.footer}>
         <span>CP3 Programming Language</span>
         <Link href="/internal-engineering/00-overview">Engineering</Link>
+        <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/llms.txt`}>llms.txt</a>
         <a href="https://github.com/Krishnesh-Mishra/cp3">GitHub <ArrowUpRight size={14} /></a>
       </footer>
     </HomeLayout>

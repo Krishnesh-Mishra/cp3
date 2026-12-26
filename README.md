@@ -8,7 +8,7 @@ A surface-level language for building high-performance applications.
 
 **Native executables · No tracing GC · C and C++ interoperability · Batteries included**
 
-[Get started](./docs/content/quick-start.md) · [Documentation](./docs/content/introduction.md) · [Benchmarks](./benchmarks/custom/results.md) · [Examples](./examples) · [Download](https://github.com/Krishnesh-Mishra/cp3/releases/latest)
+[Get started](./docs/content/quick-start.md) · [Documentation](./docs/content/introduction.md) · [AI documentation (llms.txt)](https://krishnesh-mishra.github.io/cp3/llms.txt) · [Benchmarks](./benchmarks/custom/results.md) · [Examples](./examples) · [Download](https://github.com/Krishnesh-Mishra/cp3/releases/latest)
 
 </div>
 
