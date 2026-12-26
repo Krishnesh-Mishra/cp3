@@ -73,6 +73,40 @@ body {
   .page-aurora { display: none; }
 }
 
+/* Move the selected surface independently of the theme crossfade. */
+@media (prefers-reduced-motion: no-preference) {
+  button[data-theme-toggle] {
+    position: relative;
+    isolation: isolate;
+  }
+
+  button[data-theme-toggle] > svg {
+    background: transparent;
+  }
+
+  button[data-theme-toggle]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: .25rem;
+    left: .25rem;
+    width: calc(50% - .25rem);
+    border-radius: inherit;
+    background: var(--color-fd-accent);
+    view-transition-name: theme-thumb;
+    transition: left 220ms var(--ease-out-strong);
+  }
+
+  .dark button[data-theme-toggle]::before {
+    left: 50%;
+  }
+
+  ::view-transition-group(theme-thumb) {
+    animation-duration: 220ms;
+    animation-timing-function: var(--ease-out-strong);
+  }
+}
+
 /* Reserve the header's actual height, including wrapped navigation. */
 #fd-glass-layout {
   --sidebar-width: 280px;
@@ -498,9 +532,7 @@ button.docs-side-row {
   font-size: 0.8125rem;
   line-height: 1.4;
   color: var(--color-fd-muted-foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   transition: color 160ms ease;
 }
 
