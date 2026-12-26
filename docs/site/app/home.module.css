@@ -16,7 +16,7 @@
   --ease: cubic-bezier(.22, 1, .36, 1);
   --fd-layout-width: 1216px;
   color: var(--ink);
-  background: var(--paper);
+  background: transparent;
   font-family: var(--font-sans);
 }
 

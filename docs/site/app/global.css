@@ -26,6 +26,50 @@ html {
   }
 }
 
+body {
+  isolation: isolate;
+}
+
+.page-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: clip;
+  background: var(--color-fd-background);
+}
+
+/* Compositing the glow at 20% leaves the page surface at 80%. */
+.page-aurora::before {
+  content: "";
+  position: absolute;
+  width: 90vmin;
+  height: 90vmin;
+  left: calc(50% - 45vmin);
+  top: calc(50% - 45vmin);
+  background:
+    radial-gradient(ellipse 39% 43% at 39% 47%, #9957edaa, transparent 100%),
+    radial-gradient(ellipse 41% 38% at 61% 53%, #527fffa6, transparent 100%);
+  filter: blur(7vmin);
+  opacity: .2;
+  transform: translateX(23vmin);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-aurora::before {
+    animation: aurora-orbit 90s linear infinite;
+  }
+
+  @keyframes aurora-orbit {
+    from { transform: rotate(0deg) translateX(23vmin) rotate(0deg); }
+    to { transform: rotate(360deg) translateX(23vmin) rotate(360deg); }
+  }
+}
+
+@media (forced-colors: active), print {
+  .page-aurora { display: none; }
+}
+
 /* Reserve the header's actual height, including wrapped navigation. */
 #fd-glass-layout {
   --sidebar-width: 280px;

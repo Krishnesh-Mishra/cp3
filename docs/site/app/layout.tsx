@@ -33,6 +33,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <body className="flex flex-col min-h-screen ">
+        <div className="page-aurora" aria-hidden="true" />
         <Provider>{children}</Provider>
       </body>
     </html>
