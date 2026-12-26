@@ -16,8 +16,8 @@
         "contains": [
           "readBox(::cp3_mod_src_index::Box<T>&",
           "readField(::cp3_mod_src_index::Box<T>&",
-          "retainBox(::cp3::runtime::Ref",
-          "writeBox(::cp3::runtime::Ref",
+          "retainBox(const ::cp3::runtime::LocalRef<::cp3_mod_src_index::Box<T>>& box",
+          "writeBox(::cp3::runtime::LocalRef<::cp3_mod_src_index::Box<T>> box",
           "auto* const local = &"
         ]
       }}
