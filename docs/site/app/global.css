@@ -549,9 +549,30 @@ button.docs-side-row {
   #nd-page > [data-slot="scroll-shadow"] > p { font-size: 1rem; margin-bottom: 1.25rem; }
 }
 /* Archived HTML has bare tables and pre blocks. MDX supplies its own wrappers. */
-#nd-page .prose > div:not([class]) > :is(table, pre) {
+#nd-page .prose > div:not([class]) :is(table, pre) {
   max-width: 100%;
   overflow-x: auto;
+}
+#nd-page .prose > div:not([class]) pre {
+  margin-block: 1.25rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: .75rem;
+  background: var(--color-fd-card);
+  color: var(--color-fd-foreground);
+  font: .875rem/1.65 var(--font-mono);
+  white-space: pre;
+  tab-size: 2;
+}
+#nd-page .prose > div:not([class]) pre > code {
+  display: block;
+  width: max-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: inherit;
 }
 #nd-page .prose > div:not([class]) > table {
   display: block;
