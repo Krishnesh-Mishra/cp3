@@ -66,9 +66,32 @@ html:has(.panel[open]) { overflow: hidden; }
 }
 .list { max-height: min(18rem, 100dvh - 6rem); overflow-y: auto; }
 .list[data-back=true] { --from: -1rem; }
+.panel[data-mobile=true] {
+  padding: .5rem;
+  border-radius: 1.25rem;
+  font-size: .9375rem;
+  max-height: calc(100dvh - 3rem);
+}
+.panel[data-mobile=true] .current {
+  padding-inline: .75rem .25rem;
+  gap: .625rem;
+  min-height: 3rem;
+  font-size: .875rem;
+}
+.panel[data-mobile=true] .current span:first-child { margin-right: 0; }
+.panel[data-mobile=true] .current button {
+  margin-left: auto;
+  width: 2.75rem;
+  justify-content: center;
+}
+.panel[data-mobile=true] .list { max-height: min(19rem, 100dvh - 7.5rem); }
+.panel[data-mobile=true] .list button { min-height: 3rem; padding-inline: .75rem; }
+.panel[data-mobile=true] .list span + span { font-size: .8125rem; }
+.panel[data-mobile=true] .current span:first-child { translate: none; }
 @media (pointer: coarse) {
   .trigger, .panel button { min-height: 2.5rem; }
   .list { overscroll-behavior: contain; }
+  .list { scrollbar-width: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the dialog in the top layer until the reverse morph finishes. */
@@ -87,6 +110,9 @@ html:has(.panel[open]) { overflow: hidden; }
     opacity: 1;
     transition-timing-function: var(--ease-out-strong);
   }
+  .panel[data-mobile=true][open] { clip-path: inset(0 round 1.25rem); }
+  .panel[data-mobile=true] .list button { transition: scale .15s ease; }
+  .panel[data-mobile=true] button:active { scale: .97; }
   .panel::backdrop {
     opacity: 0;
     transition: opacity .16s ease, display .18s allow-discrete, overlay .18s allow-discrete;

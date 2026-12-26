@@ -393,17 +393,23 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
   );
 }
 
-export function MobilePages({ close }: { close: () => void }) {
+export function MobilePages({ close, landing }: { close: () => void; landing?: string }) {
   const { full: tree } = useTreeContext();
   const pathname = normUrl(usePathname() ?? '/');
   const nodes = useSidebarNodes(tree, pathname);
-  const pages = useRef<HTMLElement>(null);
+  const showLanding = landing && !findPath(nodes, landing);
+  const pages = useRef<HTMLDivElement>(null);
   useEffect(() => {
     pages.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [pathname]);
   return (
-    <nav ref={pages} aria-label="Documentation pages" className="docs-side-tree">
+    <div ref={pages} className="docs-side-tree" role="group" aria-label="Documentation pages">
+      {showLanding && (
+        <Link href={landing} onClick={close} aria-current={landing === pathname ? 'page' : undefined} className="docs-side-row">
+          Overview
+        </Link>
+      )}
       <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />
-    </nav>
+    </div>
   );
 }

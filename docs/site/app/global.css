@@ -306,46 +306,89 @@ button.docs-side-row {
   padding: 0.25rem 0.625rem;
 }
 
-/* Mobile section chooser and the current section's page tree. */
-.docs-mobile-pages { padding-top: .75rem; }
-.docs-mobile-pages summary {
+/* The current section opens inline with the other section links. */
+.docs-mobile-pages { padding-top: .5rem; }
+.docs-mobile-section {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: .75rem;
-  min-height: 3rem;
-  font-size: 1.125rem;
-  font-weight: 500;
-  letter-spacing: -.02em;
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
+  font-weight: 450;
+  letter-spacing: -.015em;
   list-style: none;
   cursor: pointer;
 }
-.docs-mobile-pages summary::-webkit-details-marker { display: none; }
-.docs-mobile-pages details[open] summary svg { rotate: 180deg; }
-.docs-mobile-pages details nav {
-  display: grid;
-  padding: 0 0 .75rem;
-  border-bottom: 1px solid var(--color-fd-border);
-  margin-bottom: .75rem;
+.docs-mobile-section svg { flex: none; color: var(--color-fd-muted-foreground); }
+.docs-mobile-section::-webkit-details-marker { display: none; }
+.docs-mobile-pages details[open] > summary { font-weight: 550; }
+.docs-mobile-pages details:not([open]) > summary svg { rotate: -90deg; }
+.docs-mobile-pages details > .docs-side-tree {
+  margin: 0 0 .5rem .375rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--color-fd-border);
 }
-.docs-mobile-pages details a {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  font-size: .9375rem;
-  color: var(--color-fd-muted-foreground);
+@media (prefers-reduced-motion: no-preference) {
+  .docs-mobile-section svg { transition: rotate .2s var(--ease-out-strong); }
+  .docs-mobile-pages .docs-side-panel-inner {
+    transform-origin: top center;
+    opacity: 0;
+    scale: .98;
+    transition: opacity .16s ease, scale .22s var(--ease-out-strong);
+  }
+  .docs-mobile-pages .is-open > .docs-side-panel-inner { opacity: 1; scale: 1; }
+  @supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    .docs-mobile-pages details { interpolate-size: allow-keywords; }
+    .docs-mobile-pages details::details-content {
+      overflow: clip;
+      height: 0;
+      opacity: 0;
+      transition: height .24s var(--ease-out-strong), opacity .16s ease, content-visibility .24s allow-discrete;
+    }
+    .docs-mobile-pages details[open]::details-content { height: auto; opacity: 1; }
+  }
 }
-.docs-mobile-pages details a[aria-current] { color: inherit; }
 .docs-mobile-pages .docs-side-label {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .docs-mobile-pages .docs-side-row {
-  min-height: 2.75rem;
+  min-height: 3rem;
   font-size: .9375rem;
-  padding-inline: .5rem;
+  padding-inline: 0;
+  color: var(--color-fd-muted-foreground);
 }
-.docs-mobile-pages .docs-side-chevron { width: 2.75rem; height: 2.75rem; }
+.docs-mobile-pages .docs-side-tree { gap: 0; }
+.docs-mobile-pages .docs-side-children {
+  margin-inline-start: .375rem;
+  padding-inline-start: 1rem;
+}
+.docs-mobile-pages .docs-side-children .docs-side-row {
+  min-height: 2.75rem;
+  font-size: .875rem;
+}
+.docs-mobile-pages .docs-side-row[aria-current="page"] {
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+}
+.docs-mobile-pages .docs-side-row[aria-current="page"]::before {
+  left: -.5rem;
+  height: 1rem;
+  top: calc(50% - .5rem);
+}
+.docs-mobile-pages details > .docs-side-tree > .docs-side-item > .docs-side-row[aria-current="page"]::before {
+  left: calc(-1rem - 1px);
+}
+.docs-mobile-pages .docs-side-chevron {
+  width: 3rem;
+  height: 3rem;
+  justify-content: flex-end;
+}
+.docs-mobile-pages .docs-side-chevron-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
 
 /* ---- On-this-page TOC (components/docs-toc.tsx) -------------------------- */
 

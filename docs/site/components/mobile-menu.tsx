@@ -2,13 +2,14 @@
 
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
 import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
-import { ArrowUpRight, ChevronRight, Search } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Braces, ChartNoAxesColumn, ChevronRight, Search, Tag } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import styles from './mobile-menu.module.css';
 
 type Destination = { title: string; url: string };
+const sectionIcons = { Docs: BookOpen, 'API reference': Braces, Benchmarks: ChartNoAxesColumn, Releases: Tag };
 
 export function MobileMenu({ links, active, children, version }: {
   links: Destination[];
@@ -18,6 +19,7 @@ export function MobileMenu({ links, active, children, version }: {
 }) {
   const id = useId();
   const panel = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const search = useSearchContext();
@@ -38,7 +40,7 @@ export function MobileMenu({ links, active, children, version }: {
 
   return (
     <>
-      <button type="button" className={styles.toggle} aria-label="Open navigation"
+      <button ref={trigger} type="button" className={styles.toggle} aria-label="Open navigation"
         aria-haspopup="dialog" aria-controls={id} aria-expanded={open}
         onClick={event => {
           const rect = event.currentTarget.getBoundingClientRect();
@@ -59,8 +61,9 @@ export function MobileMenu({ links, active, children, version }: {
           if (!dialog.open) setOpen(false);
         }}>
         <div className={styles.top}>
-          <button type="button" className={styles.search} onClick={() => {
+          <button type="button" className={styles.search} aria-haspopup="dialog" onClick={() => {
             close();
+            trigger.current?.focus({ preventScroll: true });
             search.setOpenSearch(true);
           }}>
             <Search size={20} aria-hidden="true" />Search
@@ -71,12 +74,16 @@ export function MobileMenu({ links, active, children, version }: {
         </div>
         <div className={styles.body}>
           <nav aria-label="Site sections" className={active ? styles.parts : styles.links}>
-            {links.map(({ title, url }) => (
-              <Link key={url} href={url} aria-current={active === title ? 'location' : undefined} onClick={close}>
-                {title}
-                {!active && <ChevronRight size={20} aria-hidden="true" />}
-              </Link>
-            ))}
+            {links.map(({ title, url }) => {
+              const Icon = sectionIcons[title as keyof typeof sectionIcons];
+              return (
+                <Link key={url} href={url} aria-current={active === title ? 'location' : undefined} onClick={close}>
+                  {active && Icon && <Icon size={18} aria-hidden="true" />}
+                  {title}
+                  {!active && <ChevronRight size={20} aria-hidden="true" />}
+                </Link>
+              );
+            })}
           </nav>
           {open && children?.(close)}
         </div>

@@ -9,7 +9,7 @@ import { MobilePages, useDocsSidebar } from '@/components/docs-sidebar';
 import { MobileMenu } from './mobile-menu';
 import { Cp3Logo } from '@/components/cp3-logo';
 import Link from 'next/link';
-import { ChevronDown, PanelLeft } from 'lucide-react';
+import { ChevronDown, ChevronRight, PanelLeft } from 'lucide-react';
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -144,24 +144,29 @@ export function DocsHeader({ version }: { version?: string | null }) {
           <MobileMenu
             links={L1.filter(available).map(tab => ({ title: tab.title, url: docUrl(tab.url, selectedVersion) }))}
             active={l1.title}
-            version={version && <VersionPicker path={pathname} selected={selectedVersion} />}
+            version={version && <VersionPicker path={pathname} selected={selectedVersion} mobile />}
           >
             {close => (
               <div className="docs-mobile-pages">
-                {l1.title !== 'Releases' && section && (
-                  <details>
-                    <summary>{section.title}<ChevronDown size={18} aria-hidden="true" /></summary>
-                    <nav aria-label={l1.title + ' sections'}>
-                      {l2tabs.map(tab => (
-                        <Link key={tab.url} href={docUrl(tab.url, selectedVersion)} onClick={close}
-                          aria-current={tab === section ? 'location' : undefined}>
-                          {tab.title}
+                {l1.title !== 'Docs' || !section ? <MobilePages close={close} /> : (
+                  <nav aria-label={l1.title + ' sections'}>
+                    {l2tabs.map(tab => {
+                      const url = docUrl(tab.url, selectedVersion);
+                      return tab === section ? (
+                        <details key={url} open>
+                          <summary className="docs-mobile-section">
+                            {tab.title}<ChevronDown size={18} aria-hidden="true" />
+                          </summary>
+                          <MobilePages close={close} landing={url} />
+                        </details>
+                      ) : (
+                        <Link key={url} href={url} className="docs-mobile-section" onClick={close}>
+                          {tab.title}<ChevronRight size={18} aria-hidden="true" />
                         </Link>
-                      ))}
-                    </nav>
-                  </details>
+                      );
+                    })}
+                  </nav>
                 )}
-                <MobilePages close={close} />
               </div>
             )}
           </MobileMenu>

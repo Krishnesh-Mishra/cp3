@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { current, destination, versions } from '@/lib/versions';
@@ -26,7 +26,7 @@ function choices(group: string[], root: boolean) {
   throw new Error('No published versions');
 }
 
-export function VersionPicker({ path, selected }: { path: string; selected: string }) {
+export function VersionPicker({ path, selected, mobile = false }: { path: string; selected: string; mobile?: boolean }) {
   const id = useId();
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -39,23 +39,22 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
   const active = selected === 'latest' ? current : selected === 'next' ? 'Next' : selected;
 
   useLayoutEffect(() => {
-    if (panel.current?.open) panel.current.querySelector('button')?.focus();
+    if (panel.current?.open) panel.current.querySelector<HTMLButtonElement>('[data-option]')?.focus();
   }, [stack]);
 
   function position() {
     const rect = trigger.current!.getBoundingClientRect();
     const dialog = panel.current!;
     const viewport = document.documentElement.clientWidth;
-    const width = Math.min(216, viewport - 16);
-    const left = Math.max(8, Math.min(rect.left - 8, viewport - width - 8));
-    const fromBottom = rect.top > window.innerHeight / 2;
+    const width = mobile ? Math.min(400, viewport - 32) : Math.min(216, viewport - 16);
+    const left = mobile ? (viewport - width) / 2 : Math.max(8, Math.min(rect.left - 8, viewport - width - 8));
     const top = Math.max(4, rect.top - 4);
     dialog.style.left = left + 'px';
-    dialog.style.top = fromBottom ? 'auto' : top + 'px';
-    dialog.style.bottom = fromBottom ? Math.max(4, window.innerHeight - rect.bottom - 4) + 'px' : 'auto';
+    dialog.style.top = mobile ? 'auto' : top + 'px';
+    dialog.style.bottom = mobile ? Math.max(4, window.innerHeight - rect.bottom - 4) + 'px' : 'auto';
     dialog.style.width = width + 'px';
     dialog.style.setProperty('--start-x', rect.left - left + 'px');
-    dialog.style.setProperty('--start-y', fromBottom ? 'calc(100% - var(--start-height) - 4px)' : rect.top - top + 'px');
+    dialog.style.setProperty('--start-y', mobile ? 'calc(100% - var(--start-height) - 4px)' : rect.top - top + 'px');
     dialog.style.setProperty('--start-width', rect.width + 'px');
     dialog.style.setProperty('--start-height', rect.height + 'px');
   }
@@ -66,7 +65,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
     };
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, []);
+  }, [mobile]);
 
   function open() {
     position();
@@ -89,10 +88,10 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
       <button ref={trigger} type="button" aria-controls={id} className={styles.trigger} title={selected === 'latest' ? 'Latest release' : selected === 'next' ? 'Unreleased documentation from master' : 'Pinned release'}
         aria-label={'Documentation version ' + active} aria-haspopup="dialog"
         onClick={open}>
-        {active}<ChevronDown size={13} />
+        {active}{mobile ? <ChevronUp size={16} /> : <ChevronDown size={13} />}
       </button>
       <dialog id={id} ref={panel} aria-label="Documentation version"
-        className={styles.panel}
+        className={styles.panel} data-mobile={mobile}
         onClick={event => {
           if (event.target !== event.currentTarget) return;
           const bounds = event.currentTarget.getBoundingClientRect();
@@ -112,6 +111,9 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
         }}>
         <div className={styles.current}>
           <span>{active}</span><span>Currently viewing</span>
+          {mobile && <button type="button" aria-label="Close version picker" onClick={() => panel.current?.close()}>
+            <X size={18} aria-hidden="true" />
+          </button>}
         </div>
         <div key={stack.length} className={styles.list} data-back={back} data-root={root}>
           {root ? <>
