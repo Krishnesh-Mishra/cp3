@@ -39,7 +39,7 @@ body {
   background: var(--color-fd-background);
 }
 
-/* Compositing the glow at 20% leaves the page surface at 80%. */
+/* Soft gradient stops keep the orbit free of live blur filters. */
 .page-aurora::before {
   content: "";
   position: absolute;
@@ -48,11 +48,14 @@ body {
   left: calc(50% - 45vmin);
   top: calc(50% - 45vmin);
   background:
-    radial-gradient(ellipse 39% 43% at 39% 47%, #9957edaa, transparent 100%),
-    radial-gradient(ellipse 41% 38% at 61% 53%, #527fffa6, transparent 100%);
-  filter: blur(7vmin);
-  opacity: .2;
+    radial-gradient(ellipse 39% 43% at 39% 47%, #9957ed89, #9957ed55 40%, #9957ed16 75%, transparent),
+    radial-gradient(ellipse 39% 38% at 61% 53%, #527fff85, #527fff53 40%, #527fff16 75%, transparent);
+  opacity: .08;
   transform: translateX(23vmin);
+}
+
+.dark .page-aurora::before {
+  opacity: .2;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -636,7 +639,6 @@ button.docs-side-row {
 figure.shiki {
   border: 0;
   background: color-mix(in srgb, var(--color-fd-card) 72%, transparent);
-  backdrop-filter: blur(12px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
