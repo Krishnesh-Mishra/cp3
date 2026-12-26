@@ -62,9 +62,8 @@ std::string cacheAbi(const Toolchain& tc) {
 
 bool buildPlatformArtifact(const CacheBuildRequest& request,
                            PlatformCacheBuild& out, std::string& err) {
-    if (!ensureClangAvailable(true)) {
-        err = "no usable Clang compiler found on this system (looked for "
-              "clang++ in PATH and standard locations); run 'cp3c toolchain'";
+    if (!detectToolchain().found()) {
+        err = "native compiler unavailable. Check the CP3 installation.";
         return false;
     }
     const Toolchain& tc = detectToolchain();
@@ -126,9 +125,8 @@ bool buildPlatformArtifact(const CacheBuildRequest& request,
 
 bool planPlatformCache(const std::vector<CacheSourceRef>& sources,
                        PlatformCacheManifest& out, std::string& err) {
-    if (!ensureClangAvailable(true)) {
-        err = "no usable Clang compiler found on this system (looked for "
-              "clang++ in PATH and standard locations); run 'cp3c toolchain'";
+    if (!detectToolchain().found()) {
+        err = "native compiler unavailable. Check the CP3 installation.";
         return false;
     }
     const Toolchain& tc = detectToolchain();

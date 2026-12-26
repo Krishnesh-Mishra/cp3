@@ -222,7 +222,7 @@ bool readProject(const fs::path& path, const std::string& target,
         inputs += "\n" + name + "=" + (value ? value : "");
     }
     out.sourceIntegrity = "sha256:" + sha256Hex(inputs);
-    out.fingerprint = "native-build/2\n" + target + "\n" + toolchainCacheKey(tc) + "\n" + out.sourceIntegrity;
+    out.fingerprint = "native-build/3\n" + target + "\n" + toolchainCacheKey(tc) + "\n" + out.sourceIntegrity;
     return true;
 }
 
@@ -309,6 +309,15 @@ bool managedBuild(const Project& project, const Toolchain& tc, const fs::path& o
     const auto runtime = output / project.output.runtime.front();
     std::vector<std::string> args{tc.program};
     args.insert(args.end(), tc.targetFlags.begin(), tc.targetFlags.end());
+    // The private Windows SDK ships static compiler runtimes. Keep the
+    // project DLL shared while resolving its runtime symbols from the bundle.
+    if (!tc.bundleRoot.empty()) {
+        args.push_back("-fuse-ld=lld");
+        if (windowsTarget(project.target)) {
+            args.push_back("-static-libgcc");
+            args.push_back("-static-libstdc++");
+        }
+    }
     args.insert(args.end(), {"-shared", "-o", runtime.string()});
     args.insert(args.end(), objects.begin(), objects.end());
     for (const auto& flag : dependencyFlags) if (!flag.starts_with("-I")) args.push_back(flag);
@@ -323,6 +332,7 @@ bool managedBuild(const Project& project, const Toolchain& tc, const fs::path& o
     std::vector<std::string> libraries;
     if (!stringList(project.doc, "systemLibraries", libraries, err)) return false;
     for (const auto& library : libraries) args.push_back("-l" + library);
+    if (!tc.bundleRoot.empty() && windowsTarget(project.target)) args.push_back("-lwinpthread");
     if (runProcess(args) != 0) return reject(err, "native shared library link failed");
     if (!windowsTarget(project.target)) {
         std::error_code ec;

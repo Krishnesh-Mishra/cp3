@@ -69,10 +69,6 @@ struct CliOptions {
     std::string vsix;                     // editor-plugin --vsix <path>
     std::string extensionsDir;            // editor-plugin --extensions-dir <dir>
     std::string out;                      // editor-plugin --out <file-or-dir>
-    std::string toolchain;                // --toolchain <id[@version]|path>
-    bool strictToolchain = false;         // --strict-toolchain
-    bool projectScope = false;            // toolchain --project
-    bool globalScope = false;             // toolchain --global
     // Release-build overrides (detail/toolchain/toolchain.hpp). `cp3 build`
     // selects the release profile by default; these flags let a caller opt out
     // of individual optimizations without falling back to the incremental
@@ -127,13 +123,7 @@ int cmdDev(const CliOptions& opt);
 int cmdFmt(const CliOptions& opt);
 int cmdClean(const CliOptions& opt);
 int cmdInit(const CliOptions& opt);
-int cmdToolchain(const CliOptions& opt);
 int cmdTest(const CliOptions& opt);
-// Interactive family, version and scope flow, shared by `cp3c toolchain`.
-int runToolchainWizard(const CliOptions& opt);
-
-// Machine-readable `cp3c toolchain list --json`.
-int toolchainListJson();
 int cmdExec(const CliOptions& opt);
 int cmdInstall(const CliOptions& opt);
 int cmdUpgrade(const CliOptions& opt);
@@ -141,7 +131,6 @@ int cmdUpdate(const CliOptions& opt);
 int cmdPublish(const CliOptions& opt);
 int cmdLink(const CliOptions& opt);
 int cmdUnlink(const CliOptions& opt);
-int cmdRecompile(const CliOptions& opt);
 int cmdEditorPlugin(const CliOptions& opt);
 int cmdLsp(const CliOptions& opt);
 int cmdDap(const CliOptions& opt);

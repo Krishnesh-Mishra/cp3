@@ -193,22 +193,12 @@ bool validateProjectManifestFields(const JsonValue& manifest, std::string& err) 
         err = "package.json: top-level value must be an object";
         return false;
     }
-    // v0.3.0 §1.4: the `strictNumericCasts` field was removed. Its presence
-    // (any value) is a hard error so an old manifest cannot silently keep the
-    // old implicit-conversion behavior.
-    if (manifest.find("strictNumericCasts")) {
-        err = "package.json: \"strictNumericCasts\" was removed in v0.3.0. "
-              "Delete the field. Numeric conversions are explicit.";
-        return false;
+    for (const auto* field : {"strictNumericCasts", "typeSystem", "toolchain"}) {
+        if (manifest.find(field)) {
+            err = std::string("package.json: unsupported field \"") + field + "\"";
+            return false;
+        }
     }
-    if (manifest.find("typeSystem")) {
-        err = "package.json: remove the retired \"typeSystem\" field. "
-              "See the native numeric type reference at "
-              "docs/content/language/04-numbers/02-native-fixed-width-types.md.";
-        return false;
-    }
-    // Slice A: an unknown compiler.allowPerfCost category is a hard
-    // manifest error (CP3424), like the retired fields above.
     {
         std::vector<std::string> categories;
         if (!readAllowPerfCost(manifest, categories, err)) return false;

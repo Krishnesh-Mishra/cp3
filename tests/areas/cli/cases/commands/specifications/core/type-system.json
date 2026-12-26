@@ -19,9 +19,7 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "package.json",
-            "remove the retired \"typeSystem\" field",
-            "native numeric type reference"
+            "package.json: unsupported field \"typeSystem\""
           ]
         }
       }
@@ -44,9 +42,7 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "package.json",
-            "remove the retired \"typeSystem\" field",
-            "native numeric type reference"
+            "package.json: unsupported field \"typeSystem\""
           ]
         }
       }
@@ -69,8 +65,7 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "\"strictNumericCasts\" was removed in v0.3.0",
-            "Delete the field"
+            "package.json: unsupported field \"strictNumericCasts\""
           ]
         }
       }
@@ -93,9 +88,7 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "package.json",
-            "remove the retired \"typeSystem\" field",
-            "native numeric type reference"
+            "package.json: unsupported field \"typeSystem\""
           ]
         }
       }
@@ -118,9 +111,7 @@
         "exit": 2,
         "stderr": {
           "contains": [
-            "package.json",
-            "remove the retired \"typeSystem\" field",
-            "native numeric type reference"
+            "package.json: unsupported field \"typeSystem\""
           ]
         }
       }

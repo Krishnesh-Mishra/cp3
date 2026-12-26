@@ -64,8 +64,7 @@ def main() -> int:
         compiler = shutil.which(args.cp3c) or str(Path(args.cp3c).resolve())
         invoke([compiler, "native-install", str(source / f"{library}.h"), "--name", library,
                 "--lib-dir", str(work), "--link", library])
-        toolchain = env.get("CP3_TOOLCHAIN")
-        invoke([compiler, "build", "main.cp3", "--release", *([f"--toolchain={toolchain}"] if toolchain else [])])
+        invoke([compiler, "build", "main.cp3", "--release"])
         command = [str(work / ".cp3" / "out" / ("main.exe" if WINDOWS else "main"))]
     elif language == "cpp":
         invoke([cxx, "-std=c++20", "-O3", str(source / "cpp.cpp"), f"-L{work}", f"-l{library}", "-o", str(app)])

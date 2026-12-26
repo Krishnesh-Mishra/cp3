@@ -1274,29 +1274,7 @@ std::optional<NativeBuildFlags> resolveNativeFlags(
     const GeneratedModule& mod, BuildLayout& layout, const Toolchain*& tcOut) {
     const Toolchain* tc = &detectToolchain();
     if (!tc->found()) {
-        if (toolchainStrictFailed()) {
-            // detectToolchain already printed the strict warning with the
-            // source and the missing pin. Return without repeating it.
-            if (toolchainWarning().empty()) {
-                std::fputs("cp3c: --strict-toolchain: no saved exact pin "
-                           "could be resolved\n", stderr);
-            }
-            return std::nullopt;
-        }
-        if (!ensureClangAvailable(true)) {
-            std::fprintf(stderr,
-                         "cp3c: no usable Clang compiler found on this system "
-                         "(looked for clang++ in PATH and standard locations)\n");
-            std::fprintf(stderr,
-                         "      run 'cp3c toolchain' to install one.\n");
-            return std::nullopt;
-        }
-        tc = &detectToolchain();
-    }
-    if (!tc->found()) {
-        std::fprintf(stderr,
-                     "cp3c: no usable Clang compiler found on this system\n");
-        std::fprintf(stderr, "      run 'cp3c toolchain' to install one.\n");
+        std::fputs("cp3c: native compiler unavailable. Check the CP3 installation.\n", stderr);
         return std::nullopt;
     }
     tcOut = tc;
@@ -1304,9 +1282,7 @@ std::optional<NativeBuildFlags> resolveNativeFlags(
         std::fprintf(stderr, "cp3c: toolchain: %s\n",
                      describeToolchain(*tc).c_str());
         std::fprintf(stderr, "cp3c: toolchain source: %s\n",
-                     toolchainSourceDescription().c_str());
-        std::fprintf(stderr, "cp3c: toolchain versions: %s\n",
-                     toolchainVersionDescription().c_str());
+                     tc->bundleRoot.empty() ? "system" : "bundled");
     }
     return applyNativePackages(opt, *request.importedStdModules, layout,
                                generatedProgramText(request, mod), *tc);

@@ -83,7 +83,7 @@ def main():
         check_lsp(compiler, app, main_file)
 
         write_json(manifest_path, {**manifest, "typeSystem": "native"})
-        run(app, "check", main_file, error='remove the retired "typeSystem" field')
+        run(app, "check", main_file, error='unsupported field "typeSystem"')
         write_json(manifest_path, manifest)
 
         package = root / "native-roundtrip"

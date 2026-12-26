@@ -22,13 +22,7 @@ set(cp3_cli_sources
     src/toolchain/probe/toolchain_probe.cpp
     src/toolchain/probe/toolchain_target.cpp
     src/toolchain/probe/toolchain_versions.cpp
-    src/toolchain/toolchain/toolchain_available.cpp
-    src/toolchain/toolchain/toolchain_config.cpp
-    src/toolchain/toolchain/toolchain_manifest.cpp
-    src/toolchain/probe/toolchain_select.cpp
     src/toolchain/toolchain/toolchain_menu.cpp
-    src/toolchain/probe/toolchain_wizard.cpp
-    src/toolchain/toolchain/toolchain_install.cpp
     src/toolchain/runtime/diagnostics.cpp
     src/toolchain/runtime/interface_hash.cpp
     src/toolchain/runtime/incremental.cpp
@@ -65,11 +59,8 @@ set(cp3_cli_sources
     src/commands/build/init.cpp
     src/commands/build/create.cpp
     src/commands/run/default_entry.cpp
-    src/commands/toolchain/toolchain.cpp
-    src/commands/toolchain/toolchain_json.cpp
     src/commands/run/exec.cpp
     src/commands/pkg/pack.cpp
-    src/commands/pkg/recompile.cpp
     src/commands/build/install.cpp
     src/commands/pkg/upgrade.cpp
     src/commands/pkg/update.cpp

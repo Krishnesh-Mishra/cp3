@@ -5,9 +5,7 @@
 // detail/toolchain_select.hpp.
 //
 // A candidate is only "usable" after a tiny C++20 source compiles, links and
-// runs in a temporary directory. That is deliberately stricter than simply
-// finding a driver: `cp3c toolchain list` must not call a compiler installed
-// when it cannot produce a binary. Beta one has one candidate family: Clang.
+// runs in a temporary directory.
 // =============================================================================
 #include "detail/toolchain/toolchain_select.hpp"
 #include "detail/toolchain/probe_cache.hpp"
@@ -359,18 +357,6 @@ std::vector<ToolchainCandidate> toolchainCandidates() {
     // MinGW-w64 GNU target; the candidate itself is the same Clang driver on
     // every platform.
     return {{"clang", "Clang", "clang++"}};
-}
-
-bool isClangId(std::string_view id) {
-    const std::string lower = lowerCopy(std::string(id));
-    return lower == "clang" || lower == "clang++" || lower == "apple-clang";
-}
-
-const ToolchainCandidate* findToolchainCandidate(const std::string& id) {
-    static const std::vector<ToolchainCandidate> candidates =
-        toolchainCandidates();
-    if (!isClangId(id)) return nullptr;
-    return &candidates.front();
 }
 
 CandidateStatus probeToolchainProgram(const ToolchainCandidate& candidate,

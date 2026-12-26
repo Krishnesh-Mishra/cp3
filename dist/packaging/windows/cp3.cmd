@@ -48,7 +48,6 @@ set "CP3C_FOUND=yes"
 if not errorlevel 1 for /f "usebackq delims=" %%V in ("%TEMP%\cp3-doctor-version.tmp") do set "CP3C_VERSION=%%V"
 del "%TEMP%\cp3-doctor-version.tmp" 2>nul
 :doctor_collect
-call :find_toolchain
 call :find_ccache
 call :find_code
 call :find_vsix
@@ -68,12 +67,10 @@ echo   shim         : %~f0
 if "%CP3C_FOUND%"=="yes" echo   cp3c         : %CP3C%
 if not "%CP3C_FOUND%"=="yes" echo   cp3c         : MISSING ^(%CP3C%^)
 echo   cp3c version : %CP3C_VERSION%
-echo   toolchain    : %TC%
 echo   ccache       : %CCACHE%
 echo   VS Code CLI  : %CODE_STATUS%
 echo   bundled vsix : %VSIX_STATUS%
 echo   shipped trees: include=%TREE_INCLUDE% src=%TREE_SRC% vendor_third_party=%TREE_TP%
-echo   note         : Full packages include a private Clang toolchain.
 echo                  VS Code is optional.
 echo                  Install/open the bundled extension with: cp3 editor-plugin
 if "%CP3C_FOUND%"=="yes" exit /b 0
@@ -99,21 +96,6 @@ rem VSIX: path of the bundled extension, undefined when none.
 :find_vsix
 set "VSIX="
 for %%V in ("%CP3_ROOT%\share\vscode\cp3-vscode-*.vsix") do if not defined VSIX if exist "%%~fV" set "VSIX=%%~fV"
-exit /b 0
-
-rem TC: the Clang driver cp3c will use. Ask cp3c itself - it owns the
-rem resolution order (--toolchain > CP3_TOOLCHAIN > project package.json >
-rem global toolchain.conf > auto-detect). Fall back to PATH discovery only
-rem when cp3c is missing or cannot answer (older cp3c without `toolchain
-rem current`).
-:find_toolchain
-set "TC="
-if not exist "%CP3C%" goto find_toolchain_path
-for /f "delims=" %%L in ('"%CP3C%" toolchain current 2^>nul') do if not defined TC set "TC=%%L"
-:find_toolchain_path
-if defined TC exit /b 0
-set "TC=(none found - run 'cp3 toolchain' to select one, or put clang++ on PATH)"
-for /f "delims=" %%C in ('where clang++ 2^>nul') do if "%TC%"=="(none found - run 'cp3 toolchain' to select one, or put clang++ on PATH)" set "TC=Clang (%%C)"
 exit /b 0
 
 rem CCACHE: ccache presence (optional build accelerator).

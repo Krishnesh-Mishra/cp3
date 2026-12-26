@@ -311,22 +311,6 @@ bool validVersionSpec(const std::string& version) {
     return haveDigit && !lastDot;
 }
 
-bool versionSatisfies(const std::string& installed,
-                      const std::string& requested) {
-    if (!validVersionSpec(requested)) return false;
-    std::size_t requestedCount = 0;
-    const std::vector<long> requestedParts =
-        numericParts(trimCopy(requested), requestedCount);
-    std::size_t installedCount = 0;
-    const std::vector<long> installedParts =
-        numericParts(installed, installedCount);
-    if (installedCount == 0 || requestedCount == 0) return false;
-    for (std::size_t i = 0; i < requestedCount; ++i) {
-        if (installedParts[i] != requestedParts[i]) return false;
-    }
-    return true;
-}
-
 int minimumClangMajor() { return 16; }
 
 std::vector<ToolchainInstall> discoverToolchainVersions(

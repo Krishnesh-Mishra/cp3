@@ -6,21 +6,6 @@
 // Definitions live in src/toolchain/toolchain.cpp (STYLE.md §3/§8: headers declare,
 // `.cpp` defines).
 //
-// Beta one is Clang-only. cp3c looks for `clang++`, validates that it can
-// compile, link and run a C++20 probe, and uses the newest supported install.
-// The choice is probed once and cached; --verbose reports it. Everything
-// compiles as C++20.
-//
-// A saved choice takes precedence over auto-detection
-// (detail/toolchain_select.hpp):
-//   --toolchain flag > CP3_TOOLCHAIN > project package.json > global config >
-//   bundled Clang > auto-detect. The first usable choice wins; an
-//   unusable source is reported and the next one is tried.
-//
-// cp3 projects never use CMake: cp3c invokes the compiler driver directly, for
-// the compile (one object per TU) and link phases
-// (docs/cli-tooling/01-compilation-pipeline.md).
-// =============================================================================
 #pragma once
 
 #include <filesystem>
@@ -38,8 +23,6 @@ struct Toolchain {
     std::string name;     // always "Clang"
     std::string id;       // always "clang"
     std::string version;  // exact parsed effective compiler version
-    std::string recordedVersion;  // version recorded in the choice, if any
-    std::string policy;   // latest | exact | custom | auto | bundled
     // Extra driver flags this machine needs (the GNU target triple and, when
     // necessary, the MinGW-w64 sysroot on Windows). They are part of the
     // compiler identity: the same driver with a different target produces
@@ -50,43 +33,9 @@ struct Toolchain {
     bool found() const noexcept { return !program.empty(); }
 };
 
-// Where the effective choice came from (detail/toolchain_select.cpp).
-enum class ToolchainSource {
-    None,         // no driver found by any source
-    Flag,         // --toolchain <id|path>
-    Environment,  // CP3_TOOLCHAIN
-    Project,      // nearest package.json "toolchain"
-    Global,       // user toolchain.conf
-    Bundled,      // private toolchain next to the installed compiler
-    Auto,         // newest supported Clang found on this machine
-};
-
-// Resolves the precedence order once and caches the result. A saved source
-// whose driver vanished is reported once and skipped.
+// Use the distribution's private compiler. Source builds probe system
+// installations when the bundle is absent. Cached once per process.
 const Toolchain& detectToolchain();
-
-// Probes the newest supported Clang without consulting any saved choice.
-Toolchain probeAutoToolchain();
-
-// The relocatable toolchain installed beside bin/, if present.
-Toolchain bundledToolchain();
-
-// CLI wiring: the global --toolchain value (empty clears it), the directory
-// whose nearest package.json supplies the project scope, and --strict-toolchain.
-// All reset the cache.
-void setToolchainOverride(std::string value);
-void setToolchainProjectDirectory(fs::path dir);
-void setToolchainStrict(bool strict);
-void resetToolchainResolution();
-
-// Source of the cached choice, for --verbose and `cp3c toolchain list`.
-ToolchainSource toolchainSource() noexcept;
-std::string toolchainSourceDescription();
-std::string toolchainWarning();
-bool toolchainStrictFailed() noexcept;
-
-// Recorded versus effective version, for --verbose and list.
-std::string toolchainVersionDescription();
 
 // Human-readable summary for --verbose and failure messages.
 std::string describeToolchain(const Toolchain& tc);

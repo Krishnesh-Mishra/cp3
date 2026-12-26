@@ -29,7 +29,6 @@
 #include "detail/core/commands.hpp"
 #include "detail/editor/editor_plugin.hpp"
 #include "detail/archive/scripts.hpp"
-#include "detail/toolchain/toolchain.hpp"
 #include "detail/pkg/update_banner.hpp"
 #include "detail/pkg/scoped_install.hpp"
 #include "detail/native/native_project.hpp"
@@ -46,29 +45,27 @@ void printUsage(std::FILE* out) {
         "\n"
         "Usage:\n"
         "  cp3c <command> [options] [--] [args]\n"
+        "  cp3c <file.cp3> [--] [args]  Build and run a source file\n"
         "  cp3c <script>          Run a named package.json script\n"
         "\n"
         "Commands:\n"
-        "  run <file.cp3>     Build then execute a program\n"
+        "  run [file.cp3]     Build then execute a program\n"
         "  build [file.cp3]   Transpile + link, or pack (\"type\": \"package\")\n"
-        "  warm [file.cp3]    Build everything (plural TUs, PCH, runtime TUs,\n"
-        "                      exe) and cache it; the program is not run\n"
-        "  check <file.cp3>   Frontend only: parse + type-check (no C++ generation)\n"
+        "  warm [file.cp3]    Cache an incremental build without running it\n"
+        "  check [file.cp3]   Frontend only: parse + type-check (no C++ generation)\n"
         "  dev [file.cp3]     Watch, build and restart on save (--once for one run)\n"
         "  test [file.cp3...] Discover and run test files (packages included)\n"
         "  fmt <file.cp3>     Zero-config formatter\n"
         "  clean              Remove .cp3/build, .cp3/cache and .cp3/out; keeps .cp3/native\n"
-        "                     (--all also clears .cp3/packages, .cp3/native and .cp3/lock.json)\n"
+        "                     (--all clears references in locked projects, all packages and SDKs otherwise)\n"
         "  init [dir]         Scaffold a new project (package.json + src/index.cp3)\n"
         "  create <example> <name>  Copy examples/<example> to ./<name> as a new project\n"
-        "  toolchain          Choose the Clang compiler (list/detect/use/clear)\n"
-        "  install [src]      Install a local .cp3pak (a source package) or GitHub release\n"
+        "  install [src]      Restore or add a directory, .cp3pak or GitHub release\n"
         "  update [name]      Refresh locked dependencies within their requirements\n"
         "  remove <name>      Remove a direct dependency\n"
         "  tree [--json]      Show the resolved dependency graph\n"
         "  upgrade             Upgrade cp3 itself from the latest GitHub release\n"
         "  publish [dir]      Build a package and report/copy the .cp3pak (no registry)\n"
-        "  recompile <pak>    Refresh a prebuilt .cp3pak's cached binary (source packages need none)\n"
         "  link <path>        Link a local package directory or .cp3pak\n"
         "  unlink <name>      Remove a link and its link cache\n"
         "  editor-plugin      Editor extension wizard/actions (alias editor-plugins)\n"
@@ -77,7 +74,7 @@ void printUsage(std::FILE* out) {
         "  dap [--stdio]      Debug adapter on stdio (for editor debugging)\n"
         "  docs [--port n]    Serve bundled docs in the background on localhost\n"
         "                     (humans: /, agents: /llms.txt; stop: docs stop)\n"
-        "  native-install <sdk> [options]  Bind a native SDK (libclang required)\n"
+        "  native-install <sdk> [options]  Bind a native SDK (see native-install --help)\n"
         "  init-native [options]           Scaffold a native C/C++ binding project\n"
         "  version            Print the compiler version\n"
         "  help               Print this help\n"
@@ -95,10 +92,10 @@ void printUsage(std::FILE* out) {
         "      --no-unroll       (release) disable -funroll-loops\n"
         "      --strict-fp       (release) keep math errno behavior\n"
         "      --opt-level <n>   override the -O level (0-3, s or z)\n"
-        "      --pgo <file>      use a Clang PGO profile (.profdata)\n"
+        "      --pgo <file>      use a merged PGO profile (.profdata)\n"
         "      --pgo-generate[=<dir>]  build with PGO instrumentation\n"
         "      --no-pgo          disable automatic .cp3/pgo profile use\n"
-        "      --verbose         Show toolchain choice and pipeline steps\n"
+        "      --verbose         Show native build commands and pipeline steps\n"
         "      --show-runtime    (build/run) copy the runtime headers/TUs used by\n"
         "                        the program into .cp3/build/_runtime/ (show-only;\n"
         "                        created once; edits there change nothing)\n"
@@ -106,24 +103,20 @@ void printUsage(std::FILE* out) {
         "      --report          (check) print cycle decisions (automatic\n"
         "                        cycle handling) with reasons and manual-weak share,\n"
         "                        plus a per-function optimization report\n"
-        "      --toolchain <clang[@version]|path>  Use this Clang for one command\n"
-        "      --strict-toolchain  Fail when a saved toolchain pin is missing\n"
-        "      --project         (toolchain) save the choice in package.json\n"
-        "      --global          (toolchain) save the choice for all projects\n"
         "      --max-memory <MB|N%>  Cap codegen-phase memory (default: 70% of system RAM)\n"
-        "      --all             (clean) also remove .cp3/packages, .cp3/native and .cp3/lock.json\n"
-        "      --yes, -y         (init) accept defaults, never prompt\n"
+        "      --all             (clean) also clear dependencies as described above\n"
+        "      --yes, -y         (init) accept defaults, (upgrade) approve installation\n"
         "      --type <t>        (init) pre-select project type (application|package)\n"
         "      --author <a>      (init) record the package author (prompts otherwise)\n"
         "      --description <d> (init) record a one-line description\n"
         "      --auto            (install) auto-pick a GitHub release asset\n"
         "      --version <range> (install) version requirement\n"
         "      --name <alias>    (install) import alias\n"
-        "      --embed/--reference (install) private repository distribution mode\n"
-        "      --force           (init/publish/link/install/recompile/editor-plugin)\n"
+        "      --embed/--reference (install) dependency distribution mode\n"
+        "      --force           (init/publish/link/install/editor-plugin)\n"
         "                        overwrite existing output or link\n"
-        "      --dry-run         (publish) print what would be built/copied\n"
-        "      --json            (publish/link/unlink/install) machine-readable output\n"
+        "      --dry-run         (publish/install/update/upgrade) preview changes\n"
+        "      --json            (publish/link/unlink/install/update/tree/upgrade) machine-readable output\n"
         "      --list            (link) list linked packages\n"
         "      --out <dir|file>  (publish) copy the .cp3pak to this directory/file\n"
         "      --name <name>     (link) record the link under a different name\n"
@@ -158,9 +151,9 @@ bool isBuiltinCommand(const std::string& command) {
            command == "warm" ||
            command == "install" || command == "publish" ||
            command == "link" || command == "unlink" ||
-           command == "recompile" || command == "editor-plugin" ||
+           command == "editor-plugin" ||
            command == "editor-plugins" || command == "lsp" || command == "dap" ||
-           command == "toolchain" || command == "native-install" || command == "init-native" ||
+           command == "native-install" || command == "init-native" ||
            command == "docs" || command == "update" || command == "upgrade" ||
            command == "remove" || command == "tree";
 }
@@ -237,8 +230,12 @@ std::string resolveFile(const std::string& command, bool filePreseeded,
         return "'link' takes at most one path";
     } else if (command == "unlink" && opt.positionals.size() > 1) {
         return "'unlink' takes exactly one package name";
-    } else if (command == "recompile" && opt.positionals.size() > 1) {
-        return "'recompile' takes exactly one .cp3pak file";
+    } else if (command == "update" && opt.positionals.size() > 1) {
+        return "'update' takes at most one import name";
+    } else if (command == "tree" && !opt.positionals.empty()) {
+        return "'tree' takes no arguments";
+    } else if (command == "remove" && opt.positionals.size() != 1) {
+        return "'remove' takes exactly one import name";
     }
     return {};
 }
@@ -358,9 +355,6 @@ int dispatchBuiltin(const std::string& command, cp3::cli::CliOptions& opt) {
     if (command == "init") {
         return cp3::cli::cmdInit(opt);
     }
-    if (command == "toolchain") {
-        return cp3::cli::cmdToolchain(opt);
-    }
     if (command == "install") {
         return cp3::cli::cmdScopedInstall(opt);
     }
@@ -380,9 +374,6 @@ int dispatchBuiltin(const std::string& command, cp3::cli::CliOptions& opt) {
     }
     if (command == "unlink") {
         return cp3::cli::cmdUnlink(opt);
-    }
-    if (command == "recompile") {
-        return cp3::cli::cmdRecompile(opt);
     }
     if (command == "editor-plugin" || command == "editor-plugins") {
         return cp3::cli::cmdEditorPlugin(opt);
@@ -508,22 +499,6 @@ int runCli(int argc, char** argv) {
         std::fprintf(stderr, "cp3c: %s\n", fileError.c_str());
         printUsage(stderr);
         return kExitUsageError;
-    }
-
-    // Apply the toolchain override and the project-scope search start before
-    // any command can probe the compiler. The project search starts at the
-    // entry file's directory (the working directory when there is no entry),
-    // so a project choice never leaks onto a file outside that project.
-    cp3::cli::setToolchainOverride(opt.toolchain);
-    cp3::cli::setToolchainStrict(opt.strictToolchain);
-    {
-        std::error_code ec;
-        cp3::cli::fs::path start = cp3::cli::fs::current_path(ec);
-        if (!opt.file.empty()) {
-            const cp3::cli::fs::path entry(opt.file);
-            if (entry.has_parent_path()) start = entry.parent_path();
-        }
-        cp3::cli::setToolchainProjectDirectory(start);
     }
 
     const int result = dispatchCommand(command, opt);

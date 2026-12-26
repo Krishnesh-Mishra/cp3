@@ -360,6 +360,4 @@ std::vector<std::string> toolchainTargetFlags(const std::string& program) {
 #endif
 }
 
-void resetToolchainTargetFlagsCache() { flagCache().clear(); }
-
 }  // namespace cp3::cli

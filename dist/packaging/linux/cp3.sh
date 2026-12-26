@@ -33,22 +33,6 @@ case "$1" in
         else
             echo "  cp3c         : MISSING ($CP3C)"
         fi
-        # Ask cp3c itself: it owns the resolution order (--toolchain >
-        # CP3_TOOLCHAIN > project package.json > global toolchain.conf >
-        # auto-detect). Fall back to PATH discovery only when cp3c is
-        # missing or cannot answer (older cp3c without `toolchain current`).
-        tc=""
-        if [ -x "$CP3C" ]; then
-            tc=$("$CP3C" toolchain current 2>/dev/null || true)
-        fi
-        if [ -z "$tc" ]; then
-            if command -v clang++ >/dev/null 2>&1; then
-                tc="Clang ($(command -v clang++))"
-            else
-                tc="(none found - run 'cp3 toolchain' to select one, or put clang++ on PATH)"
-            fi
-        fi
-        echo "  toolchain    : $tc"
         # The bundled shared libraries (toolchain/lib, bin/cp3c) are
         # copied from the packaging host, whose glibc may be newer than
         # this host's: a bundled libedit.so.2 built against GLIBC_2.42
@@ -142,7 +126,6 @@ case "$1" in
         if [ -d "$CP3_ROOT/src" ]; then src=yes; else src=no; fi
         if [ -d "$CP3_ROOT/vendor/third_party" ]; then tp=yes; else tp=no; fi
         echo "  shipped trees: include=$inc src=$src vendor_third_party=$tp"
-        echo "  note         : Full packages include a private Clang toolchain."
         echo "                  VS Code is optional."
         if [ -x "$CP3C" ] && [ "$doctor_status" -eq 0 ]; then exit 0; fi
         exit 1

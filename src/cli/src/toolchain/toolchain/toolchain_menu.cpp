@@ -6,7 +6,7 @@
 //
 // A TTY gets an in-place redrawn list: arrow keys move, Enter selects, q or Esc
 // cancels. A pipe gets a numbered prompt instead, so scripts and tests can
-// drive the same flow (`echo 1 | cp3c toolchain`). No external dependency and
+// drive the same flow. No external dependency and
 // no shell: Windows uses _getch, POSIX uses termios raw mode with a guaranteed
 // restore in the destructor.
 // =============================================================================
@@ -214,31 +214,6 @@ int runMenu(const std::string& title, const std::vector<std::string>& rows,
             selected = (selected + 1) % static_cast<int>(rows.size());
         }
     }
-}
-
-bool runYesNo(const std::string& question) {
-    if (!isTty(stdin)) {
-        std::printf("%s\n  1. Yes\n  2. No\nchoice: ", question.c_str());
-        std::fflush(stdout);
-        std::string line;
-        if (!std::getline(std::cin, line)) {
-            std::printf("\n");
-            return false;
-        }
-        std::printf("\n");
-        const std::string answer = lowerCopy(trimCopy(line));
-        if (answer == "1" || answer == "yes" || answer == "y") return true;
-        if (!answer.empty() && answer != "2" && answer != "no" &&
-            answer != "n") {
-            std::fprintf(stderr, "cp3c: invalid choice '%s'\n",
-                         answer.c_str());
-        }
-        return false;
-    }
-    bool cancelled = false;
-    const int choice = runMenu(question, {"Yes", "No"}, {"yes", "no"}, 0,
-                               cancelled);
-    return choice == 0;
 }
 
 }  // namespace cp3::cli

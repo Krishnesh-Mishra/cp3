@@ -45,8 +45,7 @@ std::string packageVersion(const JsonValue& manifest);
 std::string packageMain(const JsonValue& manifest);
 
 // Validates the manifest at `root`. A standalone project can omit its
-// manifest. The retired `typeSystem` field is a hard error (any value), as
-// is a `strictNumericCasts` field (removed in v0.3.0). Returns false and
+// manifest. Returns false and
 // fills `err` (a `package.json: ...`-prefixed message) when the manifest
 // must be fixed; the caller reports it as a CLI-level error.
 bool validateProjectManifest(const std::filesystem::path& root, std::string& err);
@@ -54,7 +53,7 @@ bool validateProjectManifestFields(const JsonValue& manifest, std::string& err);
 
 // Slice A: reads `{"compiler": {"allowPerfCost": [...]}}` from a manifest.
 // On success `out` holds the acknowledged categories (empty when the field
-// is absent). An unknown category is a hard error in the retired-key style
+// is absent). An unknown category is a hard error
 // (`package.json: unknown allowPerfCost category ... (CP3424)`, listing the
 // valid categories and a did-you-mean for near misses within edit
 // distance 2); a non-array/non-string shape is likewise a hard error.

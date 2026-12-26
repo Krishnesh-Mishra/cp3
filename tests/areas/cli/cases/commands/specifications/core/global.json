@@ -29,7 +29,7 @@
         "stdout": {
           "contains": [
             "Usage:",
-            "run <file.cp3>"
+            "run [file.cp3]"
           ]
         }
       }

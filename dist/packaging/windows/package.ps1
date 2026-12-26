@@ -504,24 +504,22 @@ if (-not $SkipSmoke -and -not $NoRun) {
     try {
         $env:CP3_ROOT = $stage
         if ($toolchainVersion) {
-            foreach ($name in @("PATH", "CP3_TOOLCHAIN", "CP3_CONFIG_DIR", "CP3_LIBCLANG")) {
+            foreach ($name in @("PATH", "CP3_CONFIG_DIR", "CP3_LIBCLANG")) {
                 $cleanEnv[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
             }
             $env:PATH = "$stage\bin;$env:SystemRoot\System32;$env:SystemRoot"
             $env:CP3_CONFIG_DIR = Join-Path $smokeDir "config"
-            [Environment]::SetEnvironmentVariable("CP3_TOOLCHAIN", $null, "Process")
             [Environment]::SetEnvironmentVariable("CP3_LIBCLANG", $null, "Process")
-            $selection = & (Join-Path $stage "bin\cp3c.exe") toolchain current
-            if ($LASTEXITCODE -ne 0 -or $selection -notmatch "from bundled toolchain") {
-                Fail "staged compiler did not select its bundled toolchain: $selection"
-            }
         }
         Set-Content -LiteralPath (Join-Path $smokeDir "main.cp3") -Encoding ASCII `
             -Value "import console from `"std/console`";`r`n`r`nconst a = [1, 2, 3];`r`nconsole.log(`"package smoke `" + String(a.length));"
         $output = ""
-        $output = (& (Join-Path $stage "bin\cp3c.exe") run (Join-Path $smokeDir "main.cp3") 2>&1 | Out-String)
+        $output = (& (Join-Path $stage "bin\cp3c.exe") run --verbose (Join-Path $smokeDir "main.cp3") 2>&1 | Out-String)
         if ($LASTEXITCODE -ne 0 -or $output -notmatch "package smoke 3") {
             Fail ("staged smoke build failed (exit $LASTEXITCODE):`n" + $output)
+        }
+        if ($toolchainVersion -and $output -notmatch "toolchain source: bundled") {
+            Fail "staged compiler did not use its bundled toolchain: $output"
         }
         Info "smoke: staged compiler built and ran a hello program"
     } finally {

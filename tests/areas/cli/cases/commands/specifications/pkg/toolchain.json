@@ -3,384 +3,162 @@
   "cases": [
     {
       "group": "toolchain",
-      "name": "clang-is-usable-when-installed",
-      "description": "clang is usable when installed",
+      "name": "no-selector",
+      "description": "Reject toolchain list",
       "argv": [
         "toolchain",
         "list"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "clang",
-            "ready"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "clang-builds-and-runs",
-      "description": "clang builds and runs a program",
-      "argv": [
-        "run",
-        "src/index.cp3",
-        "--toolchain",
-        "clang"
-      ],
-      "setup": {
-        "fixtures": [
-          "hello"
-        ]
-      },
-      "slow": true,
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": "hello from hello"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "list-with-no-pin",
-      "description": "list with no pin",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "clang",
-            "effective"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "list-with-project-pin",
-      "description": "list with project pin",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "setup": {
-        "fixtures": [
-          "toolchain-project"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "clang",
-            "project"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "list-with-global-pin",
-      "description": "list with global pin",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "clang",
-            "global"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "project-beats-global",
-      "description": "project beats global",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "setup": {
-        "fixtures": [
-          "toolchain-project"
-        ],
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "project",
-            "clang"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "use-clang-project-scope",
-      "description": "use clang project scope",
-      "argv": [
-        "toolchain",
-        "use",
-        "clang",
-        "--project"
-      ],
-      "setup": {
-        "fixtures": [
-          "hello"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "files": {
-          "package.json": {
-            "contains": [
-              "\"toolchain\": {",
-              "\"id\": \"clang\"",
-              "\"version\":",
-              "\"policy\": \"latest\""
-            ]
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "use-clang-global-scope",
-      "description": "use clang global scope",
-      "argv": [
-        "toolchain",
-        "use",
-        "clang",
-        "--global"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "files": {
-          "{config}/toolchain.conf": {
-            "contains": "id=clang"
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "use-unknown-toolchain",
-      "description": "use an unknown toolchain name",
-      "argv": [
-        "toolchain",
-        "use",
-        "not-a-compiler"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
       ],
       "expect": {
         "exit": 2,
         "stderr": {
-          "contains": "unknown"
+          "contains": "unknown command 'toolchain'"
         }
       }
     },
     {
       "group": "toolchain",
-      "name": "use-invalid-version",
-      "description": "use invalid version",
+      "name": "no-archive-recompile",
+      "description": "Reject recompile test.cp3pak",
       "argv": [
-        "toolchain",
-        "use",
-        "clang@not-a-version"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
+        "recompile",
+        "test.cp3pak"
       ],
       "expect": {
-        "exit": 2
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "use-clang-driver-name",
-      "description": "use the clang++ driver name",
-      "argv": [
-        "toolchain",
-        "use",
-        "clang++"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": "selected"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "missing-version-warns-and-falls-back",
-      "description": "missing version warns and falls back",
-      "argv": [
-        "toolchain",
-        "use",
-        "clang@1.2.3"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
+        "exit": 2,
         "stderr": {
-          "contains": [
-            "warning",
-            "fall"
-          ]
-        },
-        "files": {
-          "{config}/toolchain.conf": {
-            "contains": "id=clang"
-          }
+          "contains": "unknown command 'recompile'"
         }
       }
     },
     {
       "group": "toolchain",
-      "name": "missing-version-strict-fails",
-      "description": "missing version strict fails",
+      "name": "conflicting-modes",
+      "description": "Reject install thing.cp3pak --embed --reference",
       "argv": [
-        "toolchain",
-        "use",
-        "clang@1.2.3",
+        "install",
+        "thing.cp3pak",
+        "--embed",
+        "--reference"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "mutually exclusive"
+        }
+      }
+    },
+    {
+      "group": "toolchain",
+      "name": "tree-positional",
+      "description": "Reject tree foo",
+      "argv": [
+        "tree",
+        "foo"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "takes no arguments"
+        }
+      }
+    },
+    {
+      "group": "toolchain",
+      "name": "update-extra",
+      "description": "Reject update foo bar",
+      "argv": [
+        "update",
+        "foo",
+        "bar"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "at most one"
+        }
+      }
+    },
+    {
+      "group": "toolchain",
+      "name": "remove-extra",
+      "description": "Reject remove foo bar",
+      "argv": [
+        "remove",
+        "foo",
+        "bar"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "exactly one"
+        }
+      }
+    },
+    {
+      "group": "toolchain",
+      "name": "toolchain",
+      "description": "Reject build --toolchain",
+      "argv": [
+        "build",
+        "--toolchain"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "unknown option"
+        }
+      }
+    },
+    {
+      "group": "toolchain",
+      "name": "strict-toolchain",
+      "description": "Reject build --strict-toolchain",
+      "argv": [
+        "build",
         "--strict-toolchain"
       ],
-      "requires": [
-        "command:toolchain",
-        "clang",
-        "flag:--strict-toolchain"
-      ],
       "expect": {
-        "exit": 1
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "global-toolchain-flag-overrides-config",
-      "description": "global toolchain flag overrides config",
-      "argv": [
-        "run",
-        "src/index.cp3",
-        "--toolchain",
-        "clang"
-      ],
-      "setup": {
-        "fixtures": [
-          "hello"
-        ],
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "slow": true,
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": "hello from hello"
+        "exit": 2,
+        "stderr": {
+          "contains": "unknown option"
         }
       }
     },
     {
       "group": "toolchain",
-      "name": "environment-overrides-config",
-      "description": "environment overrides config",
+      "name": "project",
+      "description": "Reject build --project",
       "argv": [
-        "run",
-        "src/index.cp3"
-      ],
-      "env": {
-        "CP3_TOOLCHAIN": "clang"
-      },
-      "setup": {
-        "fixtures": [
-          "hello"
-        ],
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "slow": true,
-      "requires": [
-        "command:toolchain",
-        "clang"
+        "build",
+        "--project"
       ],
       "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": "hello from hello"
+        "exit": 2,
+        "stderr": {
+          "contains": "unknown option"
         }
       }
     },
     {
       "group": "toolchain",
-      "name": "verbose-names-source",
-      "description": "verbose names source",
+      "name": "global",
+      "description": "Reject build --global",
+      "argv": [
+        "build",
+        "--global"
+      ],
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "unknown option"
+        }
+      }
+    },
+    {
+      "group": "toolchain",
+      "name": "automatic-compiler",
+      "description": "Build and run with the automatic compiler",
       "argv": [
         "run",
         "src/index.cp3",
@@ -388,598 +166,20 @@
       ],
       "setup": {
         "fixtures": [
-          "toolchain-project"
-        ]
-      },
-      "slow": true,
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stderr": {
-          "contains": [
-            "toolchain",
-            "project"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "cache-invalidated-when-version-changes",
-      "description": "cache invalidated when version changes",
-      "argv": [
-        "build",
-        "src/index.cp3"
-      ],
-      "setup": {
-        "fixtures": [
           "hello"
         ]
       },
       "slow": true,
       "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "files": {
-          ".cp3/out/index.exe": {
-            "exists": true
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "non-tty-numbered-selection",
-      "description": "non tty numbered selection",
-      "argv": [
-        "toolchain"
-      ],
-      "stdin": "1\n1\n",
-      "requires": [
-        "command:toolchain",
         "clang"
       ],
       "expect": {
         "exit": 0,
         "stdout": {
-          "contains": [
-            "Clang",
-            "selected"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "non-tty-project-scope",
-      "description": "non tty project scope",
-      "argv": [
-        "toolchain"
-      ],
-      "stdin": "1\n1\n1\n",
-      "setup": {
-        "fixtures": [
-          "hello"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "selected",
-            "this project"
-          ]
-        },
-        "files": {
-          "package.json": {
-            "contains": [
-              "\"toolchain\": {",
-              "\"id\": \"clang\""
-            ]
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "yes-accepts-default",
-      "description": "yes accepts default",
-      "argv": [
-        "toolchain",
-        "--yes"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang",
-        "flag:--yes"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": "selected"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "yes-accepts-project-default",
-      "description": "yes accepts project default",
-      "argv": [
-        "toolchain",
-        "--yes"
-      ],
-      "setup": {
-        "fixtures": [
-          "hello"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang",
-        "flag:--yes"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "selected",
-            "this project"
-          ]
-        },
-        "files": {
-          "package.json": {
-            "contains": [
-              "\"toolchain\": {",
-              "\"id\": \"clang\""
-            ]
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "no-clang-installed",
-      "description": "no Clang installed",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "env": {
-        "PATH_MODE": "minimal"
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "clang",
-            "missing"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "invalid-toolchain-config",
-      "description": "invalid toolchain config falls back",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "json-list-shape",
-      "description": "json list shape",
-      "argv": [
-        "toolchain",
-        "list",
-        "--json"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang",
-        "flag:--json"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout_json_paths": {
-          "ok": true,
-          "action": "toolchain-list",
-          "current.found": true,
-          "current.source": "auto-detect",
-          "global.present": false,
-          "project.inProject": false,
-          "versions.policy": "auto"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "clear-project-pin",
-      "description": "clear project pin",
-      "argv": [
-        "toolchain",
-        "clear",
-        "--project"
-      ],
-      "setup": {
-        "fixtures": [
-          "toolchain-project"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "files": {
-          "package.json": {
-            "not_contains": "\"toolchain\""
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "clear-global-pin",
-      "description": "clear global pin",
-      "argv": [
-        "toolchain",
-        "clear",
-        "--global"
-      ],
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "files": {
-          "{config}/toolchain.conf": {
-            "absent": true
-          }
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "detect",
-      "description": "detect",
-      "argv": [
-        "toolchain",
-        "detect"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "clang"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "use-non-clang-path-rejected",
-      "description": "a non-Clang executable path is rejected",
-      "argv": [
-        "toolchain",
-        "use",
-        "{repo}/build/bin/cp3c.exe"
-      ],
-      "requires": [
-        "command:toolchain",
-        "windows"
-      ],
-      "expect": {
-        "exit": 2,
-        "stderr": {
-          "contains": "not a usable Clang compiler"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "use-non-clang-path-rejected-posix",
-      "description": "a non-Clang executable path is rejected on POSIX",
-      "argv": [
-        "toolchain",
-        "use",
-        "{repo}/build/bin/cp3c"
-      ],
-      "requires": [
-        "command:toolchain",
-        "posix"
-      ],
-      "expect": {
-        "exit": 2,
-        "stderr": {
-          "contains": "not a usable Clang compiler"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "no-project-offers-global-only",
-      "description": "no project offers global only",
-      "argv": [
-        "toolchain",
-        "use",
-        "clang"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "global",
-            "no package.json"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "refuses-unparsable-manifest",
-      "description": "refuses unparsable manifest",
-      "argv": [
-        "toolchain",
-        "use",
-        "clang",
-        "--project"
-      ],
-      "setup": {
-        "files": {
-          "package.json": "{ bad json\n"
-        }
-      },
-      "xfail": {
-        "id": "manifest-preflight-exit-code",
-        "reason": "findPackageScript intercepts every command in a broken project with exit 2 before the toolchain refusal path; expects exit 1 + 'parse'"
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 1,
-        "stderr": {
-          "contains": "parse"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "environment-beats-project",
-      "description": "environment beats project",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "env": {
-        "CP3_TOOLCHAIN": "clang"
-      },
-      "setup": {
-        "fixtures": [
-          "toolchain-project"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "environment",
-            "clang"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "flag-beats-environment",
-      "description": "flag beats environment",
-      "argv": [
-        "toolchain",
-        "list",
-        "--toolchain",
-        "clang"
-      ],
-      "env": {
-        "CP3_TOOLCHAIN": "clang@1.2.3"
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "command line",
-            "clang"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "invalid-environment-value-warns",
-      "description": "an invalid CP3_TOOLCHAIN value warns and falls back",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "env": {
-        "CP3_TOOLCHAIN": "not-a-compiler"
-      },
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stderr": {
-          "contains": "warning"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "missing-saved-version-warns",
-      "description": "missing saved version warns",
-      "argv": [
-        "toolchain",
-        "list"
-      ],
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "effective"
-          ]
+          "contains": "hello from hello"
         },
         "stderr": {
-          "contains": [
-            "warning",
-            "falling back"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "list-json-versions",
-      "description": "list json versions",
-      "argv": [
-        "toolchain",
-        "list",
-        "--json"
-      ],
-      "setup": {
-        "fixtures": [
-          "toolchain-project"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang",
-        "flag:--json"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout_json_paths": {
-          "ok": true,
-          "action": "toolchain-list",
-          "current.source": "project",
-          "current.id": "clang",
-          "project.choice.present": true,
-          "project.choice.id": "clang",
-          "project.choice.policy": "latest",
-          "versions.policy": "latest"
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "current-auto-detect",
-      "description": "current prints the effective auto-detect toolchain on one line",
-      "argv": [
-        "toolchain",
-        "current"
-      ],
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "auto-detect"
-          ]
-        }
-      }
-    },
-    {
-      "group": "toolchain",
-      "name": "current-global-pin",
-      "description": "current names the global config source on one line",
-      "argv": [
-        "toolchain",
-        "current"
-      ],
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "command:toolchain",
-        "clang"
-      ],
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "global config"
-          ]
+          "contains": "toolchain source:"
         }
       }
     }

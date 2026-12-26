@@ -17,7 +17,7 @@ case "$1" in
     printf '%s\n' '{"name":"pcm-gain","version":"1.0.0","main":"main.cp3"}' > package.json
     export CP3_NO_UPDATE_CHECK=1
     "${CP3C:-cp3c}" native-install "$here/pcm.h" --name pcm --lib-dir "$2" --link pcm
-    "${CP3C:-cp3c}" build main.cp3 --release ${CP3_TOOLCHAIN:+"--toolchain=$CP3_TOOLCHAIN"}
+    "${CP3C:-cp3c}" build main.cp3 --release
     apps=(./.cp3/out/main);;
   cpp)
     c++ -std=c++20 -O3 "$here/cpp.cpp" -L"$2" -lpcm -o app

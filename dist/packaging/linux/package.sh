@@ -605,18 +605,13 @@ EOF
         # shellcheck disable=SC2086
         output=$(CP3_ROOT="$STAGE" $RUNNER "$STAGE/bin/cp3c" run "$smoke/main.cp3" 2>&1) || status=$?
     elif [ -n "$toolchain_version" ]; then
-        selection=$(
-            cd "$smoke"
-            unset CP3_TOOLCHAIN CP3_LIBCLANG
-            PATH="$STAGE/bin" CP3_CONFIG_DIR="$smoke/config" CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" toolchain current
-        )
-        printf '%s\n' "$selection" | grep -q "from bundled toolchain" ||
-            fail "staged compiler did not select its bundled toolchain: $selection"
         output=$(
             cd "$smoke"
-            unset CP3_TOOLCHAIN CP3_LIBCLANG
-            PATH="$STAGE/bin" CP3_CONFIG_DIR="$smoke/config" CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" run main.cp3 2>&1
+            unset CP3_LIBCLANG
+            PATH="$STAGE/bin" CP3_CONFIG_DIR="$smoke/config" CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" run --verbose main.cp3 2>&1
         ) || status=$?
+        printf '%s\n' "$output" | grep -q "toolchain source: bundled" ||
+            fail "staged compiler did not use its bundled toolchain: $output"
     else
         output=$(CP3_ROOT="$STAGE" "$STAGE/bin/cp3c" run "$smoke/main.cp3" 2>&1) || status=$?
     fi

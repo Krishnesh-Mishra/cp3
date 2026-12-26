@@ -78,17 +78,12 @@ bool matchFlag(const std::string& t, cp3::cli::CliOptions& opt, bool& sawRelease
     if (t == "--yes" || t == "-y") { opt.yes = true; return true; }
     if (t == "--once") { opt.once = true; return true; }
     if (t == "--auto") { opt.autoSelect = true; return true; }
-    if (t == "--embed") { opt.packageMode = "embedded"; return true; }
-    if (t == "--reference") { opt.packageMode = "reference"; return true; }
     if (cp3::cli::matchEditorFlag(t, opt)) return true;
-    if (t == "--strict-toolchain") { opt.strictToolchain = true; return true; }
     if (t == "--force") { opt.force = true; return true; }
     if (t == "-f") { opt.force = true; return true; }
     if (t == "--dry-run") { opt.dryRun = true; return true; }
     if (t == "--json") { opt.json = true; return true; }
     if (t == "--list") { opt.listLinks = true; return true; }
-    if (t == "--project") { opt.projectScope = true; return true; }
-    if (t == "--global") { opt.globalScope = true; return true; }
     return false;
 }
 
@@ -103,6 +98,7 @@ bool parsePackageValueOption(const std::vector<std::string>& tokens,
             if (i + 1 >= tokens.size()) { err = "--version requires a requirement"; return true; }
             opt.packageRequirement = tokens[++i];
         } else opt.packageRequirement = t.substr(std::strlen("--version="));
+        if (opt.packageRequirement.empty()) err = "--version requires a requirement";
         return true;
     }
     if (t == "--type") {
@@ -176,8 +172,7 @@ bool parsePackageValueOption(const std::vector<std::string>& tokens,
     return false;
 }
 
-// Handles the value-taking options (--max-memory, init/package options,
-// --toolchain). Returns true when `t` was recognized; a malformed value is
+// Handles value-taking build and package options. Returns true when `t` was recognized; a malformed value is
 // reported through `err` (the caller aborts). `i` is advanced past a separate
 // value token.
 bool parseValueOption(const std::vector<std::string>& tokens, std::size_t& i,
@@ -248,19 +243,6 @@ bool parseValueOption(const std::vector<std::string>& tokens, std::size_t& i,
         }
         return true;
     }
-    if (t == "--toolchain" || cp3::cli::startsWith(t, "--toolchain=")) {
-        if (t == "--toolchain") {
-            if (i + 1 >= tokens.size()) {
-                err = "--toolchain requires a Clang version or path";
-                return true;
-            }
-            opt.toolchain = tokens[++i];
-        } else {
-            opt.toolchain = t.substr(std::strlen("--toolchain="));
-        }
-        if (opt.toolchain.empty()) err = "--toolchain requires a Clang version or path";
-        return true;
-    }
     return false;
 }
 
@@ -283,6 +265,14 @@ std::string parseOptions(const std::string& command,
         }
         if (t == "--") {
             afterSeparator = true;
+            continue;
+        }
+        if (t == "--embed" || t == "--reference") {
+            const std::string mode = t == "--embed" ? "embedded" : "reference";
+            if (command != "install") return t + " requires 'install'";
+            if (!opt.packageMode.empty() && opt.packageMode != mode)
+                return "--embed and --reference are mutually exclusive";
+            opt.packageMode = mode;
             continue;
         }
         if (matchFlag(t, opt, sawRelease, sawDebug, sawIncremental)) continue;
@@ -313,12 +303,6 @@ std::string parseOptions(const std::string& command,
     }
     if (opt.pgoGenerate && opt.compile.profile != cp3::BuildProfile::Release) {
         return "--pgo-generate requires the release profile (use --release)";
-    }
-    if (opt.projectScope && opt.globalScope) {
-        return "--project and --global are mutually exclusive";
-    }
-    if ((opt.projectScope || opt.globalScope) && command != "toolchain") {
-        return "--project and --global only apply to 'cp3c toolchain'";
     }
     return {};
 }

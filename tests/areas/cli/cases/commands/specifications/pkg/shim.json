@@ -127,39 +127,8 @@
             "cp3 doctor",
             "install root",
             "cp3c version",
-            "toolchain",
             "shipped trees",
             "VS Code CLI"
-          ]
-        }
-      }
-    },
-    {
-      "group": "shim",
-      "name": "doctor-reports-configured-toolchain",
-      "description": "doctor reports the configured toolchain, not just PATH",
-      "argv": [
-        "doctor"
-      ],
-      "setup": {
-        "config_fixtures": [
-          "toolchain-config"
-        ]
-      },
-      "requires": [
-        "windows",
-        "command:cp3",
-        "clang"
-      ],
-      "tool": "cp3",
-      "expect": {
-        "exit": 0,
-        "stdout": {
-          "contains": [
-            "global config"
-          ],
-          "not_contains": [
-            "none found"
           ]
         }
       }

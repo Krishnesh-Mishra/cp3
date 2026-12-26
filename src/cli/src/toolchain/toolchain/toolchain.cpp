@@ -101,7 +101,7 @@ bool usesMingwTarget(const Toolchain& tc) {
 
 }  // namespace
 
-Toolchain bundledToolchain() {
+static Toolchain bundledToolchain() {
 #if defined(_WIN32) || defined(__linux__)
     const fs::path bin = executableDirectory();
     if (bin.empty()) return {};
@@ -137,7 +137,6 @@ Toolchain bundledToolchain() {
     tc.name = "Clang";
     tc.id = "clang";
     tc.version = std::move(version);
-    tc.policy = "bundled";
     tc.bundleRoot = root;
     tc.targetFlags = {"--no-default-config", std::string("--target=") + target,
                       "--sysroot=" + sysroot.string()};
@@ -150,13 +149,10 @@ Toolchain bundledToolchain() {
 #endif
 }
 
-Toolchain probeAutoToolchain() {
+static Toolchain probeAutoToolchain() {
     if (Toolchain bundle = bundledToolchain(); bundle.found()) return bundle;
     const std::vector<ToolchainCandidate> candidates = toolchainCandidates();
     if (candidates.empty()) return Toolchain{};
-    // Auto-detection validates the driver: a clang++ that cannot link a C++20
-    // program is not a usable toolchain, and the caller should be offered the
-    // installer instead of getting an opaque compile failure later.
     const CandidateStatus status =
         probeToolchainCandidate(candidates.front(), true);
     if (!status.usable) return Toolchain{};
@@ -166,9 +162,13 @@ Toolchain probeAutoToolchain() {
     tc.name = status.candidate.name;
     tc.id = status.candidate.id;
     tc.version = status.version;
-    tc.policy = "auto";
     tc.targetFlags = toolchainTargetFlags(tc.program);
     return tc;
+}
+
+const Toolchain& detectToolchain() {
+    static const Toolchain compiler = probeAutoToolchain();
+    return compiler;
 }
 
 std::string describeToolchain(const Toolchain& tc) {

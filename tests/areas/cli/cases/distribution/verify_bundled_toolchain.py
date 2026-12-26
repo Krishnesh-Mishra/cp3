@@ -82,7 +82,7 @@ def verify(stage):
     version = (stage / "toolchain" / "version.txt").read_text().strip()
     glibc_floor = check_glibc_floor(stage)
     env = os.environ.copy()
-    for name in ("CP3_ROOT", "CP3_TOOLCHAIN", "CP3_LIBCLANG", "CP3_MINGW_ROOT",
+    for name in ("CP3_ROOT", "CP3_LIBCLANG", "CP3_MINGW_ROOT",
                  "CP3_MINGW_ROOT_ARM64", "CP3_NATIVE_SDK_PATH", "CPATH",
                  "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "LIBRARY_PATH",
                  "LD_LIBRARY_PATH", "INCLUDE", "LIB", "LIBPATH"):
@@ -106,7 +106,6 @@ def verify(stage):
 
         (work / "package.json").write_text(json.dumps({
             "name": "bundled-smoke",
-            "toolchain": {"id": "clang", "version": "16.0.0", "policy": "latest"},
         }), encoding="utf-8")
         (work / "main.cp3").write_text(
             'import console from "std/console";\nconsole.log("bundled CP3");\n',
@@ -115,11 +114,9 @@ def verify(stage):
             '#include <cstdint>\nstd::uint64_t cp3_probe(std::uint64_t);\n',
             encoding="utf-8")
 
-        get(compiler, "toolchain", "current", expected="from bundled toolchain")
-        get(compiler, "toolchain", expected="from bundled toolchain")
-        get(compiler, "toolchain", "current", "--toolchain", f"clang@{version}",
-            "--strict-toolchain", expected="from bundled toolchain")
-        get(compiler, "run", "main.cp3", expected="bundled CP3")
+        report = get(compiler, "run", "main.cp3", "--verbose", expected="bundled CP3")
+        if "toolchain source: bundled" not in report or f"Clang {version}" not in report:
+            raise RuntimeError(f"unexpected compiler for bundled run: {report}")
         get(compiler, "build", "main.cp3", "--release", "--verbose",
             expected=str(stage / "toolchain" / "bin"))
         executable = work / ".cp3" / "out" / ("main.exe" if windows else "main")
@@ -127,11 +124,24 @@ def verify(stage):
         libclang = stage / "toolchain" / (
             "bin/libclang.dll" if windows else "lib/libclang.so")
         get(compiler, "native-install", "probe.hpp", "--name", "probe", "--verbose",
-            expected=f"cp3c: libclang: {libclang}")
+            "--dry-run", expected=f"cp3c: libclang: {libclang}")
+        get(compiler, "native-install", "probe.hpp", "--name", "probe",
+            expected="binding 'probe'")
         binding = (work / ".cp3" / "native" / "probe" / "index.cp3").read_text(
             encoding="utf-8")
         if "cp3_probe(" not in binding or "): u64" not in binding:
             raise RuntimeError(f"unexpected generated native signature\n{binding}")
+        # Exercise the SDK authoring path with only shipped programs on PATH.
+        get(compiler, "init-native", "--name", "sensor", "--language", "c", "--yes",
+            expected="initialized native source project")
+        (work / "main.cp3").write_text(
+            'import console from "std/console";\nimport native "sensor" as sensor;\n'
+            'console.log(sensor.cp3_sensor_add(20, 22));\n', encoding="utf-8")
+        get(compiler, "run", "main.cp3", expected="42")
+        source = work / "native" / "sensor" / "src" / "sensor.c"
+        source.write_text(source.read_text(encoding="utf-8").replace(
+            "left + right", "left + right + 1"), encoding="utf-8")
+        get(compiler, "run", "main.cp3", expected="43")
     suffix = f"; glibc floor {glibc_floor[0]}.{glibc_floor[1]}" if glibc_floor else ""
     print(f"Clang {version}: bundled selection, run, release build and native-install passed{suffix}")
 
