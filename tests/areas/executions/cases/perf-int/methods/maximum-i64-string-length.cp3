@@ -1,0 +1,9 @@
+import console from "std/console";
+
+export function checkMaximumI64StringLength(): undefined {
+
+// Oracle: the i64 max value has a 19-digit decimal spelling.
+let max: i64 = 9223372036854775807;
+console.log(max.toString().length);
+    return undefined;
+}

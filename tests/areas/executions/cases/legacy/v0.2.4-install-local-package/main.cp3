@@ -1,0 +1,4 @@
+import console from "std/console";
+import process from "std/process";
+const result = await process.exec("cp3c", ["install", "./install-package"]);
+console.log(result.exitCode);

@@ -646,7 +646,7 @@ tar -C "$OUT_DIR" -czf "$archive" cp3 install.sh
 # Exercise the archive that is about to be published, not just the staged
 # tree: extract it fresh and run Hello World from the extracted install
 # (`cp3 run`, `build --release`, then execute the built program with no
-# CP3 on PATH, via tests/cases/packaging/verify_bundled_toolchain.py for
+# CP3 on PATH, via tests/areas/cli/cases/distribution/verify_bundled_toolchain.py for
 # bundled packages). On failure the archive and any checksums are removed,
 # so nothing publishable is left behind. The glibc gate above catches the
 # version mismatch a same-host run cannot see; this catches tarball,
@@ -686,7 +686,7 @@ else
         else
             printf '%s\n' "$doctor_output"
             verify_output=""
-            if ! verify_output=$(python3 "$ROOT/tests/cases/packaging/verify_bundled_toolchain.py" "$extracted" 2>&1); then
+            if ! verify_output=$(python3 "$ROOT/tests/areas/cli/cases/distribution/verify_bundled_toolchain.py" "$extracted" 2>&1); then
                 printf '%s\n' "$verify_output" >&2
                 tarball_ok=0
             else

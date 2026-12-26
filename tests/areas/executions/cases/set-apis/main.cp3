@@ -1,0 +1,13 @@
+import { checkAddChaining } from "./methods/add-chaining.cp3";
+import { checkDisjointness } from "./methods/disjointness.cp3";
+import { checkEntryPairs } from "./methods/entry-pairs.cp3";
+import { checkKeysAndValues } from "./methods/keys-and-values.cp3";
+import { checkSupersets } from "./methods/superset.cp3";
+import { checkSymmetricDifference } from "./methods/symmetric-difference.cp3";
+
+checkAddChaining();
+checkDisjointness();
+checkEntryPairs();
+checkKeysAndValues();
+checkSupersets();
+checkSymmetricDifference();

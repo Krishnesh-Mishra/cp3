@@ -1,0 +1,2 @@
+const w = new Worker("./missing-worker-module.cp3");
+w.terminate();

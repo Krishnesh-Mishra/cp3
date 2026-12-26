@@ -381,7 +381,7 @@ Runtime errors keep their existing style (`Error` with a message; `SyntaxError`/
   was removed in v0.3.0; native mode replaces it".
 - All `r_'`/`c_'`/`ts_'` prefixed-type fixtures are obsolete: delete with the
   reason "type prefixes were removed in v0.3.0".
-- New v0-3-0 cases (§9 list) are added under `tests/cases/v0-3-0/`.
+- New v0-3-0 cases (§9 list) are added under `tests/areas/executions/cases/legacy/` (run cases) and `tests/areas/errors/cases/legacy/` (diagnostics).
 - `benchmarks/results.md` is never edited by any agent.
 
 ## 9. Out of scope (explicitly dropped)

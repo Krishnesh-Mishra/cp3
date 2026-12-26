@@ -969,7 +969,7 @@ public:
     CP3_VALUE_RETURNS_NONNULL
     const T* operator->() const noexcept { return ptr_.get(); }
 
-    // The underlying handle (for tests/diagnostics and cross-cell aliasing).
+    // The underlying handle (for tests/areas/errors/cases/diagnostics and cross-cell aliasing).
     Ref<T> handle() const noexcept { return ptr_; }
     explicit operator bool() const noexcept { return static_cast<bool>(ptr_); }
 

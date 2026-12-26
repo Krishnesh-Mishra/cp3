@@ -1,0 +1,8 @@
+import console from "std/console";
+import { checkOsInformation } from "./methods/os-information.cp3";
+import { checkOsIntegerWidths } from "./methods/os-integer-widths.cp3";
+
+console.log("os.os-information");
+checkOsInformation();
+console.log("os.os-integer-widths");
+checkOsIntegerWidths();

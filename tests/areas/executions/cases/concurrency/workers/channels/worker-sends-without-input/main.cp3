@@ -1,0 +1,7 @@
+import console from "std/console";
+
+const w = new Worker("./send-only-worker.cp3");
+w.on("message", (v) => {
+  console.log(`${v}`);
+  w.terminate();
+});

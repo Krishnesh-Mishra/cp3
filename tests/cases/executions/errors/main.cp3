@@ -1,5 +1,0 @@
-import { run_finally_all_all } from "./tests/finally_all_all/main.cp3";
-import { run_rethrow_all_all } from "./tests/rethrow_all_all/main.cp3";
-
-run_finally_all_all();
-run_rethrow_all_all();

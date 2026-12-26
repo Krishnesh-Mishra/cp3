@@ -1,0 +1,37 @@
+import console from "std/console";
+import { Map } from "std/collections";
+
+export function checkFallbackOnMissingKey(): undefined {
+    // A missing key evaluates the fallback.
+    {
+        const values: f64[] = [10, 20];
+        const counts = new Map<string, f64>();
+        const value = counts.get("k") ?? values[1];
+        counts.set("k", value + values[0]);
+        console.log(`${counts.get("k")}`);
+    }
+    // A present key short-circuits the invalid fallback index.
+    {
+        const values: f64[] = [10, 20];
+        const counts = new Map<string, f64>();
+        counts.set("k", 99);
+        const value = counts.get("k") ?? values[3];
+        counts.set("k", value + 1);
+        console.log(`${counts.get("k")}`);
+    }
+    {
+        const counts = new Map<string, f64>();
+        counts.set("k", 7);
+        const value = counts.get("k") ?? 100;
+        counts.set("k", value * 2);
+        console.log(`${counts.get("k")}`);
+        console.log(`${counts.size}`);
+    }
+    {
+        const counts = new Map<string, f64>();
+        const value = counts.get("k") ?? 7;
+        counts.set("k", value * 2);
+        console.log(`${counts.get("k")}`);
+        console.log(`${counts.size}`);
+    }
+}

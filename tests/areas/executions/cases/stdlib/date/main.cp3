@@ -1,0 +1,14 @@
+import console from "std/console";
+import { checkDateAdditionalIntegerWidths } from "./methods/date-additional-integer-widths.cp3";
+import { checkDateAdditionalOperations } from "./methods/date-additional-operations.cp3";
+import { checkDateBasics } from "./methods/date-basics.cp3";
+import { checkDateIntegerWidths } from "./methods/date-integer-widths.cp3";
+
+console.log("date.date-additional-integer-widths");
+checkDateAdditionalIntegerWidths();
+console.log("date.date-additional-operations");
+checkDateAdditionalOperations();
+console.log("date.date-basics");
+checkDateBasics();
+console.log("date.date-integer-widths");
+checkDateIntegerWidths();

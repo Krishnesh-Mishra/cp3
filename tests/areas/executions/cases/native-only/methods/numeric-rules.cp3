@@ -1,0 +1,31 @@
+import console from "std/console";
+
+export function checkNumericRules(): undefined {
+
+const integer = 1;
+const fraction = 1.25;
+const wide = 9007199254740993;
+const bytes: u8[] = [1, 2, 3];
+const length = bytes.length;
+const indices: usize[] = bytes.keys();
+const pairs = bytes.entries();
+const index: usize = pairs[1][0];
+console.log(`${indices[1]} ${index}`);
+
+function demonstrate(i: i32, x: f64, exact: i64, count: usize): undefined {
+    console.log(`${i} ${x.toFixed(2)} ${exact} ${count}`);
+}
+
+demonstrate(integer, fraction, wide, length);
+console.log(`${parseTo<u64>("18446744073709551615")} ${typeof integer}`);
+console.log(`${isNaN(NaN)} ${isFinite(Infinity)} ${isFinite(fraction)}`);
+
+let limit: u8 = 255;
+try {
+    limit++;
+    console.log("missed overflow");
+} catch {
+    console.log("checked overflow");
+}
+    return undefined;
+}

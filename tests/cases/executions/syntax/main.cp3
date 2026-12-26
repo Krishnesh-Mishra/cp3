@@ -1,7 +1,0 @@
-import { run_bindings_all_all } from "./tests/bindings_all_all/main.cp3";
-import { run_literals_all_all } from "./tests/literals_all_all/main.cp3";
-import { run_opt_all_all } from "./tests/opt_all_all/main.cp3";
-
-run_bindings_all_all();
-run_literals_all_all();
-run_opt_all_all();

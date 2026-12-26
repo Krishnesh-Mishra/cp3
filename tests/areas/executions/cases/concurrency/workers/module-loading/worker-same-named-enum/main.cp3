@@ -1,0 +1,7 @@
+import console from "std/console";
+
+enum Mode { A, B }
+
+const w = new Worker("./same-named-enum-worker.cp3");
+console.log(`${await w.request(Mode.B)}`);
+w.terminate();

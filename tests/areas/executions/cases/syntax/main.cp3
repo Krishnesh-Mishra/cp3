@@ -1,0 +1,7 @@
+import { checkVariableBindings } from "./methods/variable-bindings.cp3";
+import { checkLiteralSyntax } from "./methods/literal-syntax.cp3";
+import { checkOptimizerSyntaxRegressions } from "./methods/optimizer-syntax-regressions.cp3";
+
+checkVariableBindings();
+checkLiteralSyntax();
+checkOptimizerSyntaxRegressions();

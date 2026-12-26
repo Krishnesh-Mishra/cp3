@@ -1,0 +1,137 @@
+import console from "std/console";
+
+// Parameters retain their union types. Initializers narrow local bindings.
+function compareWithText(value: f64 | string): undefined {
+    console.log(value == "1");
+    console.log(value === "1");
+}
+
+function compareUnions(left: f64 | string, right: f64 | bool): undefined {
+    console.log(left == right);
+    console.log(left === right);
+}
+
+function compareWithNumber(value: f64 | string): undefined {
+    console.log(value === "1");
+    console.log(value == 1);
+}
+
+export function checkComparisons(): undefined {
+
+    {
+    console.log(1 == true);
+    console.log(1 === true);
+    }
+
+    {
+    console.log(1 == 2);
+    }
+
+    {
+    console.log(1 == 1);
+    }
+
+    {
+    console.log(1 != 2);
+    }
+
+    {
+    console.log(1 < 2);
+    }
+
+    {
+    console.log(2 <= 2);
+    }
+
+    {
+    console.log(3 >= 4);
+    }
+
+    {
+    console.log(2 > 3);
+    }
+
+    {
+    console.log(1 === 1);
+    }
+
+    {
+    console.log(1 !== 2);
+    }
+
+    {
+    console.log(null == undefined);
+    console.log(null === undefined);
+    }
+
+    {
+    console.log("Z" < "a");
+    }
+
+    {
+    console.log("10" < "9");
+    }
+
+    {
+    console.log("a" < "b");
+    }
+
+    {
+    console.log('a' === "a");
+    }
+
+    {
+    compareWithText(1);
+    }
+
+    {
+    compareUnions(1, true);
+    }
+
+    {
+    let u: f64 | string = "1";
+    let o = { x: 1 };
+    console.log(u == o);
+    console.log(u === o);
+    }
+
+    {
+    compareWithNumber("1");
+    }
+
+    {
+    console.log(`${3 < 5}`);
+    console.log(`${5 <= 5}`);
+    console.log(`${6 < 5}`);
+    }
+    {
+    console.log(`${7 > 2}`);
+    console.log(`${7 >= 7}`);
+    console.log(`${2 > 7}`);
+    }
+    {
+    const a: f64 = 3;
+    const b: f64 = 5;
+    const c: f64 = 7;
+    console.log(`${a < b && b < c}`);
+    console.log(`${c > b && b > a}`);
+    console.log(`${a < b && b > c}`);
+    }
+    {
+    let x: f64 = 42;
+    console.log(`${x >= 42}`);
+    console.log(`${x <= 41}`);
+    console.log(`${x === 42}`);
+    }
+    {
+    console.log(null == undefined);
+    console.log(null === undefined);
+    console.log(`${null === null}`);
+    }
+    {
+    const x: f64 | undefined = undefined;
+    const y: f64 | undefined = 7;
+    console.log(`${x === undefined}`);
+    console.log(`${y === undefined}`);
+    }
+}

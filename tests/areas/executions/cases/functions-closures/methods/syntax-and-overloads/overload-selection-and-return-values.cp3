@@ -1,0 +1,33 @@
+import console from "std/console";
+function f(a: f64): string { return "one"; }
+function f(a: f64, b: f64): string { return "two"; }
+function describeArgumentType(a: f64): string { return "num"; }
+function describeArgumentType(a: string): string { return "str"; }
+interface Fn { run: (n: f64) => f64; }
+function addTen(ref x: f64): undefined { x = x + 10; }
+function appendBang(ref s: string): undefined { s = s + "!"; }
+function make(): f64[] { return [1, 2]; }
+function makeRecordWithX(): { x: f64 } { return { x: 7 }; }
+function asNumber(x): f64 { return x; }
+
+export function checkOverloadSelectionAndReturnValues(): undefined {
+console.log(f(1));
+console.log(f(1, 2));
+console.log(describeArgumentType(1));
+console.log(describeArgumentType("x"));
+let f_3: Fn = { run: (n) => n * 3 };
+console.log(`${f_3.run(2)}`);
+let obj = { double: (n: f64): f64 => n * 2 };
+console.log(`${obj.double(5)}`);
+let a: f64 = 5;
+addTen(a);
+console.log(`${a}`);
+let t = "hi";
+appendBang(t);
+console.log(t);
+let a_2 = make();
+console.log(`${a_2.length}`);
+console.log(`${makeRecordWithX().x}`);
+console.log(`${asNumber(5)}`);
+    return undefined;
+}

@@ -1,0 +1,11 @@
+import { checkNumericEnums } from "./methods/numeric-enums";
+import { checkEnumOptimizationRegressions } from "./methods/optimization-regressions";
+import { checkStringEnums } from "./methods/string-enums";
+import { checkEnumSwitches } from "./methods/switch-statements";
+import { checkEnumValues } from "./methods/enum-values";
+
+checkNumericEnums();
+checkEnumOptimizationRegressions();
+checkStringEnums();
+checkEnumSwitches();
+checkEnumValues();

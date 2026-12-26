@@ -1,0 +1,7 @@
+import console from "std/console";
+import { triple } from "./mathx.cp3";
+
+export function checkNamedImportLocalModule(): undefined {
+console.log(`${triple(4)}`);
+    return undefined;
+}

@@ -1,0 +1,9 @@
+import console from "std/console";
+import { count, increment } from "./counter.cp3";
+
+export function checkLiveExportBinding(): undefined {
+increment();
+increment();
+console.log(`${count}`);
+    return undefined;
+}

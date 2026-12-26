@@ -1,0 +1,14 @@
+import console from "std/console";
+import { checkThousandsGrouping } from "./methods/thousands-grouping.cp3";
+import { checkSignedFractionalGrouping } from "./methods/signed-fractional-grouping.cp3";
+import { checkGroupingThreshold } from "./methods/grouping-threshold.cp3";
+import { checkSpecialNumberFormatting } from "./methods/special-number-formatting.cp3";
+import { checkNativeIntegerFormatting } from "./methods/native-integer-formatting.cp3";
+
+checkThousandsGrouping();
+checkSignedFractionalGrouping();
+checkGroupingThreshold();
+checkSpecialNumberFormatting();
+
+console.log("locale-apis.native-integer-formatting");
+checkNativeIntegerFormatting();

@@ -1,0 +1,14 @@
+import console from "std/console";
+
+export function checkU8IncrementOverflow(): undefined {
+
+// Oracle: checked u8 increment past 255 traps; the catch prints.
+try {
+  let x: u8 = 255;
+  x++;
+  console.log("inc:no");
+} catch (e) {
+  console.log("overflow");
+}
+    return undefined;
+}

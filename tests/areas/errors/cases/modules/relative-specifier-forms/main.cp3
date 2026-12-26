@@ -1,0 +1,5 @@
+import { one } from "base.cp3";
+import { one as explicitExtension } from "./base.cp3";
+import { one as relativeName } from "./base";
+
+const sum = one + explicitExtension + relativeName;

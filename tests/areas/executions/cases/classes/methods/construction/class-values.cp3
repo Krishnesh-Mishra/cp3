@@ -1,0 +1,33 @@
+import console from "std/console";
+class Inner { value: f64 = 9; }
+class Inner_2 { value: f64 = 7; }
+class Outer {
+  make(): f64 {
+    let i = new Inner_2();
+    return i.value;
+  }
+}
+class P { x: f64 = 3; }
+function makeClassValueForFieldRead(): f64 {
+  let p = new P();
+  return p.x;
+}
+class Point {
+  x: f64;
+  y: f64;
+}
+class P_2 { n: f64 = 1; }
+function getN(p: P_2): f64 { return p.n; }
+
+export function checkClassValues(): undefined {
+    let make = (): f64 => {
+      let i = new Inner();
+      return i.value;
+    };
+    console.log(`${make()}`);
+    console.log(`${new Outer().make()}`);
+    console.log(`${makeClassValueForFieldRead()}`);
+    const p: Point = { x: 1, y: 2 };
+    console.log(`${p.x},${p.y}`);
+    console.log(`${getN(new P_2())}`);
+}

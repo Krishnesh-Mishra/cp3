@@ -1,0 +1,7 @@
+import console from "std/console";
+import dep from "./dep3.cp3";
+
+export function checkV024DefaultExportMemberFunctionArgument(): undefined {
+console.log(dep.build(21));
+    return undefined;
+}

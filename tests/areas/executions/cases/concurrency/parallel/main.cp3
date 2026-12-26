@@ -1,0 +1,18 @@
+import console from "std/console";
+import { checkParallelFor } from "./methods/ranges-and-captures.cp3";
+import { checkParallelReduce } from "./methods/value-reductions.cp3";
+import { checkParallelRun } from "./methods/task-results.cp3";
+import { checkImportedParallel } from "./methods/imported-parallel.cp3";
+import { checkParallelOptimizationRegressions } from "./methods/parallel-optimization-regressions.cp3";
+
+console.log("parallel.for.ranges-and-captures");
+checkParallelFor();
+console.log("parallel.reduce.value-accumulators");
+checkParallelReduce();
+console.log("parallel.run.results-and-captures");
+checkParallelRun();
+console.log("parallel.imported-operations");
+checkImportedParallel();
+
+console.log("parallel.parallel-optimization-regressions");
+checkParallelOptimizationRegressions();

@@ -1,0 +1,11 @@
+import console from "std/console";
+import { makeFoo } from "./dep.cp3";
+async function main(): Promise<undefined> {
+    const foo = await Promise.resolve(makeFoo());
+    console.log(foo.id);
+}
+
+export async function checkV024AsyncInterfaceReturn(): Promise<undefined> {
+    await main();
+    return undefined;
+}

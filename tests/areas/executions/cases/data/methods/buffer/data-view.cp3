@@ -1,0 +1,24 @@
+import console from "std/console";
+
+export function checkDataViewRange(): undefined {
+  const backing = new ArrayBuffer(6);
+  const bytes = new Uint8Array(backing);
+  bytes[0] = 65;
+  bytes[1] = 66;
+  bytes[2] = 67;
+  bytes[3] = 68;
+  bytes[4] = 69;
+  bytes[5] = 70;
+
+  const view = new DataView(backing, 2, 3);
+  const buffer = Buffer.from(view);
+  console.log(buffer.toString());
+  console.log(buffer.length);
+
+  const tail = new DataView(backing, 1);
+  console.log(Buffer.from(tail).toString());
+  console.log(Buffer.from(tail).toString("hex"));
+
+  bytes[2] = 122;
+  console.log(buffer.toString());
+}

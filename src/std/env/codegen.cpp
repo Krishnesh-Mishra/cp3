@@ -14,7 +14,7 @@
 // spelling. The options wrapper is dropped at the call: the runtime takes the
 // fallback value itself. The named-argument spelling
 // (`env.get<T>(key, default: v)`) stays the recorded open question
-// (tests/cases/stdlib/_ambiguous/env_get_named_arg_syntax.cp3).
+// (tests/areas/errors/cases/stdlib/env/get-named-argument-syntax).
 // =============================================================================
 #include "detail/generator/generator.h"
 

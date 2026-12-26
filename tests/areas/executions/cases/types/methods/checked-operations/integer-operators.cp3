@@ -1,0 +1,50 @@
+import console from "std/console";
+
+export function checkIntegerOperators(): undefined {
+    console.log("i64-division-with-negative-operands");
+    {
+        let a: i64 = -9;
+        let b: i64 = 2;
+        let c: i64 = 9;
+        let d: i64 = -2;
+        console.log(`${a / b} ${a % b} ${c / d} ${c % d}`);
+    }
+    console.log("i64-remainder-sign");
+    {
+        let neg: i64 = -17;
+        let pos: i64 = 17;
+        let five: i64 = 5;
+        let nfive: i64 = -5;
+        console.log(`${neg / five} ${neg % five} ${pos / nfive} ${pos % nfive}`);
+    }
+    console.log("u64-division-and-remainder");
+    {
+        let a: u64 = 9;
+        let b: u64 = 2;
+        console.log(`${a / b} ${a % b}`);
+    }
+    console.log("i64-unequal-comparison");
+    {
+        let a: i64 = 3;
+        let b: i64 = 7;
+        console.log(`${a < b} ${a > b} ${a === b}`);
+    }
+    console.log("u64-equal-comparison");
+    {
+        let a: u64 = 11;
+        let b: u64 = 11;
+        console.log(`${a === b} ${a <= b} ${a >= b}`);
+    }
+    console.log("u64-wrapping-multiplication");
+    {
+        let a: u64 = 6;
+        let b: u64 = 7;
+        console.log(`${a.wrappingMul(b)}`);
+    }
+    console.log("u64-wrapping-multiplication-by-one");
+    {
+        let one: u64 = 1;
+        let n: u64 = 65535;
+        console.log(`${one.wrappingMul(n)}`);
+    }
+}

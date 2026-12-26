@@ -1,0 +1,27 @@
+import console from "std/console";
+
+export function checkForOfIteration(): undefined {
+
+    {
+    const a: f64[] = [1, 2, 3, 4, 5];
+    let sum: f64 = 0;
+    for (const x of a) { sum += x; }
+    console.log(`${sum}`);
+    }
+    {
+    const a: f64[] = [3, 1, 2];
+    for (const x of a) { console.log(`${x}`); }
+    }
+    {
+    const a: f64[] = [1, 2, 3, 4, 5];
+    let sum: f64 = 0;
+    for (let i: usize = 0; i < a.length; i++) { sum += a[i]; }
+    console.log(`${sum}`);
+    }
+    {
+    const parts: string[] = ["a", "b"];
+    let s: string = "";
+    for (const part of parts) { s = s + part; }
+    console.log(s);
+    }
+}

@@ -1,3 +1,0 @@
-import { run_regex_all_all } from "./tests/regex_all_all/main.cp3";
-
-run_regex_all_all();

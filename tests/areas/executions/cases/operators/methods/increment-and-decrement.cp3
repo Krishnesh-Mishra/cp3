@@ -1,0 +1,72 @@
+import console from "std/console";
+
+class Counter { n: f64 = 1; }
+
+export function checkIncrementAndDecrement(): undefined {
+
+    {
+    let i = 5;
+    let a = i--;
+    let b = --i;
+    console.log(`${a} ${b} ${i}`);
+    }
+    {
+    let i = 5;
+    console.log(i++);
+    console.log(i);
+    }
+    {
+    let i = 5;
+    console.log(++i);
+    }
+    {
+    let i = 5;
+    console.log(i--);
+    console.log(i);
+    }
+    {
+    let i = 5;
+    console.log(--i);
+    }
+    {
+    const a = [1, 2, 3];
+    console.log(a[0]++);
+    console.log(a[0]);
+    }
+    {
+    const a = [1, 2, 3];
+    console.log(++a[1]);
+    console.log(a[1]);
+    }
+    {
+    const c = new Counter();
+    console.log(c.n++);
+    console.log(c.n);
+    }
+    {
+    const o = { a: 1 };
+    console.log(o.a++);
+    console.log(o.a);
+    }
+    {
+    const u = new Int8Array([1, 2, 3]);
+    console.log(u[0]++);
+    console.log(u[0]);
+    }
+    {
+    let x: f64 = 5;
+    x++;
+    console.log(`${x}`);
+    }
+    {
+    let x: f64 = 5;
+    console.log(`${x++}`);
+    console.log(`${x}`);
+    }
+    {
+    let y: f64 = 9;
+    console.log(`${--y}`);
+    console.log(`${y--}`);
+    console.log(`${y}`);
+    }
+}

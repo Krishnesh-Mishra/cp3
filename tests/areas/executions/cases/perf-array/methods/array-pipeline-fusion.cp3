@@ -1,0 +1,33 @@
+import console from "std/console";
+
+export function checkArrayPipelineFusion(): undefined {
+
+    {
+    const a: f64[] = [1, 2, 3, 4];
+    console.log(a.map((x) => x * 2).join(","));
+    }
+
+    {
+    const a: f64[] = [1, 2, 3, 4, 5, 6];
+    console.log(a.filter((x) => x % 2 == 0).join(","));
+    }
+
+    {
+    const a: f64[] = [1, 2, 3, 4];
+    console.log(a.map((x) => x * 2).filter((x) => x > 4).join(","));
+    }
+
+    {
+    const a: f64[] = [1, 2, 3, 4];
+    console.log(`${a.reduce((acc, x) => acc + x, 100)}`);
+    }
+    {
+    const a: f64[] = [1, 2, 3, 4];
+    console.log(`${a.map((x) => x * 2).length}`);
+    }
+    {
+    const a: f64[] = [1, 2, 3, 4, 5, 6];
+    const total = a.map((x) => x * 2).filter((x) => x > 6).reduce((acc, x) => acc + x, 0);
+    console.log(`${total}`);
+    }
+}

@@ -1,0 +1,57 @@
+{
+  "steps": [
+    {
+      "cwd": "pkg",
+      "args": [
+        "build",
+        "src/index.cp3"
+      ],
+      "expectExit": 0,
+      "stderrContains": [
+        "packed"
+      ]
+    },
+    {
+      "cwd": "app",
+      "args": [
+        "install",
+        "../pkg/.cp3/out/pak_stub.cp3pak"
+      ],
+      "expectExit": 0,
+      "stderrContains": [
+        "installed"
+      ]
+    },
+    {
+      "cwd": "app",
+      "args": [
+        "build",
+        "src/index.cp3"
+      ],
+      "expectExit": 0,
+      "stderrNotContains": [
+        "CP3601"
+      ],
+      "filesExist": [
+        ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
+        ".cp3/packages/embedded/pak_stub/0.1.0/src/index.cp3",
+        ".cp3/packages/embedded/pak_stub/0.1.0/src/widget.cp3"
+      ],
+      "filesAbsent": [
+        ".cp3/packages/embedded/pak_stub/0.1.0/package.json",
+        ".cp3/packages/embedded/pak_stub/0.1.0/index.cp3",
+        ".cp3/packages/embedded/pak_stub/0.1.0/pak"
+      ],
+      "fileContains": [
+        {
+          "path": ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
+          "contains": "\"formatVersion\": 4"
+        },
+        {
+          "path": ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
+          "contains": "\"main\": \"src/index.cp3\""
+        }
+      ]
+    }
+  ]
+}

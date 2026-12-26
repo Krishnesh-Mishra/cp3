@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "generics.generic-box-types\n5\nhi\n3\n5\nhi\n5\ngenerics.generic-constraints\n4\n7\nAda\n5\n6\n5\ngenerics.generic-functions\n9\n1\n9\n3\n5\n5\n1\na2\ngenerics.generic-identity-and-inference\n5\nhi\ntrue\nhi\n1 s\n1\nKrishnesh\ntrue\n2 Hello\ngenerics.generic-interfaces\n1\n1\n1\ns\ns\nBox(box)\nBox(box)\ngenerics.generic-methods\n5\nhi\nx\n7\ntree\n42\ngenerics.generic-specialization-and-inheritance\n42\nhi\ntrue\n5\n5\n9\n42\nhi\n42 hi\n42\nhi\n10\n7\n5\n2,4,6\n7\n3 1\n5\na2\n1\n1\ns\n3 shape\n1 a true\ntrue\na\n42\nok\n42\n",
+  "exitCode": 0
+}

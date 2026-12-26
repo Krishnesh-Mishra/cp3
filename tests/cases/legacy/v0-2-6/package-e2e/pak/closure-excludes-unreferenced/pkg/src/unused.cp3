@@ -1,3 +1,0 @@
-export function strayBallast(): number {
-    return 99;
-}

@@ -1277,7 +1277,7 @@ R rangeMapFilterReduce(std::int64_t start, std::int64_t end, M map, P pred,
 // `a.reduce(fn)` with no initial value (JS): the accumulator starts as the
 // first element and an empty array is an error (JS throws; cp3 panics like the
 // other runtime preconditions). The docs leave the no-initial form open
-// (control-flow/_ambiguous/reduce_no_initial), so this follows JS.
+// (tests/areas/executions/SPEC-RESOLUTIONS.md, reduce_no_initial), so this follows JS.
 template <class E, class F>
 E arrayReduceNoInit(const Array<E>& a, F fn) {
     if (a->empty()) typedArrayPanic("reduce of empty array with no initial value");

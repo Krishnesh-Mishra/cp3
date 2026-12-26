@@ -6,7 +6,8 @@
 //
 // -----------------------------------------------------------------------------
 // CODEGEN CONTRACT (docs/standard-library/04 section crypto; the pinned cases
-// under tests/cases/stdlib/crypto_* pin the behavior)
+// under tests/areas/executions/cases/stdlib/crypto and
+// tests/areas/errors/cases/stdlib/crypto pin the behavior)
 // -----------------------------------------------------------------------------
 //   crypto.randomUUID()            -> ::cp3::runtime::crypto::randomUuid()
 //   crypto.randomBytes(n)          -> ::cp3::runtime::crypto::randomBytes(n)

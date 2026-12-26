@@ -1,8 +1,8 @@
 # CLI test fixtures are byte-exact inputs. Git must not rewrite their line
 # endings on checkout; the formatter tests depend on LF and CRLF being
 # distinguishable.
-tests/cases/cli-harness/fixtures/** -text
-tests/cases/cli-harness/expected/** -text
+tests/areas/cli/cases/commands/fixtures/** -text
+tests/areas/cli/cases/commands/expected/** -text
 dist/packaging/linux/*.sh text eol=lf
 
 # Industry benchmark shell launchers also run from Windows checkouts in WSL.

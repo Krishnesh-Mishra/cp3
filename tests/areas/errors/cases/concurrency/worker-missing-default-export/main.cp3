@@ -1,0 +1,2 @@
+const w = new Worker("./missing-default-export-worker.cp3");
+w.terminate();

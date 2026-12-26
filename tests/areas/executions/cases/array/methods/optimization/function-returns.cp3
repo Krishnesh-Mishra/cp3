@@ -1,0 +1,30 @@
+import console from "std/console";
+
+function make(): f64[] { return [7, 8, 9]; }
+function greet(name: string): string { return "hi " + name; }
+function point(): { x: f64; y: f64 } { return { x: 3, y: 4 }; }
+function square(n: f64): f64 { const r = n * n; return r; }
+function range(): f64[] {
+  const out: f64[] = [];
+  for (let i: f64 = 1; i <= 3; i++) { out.push(i); }
+  return out;
+}
+
+export function checkFunctionReturns(): undefined {
+    {
+    console.log(make().join(","));
+    }
+    {
+    console.log(greet("cp3"));
+    }
+    {
+    const p = point();
+    console.log(`${p.x + p.y}`);
+    }
+    {
+    console.log(`${square(9)}`);
+    }
+    {
+    console.log(range().join(","));
+    }
+}

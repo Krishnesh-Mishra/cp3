@@ -1,5 +1,0 @@
-{
-  "mode": "run",
-  "stdout": "1\n7\n7\n7\nf\nt\n1\n3\n4\nundefined\n1\n2\na\nb\n5\nbool\nnull\nf64\ni32\nstring\nundefined\nf64\nstring\ntrue\nundefined\n1000000\n1-2\n",
-  "exitCode": 0
-}

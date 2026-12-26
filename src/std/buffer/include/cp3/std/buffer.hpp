@@ -24,8 +24,7 @@
 // `Buffer` type itself is `::cp3::runtime::buffer::Buffer` (codegen classify).
 //
 // -----------------------------------------------------------------------------
-// SEMANTICS (pinned by tests/cases/stdlib/buffer_* and
-// tests/cases/v0-3-2/data/buffer-parity)
+// SEMANTICS (pinned by tests/areas/executions/cases/data/methods/buffer/*)
 // -----------------------------------------------------------------------------
 //   * A Buffer is a MUTABLE Node-style byte sequence: `slice`/`subarray`
 //     share the same backing storage as the receiver, so a write through one

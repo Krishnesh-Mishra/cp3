@@ -1,0 +1,93 @@
+import console from "std/console";
+
+export async function checkReadyRace(): Promise<undefined> {
+    const number = Promise.race([Promise.resolve(1), Promise.resolve(2)]).then((value) => console.log(`${value}`));
+    const word = Promise.race([Promise.resolve("a"), Promise.resolve("b")]).then((value) => console.log(value));
+    await number;
+    await word;
+}
+
+async function ten(): Promise<f64> { return 10; }
+async function twenty(): Promise<f64> { return 20; }
+
+export async function checkAllContinuations(): Promise<undefined> {
+    const pair = Promise.all([Promise.resolve(1), Promise.resolve(2)]).then((values) => console.log(values.join(",")));
+    const reordered = Promise.all([Promise.resolve(3), Promise.resolve(1), Promise.resolve(2)]).then((values) => console.log(values.join(",")));
+    const mixed = Promise.all([1, Promise.resolve(2), 3]).then((values) => console.log(values.join(",")));
+    const summed = Promise.all([ten(), twenty()]).then((values) => console.log(`${values[0] + values[1]}`));
+    const joined = Promise.all([Promise.resolve(1), Promise.resolve(2), Promise.resolve(3)]).then((values) => console.log(values.join("-")));
+    await pair;
+    await reordered;
+    await mixed;
+    await summed;
+    await joined;
+}
+
+async function one(): Promise<f64> { return 1; }
+async function two(): Promise<f64> { return 2; }
+async function delayedValue(n: f64, t: f64): Promise<f64> { await sleep(t); return n; }
+async function succeedingValue(): Promise<f64> { return 1; }
+async function failingValue(): Promise<f64> { throw new Error("err"); }
+async function valueForFinally(): Promise<f64> { return 1; }
+
+export async function checkPromiseAllOrderAndRejection(): Promise<undefined> {
+    const pair = await Promise.all([one(), two()]);
+    console.log(`${pair[0] + pair[1]}`);
+    const lengthPair = await Promise.all([one(), two()]);
+    console.log(`${lengthPair.length}`);
+    const triple = await Promise.all([1, 2, 3]);
+    console.log(`${triple.length}`);
+    console.log(`${triple[0] + triple[2]}`);
+    const firstArray = Promise.resolve([1, 2]);
+    const secondArray = Promise.resolve([3, 4]);
+    const nested = await Promise.all([firstArray, secondArray]);
+    console.log(`${nested.length}`);
+    console.log(`${nested[0][0] + nested[1][1]}`);
+    const promiseArray = [one(), two()];
+    const fromArray = await Promise.all(promiseArray);
+    console.log(`${fromArray.length}`);
+    console.log(`${fromArray[0] + fromArray[1]}`);
+    const delayed = await Promise.all([delayedValue(1, 30), delayedValue(2, 5), delayedValue(3, 15)]);
+    console.log(delayed.join(","));
+    try { await Promise.all([succeedingValue(), failingValue()]); console.log("no"); } catch (e) { console.log("rejected"); }
+    await valueForFinally().finally(() => { console.log("finally"); });
+}
+
+async function fulfilledOne(): Promise<f64> { return 1; }
+async function rejectedForAllSettledPair(): Promise<f64> { throw new Error("x"); }
+async function rejectedForAny(): Promise<f64> { throw new Error("nope"); }
+async function alwaysRejects(): Promise<f64> { throw new Error("never"); }
+async function logCalleeAfterResume(): Promise<undefined> {
+    await Promise.resolve(1);
+    console.log("callee");
+}
+
+export async function checkCombinatorSettlement(): Promise<undefined> {
+    const settled = await Promise.allSettled([fulfilledOne(), rejectedForAllSettledPair()]);
+    console.log(`${settled.length}`);
+    const single = await Promise.allSettled([rejectedForAllSettledPair()]);
+    console.log("settled");
+    const winner = await Promise.any([Promise.resolve(1), Promise.resolve(2)]);
+    console.log(`${winner}`);
+    const fallbackWinner = await Promise.any([rejectedForAny(), Promise.resolve(42)]);
+    console.log(`${fallbackWinner}`);
+    try {
+        await Promise.any([alwaysRejects()]);
+        console.log("unreachable");
+    } catch (e) {
+        console.log(e.name);
+    }
+    try {
+        await Promise.any([
+            Promise.reject(new Error("nope")),
+            Promise.reject(new Error("also nope")),
+        ]);
+        console.log("unreachable");
+    } catch (e) {
+        console.log(e.name);
+        console.log(e.message);
+    }
+    const pending = logCalleeAfterResume();
+    console.log("caller");
+    await pending;
+}

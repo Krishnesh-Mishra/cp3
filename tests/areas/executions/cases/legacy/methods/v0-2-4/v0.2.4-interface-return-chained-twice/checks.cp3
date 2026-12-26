@@ -1,0 +1,7 @@
+import console from "std/console";
+import { inc } from "./dep4.cp3";
+
+export function checkV024InterfaceReturnChainedTwice(): undefined {
+console.log(inc(7).id);
+    return undefined;
+}

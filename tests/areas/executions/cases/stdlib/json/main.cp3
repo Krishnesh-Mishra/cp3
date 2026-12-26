@@ -1,0 +1,14 @@
+import console from "std/console";
+import { checkDirectI64Array } from "./methods/direct-i64-array.cp3";
+import { checkFileAndTypedValues } from "./methods/file-and-typed-values.cp3";
+import { checkStreamPrefix } from "./methods/stream-prefix.cp3";
+import { checkStreamingAndSerialization } from "./methods/streaming-and-serialization.cp3";
+
+console.log("json.direct-i64-array");
+checkDirectI64Array();
+console.log("json.file-and-typed-values");
+await checkFileAndTypedValues();
+console.log("json.stream-prefix");
+checkStreamPrefix();
+console.log("json.streaming-and-serialization");
+checkStreamingAndSerialization();

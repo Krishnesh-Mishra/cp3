@@ -1,0 +1,64 @@
+import console from "std/console";
+
+function skippedAndOperand(): bool { console.log("called"); return true; }
+
+function evaluatedAndOperand(): bool { console.log("called"); return true; }
+
+function evaluatedOrOperand(): bool { console.log("called"); return true; }
+
+function skippedOrOperand(): bool { console.log("called"); return true; }
+
+export function checkLogicalOperators(): undefined {
+
+    {
+    console.log(5 && 6);
+    }
+
+    {
+    console.log(`[${"" && "y"}]`);
+    }
+    {
+    console.log(5 || 6);
+    }
+    {
+    console.log(0 || "x");
+    }
+    {
+    console.log(false && skippedAndOperand());
+    }
+    {
+    console.log(true && evaluatedAndOperand());
+    }
+    {
+    console.log(false || evaluatedOrOperand());
+    }
+    {
+    console.log(true || skippedOrOperand());
+    }
+    {
+    console.log(!true);
+    }
+    {
+    console.log(!0);
+    }
+    {
+    console.log(!null);
+    }
+    {
+    console.log(!!"");
+    }
+    {
+    let x: f64 = 0;
+    let y: f64 | null = x || null;
+    console.log(y === null);
+    }
+    {
+    console.log(`${!true}`);
+    console.log(`${!false}`);
+    console.log(`${!(1 < 2)}`);
+    }
+    {
+    const ok: bool = true;
+    if (!ok) { console.log("no"); } else { console.log("yes"); }
+    }
+}

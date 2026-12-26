@@ -1,0 +1,8 @@
+import console from "std/console";
+import { checkTreeLifetimesAndWeakReferences } from "./methods/tree-lifetimes-and-weak-references.cp3";
+import { checkValueCopiesAndWeakReferences } from "./methods/value-copies-and-weak-references.cp3";
+
+console.log("memory-weak.tree-lifetimes-and-weak-references");
+checkTreeLifetimesAndWeakReferences();
+console.log("memory-weak.value-copies-and-weak-references");
+checkValueCopiesAndWeakReferences();

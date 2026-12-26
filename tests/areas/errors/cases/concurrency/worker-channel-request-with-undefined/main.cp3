@@ -1,0 +1,3 @@
+const w = new Worker("./send-only-worker.cp3");
+let r = await w.request(1);
+w.terminate();

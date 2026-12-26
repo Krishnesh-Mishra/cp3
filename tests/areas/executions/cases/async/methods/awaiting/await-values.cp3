@@ -1,0 +1,50 @@
+import console from "std/console";
+
+async function seven(): Promise<f64> { return 7; }
+async function tupleWithObject(): Promise<[f64, { x: f64 }]> { return [2, { x: 5 }]; }
+async function ten(): Promise<f64> { return 10; }
+async function incrementAfterAwait(): Promise<f64> {
+    const value = await ten();
+    return value + 1;
+}
+async function returnUndefined(): Promise<undefined> { return; }
+async function five(): Promise<f64> { return 5; }
+
+export async function checkAsyncReturnValues(): Promise<undefined> {
+    const expressionBody = async (): Promise<f64> => 1;
+    console.log(`${await expressionBody()}`);
+    const blockBody = async (): Promise<f64> => {
+        const value = await seven();
+        return value + 1;
+    };
+    console.log(`${await blockBody()}`);
+    const result = await tupleWithObject();
+    console.log(`${result[0] + result[1].x}`);
+    console.log(`${await incrementAfterAwait()}`);
+    await returnUndefined();
+    console.log("done");
+    await five().then((value) => { console.log(`inlined=${value}`); });
+}
+
+async function arrayValues(): Promise<f64[]> { return [1, 2, 3]; }
+async function three(): Promise<f64> { return 3; }
+async function readyOne(): Promise<f64> { return 1; }
+async function logAndReturnOne(): Promise<f64> { console.log("one"); return 1; }
+async function logAndReturnTwo(): Promise<f64> { console.log("two"); return 2; }
+async function logRan(): Promise<undefined> { console.log("ran"); return undefined; }
+
+export async function checkAwaitAndCombineValues(): Promise<undefined> {
+    const mixed = await Promise.all([Promise.resolve(4), 8, Promise.resolve(15)]);
+    console.log(`${mixed[0] + mixed[1] + mixed[2]}`);
+    const array = await arrayValues();
+    console.log(`${array[2]}`);
+    const promises = await Promise.all([three(), three()]);
+    console.log(`${promises[0] + promises[1]}`);
+    const firstReady = await readyOne();
+    const secondReady = await readyOne();
+    console.log(`${firstReady}${secondReady}`);
+    const firstLogged = await logAndReturnOne();
+    const secondLogged = await logAndReturnTwo();
+    console.log(`${firstLogged + secondLogged}`);
+    await logRan().then(() => console.log("done"));
+}

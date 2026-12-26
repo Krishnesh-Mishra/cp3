@@ -1,0 +1,27 @@
+import console from "std/console";
+
+async function hiMessage(): Promise<string> { return "hi"; }
+async function fortyTwo(): Promise<f64> { return 42; }
+
+class Point { x: f64 = 1; }
+async function makePoint(): Point { return new Point(); }
+async function rejectInTry(): Promise<f64> { throw new Error("x"); }
+async function rejectEarly(): Promise<f64> { throw new Error("boom"); }
+
+export async function checkAsyncObjectsAndRejections(): Promise<undefined> {
+    console.log(await hiMessage());
+    const value = await fortyTwo();
+    console.log(`${value}`);
+    const five = await 5;
+    console.log(`${five}`);
+    const point = await makePoint();
+    console.log(`${point.x}`);
+    for (let i = 0; i < 3; i++) {
+        await sleep(0);
+        console.log(`${i}`);
+    }
+    await sleep(1); console.log("a");
+    await sleep(1); console.log("b");
+    try { await rejectInTry(); } catch (e) { console.log("caught"); } finally { console.log("finally"); }
+    await rejectEarly().catch((e) => { console.log("caught"); });
+}

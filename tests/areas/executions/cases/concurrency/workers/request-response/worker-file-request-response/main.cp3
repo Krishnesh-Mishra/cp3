@@ -1,0 +1,6 @@
+import console from "std/console";
+
+const w = new Worker("./sum-worker.cp3");
+const result = await w.request({ a: 42 });
+console.log(`${result}`);
+w.terminate();

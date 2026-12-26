@@ -64,8 +64,8 @@ Properties: `protocol`, `secure`, `hostname`, `subdomains`, `baseUrl`,
    `&kNetworkwebserverRequestNativePackage` (next to the `std/network` row).
    Include dir for generated code comes from that row
    (`src/std/network/webserver/request/include`).
-7. **Tests** — add `tests/cases/stdlib/webserver_request_*` cases mirroring the
-   `map_*`/`date_*` style; not written here (code-only, no build/test run).
+7. **Tests** — add `tests/areas/executions/cases/network/*` cases mirroring the
+   `data/methods/collections/*`/`stdlib/date` style; not written here (code-only, no build/test run).
 
 ## Limitations
 

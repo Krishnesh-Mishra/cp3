@@ -1,0 +1,7 @@
+import { checkBindingsAndReferences } from "./methods/bindings-and-references";
+import { checkDeclarationsAndAliasing } from "./methods/declarations-and-aliasing";
+import { checkValueCopiesAndHoisting } from "./methods/value-copies-and-hoisting";
+
+checkBindingsAndReferences();
+checkDeclarationsAndAliasing();
+checkValueCopiesAndHoisting();

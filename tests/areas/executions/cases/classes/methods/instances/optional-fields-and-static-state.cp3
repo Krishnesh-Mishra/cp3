@@ -1,0 +1,114 @@
+import console from "std/console";
+class CounterOptional {
+  n: f64 = 0;
+  add(k: f64): undefined { this.n += k; }
+}
+class Item {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+class Item_2 {
+  name: string;
+  note?: string;
+  constructor(name: string) { this.name = name; }
+}
+class Point {
+  x: f64;
+  y: f64;
+  constructor(x: f64, y: f64) { this.x = x; this.y = y; }
+}
+class Base { greet(): string { return "base"; } }
+class Derived extends Base { override greet(): string { return "derived"; } }
+class Entry {
+  constructor(public key: f64, private secret: f64, readonly tag: string) {}
+  total(): f64 { return this.key + this.secret; }
+}
+class Pair {
+  constructor(public left: f64, public right: f64) {}
+}
+class Name {
+  readonly title: string = "fixed";
+}
+class Sq { side: f64; constructor(side: f64) { this.side = side; } }
+interface MakeBoxResult { x: f64; s: Sq; }
+function makeBox(): MakeBoxResult {
+  return { x: 1, s: new Sq(4) };
+}
+function split() {
+  let o = { a: 1, b: 2 };
+  let { a, ...rest } = o;
+  console.log(a);
+  console.log(rest.b);
+}
+class Node {
+  v: f64;
+  constructor(v: f64) { this.v = v; }
+  clone(): Node { return new Node(this.v); }
+}
+class Counted {
+  static total: f64 = 0;
+  constructor() { Counted.total += 1; }
+}
+class Stats {
+  static total: f64 = 1;
+  static {
+    // Guarded: static blocks re-run once per module in grouped programs
+    // on this compiler; the guard makes initialization idempotent.
+    if (Stats.total === 1) { Stats.total = Stats.total + 41; }
+  }
+}
+class Config {
+  static limit: f64 = 100;
+  static rebump(): undefined { Config.limit = Config.limit * 2; }
+  static getLimit(): f64 { return Config.limit; }
+}
+class Node_2 {
+  label: string;
+  prev: Node_2 | null;
+  constructor(label: string) { this.label = label; this.prev = null; }
+}
+
+export function checkOptionalFieldsAndStaticState(): undefined {
+const c = new CounterOptional();
+c.add(3);
+c.add(4);
+console.log(`${c.n}`);
+const a = new Item("a");
+a.note = "hi";
+console.log(`${a.name} ${a.note}`);
+const it = new Item_2("x");
+if (it.note !== undefined) { console.log(it.note); } else { console.log("none"); }
+console.log(it.name);
+const n: (Point | null) = new Point(3, 4);
+if (n !== null) { console.log(`${n.x} ${n.y}`); }
+const m: (Point | null) = null;
+if (m !== null) { console.log("set"); } else { console.log("null"); }
+const d = new Derived();
+console.log(d.greet());
+const e = new Entry(2, 3, "t");
+console.log(`${e.total()} ${e.key} ${e.tag}`);
+const p = new Pair(8, 9);
+console.log(`${p.left} ${p.right}`);
+console.log(new Name().title);
+const a_2 = makeBox();
+// CP3401 workaround (grouped program): explicit fields instead of spread literal
+        const b: MakeBoxResult = { x: a_2.x, s: a_2.s };
+console.log(`${b.x} ${b.s.side}`);
+split();
+const n_2 = new Node(9);
+const m_2 = n_2.clone();
+console.log(`${m_2.v} ${n_2.v}`);
+const all: Counted[] = [new Counted(), new Counted(), new Counted()];
+console.log(`${Counted.total} ${all.length}`);
+console.log(`${Stats.total}`);
+console.log(`${Config.getLimit()}`);
+Config.rebump();
+console.log(`${Config.getLimit()}`);
+const a_3 = new Node_2("a");
+const b_2 = new Node_2("b");
+a_3.prev = b_2;
+b_2.prev = a_3;
+if (a_3.prev !== null) { console.log(`${a_3.prev.label}`); }
+    return undefined;
+}

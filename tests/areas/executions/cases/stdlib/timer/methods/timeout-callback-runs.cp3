@@ -1,0 +1,7 @@
+import console from "std/console";
+
+export async function checkTimeoutCallbackRuns(): Promise<undefined> {
+setTimeout(() => console.log("later"), 10);
+await sleep(20);
+    return undefined;
+}

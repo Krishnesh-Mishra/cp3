@@ -1,0 +1,22 @@
+import console from "std/console";
+import { Map } from "std/collections";
+
+export function checkSignedZeroKeys(): undefined {
+    {
+        const counts = new Map<f64, f64>();
+        counts.set(-0, 1);
+        const value = counts.get(0) ?? 0;
+        counts.set(0, value + 10);
+        console.log(`${counts.size}`);
+        console.log(`${counts.get(-0)}`);
+    }
+    {
+        const labels = new Map<f64, string>();
+        labels.set(-0, "neg");
+        labels.set(0, "pos");
+        console.log(`${labels.size}`);
+        console.log(`${labels.get(-0)}`);
+        console.log(`${labels.get(0)}`);
+        console.log(`${labels.keys().length}`);
+    }
+}

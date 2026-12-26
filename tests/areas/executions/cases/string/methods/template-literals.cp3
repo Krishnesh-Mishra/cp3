@@ -1,0 +1,22 @@
+import console from "std/console";
+
+export function checkTemplateLiterals(): undefined {
+    console.log('single quoted');
+    let name = "Bob";
+    console.log(`hi ${name}`);
+    console.log(`l1
+l2`);
+    console.log(`a${`b${1}`}`);
+    console.log(`cost $5`);
+    console.log(`${1}-${2}`);
+    console.log(`x\${1}`);
+    console.log(`a\`b`);
+    console.log(``);
+    console.log(`${""}`);
+    console.log(`b=${true}`);
+    let value = 2;
+    console.log(`sum=${value + 3}`);
+    console.log(`n=${42}`);
+    console.log(`v=${null}`);
+    console.log(`u=${undefined}`);
+}

@@ -1,0 +1,75 @@
+import console from "std/console";
+
+function concatenateLiterals(): string { const s = "x" + "y"; return s; }
+class Tag { label: string; constructor(label: string) { this.label = label; } }
+
+export function checkLoopsAndStringFolding(): undefined {
+    {
+    const a = [10, 20, 30];
+    console.log(`${a.indexOf(20)}`);
+    }
+    {
+    const a = [10, 20, 30];
+    console.log(`${a.indexOf(99)}`);
+    }
+    {
+    const a: f64[] = [0, 0, 0, 0];
+    a.fill(7);
+    console.log(a.join(","));
+    }
+    {
+    let total = 0;
+    for (let i = 0; i < 100; i++) { total += i; }
+    console.log(`${total}`);
+    }
+    {
+    const a = [1, 2, 3, 4];
+    let total: f64 = 0;
+    for (const x of a) { total += x; }
+    console.log(`${total}`);
+    }
+    {
+    const s = "abc" + "d";
+    console.log(s);
+    }
+    {
+    console.log(concatenateLiterals());
+    }
+    {
+    const k = "id";
+    const t = "id";
+    console.log(`${k === t}`);
+    }
+    {
+    const t = new Tag("hi");
+    console.log(t.label);
+    }
+    {
+    const a = "ab";
+    const b = "cd";
+    console.log(`${a}${b}`);
+    }
+    {
+    const s = "hello";
+    console.log(s.substring(1, 4));
+    }
+    {
+    const s = "abcdef";
+    console.log(s.substring(0, 3));
+    }
+    {
+    const s = "cp3";
+    console.log(`${s.length}`);
+    }
+    {
+    const s = "world";
+    console.log(s.charAt(0));
+    console.log(s.charAt(4));
+    }
+    {
+    const a = "foo";
+    const b = "bar";
+    console.log(a + b);
+    console.log(a === b);
+    }
+}

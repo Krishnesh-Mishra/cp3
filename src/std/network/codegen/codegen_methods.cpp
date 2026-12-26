@@ -994,7 +994,7 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                 at.kind == TypeKind::F64 ||
                 info(arg).shape == Shape::Number;
             if (numberPayload) {
-                // Pinned cp3 semantics (tests/network B12): status + empty.
+                // Pinned cp3 semantics (tests/areas/network/cases/http/http-round-trip.cp3 B12): status + empty.
                 return recv + ".send(" + expr(arg) + ")";
             }
             if (at.kind == TypeKind::Boolean ||

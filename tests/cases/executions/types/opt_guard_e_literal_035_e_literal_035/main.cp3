@@ -1,3 +1,0 @@
-import console from "std/console";
-let x: u8 = 200;
-console.log(`${x}`);

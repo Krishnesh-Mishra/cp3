@@ -49,7 +49,7 @@
 // Because both constructs are keyed by the compiler on the exact local
 // names `Worker` and `parallel`, the names must be imported unaliased.
 // Aliased imports are a NO-GO (pinned by the std_concurrency_aliased_*
-// cases under tests/cases/executions/concurrency/): they do not silently
+// cases under tests/areas/executions/cases/concurrency/): they do not silently
 // misbehave, they are rejected at the frontend - `new W(...)` for
 // `Worker as W` is CP3401 "only a class or a typed-array family
 // constructor can be constructed with 'new' (got 'unknown')", and

@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "42\n255\n31\nSyntaxError\n7\n-12\n5\n7\nSyntaxError\n123\n3.14\nSyntaxError\n0.5\n-2.5\n1000\nSyntaxError\n",
+  "exitCode": 0
+}

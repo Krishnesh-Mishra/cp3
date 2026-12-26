@@ -102,6 +102,29 @@ std::string Generator::emitEquality(const BinaryExpr& b, const CppInfo& L,
     const bool lNullish = (L.shape == Shape::Null || L.shape == Shape::Undefined);
     const bool rNullish = (R.shape == Shape::Null || R.shape == Shape::Undefined);
 
+    // A narrowed receiver can leave the member's semantic type ambient.
+    // emitMemberRead still produces an optional when the receiver may be absent.
+    // Its short-circuit value is undefined, even for a null receiver.
+    const auto chainedMember = [this](const Expr& operand) {
+        if (operand.kind != NodeKind::MemberExpr) return false;
+        const auto& member = static_cast<const MemberExpr&>(operand);
+        if (!member.optional || !member.object) return false;
+        const auto receiver = info(*member.object);
+        const Type* type = sema_.typeOf(member.object->nodeId);
+        return receiver.shape == Shape::Optional || receiver.shape == Shape::Maybe ||
+               (type && (type->isNullable() || type->isUnion() || type->isNullish()));
+    };
+    if (rNullish && L.shape != Shape::Optional && L.shape != Shape::Maybe &&
+        chainedMember(*b.left)) {
+        return (R.shape == Shape::Undefined) == isEqual
+                   ? "(! " + lhs + ".has_value())" : "(" + lhs + ".has_value())";
+    }
+    if (lNullish && R.shape != Shape::Optional && R.shape != Shape::Maybe &&
+        chainedMember(*b.right)) {
+        return (L.shape == Shape::Undefined) == isEqual
+                   ? "(! " + rhs + ".has_value())" : "(" + rhs + ".has_value())";
+    }
+
     // Two bare nullish literals (null/null, null/undefined, undefined/undefined):
     // the JS rule coerces null == undefined to true; cp3 matches only the
     // same flavor (spec 04 / v0.2.2).

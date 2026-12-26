@@ -1,0 +1,7 @@
+import console from "std/console";
+import dep from "./dep2.cp3";
+
+export function checkV024DefaultExportConstantsAccessible(): undefined {
+console.log(dep.count);
+    return undefined;
+}

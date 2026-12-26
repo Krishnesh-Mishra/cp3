@@ -1,0 +1,8 @@
+import console from "std/console";
+import { makeFoo } from "./dep.cp3";
+const foo = makeFoo();
+
+export function checkV024InterfaceReturnThenParameter(): undefined {
+console.log(foo.id + 100);
+    return undefined;
+}

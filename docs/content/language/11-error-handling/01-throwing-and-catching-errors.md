@@ -180,7 +180,7 @@ try {
 2. Catch only where you will *recover, translate, or clean up*. A catch that swallows and continues usually converts a loud bug into quiet corruption.
 3. Preserve the original `Error` (message, cause, stack) when adding context; rethrow rather than replacing, unless translation is the point.
 4. Use `finally` for symmetric cleanup across success, failure, and `return` paths — without returning from it.
-5. Test the failure branch you documented: thrower, propagator, nearest handler, rethrow, and `finally`-on-return are all pinned in `tests/cases/errors` — mirror them in your own tests.
+5. Test the failure branch you documented: thrower, propagator, nearest handler, rethrow, and `finally`-on-return are all pinned in `tests/areas/errors/cases/errors` — mirror them in your own tests.
 
 ## Common pitfalls
 

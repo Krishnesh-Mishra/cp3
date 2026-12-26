@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "env.environment-values\n3000\nthrew\nbad\nno\nbad\n",
+  "exitCode": 0
+}

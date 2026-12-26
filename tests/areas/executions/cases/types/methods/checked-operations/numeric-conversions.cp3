@@ -1,0 +1,84 @@
+import console from "std/console";
+
+export function checkNumericConversions(): undefined {
+    console.log("i16-negative-literal");
+    {
+        let x: i16 = -300;
+        console.log(`${x}`);
+    }
+    console.log("u8-positive-literal");
+    {
+        let x: u8 = 200;
+        console.log(`${x}`);
+    }
+    console.log("negative-i8-to-string");
+    {
+        let i8v: i8 = -100;
+        console.log(i8v.toString());
+    }
+    console.log("i64-to-string");
+    {
+        let i64v: i64 = 12345;
+        console.log(i64v.toString());
+    }
+    console.log("u8-to-string");
+    {
+        let u8v: u8 = 200;
+        console.log(u8v.toString());
+    }
+    console.log("cast-i32-through-i64-to-f64");
+    {
+        let small: i32 = 42;
+        let wide: i64 = small as i64;
+        let back: f64 = wide as f64;
+        console.log(`${small} ${wide} ${back}`);
+    }
+    console.log("cast-i32-to-u16");
+    {
+        let big: i32 = 500;
+        let x: u16 = big as u16;
+        console.log(`${x}`);
+    }
+    console.log("parse-i32-as-i32");
+    {
+        let n: i32 = 1000;
+        let x: i32 = parseTo<i32>(n);
+        console.log(`${x}`);
+    }
+    console.log("parse-i64-as-u64");
+    {
+        let n: i64 = 123;
+        let x: u64 = parseTo<u64>(n);
+        console.log(`${x}`);
+    }
+    console.log("cast-fraction-to-i32-rejected");
+    {
+        let f: f64 = 1.5;
+        try {
+            let x: i32 = f as i32;
+            console.log("frac:no");
+        } catch (e) {
+            console.log("frac:" + e.message);
+        }
+    }
+    console.log("cast-i32-to-u16-overflow");
+    {
+        let big: i32 = 70000;
+        try {
+            let x: u16 = big as u16;
+            console.log("as:no");
+        } catch (e) {
+            console.log("as:" + e.message);
+        }
+    }
+    console.log("parse-i32-as-u16-overflow");
+    {
+        let big: i32 = 70000;
+        try {
+            let x: u16 = parseTo<u16>(big);
+            console.log("parseTo:no");
+        } catch (e) {
+            console.log("parseTo:" + e.message);
+        }
+    }
+}

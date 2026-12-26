@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "fs.file-stream-computed-event\ncaught\nfs.file-stream-function-listener\nENOENT: no such file, open '__cp3_fs_missing__.txt'\nfs.filesystem-integer-widths\n5\nstream\nfs.filesystem-operations\nab\nasync-hello\nyes\nno\ntrue\ntrue\ntrue\nbad\nyes\nhello\n",
+  "exitCode": 0
+}

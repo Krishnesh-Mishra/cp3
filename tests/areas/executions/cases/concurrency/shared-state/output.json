@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "shared-state.atomics-integer-operations\n8 2 1\n2147483647\n2147483647 -2147483648\n2147483648\n-2147483648 2147483647\n3 3\n8 11 9\n8\nshared-state.atomics-worker-counter\n2000\n",
+  "exitCode": 0
+}

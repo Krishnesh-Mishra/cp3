@@ -1,0 +1,108 @@
+import console from "std/console";
+
+import { Map } from "std/collections";
+
+let s = 0;
+
+let s_2 = 0;
+
+let i = 0;
+
+let n = 0;
+
+let n_2 = 0;
+
+let s_3: f64 = 0;
+
+let out = "";
+
+let a = [1, 2, 3];
+
+const a_2 = [10, 20, 30];
+
+const m = new Map<string, f64>();
+
+let a_3 = [10, 20, 30];
+
+export function checkForLoops(): undefined {
+
+    for (let i = 0; i < 5; i++) {
+      s = s + i;
+    }
+
+    console.log(s);
+
+    for (let i = 3; i > 0; i--) { console.log(i); }
+
+    for (let i = 0; i < 10; i++) {
+      if (i === 3) { break; }
+      console.log(i);
+    }
+
+    for (let i = 0; i < 5; i++) {
+      if (i % 2 === 0) { continue; }
+      s_2 = s_2 + i;
+    }
+
+    console.log(s_2);
+
+    for (; i < 2;) { i = i + 1; }
+
+    console.log(i);
+
+    for (;;) { n = n + 1; if (n === 3) { break; } }
+
+    console.log(n);
+
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        n_2++;
+      }
+    }
+
+    console.log(n_2);
+
+    for (const x of [1, 2, 3]) {
+      s_3 = s_3 + x;
+    }
+
+    console.log(s_3);
+
+    for (const c of ["a", "b", "c"]) {
+      out = out + c;
+    }
+
+    console.log(out);
+
+    for (const x of [1, 2, 3, 4]) {
+      if (x === 3) { break; }
+      console.log(x);
+    }
+
+    for (const x of [1, 2, 3, 4]) {
+      if (x === 2) { continue; }
+      console.log(x);
+    }
+
+    console.log(a.reduce((s, x) => s + x));
+
+    for (const k in a_2) {
+      console.log(k);
+    }
+
+    m.set("b", 2);
+
+    m.set("a", 1);
+
+    for (const k in m) {
+      console.log(k);
+    }
+
+    for (let k in a_3) {
+      console.log(k);
+    }
+
+    {
+    let a_4 = new Array<f64>(5);
+    }
+}

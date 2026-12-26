@@ -1,0 +1,28 @@
+import { checkArithmetic } from "./methods/arithmetic.cp3";
+import { checkBitwiseOperators } from "./methods/bitwise.cp3";
+import { checkComparisons } from "./methods/comparisons.cp3";
+import { checkMembership } from "./methods/membership.cp3";
+import { checkLogicalOperators } from "./methods/logical.cp3";
+import { checkValueFormattingAndWeakAccess } from "./methods/value-formatting-and-weak-access.cp3";
+import { checkNullishCoalescing } from "./methods/nullish-coalescing.cp3";
+import { checkOptionalChaining } from "./methods/optional-chaining.cp3";
+import { checkPrecedence } from "./methods/precedence.cp3";
+import { checkConditionalExpressions } from "./methods/conditional-expressions.cp3";
+import { checkTypeInspection } from "./methods/type-inspection.cp3";
+import { checkIncrementAndDecrement } from "./methods/increment-and-decrement.cp3";
+import { checkAssignmentExpressions } from "./methods/assignment-expressions.cp3";
+
+checkArithmetic();
+checkBitwiseOperators();
+checkComparisons();
+checkMembership();
+checkLogicalOperators();
+checkValueFormattingAndWeakAccess();
+checkNullishCoalescing();
+checkOptionalChaining();
+checkPrecedence();
+checkConditionalExpressions();
+checkTypeInspection();
+checkIncrementAndDecrement();
+
+checkAssignmentExpressions();

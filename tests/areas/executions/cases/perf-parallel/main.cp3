@@ -1,0 +1,11 @@
+import { checkParallelFor } from "./methods/parallel-for";
+import { checkOptimizedReductions } from "./methods/optimized-reductions";
+import { checkParallelRuntime } from "./methods/parallel-runtime";
+import { checkReductionBasics } from "./methods/reduction-basics";
+import { checkReductionScheduling } from "./methods/reduction-scheduling";
+
+checkParallelFor();
+checkOptimizedReductions();
+checkParallelRuntime();
+checkReductionBasics();
+checkReductionScheduling();

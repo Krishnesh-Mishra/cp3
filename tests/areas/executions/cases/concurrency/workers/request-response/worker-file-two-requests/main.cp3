@@ -1,0 +1,6 @@
+import console from "std/console";
+
+const w = new Worker("./double-worker.cp3");
+console.log(`${await w.request(2)}`);
+console.log(`${await w.request(20)}`);
+w.terminate();

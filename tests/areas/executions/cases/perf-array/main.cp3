@@ -1,0 +1,32 @@
+import console from "std/console";
+import { checkAtIndexing } from "./methods/at-indexing";
+import { checkIndexBounds } from "./methods/index-bounds";
+import { checkOptimizationCandidates } from "./methods/optimization-candidates";
+import { checkEmptyArrayPipelines } from "./methods/empty-array-pipelines";
+import { checkArrayFlattening } from "./methods/array-flattening";
+import { checkForOfIteration } from "./methods/for-of-iteration";
+import { checkArrayPipelineFusion } from "./methods/array-pipeline-fusion";
+import { checkLargeArrays } from "./methods/large-arrays";
+import { checkArrayMoveSemantics } from "./methods/array-move-semantics";
+import { checkEvaluationOrder } from "./methods/evaluation-order";
+import { checkCapacityReservation } from "./methods/capacity-reservation";
+import { checkReturnedArrays } from "./methods/returned-arrays";
+import { checkVectorizedArrayOperations } from "./methods/vectorized-array-operations";
+import { checkAliasAndFanout } from "./methods/alias-and-fanout.cp3";
+
+checkAtIndexing();
+checkIndexBounds();
+checkOptimizationCandidates();
+checkEmptyArrayPipelines();
+checkArrayFlattening();
+checkForOfIteration();
+checkArrayPipelineFusion();
+checkLargeArrays();
+checkArrayMoveSemantics();
+checkEvaluationOrder();
+checkCapacityReservation();
+checkReturnedArrays();
+checkVectorizedArrayOperations();
+
+console.log("perf-array.alias-and-fanout");
+await checkAliasAndFanout();

@@ -1,0 +1,27 @@
+import console from "std/console";
+import { checkAliasedMapUpdates } from "./methods/aliased-map-updates.cp3";
+import { checkGeneratedIdentifierCollisions } from "./methods/generated-identifier-collisions.cp3";
+import { checkLiteralShapesAndCollectionOrder } from "./methods/literal-shapes-and-collection-order.cp3";
+import { checkMapUpdateValueExpressions } from "./methods/map-update-value-expressions.cp3";
+import { checkFallbackOnMissingKey } from "./methods/map-updates-fallback-on-missing-key.cp3";
+import { checkFusedUpdates } from "./methods/map-updates-fused-updates.cp3";
+import { checkSignedZeroKeys } from "./methods/map-updates-signed-zero-keys.cp3";
+import { checkUpdatesThatCannotFuse } from "./methods/updates-that-cannot-fuse.cp3";
+
+console.log("perf-map.aliased-map-updates");
+checkAliasedMapUpdates();
+console.log("perf-map.generated-identifier-collisions");
+checkGeneratedIdentifierCollisions();
+console.log("perf-map.literal-shapes-and-collection-order");
+checkLiteralShapesAndCollectionOrder();
+console.log("perf-map.map-update-value-expressions");
+checkMapUpdateValueExpressions();
+console.log("perf-map.map-updates");
+console.log("map.fallback");
+checkFallbackOnMissingKey();
+console.log("map.fused-updates");
+checkFusedUpdates();
+console.log("map.signed-zero");
+checkSignedZeroKeys();
+console.log("perf-map.updates-that-cannot-fuse");
+checkUpdatesThatCannotFuse();

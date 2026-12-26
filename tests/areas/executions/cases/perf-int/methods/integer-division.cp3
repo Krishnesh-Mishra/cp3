@@ -1,0 +1,176 @@
+import console from "std/console";
+
+// Compound assignment: x /= 2 is checked, then the fact is dropped.
+// Oracle: 24 % 8 == 0, 24 / 2 = 12.
+function f(x: f64): f64 {
+  if (x % 8 === 0) {
+    x /= 2;
+    return x;
+  }
+  return 0;
+}
+
+// The fact is scoped to the then-branch; the else-branch must keep the
+// checked division. Oracle: 6 is not a multiple of 4, 6 / 4 = 1.5.
+function quarter(x: f64): f64 {
+  if (x % 4 === 0) {
+    return 1;
+  } else {
+    return x / 4;
+  }
+}
+
+// WS1.4: the guarded division `x % 4 === 0` licenses an exact `x / 2` in the
+// then-branch. Oracle: 12 / 2 = 6; 10 is not a multiple of 4, so 0.
+function half(x: f64): f64 {
+  if (x % 4 === 0) {
+    return x / 2;
+  }
+  return 0;
+}
+
+// The divisibility fact comes from the enclosing guard, but the loop re-runs
+// the emitted division after the counter value changed. The fact must not be
+// established across a loop.
+// Oracle: 4 / 4 = 1, 1 / 4 = 0.25, return 0.25.
+function divideRepeatedlyAfterGuard(x: f64): f64 {
+  if (x % 4 === 0) {
+    let i = 0;
+    while (i < 2) {
+      x = x / 4;
+      i = i + 1;
+    }
+    return x;
+  }
+  return x;
+}
+
+// The divisibility guard on a power-of-two modulus lowers the division to an
+// arithmetic shift. A negative value must shift the same way it divides:
+// -12 % 2 is -0 in JS and 0 in int64, and both compare equal to 0, so the
+// branch runs and the quotient is -6.
+// Oracle: 12 / 2 = 6, -12 / 2 = -6, 7 is odd so the fallback returns 0.
+function halveEvenNumber(x: f64): f64 {
+  if (x % 2 === 0) {
+    return x / 2;
+  }
+  return 0;
+}
+
+// Nested facts: (b, 3) only holds in the inner then-branch, (a, 4) in the
+// outer one. Oracle: f(8, 9) = 9 / 3 = 3; f(8, 4) skips the inner branch and
+// returns 8 / 2 = 4.
+function divideWithNestedGuards(a: f64, b: f64): f64 {
+  if (a % 4 === 0) {
+    if (b % 3 === 0) {
+      return b / 3;
+    }
+    return a / 2;
+  }
+  return 0;
+}
+
+// No fact on the return path: 10 / 4 = 2.5, a non-integral quotient that the
+// checked int64 divide must hand back to the double body.
+function divideOutsideGuard(x: f64): f64 {
+  if (x % 4 === 0) {
+    return 7;
+  }
+  return x / 4;
+}
+
+// A nested if with its own fact must not disturb the outer fact.
+// Oracle: 12 % 4 == 0, b = 3 is odd so the inner branch is skipped, and
+// 12 / 2 = 6.
+function divideUsingOuterGuard(a: f64, b: f64): f64 {
+  if (a % 4 === 0) {
+    if (b % 2 === 0) {
+      return 1;
+    }
+    return a / 2;
+  }
+  return 0;
+}
+
+// A declaration inside the then-branch binds a new x. The outer fact is about
+// the parameter, not the shadow, so the division must be checked.
+// Oracle: the inner x is 6 and 6 / 4 = 1.5.
+function divideShadowedValue(x: f64): f64 {
+  if (x % 4 === 0) {
+    let x: f64 = 6;
+    return x / 4;
+  }
+  return 0;
+}
+
+// The divisibility fact is guarded by a strict `=== 0` test on the exact
+// modulo form. A nonzero remainder takes the fallback path.
+// Oracle: 10 % 5 == 0 and 10 / 5 = 2; 9 % 5 != 0 so the second call is 0.
+function fifth(x: f64): f64 {
+  if (x % 5 === 0) {
+    return x / 5;
+  }
+  return 0;
+}
+
+// A write to x invalidates the fact: 12 + 2 = 14, and 14 / 4 = 3.5 is not an
+// integer quotient, so the checked path must fall back to the double body.
+function divideAfterMutation(x: f64): f64 {
+  if (x % 4 === 0) {
+    x = x + 2;
+    return x / 4;
+  }
+  return 0;
+}
+
+export function checkIntegerDivision(): undefined {
+
+    {
+    console.log(f(24));
+    }
+
+    {
+    console.log(quarter(6));
+    }
+
+    {
+    console.log(half(12));
+    console.log(half(10));
+    }
+
+    {
+    console.log(divideRepeatedlyAfterGuard(4));
+    }
+
+    {
+    console.log(halveEvenNumber(12));
+    console.log(halveEvenNumber(-12));
+    console.log(halveEvenNumber(7));
+    }
+
+    {
+    console.log(divideWithNestedGuards(8, 9));
+    console.log(divideWithNestedGuards(8, 4));
+    }
+
+    {
+    console.log(divideOutsideGuard(10));
+    }
+
+    {
+    console.log(divideUsingOuterGuard(12, 3));
+    }
+
+    {
+    console.log(divideShadowedValue(8));
+    }
+
+    {
+    console.log(fifth(10));
+    console.log(fifth(9));
+    }
+
+    {
+    console.log(divideAfterMutation(12));
+    }
+}

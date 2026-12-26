@@ -1,0 +1,8 @@
+import console from "std/console";
+import { checkProcessOperations } from "./methods/process-operations.cp3";
+import { checkProcessExitSuccess } from "./methods/process-exit-success.cp3";
+
+console.log("process.process-operations");
+await checkProcessOperations();
+console.log("process.process-exit-success");
+checkProcessExitSuccess();

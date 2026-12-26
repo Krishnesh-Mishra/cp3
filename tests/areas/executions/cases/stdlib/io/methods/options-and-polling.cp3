@@ -1,0 +1,354 @@
+import io from "std/io";
+import console from "std/console";
+
+export async function checkOptionsAndPolling(): Promise<undefined> {
+
+// std_io_object_poll_all_all — object-form io.pollUntilDone
+{
+  let calls: i32 = 0;
+  await io.pollUntilDone({
+    socket: (): f64 => -1,
+    poll: (): f64 => {
+      calls += 1;
+      return 200;
+    },
+    status: { done: 200 }
+  });
+  console.log(`done1:${calls}`);
+}
+{
+  await io.pollUntilDone({
+    socket: (): f64 => -1,
+    poll: (): f64 => 200,
+    status: { done: (code: f64): bool => code >= 200 }
+  });
+  console.log("done2");
+}
+{
+  await io.pollUntilDone({
+    socket: (): f64 => -1,
+    poll: (): f64 => 201,
+    status: { done: [200, 201] }
+  });
+  console.log("done3");
+}
+{
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => -1,
+      poll: (): f64 => -5,
+      status: { failed: (code: f64): bool => code < 0 }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+}
+{
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => -1,
+      poll: (): f64 => 77
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+}
+{
+  let calls: i32 = 0;
+  let events: string[] = [];
+  try {
+    await io.pollUntilDone({
+      socket: (): f64 => -1,
+      poll: (): f64 => {
+        calls += 1;
+        if (calls === 1) return 1;
+        return 0;
+      },
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onPoll: (code: f64): undefined => {
+        events.push(`poll:${code}`);
+        return undefined;
+      },
+      onReading: (): undefined => {
+        events.push("reading");
+        return undefined;
+      },
+      onError: (message: string): undefined => {
+        events.push(`error:${message}`);
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+
+// std_io_wait_until_all_all — object-form io.waitUntil
+{
+  let calls: i32 = 0;
+  await io.waitUntil({
+    check: (): bool => {
+      calls += 1;
+      return calls >= 3;
+    },
+    interval: 1
+  });
+  console.log(`calls:${calls}`);
+}
+{
+  let calls: i32 = 0;
+  const start: i64 = Date.now().getTime();
+  await io.waitUntil({
+    check: (): bool => {
+      calls += 1;
+      return calls >= 3;
+    },
+    interval: { initial: 20, maximum: 25, multiplier: 2 }
+  });
+  const elapsed: i64 = Date.now().getTime() - start;
+  console.log(`slow:${calls},${elapsed >= 40}`);
+}
+{
+  let events: string[] = [];
+  try {
+    await io.waitUntil({
+      check: (): bool => false,
+      interval: 5,
+      timeout: 50,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onTimeout: (): undefined => {
+        events.push("timeout");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+{
+  const controller = new AbortController();
+  let events: string[] = [];
+  setTimeout((): undefined => {
+    controller.abort("halt");
+    return undefined;
+  }, 20);
+  try {
+    await io.waitUntil({
+      check: (): bool => false,
+      interval: 5,
+      signal: controller.signal,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onAbort: (): undefined => {
+        events.push("abort");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+{
+  let events: string[] = [];
+  try {
+    await io.waitUntil({
+      check: (): bool => {
+        throw new Error("check boom");
+      },
+      interval: 1,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onError: (message: string): undefined => {
+        events.push(`error:${message}`);
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+
+// std_io_from_callback_all_all — object-form io.fromCallback
+{
+  const value: i32 = await io.fromCallback<i32>((resolve, reject) => {
+    setTimeout((): undefined => {
+      resolve(42);
+      return undefined;
+    }, 10);
+  });
+  console.log(value);
+}
+{
+  try {
+    await io.fromCallback<i32>((resolve, reject) => {
+      reject("nope");
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+}
+{
+  let events: string[] = [];
+  try {
+    await io.fromCallback<i32>((resolve, reject) => {
+      events.push("executor");
+    }, {
+      timeout: 50,
+      onStart: (): undefined => {
+        events.push("start");
+        return undefined;
+      },
+      onTimeout: (): undefined => {
+        events.push("timeout");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+{
+  const controller = new AbortController();
+  controller.abort("pre");
+  let started: bool = false;
+  let events: string[] = [];
+  try {
+    await io.fromCallback((resolve, reject) => {
+      started = true;
+      resolve(1);
+    }, {
+      signal: controller.signal,
+      onAbort: (): undefined => {
+        events.push("abort");
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(`started:${started}`);
+  console.log(events.join(","));
+}
+
+// std_io_run_blocking_all_all — object-form io.runBlocking
+{
+  const value: i32 = await io.runBlocking((): i32 => 42);
+  console.log(value);
+}
+{
+  let events: string[] = [];
+  try {
+    await io.runBlocking((): i32 => {
+      const x: i32 = 0;
+      if (x === 0) throw new Error("blocking boom");
+      return x;
+    }, {
+      onError: (message: string): undefined => {
+        events.push(`error:${message}`);
+        return undefined;
+      },
+      onFinally: (): undefined => {
+        events.push("finally");
+        return undefined;
+      }
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+  console.log(events.join(","));
+}
+{
+  const first = io.runBlocking((): i32 => 40 + 2, { workers: 2 });
+  const second = io.runBlocking((): i32 => 40 + 44, { workers: 2 });
+  const a: i32 = await first;
+  const b: i32 = await second;
+  console.log(a);
+  console.log(b);
+}
+{
+  const flag: bool = await io.runBlocking((): bool => true);
+  console.log(flag);
+}
+
+// std_io_signal_all_all — AbortSignal.timeout and AbortSignal.any with io.waitUntil
+{
+  try {
+    await io.waitUntil({
+      check: (): bool => false,
+      interval: 5,
+      signal: AbortSignal.timeout(30)
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+}
+{
+  const controller = new AbortController();
+  const combined = AbortSignal.any([AbortSignal.timeout(60000), controller.signal]);
+  setTimeout((): undefined => {
+    controller.abort("user");
+    return undefined;
+  }, 20);
+  try {
+    await io.waitUntil({
+      check: (): bool => false,
+      interval: 5,
+      signal: combined
+    });
+    console.log("bad");
+  } catch (err) {
+    console.log(err.message);
+  }
+}
+    return undefined;
+}

@@ -313,7 +313,7 @@ def gen_class_graph(rng: random.Random):
     fields = {}
     lines = ['import console from "std/console";']
     # Map fields need the collections import (see
-    # tests/cases/stdlib/02/map/class/map_class_value/main.cp3).
+    # tests/areas/executions/cases/data/main.cp3, map-keys-and-values block).
     # Fields are drawn below; the import is added afterwards if needed.
     for cls in names:
         nfields = rng.randint(1, 3)

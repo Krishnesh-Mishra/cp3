@@ -1,0 +1,7 @@
+import console from "std/console";
+import double from "./util.cp3";
+
+export function checkDefaultImportLocalModule(): undefined {
+console.log(`${double(21)}`);
+    return undefined;
+}

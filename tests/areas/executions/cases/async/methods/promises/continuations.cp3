@@ -1,0 +1,52 @@
+import console from "std/console";
+
+export async function checkChainedValues(): Promise<undefined> {
+    await Promise.resolve(1).then((value) => value + 1).then((value) => console.log(`${value}`));
+    await Promise.resolve("a").then((value) => value + "b").then((value) => console.log(value));
+}
+
+async function immediateNumber(): Promise<f64> { return 7; }
+async function immediateGreeting(): Promise<string> { return "hello"; }
+async function awaitedNumber(): Promise<f64> { return await Promise.resolve(1); }
+
+export async function checkAsyncResults(): Promise<undefined> {
+    const greet = async (): Promise<string> => { return "hi"; };
+    const greeting = greet().then((value) => console.log(value));
+    const number = immediateNumber().then((value) => console.log(`${value}`));
+    const message = immediateGreeting().then((value) => console.log(value));
+    const awaited = awaitedNumber().then((value) => console.log(`${value}`));
+    await greeting;
+    await number;
+    await message;
+    await awaited;
+}
+
+export async function checkUndefinedResult(): Promise<undefined> {
+    await Promise.resolve(5).then(() => { console.log("a"); }).then(() => console.log("b"));
+}
+
+async function logStartAndReturnOne(): Promise<f64> { console.log("f-start"); return 1; }
+
+export async function checkAsyncBodyBeforeContinuation(): Promise<undefined> {
+    const pending = logStartAndReturnOne().then(() => console.log("then"));
+    console.log("sync");
+    await pending;
+}
+
+export async function checkResolvedListenerOrder(): Promise<undefined> {
+    console.log("sync");
+    const first = Promise.resolve(1).then((value) => console.log(`${value}`));
+    const shared = Promise.resolve(9);
+    const firstListener = shared.then(() => console.log("t1"));
+    const secondListener = shared.then(() => console.log("t2"));
+    await first;
+    await firstListener;
+    await secondListener;
+}
+
+export async function checkResolvedMicrotaskOrder(): Promise<undefined> {
+    console.log("1");
+    const pending = Promise.resolve(2).then((value) => console.log(`${value}`));
+    console.log("3");
+    await pending;
+}

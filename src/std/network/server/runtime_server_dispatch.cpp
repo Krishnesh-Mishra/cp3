@@ -154,7 +154,9 @@ void runChain(const std::shared_ptr<PendingRequest>& pending) {
                 auto stepsShared = std::make_shared<std::vector<std::pair<ParamFn, std::string>>>(std::move(steps));
                 auto routeShared = std::make_shared<ServerImpl::Route>(route);
                 auto runStep = std::make_shared<std::function<void(std::size_t)>>();
-                *runStep = [pending, stepsShared, routeShared, runStep](std::size_t idx) {
+                // Only outstanding continuations own the dispatcher. Capturing it
+                // strongly here would retain the request body after every response.
+                *runStep = [pending, stepsShared, routeShared, weakStep = std::weak_ptr(runStep)](std::size_t idx) {
                     RequestContext& c = pending->context;
                     if (c.done || c.response.sent()) return;
                     if (idx >= stepsShared->size()) {
@@ -167,6 +169,7 @@ void runChain(const std::shared_ptr<PendingRequest>& pending) {
                         return;
                     }
                     auto advanced = std::make_shared<bool>(false);
+                    auto runStep = weakStep.lock();
                     Next next([runStep, idx, advanced] { *advanced = true; (*runStep)(idx + 1); });
                     Promise<void> promise = (*stepsShared)[idx].first(c.request, c.response, next, (*stepsShared)[idx].second);
                     if (!promise.settled()) {

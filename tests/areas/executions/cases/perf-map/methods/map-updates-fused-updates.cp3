@@ -1,0 +1,29 @@
+import console from "std/console";
+import { Map } from "std/collections";
+
+export function checkFusedUpdates(): undefined {
+    // Reinsert a deleted key at the end of the insertion order.
+    {
+        const counts = new Map<string, f64>();
+        counts.set("a", 1);
+        counts.set("b", 2);
+        counts.delete("a");
+        const value = counts.get("a") ?? 41;
+        counts.set("a", value + 1);
+        console.log(counts.keys().join(","));
+        console.log(counts.values().join(","));
+        console.log(`${counts.size}`);
+    }
+    {
+        const counts = new Map<f64, f64>();
+        let index: f64 = 0;
+        while (index < 3) {
+            const value = counts.get(index) ?? 0;
+            counts.set(index, value + 1);
+            index = index + 1;
+        }
+        console.log(counts.keys().join(","));
+        console.log(counts.values().join(","));
+        console.log(`${counts.size}`);
+    }
+}

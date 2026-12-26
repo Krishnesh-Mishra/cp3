@@ -1,0 +1,27 @@
+import console from "std/console";
+
+function make(): f64[] { return [7, 8, 9]; }
+
+function buildArrayWithPush(): f64[] {
+  const out: f64[] = [];
+  for (let i: f64 = 0; i < 4; i++) { out.push(i); }
+  return out;
+}
+
+function passthrough(data: f64[]): f64[] { return data; }
+
+export function checkReturnedArrays(): undefined {
+
+    {
+    console.log(make().join(","));
+    }
+
+    {
+    console.log(buildArrayWithPush().join(","));
+    }
+
+    {
+    const a: f64[] = [7, 8];
+    console.log(passthrough(a).join(","));
+    }
+}

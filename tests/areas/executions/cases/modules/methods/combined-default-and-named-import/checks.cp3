@@ -1,0 +1,7 @@
+import console from "std/console";
+import def, { named } from "./lib.cp3";
+
+export function checkCombinedDefaultAndNamedImport(): undefined {
+console.log(`${def()} ${named()}`);
+    return undefined;
+}

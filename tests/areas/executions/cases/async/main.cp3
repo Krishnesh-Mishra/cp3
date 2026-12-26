@@ -1,0 +1,74 @@
+import console from "std/console";
+import { checkAsyncReturnValues, checkAwaitAndCombineValues } from "./methods/awaiting/await-values.cp3";
+import { checkChainedValues, checkAsyncResults, checkUndefinedResult, checkAsyncBodyBeforeContinuation, checkResolvedListenerOrder, checkResolvedMicrotaskOrder } from "./methods/promises/continuations.cp3";
+import { checkCatchRecovery, checkRejectedPromises, checkFinallyFulfillment, checkFinallyRejection, checkTryCatchAndThen } from "./methods/promises/settlement.cp3";
+import { checkReadyRace, checkAllContinuations, checkPromiseAllOrderAndRejection, checkCombinatorSettlement } from "./methods/promises/combinators.cp3";
+import { checkPromiseResolution } from "./methods/promises/resolution.cp3";
+import { checkAsyncObjectsAndRejections } from "./methods/promises/objects-and-rejections.cp3";
+import { checkAbortControllerAndSignals } from "./methods/control/abort-controller-and-signals.cp3";
+import { checkAsyncArrowExpressions } from "./methods/awaiting/async-arrow-expressions.cp3";
+import { checkAwaitInSpreadArguments } from "./methods/awaiting/await-in-spread-arguments.cp3";
+import { checkAwaitOnFunctionsAndMethods } from "./methods/awaiting/await-on-functions-and-methods.cp3";
+import { checkPromiseRaceOrderAndRejection } from "./methods/timers/promise-race-order-and-rejection.cp3";
+import { checkShadowedPromiseContinuations } from "./methods/control/shadowed-promise-continuations.cp3";
+import { checkTimersAndShadowedSleep } from "./methods/timers/timers-and-shadowed-sleep.cp3";
+
+console.log("async.chained-values");
+await checkChainedValues();
+console.log("async.async-results");
+await checkAsyncResults();
+console.log("async.undefined-result");
+await checkUndefinedResult();
+console.log("async.catch-recovery");
+await checkCatchRecovery();
+console.log("async.rejected-promises");
+await checkRejectedPromises();
+console.log("async.finally-fulfillment");
+await checkFinallyFulfillment();
+console.log("async.finally-rejection");
+await checkFinallyRejection();
+console.log("async.ready-race");
+await checkReadyRace();
+console.log("async.all-continuations");
+await checkAllContinuations();
+console.log("async.return-values");
+await checkAsyncReturnValues();
+console.log("async.await-and-combine-values");
+await checkAwaitAndCombineValues();
+console.log("async.promise-resolution");
+await checkPromiseResolution();
+console.log("async.async-objects-and-rejections");
+await checkAsyncObjectsAndRejections();
+console.log("async.try-catch-and-then");
+await checkTryCatchAndThen();
+console.log("async.promise-all-order-and-rejection");
+await checkPromiseAllOrderAndRejection();
+console.log("async.combinator-settlement");
+await checkCombinatorSettlement();
+console.log("async.async-body-before-continuation");
+await checkAsyncBodyBeforeContinuation();
+console.log("async.resolved-listener-order");
+await checkResolvedListenerOrder();
+console.log("async.resolved-microtask-order");
+await checkResolvedMicrotaskOrder();
+
+console.log("async.abort-controller-and-signals");
+await checkAbortControllerAndSignals();
+
+console.log("async.async-arrow-expressions");
+await checkAsyncArrowExpressions();
+
+console.log("async.await-in-spread-arguments");
+await checkAwaitInSpreadArguments();
+
+console.log("async.await-on-functions-and-methods");
+await checkAwaitOnFunctionsAndMethods();
+
+console.log("async.promise-race-order-and-rejection");
+await checkPromiseRaceOrderAndRejection();
+
+console.log("async.shadowed-promise-continuations");
+await checkShadowedPromiseContinuations();
+
+console.log("async.timers-and-shadowed-sleep");
+await checkTimersAndShadowedSleep();

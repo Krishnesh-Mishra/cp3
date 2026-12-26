@@ -1,0 +1,13 @@
+import console from "std/console";
+import fs from "std/fs";
+export async function checkFileStreamFunctionListener(): Promise<undefined> {
+    const stream = fs.readFileStream("__cp3_fs_missing__.txt");
+    const { promise: finished, resolve: complete } = Promise.withResolvers<i32>();
+    function onError(message: string): undefined {
+        console.log(message);
+        complete(0 as i32);
+    }
+    stream.on("error", onError);
+    await finished;
+    return undefined;
+}

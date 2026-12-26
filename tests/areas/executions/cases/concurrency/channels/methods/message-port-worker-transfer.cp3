@@ -1,0 +1,17 @@
+import console from "std/console";
+import { MessageChannel, Worker } from "std/concurrency";
+
+export async function checkMessagePortWorkerTransfer(): Promise<undefined> {
+
+const channel = new MessageChannel<f64>();
+channel.port1.postMessage(7);
+const original = channel.port2;
+const worker = new Worker("./message-port-worker-transfer-worker.cp3");
+const reply = await worker.request(original.transfer());
+console.log(reply);
+console.log(original.postMessage(99));
+channel.port1.close();
+worker.terminate();
+await sleep(50);
+    return undefined;
+}

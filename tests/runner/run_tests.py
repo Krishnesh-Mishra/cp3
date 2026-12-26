@@ -2,15 +2,15 @@
 # =============================================================================
 # tests/runner/run_tests.py - the cp3c test harness.
 #
-# Discovers every tests/cases/**/<name>.expect.json, pairs it with the sibling
-# <name>.cp3, runs cp3c, and compares the result against the frozen schema
-# documented in tests/cases/README.md.
+# Discovers every case under the corpus area directories, pairs its expectation
+# with its CP3 entry point, runs cp3c, and compares the result against the schema
+# documented in tests/README.md.
 #
 # A supported program exits 0, a real compile error exits 1, and a usage error
 # exits 2. A case that exits any other way is a normal failure.
 #
 # Cases living under a `_ambiguous/` directory are *open-question markers*, not
-# assertions (see docs/rough/DECISIONS.md, "Harness policy for `_ambiguous/` cases"). They
+# assertions (see docs/.rough/DECISIONS.md, "Harness policy for `_ambiguous/` cases"). They
 # are discovered and reported in their own `ambiguous` bucket with the question
 # text pulled from `error.contains`, and are never counted as pass/fail and
 # never affect the exit code. Pass --strict-ambiguous to run them as ordinary
@@ -103,6 +103,15 @@ _AMBIGUOUS_PREFIX = re.compile(r"^\s*AMBIGUOUS\s*[:\-]\s*", re.IGNORECASE)
 DEFAULT_REGISTRY = "AMBIGUITIES.md"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+AREAS_DIR = REPO_ROOT / "tests" / "areas"
+CORPUS_AREAS = {
+    "executions": AREAS_DIR / "executions" / "cases",
+    "errors": AREAS_DIR / "errors" / "cases",
+}
+EXECUTION_CASES = CORPUS_AREAS["executions"]
+PACKAGE_SCENARIO_RUNNER = (
+    AREAS_DIR / "cli" / "cases" / "packages" / "scenarios" / "v0.2.5" / "runner.py"
+)
 
 # --- Diagnostic-line parsing -------------------------------------------------
 # Canonical diagnostic line shape the CLI is expected to emit:
@@ -362,6 +371,7 @@ class LiveProgress:
         self._failed = 0
         self._skipped = 0
         self._inflight = 0
+        self._queued = 0
         self._current = ""
         self._last_len = 0
 
@@ -385,6 +395,7 @@ class LiveProgress:
             self._failed = 0
             self._skipped = 0
             self._inflight = 0
+            self._queued = 0
             self._current = ""
             self._last_len = 0
             self._started = time.monotonic()
@@ -408,13 +419,14 @@ class LiveProgress:
             elif status == "skipped":
                 self._skipped += 1
 
-    def set_inflight(self, count: int, current: str = "") -> None:
-        """Publish how many cases are running (and, serially, which one)."""
+    def set_inflight(self, count: int, current: str = "", *, queued: int = 0) -> None:
+        """Publish the running cases and cases waiting for a worker."""
         if not self._enabled:
             return
         with self._lock:
             self._inflight = max(0, count)
             self._current = current
+            self._queued = queued
 
     def message(self, text: str) -> None:
         """Print a normal line without losing the live status."""
@@ -481,9 +493,16 @@ class LiveProgress:
             f"pass {self._passed} fail {self._failed} skip {self._skipped}",
             f"elapsed {_format_duration(elapsed)}",
         ]
+        if self._inflight:
+            activity = f"{self._inflight} running"
+            if self._queued:
+                activity += f", {self._queued} queued"
+            if self._current:
+                activity += f": {self._current}"
+            parts.append(activity)
         if done >= total:
             parts.append("left 0s")
-        elif done > 0 and elapsed > 0:
+        elif done > 0 and elapsed > 0 and (self._inflight > 1 or not self._queued):
             rate = done / elapsed
             remaining = (total - done) / rate
             parts.append(f"left ~{_format_duration(remaining)}")
@@ -491,10 +510,6 @@ class LiveProgress:
             parts.append(f"eta {eta}")
         else:
             parts.append("left --")
-        if self._inflight:
-            parts.append(f"{self._inflight} running")
-        if self._current:
-            parts.append(f"now {self._current}")
         return " | ".join(parts)
 
     def _render_locked(self) -> None:
@@ -509,7 +524,8 @@ class LiveProgress:
 
 
 def discover_cases(cases_dir: Path, filter_substr: Optional[str],
-                   progress: Optional[callable] = None,
+                   progress: Optional[callable] = None, *,
+                   category_prefix: str = "",
                    ) -> tuple[list[Case], list[str]]:
     """Returns (cases, discovery_warnings). Never raises.
 
@@ -527,26 +543,20 @@ def discover_cases(cases_dir: Path, filter_substr: Optional[str],
         if progress is not None:
             progress(msg)
 
-    # Two layouts are understood while the corpus migrates:
-    #   <case>/main.cp3 + <case>/output.json            (the fixed-name layout)
-    #   <name>.cp3 + <name>.expect.json                 (the flat layout)
+    # One layout: <case>/main.cp3 + <case>/output.json (fixed-name layout).
     _p("scanning for output.json files...")
     expect_paths = list(cases_dir.rglob("output.json"))
     _p(f"  {len(expect_paths)} found")
-    _p("scanning for *.expect.json files...")
-    expect_paths2 = list(cases_dir.rglob("*.expect.json"))
-    _p(f"  {len(expect_paths2)} found")
     discovered: list[tuple[Path, str, Path]] = []
     for expect_path in expect_paths:
         discovered.append((expect_path, expect_path.parent.name,
                            expect_path.parent / "main.cp3"))
-    for expect_path in expect_paths2:
-        stem = expect_path.name[: -len(".expect.json")]
-        discovered.append((expect_path, stem, expect_path.parent / (stem + ".cp3")))
     discovered.sort(key=lambda item: item[0].as_posix())
 
     for expect_path, stem, cp3_path in discovered:
         rel = expect_path.relative_to(cases_dir)
+        if category_prefix:
+            rel = Path(category_prefix) / rel
         rel_str = str(rel).replace("\\", "/")
         if filter_substr:
             # Comma-separated list: a case matches when ANY substring hits.
@@ -554,7 +564,10 @@ def discover_cases(cases_dir: Path, filter_substr: Optional[str],
             if needles and not any(n in rel_str for n in needles):
                 continue
 
-        category = str(rel.parent).replace("\\", "/")
+        category_path = rel.parent
+        if category_prefix and expect_path.name == "output.json":
+            category_path = category_path.parent
+        category = category_path.as_posix()
         if category == ".":
             category = ""
 
@@ -634,7 +647,7 @@ def _resolve_compiler(path_arg: Optional[str]) -> Optional[Path]:
     With no --cp3c, the platform's canonical build tree is searched, and if
     nothing is found there the compiler is configured and built on the spot.
     """
-    print("  locating cp3c...", flush=True)
+    print("  locating cp3c...", file=sys.stderr, flush=True)
     if path_arg:
         candidate = Path(path_arg)
         if candidate.is_file():
@@ -651,7 +664,7 @@ def _resolve_compiler(path_arg: Optional[str]) -> Optional[Path]:
         return None
     found = _find_compiler()
     if found is not None:
-        print(f"  found {found}", flush=True)
+        print(f"  found {found}", file=sys.stderr, flush=True)
         return found
     return _try_build_compiler()
 
@@ -794,7 +807,7 @@ def evaluate(case: Case, compiler: Path, timeout: float,
 
     expected_error = case.spec.get("error")
     expected_stdout = _normalize_newlines(str(case.spec.get("stdout", "")))
-    expected_exit = case.spec.get("exitCode", 0)
+    expected_exit = case.spec.get("exitCode", 1 if expected_error is not None else 0)
 
     # --- error cases ----------------------------------------------------------
     if expected_error is not None:
@@ -834,6 +847,11 @@ def evaluate(case: Case, compiler: Path, timeout: float,
             "failed",
             f"stdout mismatch: expected {expected_stdout!r}, got {stdout!r}",
         )
+    if "stderr" in case.spec:
+        expected_stderr = _normalize_newlines(str(case.spec["stderr"]))
+        if stderr != expected_stderr:
+            return Outcome(case, "failed",
+                           f"stderr mismatch: expected {expected_stderr!r}, got {stderr!r}")
 
     return Outcome(case, "passed")
 
@@ -860,7 +878,7 @@ def project_root_of(case: Case) -> Path:
 
 
 def run_package_tests(extra_args: str) -> int:
-    """Run tests/cases/legacy/v0.2.5/package-test/runner.py, stream its output.
+    """Run the CLI package scenarios and stream their output.
 
     The packaging corpus drives a *scenario* per case (build a package, pack
     it, install it, consume it from another project), which the language
@@ -868,7 +886,7 @@ def run_package_tests(extra_args: str) -> int:
     own suite and runs after the corpus pass; --no-package-tests skips it.
     Returns the suite's exit code (0 for a clean run, 1 for a failure).
     """
-    script = REPO_ROOT / "tests" / "cases" / "legacy" / "v0.2.5" / "package-test" / "runner.py"
+    script = PACKAGE_SCENARIO_RUNNER
     argv = [sys.executable, str(script)] + shlex.split(extra_args)
     print()
     print("== packaging ==")
@@ -896,20 +914,22 @@ def run_package_tests(extra_args: str) -> int:
     return exit_code
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: Optional[list[str]] = None, *, area: Optional[str] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="cp3c test harness (discovers tests/cases/**/*.expect.json)."
+        description="Discover and run CP3 fixtures with JSON expectations."
     )
     parser.add_argument("--cp3c", default=None, help="path to the cp3c executable")
     parser.add_argument(
         "--cases",
-        default=str(REPO_ROOT / "tests" / "cases"),
-        help="root directory containing case folders (default: tests/cases)",
+        default=None,
+        help="override the default root directory containing case folders",
     )
     parser.add_argument("--filter", dest="filter_substr", default=None,
                         help="only run cases whose relative path contains SUBSTR "
                              "(comma-separated list matches any of the substrings)")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    parser.add_argument("--list-cases", action="store_true",
+                        help="list discovered cases without running the compiler")
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="print every case, not just failures")
     parser.add_argument("--strict-ambiguous", dest="strict_ambiguous", action="store_true",
@@ -918,10 +938,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--write-registry", dest="write_registry", nargs="?", const="",
                         default=None, metavar="PATH",
                         help="write the `_ambiguous/` marker registry and exit "
-                             "(default: tests/cases/AMBIGUITIES.md)")
+                             "(default: AMBIGUITIES.md in the selected area)")
     parser.add_argument("--timeout", type=float, default=300.0,
                         help="per-case timeout in seconds (default: 300)")
-    default_jobs = max(1, os.cpu_count() or 1)
+    default_jobs = min(4, max(1, os.cpu_count() or 1))
     parser.add_argument("--jobs", type=int, default=default_jobs, metavar="N",
                         help="run up to N cases concurrently during the corpus "
                              "pass (default: %(default)s, one per logical CPU; "
@@ -939,28 +959,52 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--no-progress", dest="progress", action="store_false",
                         help="disable the live progress display")
     parser.add_argument("--no-package-tests", dest="no_package_tests", action="store_true",
-                        help="skip the packaging suite pass (tests/cases/legacy/v0.2.5/package-test); "
+                        help="skip the CLI packaging scenario pass; "
                              "it runs by default after the corpus pass")
     parser.add_argument("--package-test-args", dest="package_test_args", default="",
                         metavar="ARGS",
-                        help="extra arguments forwarded to tests/cases/legacy/v0.2.5/package-test/runner.py "
+                        help="extra arguments forwarded to the CLI package scenario runner "
                              "when the packaging pass runs (e.g. --filter pak)")
     args = parser.parse_args(argv)
 
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
 
-    cases_dir = Path(args.cases)
-    if not args.json:
+    if args.cases is None and area is None:
+        roots = [(path, name) for name, path in CORPUS_AREAS.items()]
+        cases_dir = AREAS_DIR
+    else:
+        cases_dir = Path(args.cases).resolve() if args.cases is not None else CORPUS_AREAS[area]
+        prefix = next((name for name, path in CORPUS_AREAS.items() if path == cases_dir), "")
+        roots = [(cases_dir, prefix)]
+    if area:
+        args.no_package_tests = True
+    if not args.json and not args.list_cases:
         print(f"scanning {cases_dir}...", flush=True)
     def _scan_progress(msg: str) -> None:
-        if not args.json:
+        if not args.json and not args.list_cases:
             print(msg, flush=True)
     try:
-        cases, warnings = discover_cases(cases_dir, args.filter_substr, _scan_progress)
+        cases, warnings = [], []
+        for root, prefix in roots:
+            found, notices = discover_cases(
+                root, args.filter_substr, _scan_progress, category_prefix=prefix,
+            )
+            cases.extend(found)
+            warnings.extend(notices)
+        cases.sort(key=lambda case: case.display)
     except KeyboardInterrupt:
         print("\ninterrupted during test discovery", file=sys.stderr)
         return 130
+    if args.list_cases:
+        for warning in warnings:
+            print(f"warning: {warning}", file=sys.stderr)
+        if args.json:
+            print(json.dumps([case.display for case in cases], indent=2))
+        else:
+            for case in cases:
+                print(case.display)
+        return 0
     if not args.json:
         amb = sum(1 for c in cases if c.ambiguous)
         if args.strict_ambiguous:
@@ -988,6 +1032,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         if compiler_missing:
             preflight_ok, preflight_detail = False, "cp3c executable not found"
         else:
+            # Each compiler process can spawn its own C++ compilation pool.
+            # Bound nested parallelism unless the caller already configured it.
+            if args.jobs > 1:
+                threads_per_job = max(1, (os.cpu_count() or 1) // args.jobs)
+                os.environ.setdefault("CP3C_BUILD_PARALLEL", str(min(2, threads_per_job)))
             preflight_ok, preflight_detail = preflight(compiler, args.timeout)
     except KeyboardInterrupt:
         print("\ninterrupted during preflight", file=sys.stderr)
@@ -1006,9 +1055,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         progress: Optional[LiveProgress] = None,
     ) -> list[Outcome]:
         sink: list[Outcome] = []
-        for case in selected:
+        for index, case in enumerate(selected):
             if progress is not None:
-                progress.set_inflight(1, case.display)
+                progress.set_inflight(1, case.display, queued=len(selected) - index - 1)
             if compiler_missing:
                 outcome = Outcome(case, "skipped", missing_reason)
             else:
@@ -1078,11 +1127,16 @@ def main(argv: Optional[list[str]] = None) -> int:
                 future = pool.submit(evaluate, selected[index], compiler, timeout, cancelled)
                 inflight[future] = index
 
+        def report_active() -> None:
+            if progress is None:
+                return
+            current = selected[next(iter(inflight.values()))].display if len(inflight) == 1 else ""
+            progress.set_inflight(len(inflight), current, queued=len(pending))
+
         with ThreadPoolExecutor(max_workers=min(thread_count, count)) as pool:
             try:
                 start_more(pool)
-                if progress is not None:
-                    progress.set_inflight(len(inflight))
+                report_active()
                 while inflight:
                     done, _ = wait(list(inflight), return_when=FIRST_COMPLETED)
                     for future in done:
@@ -1096,8 +1150,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         if progress is not None:
                             progress.advance(outcome.status)
                     start_more(pool)
-                    if progress is not None:
-                        progress.set_inflight(len(inflight))
+                    report_active()
             except KeyboardInterrupt:
                 cancelled.set()
                 for future in inflight:
@@ -1114,18 +1167,27 @@ def main(argv: Optional[list[str]] = None) -> int:
         return run_as_ordinary_parallel(selected, progress)
 
     def retry_transient_failures(outcomes: list[Outcome]) -> list[Outcome]:
-        # Rerun every failing case, in three tiers of decreasing parallelism,
+        # Rerun transient failures in three tiers of decreasing parallelism,
         # wiping the case's .cp3 first each time:
         #   1. the same --jobs the corpus pass used;
-        #   2. ceil(--jobs / 4) — covers cold-cache build timeouts under load;
+        #   2. a quarter of --jobs — covers cold-cache build timeouts under load;
         #   3. pure serial — covers anything that only fails under any load.
         # A case that ships stale intermediates (an object built by an older
         # compiler, a dangling link stamp, an outdated cached exe) used to
         # fail with a stdout mismatch or a link error indistinguishable from
         # a pressure failure; wiping first makes those recover. A case that
         # still fails in all three tiers is deterministic.
-        def wipe(case):
-            shutil.rmtree(case.cp3_path.parent / ".cp3", ignore_errors=True)
+        def wipe_build_outputs(project: Path) -> None:
+            project = project.resolve()
+            if not project.is_relative_to(AREAS_DIR.resolve()):
+                return
+            state = project / ".cp3"
+            if state.resolve() != state:
+                return
+            for name in ("build", "cache", "out"):
+                output = state / name
+                if output.resolve() == output:
+                    shutil.rmtree(output, ignore_errors=True)
         # A case only gets retried when its failure could come from build,
         # link or run load (stale intermediates, a mid-cleanup exe, an
         # oversubscribed link flap) - i.e. a run-mode case that did NOT fail
@@ -1136,9 +1198,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         # cold rebuild (PCH + runtime mirror), which is what made the corpus
         # take hours with a handful of deterministically failing fixtures.
         def retryable(o: Outcome) -> bool:
-            return o.case.spec.get("mode", "check") == "run" and (
-                "compilation failed" not in str(o.detail).lower()
-            )
+            if o.case.spec.get("mode", "check") != "run":
+                return False
+            detail = str(o.detail).lower()
+            return "compilation failed" not in detail and "error:" not in detail
 
         transient_indices = [
             i for i, o in enumerate(outcomes)
@@ -1147,20 +1210,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         if not transient_indices:
             return outcomes
 
-        tiers = [
-            (f"{args.jobs} parallel", args.jobs),
-            (f"{max(1, args.jobs // 4)} parallel", max(1, args.jobs // 4)),
-            ("serial", 1),
-        ]
-        for tier_label, tier_jobs in tiers:
+        tiers = list(dict.fromkeys((args.jobs, max(1, args.jobs // 4), 1)))
+        for tier_jobs in tiers:
             failing_indices = [
                 i for i in transient_indices
                 if outcomes[i].status == "failed"
             ]
             if not failing_indices:
                 break
-            for i in failing_indices:
-                wipe(outcomes[i].case)
+            tier_label = "serial" if tier_jobs == 1 else f"{tier_jobs} parallel"
+            for project in {project_root_of(outcomes[i].case) for i in failing_indices}:
+                wipe_build_outputs(project)
             if not args.json:
                 progress.message(
                     f"  retry  : {len(failing_indices)} transient failure(s) rerun with {tier_label}"

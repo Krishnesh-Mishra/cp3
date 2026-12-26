@@ -1,0 +1,31 @@
+import console from "std/console";
+// An enum is a value type too: the accumulator is copied per element.
+enum Color {
+  Red,
+  Green
+}
+
+export function checkParallelReduce(): undefined {
+    let smallSum = parallel.reduce(1..10, 0, (sum, i) => sum + (i as f64));
+    console.log(`${smallSum}`);
+    let largeSum = parallel.reduce(1..101, 0, (sum, i) => sum + (i as f64));
+    console.log(`${largeSum}`);
+    let difference = parallel.reduce(0..5, 0, (acc, i) => acc - (i as f64));
+    console.log(`${difference}`);
+    let product = parallel.reduce(1..5, 1, (acc, i) => acc * (i as f64));
+    console.log(`${product}`);
+    let maximum = parallel.reduce(0..5, 0, (rangeMaximum, i) => (i as f64) > rangeMaximum ? (i as f64) : rangeMaximum);
+    console.log(`${maximum}`);
+    let rangeMaximum = parallel.reduce(3..8, 0, (acc, i) => (i as f64) > acc ? (i as f64) : acc);
+    console.log(`${rangeMaximum}`);
+    let offsetSum = parallel.reduce(1..3, 0, (s, i) => s + (i as f64));
+    console.log(`${offsetSum}`);
+    let zeroBasedSum = parallel.reduce(0..5, 0, (s, i) => s + (i as f64));
+    console.log(`${zeroBasedSum}`);
+    // The accumulator of a reduce is an ordinary cp3 value type: a record is
+    // copied per element, exactly like a number.
+    let recordTotal = parallel.reduce(0..5, { sum: 0 }, (acc, i) => acc);
+    console.log(`${recordTotal.sum}`);
+    let resultColor = parallel.reduce(0..3, Color.Red, (acc, i) => Color.Green);
+    console.log(`${resultColor}`);
+}

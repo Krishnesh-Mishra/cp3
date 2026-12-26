@@ -14,7 +14,7 @@
 //   lower to `::cp3::runtime::math::kPi`/`kE`.
 //
 // -----------------------------------------------------------------------------
-// SEMANTICS (pinned by tests/cases/stdlib/math_*)
+// SEMANTICS (pinned by tests/areas/executions/cases/stdlib/math)
 // -----------------------------------------------------------------------------
 //   * round(x) is JS Math.round: half toward +Infinity (floor(x + 0.5)), so
 //     round(-0.5) is -0 (prints "0") and round(-1.5) is -1.

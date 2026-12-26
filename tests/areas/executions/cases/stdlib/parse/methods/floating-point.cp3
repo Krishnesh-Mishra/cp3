@@ -1,0 +1,18 @@
+import console from "std/console";
+
+function reportInvalidFloat(text: string): undefined {
+  try {
+    console.log(parseTo<f64>(text));
+  } catch (error) {
+    console.log(error.name);
+  }
+}
+
+export function checkFloatingPointParsing(): undefined {
+  console.log(`${parseTo<f64>("3.14")}`);
+  reportInvalidFloat("abc");
+  console.log(`${parseTo<f64>(".5")}`);
+  console.log(`${parseTo<f64>("-2.5")}`);
+  console.log(`${parseTo<f64>("1e3")}`);
+  reportInvalidFloat("2.5abc");
+}

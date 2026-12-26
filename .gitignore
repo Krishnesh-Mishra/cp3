@@ -58,9 +58,16 @@ __pycache__/
 
 # ---- test scratch ----
 /tests/**/.tmp/
+# Runtime scratch files cases write into their cwd (__cp3_<case>__.txt etc.);
+# most cases unlink them; stream cases may leave them behind.
+__cp3_*
 
 # ---- per-case compiler builds from running tests ----
-tests/cases/**/.cp3/
+tests/areas/**/.cp3/
+tests/areas/executions/cases/network/fetch-streamed-upload/upload.txt
+tests/areas/executions/cases/network/streamed-request-body/stream-upload.txt
+tests/areas/executions/cases/network/http-server-routing-and-requests/page.html
+tests/areas/executions/cases/network/http-server-routing-and-requests/public/
 
 # ---- vendored static libraries (D70: pinned builds shipped with cp3c) ----
 # Must stay after the *.a / *.lib rules above (last match wins).
@@ -77,7 +84,3 @@ docs/site/next-env.d.ts
 
 # ---- local scratch (build/corpus logs, probe fixtures; never committed) ----
 .log/
-
-# ---- network_config_full_options server fixture output dirs ----
-tests/cases/v0-3-2/network/config/network_config_full_options/public/
-tests/cases/v0-3-2/network/config/network_config_full_options/views/

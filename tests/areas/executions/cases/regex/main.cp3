@@ -1,0 +1,3 @@
+import { checkRegularExpressionMethods } from "./methods/regular-expression-methods";
+
+checkRegularExpressionMethods();

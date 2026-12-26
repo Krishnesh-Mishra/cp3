@@ -1,0 +1,5 @@
+{
+  "mode": "run",
+  "stdout": "events.event-listeners\nfirst\nsecond\nfirst\nreplacement\nquiet\nx 1 true\n2\nx 1\nx\n1\nfired\nend\nhello world\n1\n1\n1\n2\nhello world\n1\n",
+  "exitCode": 0
+}

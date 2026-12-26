@@ -1,0 +1,28 @@
+import console from "std/console";
+function count(...nums: f64[]): f64 { return nums.length as f64; }
+function f(a: f64, ...rest: f64[]): string {
+  return `${a}:${rest.length}:${rest[0]}`;
+}
+function addRestCount(a: f64, ...rest: f64[]): f64 { return a + (rest.length as f64); }
+function logDestructuredRest(...[a, b]: f64[]) {
+  console.log(a);
+  console.log(b);
+}
+function sum(...nums: f64[]): f64 {
+  let t: f64 = 0;
+  for (let n of nums) { t = t + n; }
+  return t;
+}
+function collect(...items: (f64 | undefined)[]): f64 { return items.length as f64; }
+function countAll(...items): f64 { return items.length as f64; }
+
+export function checkRestParameterCalls(): undefined {
+console.log(`${count()}`);
+console.log(f(1, 2, 3));
+console.log(addRestCount(1, 2, 3));
+logDestructuredRest(...[1, 2]);
+console.log(`${sum(1, 2, 3, 4)}`);
+console.log(`${collect(1, undefined, 3)}`);
+console.log(`${countAll(1, 2, 3)}`);
+    return undefined;
+}

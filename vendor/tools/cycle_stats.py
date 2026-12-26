@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage 0 cycle measurement for the automatic cycle handling task.
 
-Scans .cp3 sources (tests/cases + examples), extracts class/interface names
+Scans .cp3 sources (tests/areas + examples), extracts class/interface names
 and their fields, builds the class->class field graph (including arrays,
 Map/Set values and unions, conservatively), and reports cycle statistics:
 self-references, mutual cycles, longer cycles, and how many already use weak.
@@ -149,9 +149,9 @@ def main():
     root = Path(args.root)
     files = [
         f
-        for f in list((root / "tests" / "cases").rglob("*.cp3"))
+        for f in list((root / "tests" / "areas").rglob("*.cp3"))
         + list((root / "examples").rglob("*.cp3"))
-        if f.is_file()
+        if f.is_file() and ".cp3" not in f.parts
     ]
     known = set()
     raw = {}

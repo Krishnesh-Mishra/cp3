@@ -15,7 +15,7 @@ it without a GPU or an active database.
 `cp3c native-install --json`, then checks a CP3 file that imports the
 resulting binding. This verifies that the compiler can load the generated
 metadata. Individual calls still require type, link and runtime checks. The survey uses
-the same counting rule as the [native fixture survey](../../../../../tests/native-install-cases/measure_headers.py).
+the same counting rule as the [native fixture survey](../../../../../tests/areas/native-install/measure_headers.py).
 A C name is counted once per SDK, even if several aliases refer to it. An
 accepted overload counts as an accepted name. The denominator includes
 accepted names and explicit function rejections. Header-only dependencies,
@@ -63,7 +63,7 @@ probe build fails the run. Unconfigured SDKs and missing optional tools
 are reported separately. None of these percentages measures real GPU
 execution or overall library compatibility. Use the [speed case](../speed/README.md)
 for calls into a real shared fixture and the
-[native integration suite](../../../../../tests/native-install-cases/README.md)
+[native integration suite](../../../../../tests/areas/native-install/README.md)
 for behavior.
 
 ## Selecting headers

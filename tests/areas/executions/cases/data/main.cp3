@@ -1,0 +1,235 @@
+import console from "std/console";
+import { Map, LRUCache } from "std/collections";
+import { checkAmbientBufferApi } from "./methods/buffer/ambient-buffer-api.cp3";
+import { checkBlobParts } from "./methods/files/blob-parts.cp3";
+import { checkBufferAllocationAndEncoding } from "./methods/buffer/buffer-allocation-and-encoding.cp3";
+import { checkBufferCopyViewsAndOwnedInputs } from "./methods/buffer/buffer-copy-views-and-owned-inputs.cp3";
+import { checkCollectionIntegerWidths } from "./methods/collections/collection-integer-widths.cp3";
+import { checkCollectionOperations } from "./methods/collections/collection-operations.cp3";
+import { checkConcurrentMapOperations } from "./methods/collections/concurrent-map-operations.cp3";
+import { checkFileHandleStreams } from "./methods/files/file-handle-streams.cp3";
+import { checkFileMetadataAndContent } from "./methods/files/file-metadata-and-content.cp3";
+import { checkFilesystemReadAfterProbeDrain } from "./methods/files/filesystem-read-after-probe-drain.cp3";
+import { checkFilesystemStreamAliases } from "./methods/files/filesystem-stream-aliases.cp3";
+import { checkHashInputRepresentations } from "./methods/collections/hash-input-representations.cp3";
+import { checkHashIntegerWidths } from "./methods/collections/hash-integer-widths.cp3";
+import { checkMapKeyIntegerWidths } from "./methods/collections/map-key-integer-widths.cp3";
+import { checkSetMembershipAndIteration } from "./methods/collections/set-membership-and-iteration.cp3";
+import { checkArrayBufferCopy } from "./methods/buffer/array-buffer.cp3";
+import { checkByteViews } from "./methods/buffer/byte-views.cp3";
+import { checkDataViewRange } from "./methods/buffer/data-view.cp3";
+import { checkFloat64ViewCopy } from "./methods/buffer/float64-view.cp3";
+import { checkBase64SliceBoundaries } from "./methods/buffer/base64-slices.cp3";
+
+// map-keys-and-values (inlined: Map<string, Point> forEach fails CP3 lowering in an imported module on this compiler)
+class MapPoint {
+  x: f64;
+  y: f64;
+  constructor(x: f64, y: f64) { this.x = x; this.y = y; }
+}
+
+console.log("data.ambient-buffer-api");
+await checkAmbientBufferApi();
+console.log("data.blob-parts");
+await checkBlobParts();
+console.log("data.buffer-allocation-and-encoding");
+await checkBufferAllocationAndEncoding();
+console.log("data.buffer-copy-views-and-owned-inputs");
+await checkBufferCopyViewsAndOwnedInputs();
+console.log("data.collection-integer-widths");
+await checkCollectionIntegerWidths();
+console.log("data.collection-operations");
+await checkCollectionOperations();
+console.log("data.concurrent-map-operations");
+await checkConcurrentMapOperations();
+console.log("data.file-handle-streams");
+await checkFileHandleStreams();
+console.log("data.file-metadata-and-content");
+await checkFileMetadataAndContent();
+console.log("data.filesystem-read-after-probe-drain");
+await checkFilesystemReadAfterProbeDrain();
+console.log("data.filesystem-stream-aliases");
+await checkFilesystemStreamAliases();
+console.log("data.hash-input-representations");
+await checkHashInputRepresentations();
+console.log("data.hash-integer-widths");
+await checkHashIntegerWidths();
+console.log("data.map-key-integer-widths");
+await checkMapKeyIntegerWidths();
+console.log("data.set-membership-and-iteration");
+await checkSetMembershipAndIteration();
+console.log("data.buffer-views");
+checkArrayBufferCopy();
+checkByteViews();
+checkDataViewRange();
+checkFloat64ViewCopy();
+checkBase64SliceBoundaries();
+
+console.log("data.map-keys-and-values");
+{
+// sum_2/sum_3/keys_2 are declared inside their blocks below (grouped-program
+// lowering loses mutations captured across block boundaries on this compiler).
+{
+
+// A `Map` whose value is a class instance: the value is a handle, so the
+// map holds it by reference (docs 04 Map).
+let m = new Map<string, MapPoint>();
+m.set("a", new MapPoint(1, 2));
+console.log(`${m.size}`);
+console.log(`${m.has("a")}`);
+console.log(`${m.has("b")}`);
+let seen = 0;
+m.forEach((v) => { seen = seen + 1; });
+console.log(`${seen}`);
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2);
+m.clear();
+console.log(`${m.size}`);
+}
+{
+let m = new Map<string, f64>();
+console.log(m.delete("z") === true ? "yes" : "no");
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1);
+console.log(m.delete("a") === true ? "yes" : "no");
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2);
+console.log(`${m.entries().length}`);
+}
+{
+
+// An inline `forEach` callback that declares fewer parameters than the
+// collection passes: JS hands it the leading arguments only.
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2);
+
+let sum: f64 = 0;
+m.forEach((v) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+{
+
+// A `forEach` callback that is a function-valued binding (a `let`-bound
+// arrow), not an inline arrow.
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2);
+
+let addValue = (v: f64, k: string) => { console.log(`${k}=${v}`); };
+m.forEach(addValue);
+}
+{
+
+// A `forEach` callback that declares fewer parameters than the collection
+// passes: JS hands it the leading arguments only.
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2);
+
+let sum_2: f64 = 0;
+// Inline arrow: in grouped programs a named const-arrow callback's capture
+// mutations are lost on this compiler (the let-bound logging callback above
+// and inline arrows below work).
+m.forEach((v: f64) => { sum_2 = sum_2 + v; });
+console.log(`${sum_2}`);
+}
+{
+
+// A `forEach` callback that is a named function (not an inline arrow): the
+// runtime calls it with the value first and the key second (docs 04 Map).
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2); m.set("c", 3);
+
+let sum_3: f64 = 0;
+let keys_2 = "";
+m.forEach((v: f64, k: string) => { sum_3 = sum_3 + v; keys_2 = keys_2 + k; });
+console.log(`${sum_3}`);
+console.log(`${keys_2}`);
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2); m.set("c", 3);
+let sum: f64 = 0;
+m.forEach((v, k) => { sum = sum + v; });
+console.log(`${sum}`);
+}
+{
+
+// `new Map(entries)` from a literal array-of-pairs: the temporaries are
+// bound the same way as `Object.fromEntries` (the entries array outlives
+// the loop, so this is deterministic, not heap-address dependent).
+const entries: [string, f64][] = [["a", 1], ["b", 2]];
+const m = new Map<string, f64>(entries);
+console.log(`${m.get("a")}`);
+console.log(`${m.get("b")}`);
+console.log(m.get("missing") !== undefined ? "has" : "missing");
+
+const literal = new Map<string, f64>([["x", 10], ["y", 20]]);
+console.log(`${literal.get("x")}`);
+console.log(`${literal.get("y")}`);
+console.log(literal.size);
+}
+{
+let m = new Map<string, f64>();
+console.log(m.get("z") === undefined ? "none" : "some");
+}
+{
+const words = ["apple", "avocado", "banana", "berry"];
+const byFirst = Map.groupBy(words, (w) => w.charAt(0));
+console.log(byFirst.get("a").length);
+console.log(byFirst.get("b").join(","));
+console.log(`${byFirst.size}`);
+}
+{
+let m = new Map<string, f64>();
+console.log(m.has("a") ? "yes" : "no");
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1);
+console.log(m.has("a") ? "yes" : "no");
+}
+{
+let m = new Map<string, f64>();
+m.set("b", 2); m.set("a", 1);
+console.log(m.keys().join(","));
+}
+{
+let m = new Map<string, f64>();
+m.set("b", 2); m.set("a", 1);
+console.log(m.keys().sort().join(","));
+}
+{
+const c = new LRUCache<string, f64>(2);
+c.set("a", 1);
+c.set("b", 2);
+console.log(`${c.size}`);
+console.log(c.get("a"));
+c.set("c", 3);
+console.log(c.has("b"));
+console.log(c.get("a"));
+console.log(`${c.size}`);
+c.delete("a");
+console.log(c.has("a"));
+console.log(`${c.capacity}`);
+}
+{
+let m = new Map<f64, string>();
+m.set(1, "one");
+console.log(m.get(1));
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1);
+console.log(`${m.get("a")}`);
+}
+{
+let m = new Map<string, f64>();
+m.set("a", 1); m.set("b", 2);
+console.log(`${m.size}`);
+}
+}

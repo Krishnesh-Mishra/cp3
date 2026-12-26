@@ -1,6 +1,0 @@
-export class Beacon {
-    id: number = 5;
-    greet(): string {
-        return "beacon";
-    }
-}

@@ -1,0 +1,14 @@
+import console from "std/console";
+import { checkFileStreamComputedEvent } from "./methods/file-stream-computed-event.cp3";
+import { checkFileStreamFunctionListener } from "./methods/file-stream-function-listener.cp3";
+import { checkFilesystemIntegerWidths } from "./methods/filesystem-integer-widths.cp3";
+import { checkFilesystemOperations } from "./methods/filesystem-operations.cp3";
+
+console.log("fs.file-stream-computed-event");
+await checkFileStreamComputedEvent();
+console.log("fs.file-stream-function-listener");
+await checkFileStreamFunctionListener();
+console.log("fs.filesystem-integer-widths");
+checkFilesystemIntegerWidths();
+console.log("fs.filesystem-operations");
+await checkFilesystemOperations();

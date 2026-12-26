@@ -1,0 +1,25 @@
+import console from "std/console";
+
+export function checkHeterogeneousArrayElements(): undefined {
+
+// @allowPerfCost("heterogeneous-array")
+const values: (i32 | string)[] = [10, "hello"];
+values.push(20);
+values.push("x");
+console.log(typeof values[0]);
+console.log(typeof values[1]);
+const v = values[3];
+if (typeof v === "string") {
+  console.log(v.length);
+} else {
+  console.log(v);
+}
+for (const item of values) {
+  if (typeof item === "string") {
+    console.log(item.length);
+  } else {
+    console.log(item);
+  }
+}
+    return undefined;
+}
