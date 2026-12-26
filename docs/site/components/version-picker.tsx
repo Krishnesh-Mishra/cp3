@@ -49,7 +49,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
   function open() {
     const rect = trigger.current!.getBoundingClientRect();
     const dialog = panel.current!;
-    const width = Math.min(248, document.documentElement.clientWidth - 16);
+    const width = Math.min(224, document.documentElement.clientWidth - 16);
     const left = Math.max(8, Math.min(rect.left - 8, document.documentElement.clientWidth - width - 8));
     const top = Math.max(4, rect.top - 4);
     dialog.style.left = left + 'px';
@@ -99,18 +99,18 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
         <div key={stack.length} className={styles.list} data-back={back} data-root={root}>
           {root ? <>
             <button data-option onClick={() => choose('next')} aria-current={selected === 'next'}>
-              Next <span>Unreleased · master</span>
+              <span>Next</span><span>Unreleased · master</span>
             </button>
             <button data-option onClick={() => choose('latest')} aria-current={selected === 'latest'}>
-              Latest <span>{current}</span>
+              <span>Latest</span><span>{current}</span>
             </button>
-          </> : <button data-option onClick={() => move(stack.slice(0,-1))}><ArrowLeft size={15} />Back</button>}
+          </> : <button data-option onClick={() => move(stack.slice(0,-1))}><ArrowLeft size={15} /><span>Back</span></button>}
           {options.map(({label, releases}) => {
             const nested = releases.length > 1;
             return (
               <button key={label} data-option aria-current={releases.includes(selected)}
                 onClick={() => nested ? move([...stack, releases]) : choose(releases[0])}>
-                {label}
+                <span>{label}</span>
                 {nested ? <><span>{releases.length} releases</span><ChevronRight size={15} /></>
                   : label !== releases[0] && <span>{releases[0]}</span>}
               </button>
