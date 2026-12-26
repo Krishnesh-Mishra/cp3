@@ -11,52 +11,40 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from 'fumadocs-ui/components/dialog/search';
-import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { archives } from '@/lib/versions';
+import { current } from '@/lib/versions';
 import { parseRoute, docUrl } from '@/lib/routes.mjs';
-import { useStaticSearch } from 'fumadocs-core/search/client';
-import { useI18n } from 'fumadocs-ui/contexts/i18n';
+import { useStaticSearch, type SearchResultRecord } from 'fumadocs-core/search/client';
+import suggestions from '@/lib/generated/search-start.json';
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+type Lesson = { path: string; title: string; summary: string };
+const lessons: Record<string, Lesson[]> = suggestions;
 
 export default function DefaultSearchDialog(props: SharedProps) {
   const { version, path } = parseRoute(usePathname());
-  return archives[version] && !path.startsWith('/releases/') ? <ArchiveSearch {...props} version={version} /> : <PreviewSearch {...props} />;
+  const selected = path.startsWith('/releases/') ? 'next' : version;
+  return <VersionSearch key={selected} {...props} version={selected} />;
 }
 
-function ArchiveSearch({ version, ...props }: SharedProps & { version: string }) {
-  const [search, onSearchChange] = useState('');
-  const query = search.trim().toLowerCase();
-  const items = Object.entries(archives[version].titles)
-    .filter(([path, title]) => (title + ' ' + path).toLowerCase().includes(query))
-    .slice(0, 40)
-    .map(([path, title]) => ({
-      id: path, url: docUrl(path, version), type: 'page' as const, content: title,
-      hastContent: { type: 'root' as const, children: [{ type: 'text' as const, value: title }] },
-    }));
-  return (
-    <SearchDialog {...props} search={search} onSearchChange={onSearchChange} data={{ query: search, items }}>
-      <SearchDialogOverlay />
-      <SearchDialogContent>
-        <SearchDialogHeader>
-          <SearchDialogIcon />
-          <SearchDialogInput placeholder={'Search page titles in ' + version} />
-          <SearchDialogClose />
-        </SearchDialogHeader>
-        <SearchDialogList />
-      </SearchDialogContent>
-    </SearchDialog>
-  );
-}
-
-function PreviewSearch(props: SharedProps) {
-  const { locale } = useI18n(); // (optional) for i18n
-  // the search index is exported as a static file, so query it over fetch
-  const search = useStaticSearch({
-    locale,
-    from: `${basePath}/api/search`,
-  });
+function VersionSearch({ version, ...props }: SharedProps & { version: string }) {
+  const index = version === 'next' ? '/api/search' : '/api/archive-search/' + version;
+  const search = useStaticSearch({ from: basePath + index });
+  const pages = lessons[version === 'latest' ? current : version] ?? [];
+  const initial = pages.map(({ path, title, summary }): SearchResultRecord => ({
+    id: path, url: docUrl(path, version), type: 'page', content: title,
+    hastContent: {
+      type: 'root',
+      children: [
+        { type: 'text', value: title },
+        {
+          type: 'element', tagName: 'span',
+          properties: { className: ['line-clamp-2', 'font-normal', 'text-fd-muted-foreground'] },
+          children: [{ type: 'text', value: summary }],
+        },
+      ],
+    },
+  }));
 
   return (
     <SearchDialog {...search} {...props}>
@@ -67,7 +55,7 @@ function PreviewSearch(props: SharedProps) {
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList />
+        <SearchDialogList defaultItems={search.search ? null : initial} />
       </SearchDialogContent>
     </SearchDialog>
   );

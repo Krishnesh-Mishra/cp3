@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { remark } from 'remark';
 import gfm from 'remark-gfm';
@@ -93,8 +93,17 @@ function benchmark(body, metrics) {
 function render(body, file, paths, revision) {
   const tree = markdown.runSync(markdown.parse(body));
   const ids = new Slugger();
+  const headings = [];
+  const contents = [];
+  let heading;
   visit(tree, 'element', node => {
-    if (/^h[1-6]$/.test(node.tagName)) node.properties.id = ids.slug(text(node));
+    if (/^h[1-6]$/.test(node.tagName)) {
+      heading = node.properties.id = ids.slug(text(node));
+      headings.push({ id: heading, content: text(node) });
+    } else if (['p', 'pre', 'tr'].includes(node.tagName)) {
+      const content = text(node).trim();
+      if (content) contents.push({ heading, content });
+    }
     const attr = node.tagName === 'a' ? 'href' : 'src';
     const url = node.properties[attr];
     if (!url || /^(?:https?:|mailto:|#)/i.test(url)) return;
@@ -105,12 +114,35 @@ function render(body, file, paths, revision) {
     node.properties[attr] = (route || local.startsWith('/releases/')
       ? docUrl(route ?? local, 'VERSION') : repo + revision + '/' + path.posix.join('docs/content', resolved)) + (hash ? '#' + hash : '');
   });
-  return toHtml(tree);
+  return { html: toHtml(tree), structuredData: { headings, contents } };
+}
+
+// Chapter indexes precede their lessons, even when Git lists index.md last.
+function openingPages(pages) {
+  const language = pages.filter(page => page.path.startsWith('/language/'));
+  const ordered = language.length ? language : pages.filter(page => !page.path.startsWith('/api-reference/'));
+  return ordered.sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }))
+    .slice(0, 15)
+    .map(page => ({ ...page, summary: page.summary.slice(0, 240) }));
+}
+
+function previewPages() {
+  const folder = '../content/language';
+  return openingPages(readdirSync(folder, { recursive: true }).filter(file => /\.mdx?$/.test(file)).map(file => {
+    const raw = readFileSync(path.join(folder, file), 'utf8').replaceAll('\r\n', '\n');
+    const title = raw.match(/^title: (.+)$/m)?.[1].trim().replace(/^['"]|['"]$/g, '') ?? file;
+    const body = raw.replace(/^---\n[\s\S]*?\n---\n/, '');
+    const tree = markdown.parse(body);
+    const summary = text(tree.children.find(node => node.type === 'paragraph') ?? {});
+    return { path: slug('language/' + file.replaceAll('\\', '/')), title, summary };
+  }));
 }
 
 const catalog = {};
 const articles = {};
 const cache = new Map();
+const search = [];
+const suggestions = { next: previewPages() };
 for (const version of versions) {
   const revision = git(['rev-parse', refs[version] + '^{commit}']).toString().trim();
   const { pages, metrics } = snapshot(revision);
@@ -128,8 +160,11 @@ for (const version of versions) {
     const heading = body.trimStart().split('\n')[0];
     if (heading === '# ' + titles[key]) body = body.trimStart().slice(heading.length);
     if (file.endsWith('.mdx')) body = benchmark(body, metrics);
-    const html = render(body, file, paths, revision);
-    if (!cache.has(html)) cache.set(html, cache.size);
+    const { html, structuredData } = render(body, file, paths, revision);
+    if (!cache.has(html)) {
+      cache.set(html, cache.size);
+      search.push(structuredData);
+    }
     content[key] = cache.get(html);
   }
   if (!titles['/introduction']) {
@@ -139,7 +174,14 @@ for (const version of versions) {
   if (!titles['/introduction']) throw new Error('No introduction for ' + version);
   catalog[version] = { revision, titles };
   articles[version] = content;
+  suggestions[version] = openingPages(Object.entries(titles)
+    .filter(([key]) => !key.startsWith('/benchmarks/'))
+    .map(([key, title]) => ({
+      path: key, title, summary: search[content[key]].contents[0]?.content ?? '',
+    })));
 }
 writeFileSync(output + '/catalog.json', JSON.stringify(catalog));
 writeFileSync(output + '/articles.json', JSON.stringify({ articles, bodies: [...cache.keys()] }));
+writeFileSync(output + '/search.json', JSON.stringify({ articles, search }));
+writeFileSync(output + '/search-start.json', JSON.stringify(suggestions));
 console.log('[docs]', versions.length, 'releases,', cache.size, 'distinct articles');
