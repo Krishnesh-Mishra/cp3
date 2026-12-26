@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createMDX } from 'fumadocs-mdx/next';
 
@@ -23,8 +24,13 @@ const config = {
   trailingSlash: true,
   // don't generate the Next.js agent-rules AGENTS.md on every dev run
   agentRules: false,
-  // the docs site is served on 127.0.0.1 locally; allow HMR from it
-  allowedDevOrigins: ['127.0.0.1'],
+  // Phones use the dev machine's LAN address instead of localhost.
+  allowedDevOrigins: [
+    '127.0.0.1',
+    ...Object.values(networkInterfaces()).flat()
+      .filter(entry => entry?.family === 'IPv4' && !entry.internal)
+      .map(entry => entry.address),
+  ],
   images: {
     unoptimized: true,
   },
