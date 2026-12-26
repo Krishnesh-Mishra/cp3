@@ -5,8 +5,7 @@ import { remark } from 'remark';
 import gfm from 'remark-gfm';
 import rehype from 'remark-rehype';
 import { toHtml } from 'hast-util-to-html';
-import { createHighlighter } from 'shiki';
-import { SKIP, visit } from 'unist-util-visit';
+import { visit } from 'unist-util-visit';
 import Slugger from 'github-slugger';
 import { docUrl } from '../lib/routes.mjs';
 
@@ -91,65 +90,10 @@ function benchmark(body, metrics) {
         Object.fromEntries([['language',row.language], ...JSON.parse(metrics).map(m => [m.label,row.values[m.key]])]))));
 }
 
-// Tokenize once per distinct fence, even when several releases share it.
-// Keep default tokens as text so each exported page only repeats colored spans.
-const themes = { light: 'github-light', dark: 'github-dark' };
-const highlighter = await createHighlighter({
-  themes: Object.values(themes),
-  langs: ['typescript', 'shellscript', 'json', 'markdown', 'c', 'cpp', 'powershell', 'python'],
-});
-const languages = new Set(highlighter.getLoadedLanguages());
-const defaultLight = highlighter.getTheme(themes.light).fg.toUpperCase();
-const defaultDark = highlighter.getTheme(themes.dark).fg.toUpperCase();
-const fences = new Map();
-
-function codeBlock(pre) {
-  const code = pre.children[0];
-  const lang = code.properties.className?.[0]?.replace(/^language-/, '');
-  const source = text(code);
-  const key = lang + '\n' + source;
-  if (fences.has(key)) return fences.get(key);
-
-  if (languages.has(lang)) {
-    const { tokens } = highlighter.codeToTokens(source, { lang, themes });
-    const children = [];
-    for (const [i, line] of tokens.entries()) {
-      if (i) children.push({ type: 'text', value: '\n' });
-      for (const { content, htmlStyle } of line) {
-        const item = { type: 'text', value: content };
-        const light = htmlStyle.color;
-        const dark = htmlStyle['--shiki-dark'];
-        if (!content.trim() || (light === defaultLight && dark === defaultDark)) {
-          children.push(item);
-        } else {
-          children.push({
-            type: 'element', tagName: 'span',
-            properties: { style: `--l:${light};--d:${dark}` }, children: [item],
-          });
-        }
-      }
-    }
-    code.children = children;
-    if (text(code) !== source) throw new Error('Highlighting changed the source of a ' + lang + ' block');
-  }
-
-  pre.properties.tabIndex = 0;
-  const figure = {
-    type: 'element', tagName: 'figure', properties: { className: ['archive-code', 'not-prose'], dir: 'ltr' },
-    children: [pre],
-  };
-  fences.set(key, figure);
-  return figure;
-}
-
 function render(body, file, paths, revision) {
   const tree = markdown.runSync(markdown.parse(body));
   const ids = new Slugger();
-  visit(tree, 'element', (node, index, parent) => {
-    if (node.tagName === 'pre' && node.children[0]?.tagName === 'code') {
-      parent.children[index] = codeBlock(node);
-      return SKIP;
-    }
+  visit(tree, 'element', node => {
     if (/^h[1-6]$/.test(node.tagName)) node.properties.id = ids.slug(text(node));
     const attr = node.tagName === 'a' ? 'href' : 'src';
     const url = node.properties[attr];
@@ -160,13 +104,6 @@ function render(body, file, paths, revision) {
     const route = paths.has(local) ? local : paths.has(local + '/00-overview') ? local + '/00-overview' : null;
     node.properties[attr] = (route || local.startsWith('/releases/')
       ? docUrl(route ?? local, 'VERSION') : repo + revision + '/' + path.posix.join('docs/content', resolved)) + (hash ? '#' + hash : '');
-  });
-  visit(tree, { type: 'element', tagName: 'table' }, (node, index, parent) => {
-    parent.children[index] = {
-      type: 'element', tagName: 'div', properties: { className: ['docs-table'], tabIndex: 0 },
-      children: [node],
-    };
-    return SKIP;
   });
   return toHtml(tree);
 }
@@ -203,7 +140,6 @@ for (const version of versions) {
   catalog[version] = { revision, titles };
   articles[version] = content;
 }
-highlighter.dispose();
 writeFileSync(output + '/catalog.json', JSON.stringify(catalog));
 writeFileSync(output + '/articles.json', JSON.stringify({ articles, bodies: [...cache.keys()] }));
 console.log('[docs]', versions.length, 'releases,', cache.size, 'distinct articles');
