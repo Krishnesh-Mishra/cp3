@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 // Custom "On this page" table of contents.
 //
 // Desktop (>=1280px): a sticky rail in the layout's right column, always
-// visible, active heading tracked with an IntersectionObserver.
+// visible, tracking the article scroll position.
 // Below that: a collapsible panel at the top of the article (MobileToc) —
 // no hover sliver, no edge-peeking card that overflows small screens.
 
@@ -21,30 +21,53 @@ function useActiveHeading(items: TOCItemType[]): string | null {
     const headings = ids
       .map((url) => document.getElementById(url.slice(1)))
       .filter((el): el is HTMLElement => el !== null);
-    if (headings.length === 0) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActive(entry.target.id);
-        }
-      },
-      // active band: just below the sticky header, upper quarter of the viewport
-      { rootMargin: '-96px 0px -72% 0px', threshold: 0 },
-    );
-    headings.forEach((h) => observer.observe(h));
-    return () => observer.disconnect();
+    const reader = document.querySelector<HTMLElement>('#nd-page .docs-reader');
+    if (!reader || !headings.length) return;
+
+    // Read the heading above the first quarter of the article viewport.
+    // A direct jump can skip every intermediate intersection.
+    function update() {
+      if (!reader) return;
+      const end = reader.scrollHeight - reader.clientHeight;
+      if (end > 0 && reader.scrollTop >= end - 1) {
+        setActive(headings[headings.length - 1].id);
+        return;
+      }
+      const reference = reader.getBoundingClientRect().top + reader.clientHeight * .25;
+      let low = 0;
+      let high = headings.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (headings[mid].getBoundingClientRect().top <= reference) low = mid + 1;
+        else high = mid;
+      }
+      setActive(headings[Math.max(0, low - 1)].id);
+    }
+
+    const observer = new ResizeObserver(update);
+    observer.observe(reader);
+    reader.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      reader.removeEventListener('scroll', update);
+    };
   }, [ids]);
 
   return active;
 }
 
-function scrollToHeading(event: MouseEvent, url: string) {
-  event.preventDefault();
+function scrollToHeading(event: MouseEvent, url: string, onNavigate?: () => void) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const el = document.getElementById(url.slice(1));
   if (!el) return;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-  window.history.replaceState(null, '', url);
+  event.preventDefault();
+  onNavigate?.();
+  // The mobile list closes above the heading. Measure after React commits it.
+  requestAnimationFrame(() => {
+    el.scrollIntoView({ behavior: 'instant', block: 'start' });
+    el.querySelector('a')?.focus({ preventScroll: true });
+    window.history.replaceState(window.history.state, '', url);
+  });
 }
 
 function TocList({
@@ -68,11 +91,8 @@ function TocList({
               data-active={isActive || undefined}
               aria-current={isActive ? 'location' : undefined}
               className="docs-toc-link"
-              style={{ paddingLeft: `${(item.depth - baseDepth) * 12}px` }}
-              onClick={(e) => {
-                scrollToHeading(e, item.url);
-                onNavigate?.();
-              }}
+              style={{ paddingLeft: `${12 + (item.depth - baseDepth) * 12}px` }}
+              onClick={(e) => scrollToHeading(e, item.url, onNavigate)}
             >
               {item.title}
             </a>
@@ -97,7 +117,6 @@ export function DocsTocRail({ items }: { items: TOCItemType[] }) {
 }
 
 export function DocsTocMobile({ items }: { items: TOCItemType[] }) {
-  const active = useActiveHeading(items);
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
   return (
@@ -123,7 +142,7 @@ export function DocsTocMobile({ items }: { items: TOCItemType[] }) {
       >
         <div className="docs-toc-mobile-inner">
           <nav aria-label="On this page">
-            <TocList items={items} active={active} onNavigate={() => setOpen(false)} />
+            <TocList items={items} active={null} onNavigate={() => setOpen(false)} />
           </nav>
         </div>
       </div>

@@ -3,12 +3,33 @@
 import { VersionPicker } from './version-picker';
 import { archives } from '@/lib/versions';
 import { parseRoute, docUrl } from '@/lib/routes.mjs';
-import { Tabs } from '@heroui/react';
+import { Switch, Tabs } from '@heroui/react';
 import { useGlassLayout } from 'fumadocs-ui/layouts/glass';
 import { useDocsSidebar } from '@/components/docs-sidebar';
 import { Cp3Logo } from '@/components/cp3-logo';
 import Link from 'next/link';
-import { PanelLeft } from 'lucide-react';
+import { Moon, PanelLeft, Sun } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { useTheme } from 'next-themes';
+
+function ThemeSwitch() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return (
+    <Switch aria-label="Dark mode" className="docs-theme-switch" isSelected={mounted && resolvedTheme === 'dark'}
+      onChange={dark => setTheme(dark ? 'dark' : 'light')}>
+      <Switch.Content>
+        <Switch.Control>
+          <Switch.Thumb />
+          <Sun size={15} aria-hidden="true" />
+          <Moon size={15} aria-hidden="true" />
+        </Switch.Control>
+      </Switch.Content>
+    </Switch>
+  );
+}
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -17,16 +38,7 @@ function GithubIcon({ className }: { className?: string }) {
     </svg>
   );
 }
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
 
-// Header layout (LangChain-docs style):
-//   Row 1 - own top bar: brand, Level-1 links (Docs / API reference /
-//           Releases), search, GitHub, theme switch.
-//   Row 2 - HeroUI secondary Tabs for the Level-2 sections of the active
-//           part (Language, Standard Library, ...).
-// The sidebar below shows the selected section's pages/chapters, with
-// sub-pages inside expandable arrow folders.
 interface TabDef {
   title: string;
   url: string;
@@ -77,8 +89,6 @@ const L2: Record<string, TabDef[]> = {
   ],
 };
 
-const cn = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' ');
-
 function isActive(tab: TabDef, pathname: string) {
   return tab.match.some(
     (m) => pathname === m || pathname.startsWith(m.endsWith('/') ? m : `${m}/`),
@@ -105,17 +115,9 @@ export function DocsHeader({ version }: { version?: string | null }) {
   const sidebar = useDocsSidebar();
   const SearchFull = slots.searchTrigger ? slots.searchTrigger.full : undefined;
   const SearchSm = slots.searchTrigger ? slots.searchTrigger.sm : undefined;
-  const ThemeSwitch = slots.themeSwitch;
-
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   useEffect(() => {
+    document.querySelector('.docs-part[aria-current]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     // on small screens the tab list scrolls: bring the selected tab into view
     document
       .querySelector('.docs-section-tabs [data-selected="true"]')
@@ -128,29 +130,26 @@ export function DocsHeader({ version }: { version?: string | null }) {
       // span the full layout width (sidebar column included), unlike the
       // default glass header which only covers the content columns
       style={{ gridArea: '1 / 1 / 2 / -1' }}
-      className={cn(
-        'sticky top-0 z-40 min-w-0 self-start overflow-x-clip border-b border-fd-border bg-fd-background/95 backdrop-blur-md transition-shadow duration-300',
-        scrolled && 'shadow-[0_10px_36px_-16px_rgba(0,0,0,0.45)]',
-      )}
+      className="docs-header sticky top-0 z-40 min-w-0 self-start"
     >
       {/* Row 1: top bar */}
-      <div className="mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2">
+      <div className="docs-topbar mx-auto flex w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6 max-sm:flex-wrap max-sm:pt-2">
         <button
           type="button"
           aria-label="Toggle Sidebar"
           aria-expanded={sidebar.open}
           onClick={() => sidebar.setOpen(!sidebar.open)}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground md:hidden"
+          className="flex size-10 shrink-0 items-center justify-center text-fd-muted-foreground transition-colors hover:text-fd-foreground md:hidden"
         >
           <PanelLeft className="size-5" aria-hidden="true" />
         </button>
 
-        <Link href="/" className="flex shrink-0 items-center" aria-label="CP3 home">
+        <Link href="/" className="docs-brand flex shrink-0 items-center" aria-label="CP3 home">
           <Cp3Logo className="h-5 w-auto" />
         </Link>
         {version && <VersionPicker path={pathname} selected={selectedVersion} />}
 
-        <nav aria-label="Documentation parts" className="ml-2 flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4 max-sm:order-last max-sm:basis-full max-sm:ml-0 max-sm:justify-between max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Documentation parts" className="ml-2 flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4 max-sm:order-last max-sm:basis-full max-sm:ml-0 max-sm:justify-between [&::-webkit-scrollbar]:hidden">
           {L1.filter(available).map((tab) => {
             const active = tab.title === l1.title;
             return (
@@ -158,34 +157,21 @@ export function DocsHeader({ version }: { version?: string | null }) {
                 key={tab.title}
                 href={docUrl(tab.url, selectedVersion)}
                 aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'group relative inline-flex whitespace-nowrap px-3 py-1.5 text-sm transition-colors',
-                  active
-                    ? 'font-semibold text-fd-foreground'
-                    : 'text-fd-muted-foreground hover:text-fd-foreground',
-                )}
+                className="docs-part"
               >
                 {tab.title}
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    'absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-fd-primary transition-transform duration-300 ease-out',
-                    active ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-90',
-                  )}
-                />
               </Link>
             );
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5">
-          <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-fd-border lg:block" />
+        <div className="docs-actions ml-auto flex items-center gap-1.5">
           {SearchFull && (
             <>
-              <span className="flex h-9 items-center max-md:hidden">
+              <span className="flex h-9 items-center max-lg:hidden">
                 <SearchFull />
               </span>
-              <span className="md:hidden">{SearchSm && <SearchSm />}</span>
+              <span className="lg:hidden">{SearchSm && <SearchSm />}</span>
             </>
           )}
           <a
@@ -193,11 +179,11 @@ export function DocsHeader({ version }: { version?: string | null }) {
             target="_blank"
             rel="noreferrer"
             aria-label="GitHub"
-            className="flex size-9 items-center justify-center rounded-lg text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground max-sm:hidden"
+            className="flex size-9 items-center justify-center text-fd-muted-foreground transition-colors hover:text-fd-foreground max-sm:hidden"
           >
             <GithubIcon className="size-5" />
           </a>
-          {ThemeSwitch && <ThemeSwitch />}
+          {slots.themeSwitch && <ThemeSwitch />}
         </div>
       </div>
 
@@ -210,21 +196,19 @@ export function DocsHeader({ version }: { version?: string | null }) {
           align="start"
           selectedKey={selected?.url}
           aria-label={`${l1.title} sections`}
-          className="docs-section-tabs w-full "
+          className="docs-section-tabs w-full"
         >
           <Tabs.ListContainer>
             <Tabs.List aria-label={`${l1.title} sections`}>
               {l2tabs.map((tab) => (
                 <Tabs.Tab
                   key={tab.url}
-                  className='text-center max-w-fit'
                   id={tab.url}
                   href={docUrl(tab.url, selectedVersion)}
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   render={(domProps: any) => <Link {...domProps} />}
                 >
-                  <span className='pr-12 -mx-1'>
-                  {tab.title}</span>
+                  {tab.title}
                   <Tabs.Indicator />
                 </Tabs.Tab>
               ))}
@@ -238,8 +222,11 @@ export function DocsHeader({ version }: { version?: string | null }) {
       <button
         type="button"
         aria-label="Show Sidebar"
-        onClick={() => sidebar.setCollapsed(false)}
-        className="sidebar-reopen-btn fixed left-4 top-[104px] z-30 flex size-10 items-center justify-center rounded-full border border-fd-border bg-fd-popover text-fd-muted-foreground shadow-lg transition-all duration-200 hover:scale-105 hover:text-fd-foreground active:scale-95 max-md:hidden"
+        onClick={() => {
+          sidebar.setCollapsed(false);
+          requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('#nd-sidebar button')?.focus());
+        }}
+        className="sidebar-reopen-btn fixed left-3 top-[112px] z-30 flex size-9 items-center justify-center max-md:hidden"
       >
         <PanelLeft className="size-5" />
       </button>

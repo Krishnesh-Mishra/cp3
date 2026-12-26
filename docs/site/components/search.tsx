@@ -37,8 +37,8 @@ function ArchiveSearch({ version, ...props }: SharedProps & { version: string })
     }));
   return (
     <SearchDialog {...props} search={search} onSearchChange={onSearchChange} data={{ query: search, items }}>
-      <SearchDialogOverlay />
-      <SearchDialogContent>
+      <SearchDialogOverlay className="docs-search-overlay" />
+      <SearchDialogContent className="docs-search">
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput placeholder={'Search page titles in ' + version} />
@@ -60,8 +60,8 @@ function PreviewSearch(props: SharedProps) {
 
   return (
     <SearchDialog {...search} {...props}>
-      <SearchDialogOverlay />
-      <SearchDialogContent>
+      <SearchDialogOverlay className="docs-search-overlay" />
+      <SearchDialogContent className="docs-search">
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput />

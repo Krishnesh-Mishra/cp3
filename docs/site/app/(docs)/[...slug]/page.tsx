@@ -37,13 +37,13 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
     return (
       <Archive version={version}>
         <main id="nd-page" className="flex flex-col gap-2 min-w-0 [grid-area:main]">
-          <Breadcrumb />
-          <ScrollShadow orientation="vertical" hideScrollBar size={36} className="max-h-[calc(100dvh-10rem)] w-full">
+          <Breadcrumb className="docs-breadcrumb" />
+          <ScrollShadow orientation="vertical" size={14} className="docs-reader" tabIndex={0} aria-label="Article" role="region">
             <DocsTitle>{title}</DocsTitle>
             <DocsBody>
               <div dangerouslySetInnerHTML={{ __html: article(version, path) }} />
             </DocsBody>
-            <Footer />
+            <Footer className="docs-pagination" />
           </ScrollShadow>
         </main>
       </Archive>
@@ -70,12 +70,14 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
           'flex flex-col gap-2 min-w-0 [grid-area:main]  '
         }
       >
-        <Breadcrumb />
+        <Breadcrumb className="docs-breadcrumb" />
         <ScrollShadow
           orientation="vertical"
-          hideScrollBar
-          size={36}
-          className="max-h-[calc(100dvh-10rem)] w-full "
+          size={14}
+          className="docs-reader"
+          tabIndex={0}
+          aria-label="Article"
+          role="region"
         >
           <DocsTitle>{page.data.title}</DocsTitle>
           <DocsDescription>{page.data.description}</DocsDescription>
@@ -90,7 +92,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
               })}
             />
           </DocsBody>
-          <Footer />
+          <Footer className="docs-pagination" />
         </ScrollShadow>
       </main>
       <DocsTocRail items={page.data.toc} />
