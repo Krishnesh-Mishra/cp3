@@ -5,6 +5,7 @@ on:
     branches:
       - master
     paths:
+      - "README.md"
       - "docs/content/**"
       - "docs/site/**"
       - ".github/workflows/docs.yml"

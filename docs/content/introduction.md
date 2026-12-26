@@ -1,7 +1,7 @@
 ---
 title: Introduction
 icon: Lightbulb
---- 
+---
 
 # CP3
 
@@ -10,13 +10,27 @@ icon: Lightbulb
 A surface-level language for building high-performance applications.
 
 **Native executables · No tracing GC · C and C++ interoperability · Batteries included**
- 
+
+[Get started](./quick-start.md) · [Documentation](./introduction.md) · [AI documentation (llms.txt)](https://krishnesh-mishra.github.io/cp3/llms.txt) · [Benchmarks](./benchmarks/overview/index.mdx) · [Examples](https://github.com/Krishnesh-Mishra/cp3/tree/master/examples) · [Download](https://github.com/Krishnesh-Mishra/cp3/releases/latest)
 
 ## What is CP3?
 
 CP3 is a statically typed programming language for building services, command-line tools, and native applications. Write familiar TypeScript-style code with interfaces, generics, closures, and `async/await`. CP3 compiles it ahead of time into a native executable.
 
 You can hand someone your program and they can run it without installing CP3, a JavaScript engine, or a virtual machine.
+
+## One numeric type system
+
+CP3 uses native scalar types in every file and package. Integer literals start at `i32` and widen when their exact value needs a larger type. Fractional literals default to `f64`, while APIs such as collection lengths retain their declared types such as `usize`.
+
+```ts
+const count = 5;
+const ratio: f64 = 2.5;
+const ids: u64[] = [9007199254740993];
+const size = ids.length; // usize
+```
+
+Use `parseTo<T>(text)` for checked parsing and explicit types such as `u64` when integer precision matters. See [native scalar types](./language/04-numbers/index.md).
 
 ## Why three pluses?
 
@@ -35,8 +49,9 @@ We call CP3 a **surface-level language**. At the surface, you work with familiar
 ```ts
 import { createServer } from "std/network";
 import console from "std/console";
+import os from "std/os";
 
-const app = createServer();
+const app = createServer({ threads: os.cpus() });
 
 app.get("/hello/:name", (req, res) => {
   const name = req.params.get("name");
@@ -48,7 +63,7 @@ app.listen(3000, () => {
 });
 ```
 
-This server handles asynchronous requests on one event loop. For a service with one HTTP loop per worker, see [HTTP Worker clusters](/standard-library/25-concurrency/06-http-worker-clusters.md).
+That's a multi-core HTTP server with routing and JSON responses, built entirely with the standard library.
 
 [Download CP3](https://github.com/Krishnesh-Mishra/cp3/releases/latest), save the example as `main.cp3`, and run it.
 
@@ -72,7 +87,7 @@ You'll find it in `.cp3/out/`.
 
 ### Native performance
 
-CP3 compiles through C++ and Clang. Its compiler can apply escape analysis, loop fusion, and range streaming to everyday code. Release builds also support link-time and profile-guided optimization.
+CP3 compiles through C++ and Clang. It uses escape analysis, loop fusion, range streaming, and callback specialization to reduce allocations and repeated work. Release builds also support link-time and profile-guided optimization.
 
 [Inside the compiler →](./internal-engineering/06-optimization-inventory/index.md)
 
@@ -84,9 +99,9 @@ Write classes, arrays, and closures without managing allocations by hand. CP3 co
 
 ### Bring your C and C++ libraries
 
-Use supported C and C++ APIs from a CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
+Use supported C and C++ APIs from any CP3 project. Bring the SDK headers and compatible libraries, then use `native-install` to create the binding for your project.
 
-For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in your project.
+For example, given a compiled C library that exports `int demo_add(int, int)`, install its header and library in a CP3 project.
 
 ```sh
 cp3c native-install ./sdk/include/demo.h --name demo_c --lib-dir ./sdk/lib --link demo
@@ -101,6 +116,8 @@ const left: i32 = 20;
 const right: i32 = 22;
 const sum: i32 = sdk.demo_add(left, right);
 ```
+
+Use the [included header paths](./package-management/03-native-libraries/01-install-and-call/02-header-names.md) to find declarations from another header. The guide shows how to [pass an open file](./package-management/03-native-libraries/02-native-data/04-handles/03-open-files.md), [read a status and handle](./package-management/03-native-libraries/02-native-data/04-handles/02-status-and-outputs.md), and [choose a callback lifetime](./package-management/03-native-libraries/03-callbacks/index.md).
 
 Publish a `.cp3pak` with a CP3 API so other developers can use the SDK through a regular import. The package can carry the binding and SDK assets. Document any libraries or drivers users need to install separately.
 
@@ -117,7 +134,7 @@ import JSON from "std/json";
 
 interface User {
   name: string;
-  age: f64;
+  age: i32;
 }
 
 const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
@@ -127,7 +144,7 @@ const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
 
 ### Use the whole machine
 
-Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. The server above uses one event loop per logical CPU.
+Handle concurrent I/O with `async/await`, move CPU-intensive work to native worker threads, and serve HTTP requests across multiple cores in one process. The server above uses one event loop per logical CPU — each loop is an isolated Worker with its own module state, so globals, counters, and caches are not shared between loops.
 
 ### Ship a native executable
 
@@ -163,25 +180,25 @@ Python    ████████████████████ 277 ms   
 
 *December 2026 snapshot. The HTTP test recorded one run per implementation, with 12 request errors for C++ and zero for the others. The JSON test used ten runs and verified matching output. Timings varied substantially between runs.*
 
-[Full results, including workloads where other languages lead](/benchmarks/overview) · [Methodology](https://github.com/Krishnesh-Mishra/cp3/blob/master/benchmarks/README.md) · [Source](./benchmarks/custom/index.md)
+[Full results, including workloads where other languages lead](./benchmarks/overview/index.mdx) · [Methodology](https://github.com/Krishnesh-Mishra/cp3/blob/master/benchmarks/README.md) · [Source](./benchmarks/custom/index.md)
 
 ## Where does CP3 fit?
 
 If you've ever enjoyed writing TypeScript and then considered rewriting a service or CLI in a systems language for performance, CP3 was built for you.
 
-| Coming from | What CP3 offers |
-| --- | --- |
-| **JavaScript or TypeScript** | Familiar syntax, native executables, and multi-core HTTP serving in one process. |
-| **Python** | Ahead-of-time compilation for CPU-intensive application code and direct access to native SDKs. |
-| **Go** | Native deployment with classes, familiar async syntax, and automatic memory management without a tracing GC. |
-| **Java or C#** | Familiar object-oriented abstractions with native compilation and reference-counted lifetimes. |
-| **Rust or C++** | Native library access with automatic lifetime management and fewer ownership decisions in everyday application code. |
+| Coming from                  | What CP3 offers                                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **JavaScript or TypeScript** | Familiar syntax, native executables, and multi-core HTTP serving in one process.                                     |
+| **Python**                   | Ahead-of-time compilation for CPU-intensive application code and direct access to native SDKs.                       |
+| **Go**                       | Native deployment with classes, familiar async syntax, and automatic memory management without a tracing GC.         |
+| **Java or C#**               | Familiar object-oriented abstractions with native compilation and reference-counted lifetimes.                       |
+| **Rust or C++**              | Native library access with automatic lifetime management and fewer ownership decisions in everyday application code. |
 
 CP3 is a young language with its own package ecosystem. TypeScript developers will recognize much of the syntax, though npm packages don't import directly. [See what's different →](./for-js-developers/index.md)
 
 ## Native numeric types
 
-CP3 uses one native numeric type system in standalone files, projects, and packages. Integer literals start at `i32` and widen to hold their exact value. Fractional literals default to `f64`, and APIs retain their declared widths such as `usize` for collection lengths.
+CP3 uses one native numeric type system in every file and package. Integer literals start at `i32` and widen to hold their exact value. Fractional literals default to `f64`, and APIs retain declared widths such as `usize` for collection lengths.
 
 ```ts
 const count = 5;       // i32
@@ -190,7 +207,7 @@ const ids: u64[] = [9007199254740993];
 const size = ids.length; // usize
 ```
 
-Use [`parseTo<T>`](/language/04-numbers/06-parsing-and-formatting-numbers) for checked parsing and conversions. [Read about native scalar types →](/language/04-numbers)
+Use `parseTo<T>(text)` for checked parsing and conversions. See [native scalar types](./language/04-numbers/index.md).
 
 ## One toolchain, from first edit to release
 
@@ -206,6 +223,6 @@ Save a file and CP3 rebuilds your application. If you introduce a compile error,
 
 ## Explore CP3
 
-**[Quick start](./quick-start.md)** · [Language guide](/language/00-overview) · [Standard library](./api-reference/standard-library/00-overview.md) · [Examples](https://github.com/Krishnesh-Mishra/cp3/blob/master/examples) · [Internal engineering](./internal-engineering/00-overview.md)
+**[Quick start](./quick-start.md)** · [Language guide](./language/00-overview.md) · [Standard library](./api-reference/standard-library/00-overview.md) · [Examples](https://github.com/Krishnesh-Mishra/cp3/tree/master/examples) · [Internal engineering](./internal-engineering/00-overview.md)
 
 CP3 is under active development. Feedback, contributions, and reproducible benchmarks are welcome.

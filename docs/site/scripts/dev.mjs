@@ -14,6 +14,7 @@ console.log(`[benchmarks] generated: ${stats.cases} cases (${stats.withResults} 
 const closeWatch = watchBenchmarks((s) =>
   console.log(`[benchmarks] regenerated: ${s.written} written, ${s.removed} removed`));
 
+await import('./prepare.mjs');
 const llmsStats = generateLlms();
 console.log(`[llms] generated: ${llmsStats.pages} pages -> public/llms.txt (written: ${llmsStats.written})`);
 
