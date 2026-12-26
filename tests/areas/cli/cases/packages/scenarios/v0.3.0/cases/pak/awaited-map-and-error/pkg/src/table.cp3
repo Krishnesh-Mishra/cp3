@@ -13,7 +13,7 @@ export class RecordTable {
       entries.set(key, this.label);
       return undefined;
     };
-    const ready = await (async (): Promise<boolean> => {
+    const ready = await (async (): Promise<bool> => {
       return this.label.length > 0;
     })();
     if (ready) {

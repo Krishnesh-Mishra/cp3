@@ -23,11 +23,11 @@
         "installed"
       ],
       "filesExist": [
-        ".cp3/packages/pak_closure/src/main.cp3",
-        ".cp3/packages/pak_closure/src/used.cp3"
+        ".cp3/packages/embedded/pak_closure/0.1.0/src/main.cp3",
+        ".cp3/packages/embedded/pak_closure/0.1.0/src/used.cp3"
       ],
       "filesAbsent": [
-        ".cp3/packages/pak_closure/src/unused.cp3"
+        ".cp3/packages/embedded/pak_closure/0.1.0/src/unused.cp3"
       ]
     },
     {

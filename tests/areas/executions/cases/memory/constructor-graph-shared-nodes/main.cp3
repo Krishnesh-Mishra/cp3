@@ -1,7 +1,5 @@
 import console from "std/console";
 
-export function checkConstructorGraphSharedNodes(): undefined {
-
 class Parcel {
   value: i64;
   a: Parcel | undefined;
@@ -26,5 +24,3 @@ console.log(fold(root));
 console.log(inner.a === inner.b);
 console.log(root.a === inner);
 console.log(root.b === leaf);
-    return undefined;
-}

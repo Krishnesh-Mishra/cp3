@@ -1,8 +1,8 @@
 import { outsideValue } from "../../outside.cp3";
 
 export class Outlier {
-    id: number = 1;
-    read(): number {
+    id: i32 = 1;
+    read(): i32 {
         return outsideValue;
     }
 }

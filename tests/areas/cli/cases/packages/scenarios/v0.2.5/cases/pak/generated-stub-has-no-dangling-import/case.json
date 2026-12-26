@@ -33,22 +33,22 @@
         "CP3601"
       ],
       "filesExist": [
-        ".cp3/packages/pak_stub/cp3pak.json",
-        ".cp3/packages/pak_stub/package.json",
-        ".cp3/packages/pak_stub/src/index.cp3",
-        ".cp3/packages/pak_stub/src/widget.cp3"
+        ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
+        ".cp3/packages/embedded/pak_stub/0.1.0/package.json",
+        ".cp3/packages/embedded/pak_stub/0.1.0/src/index.cp3",
+        ".cp3/packages/embedded/pak_stub/0.1.0/src/widget.cp3"
       ],
       "filesAbsent": [
-        ".cp3/packages/pak_stub/index.cp3",
-        ".cp3/packages/pak_stub/pak"
+        ".cp3/packages/embedded/pak_stub/0.1.0/index.cp3",
+        ".cp3/packages/embedded/pak_stub/0.1.0/pak"
       ],
       "fileContains": [
         {
-          "path": ".cp3/packages/pak_stub/cp3pak.json",
-          "contains": "\"formatVersion\": 3"
+          "path": ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
+          "contains": "\"formatVersion\": 4"
         },
         {
-          "path": ".cp3/packages/pak_stub/cp3pak.json",
+          "path": ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
           "contains": "\"main\": \"src/index.cp3\""
         }
       ]

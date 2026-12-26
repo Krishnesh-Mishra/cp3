@@ -1,8 +1,8 @@
 import { tideCell } from "./used.cp3";
 
 export class ClosureProbe {
-    id: number = 11;
-    probe(): number {
+    id: i32 = 11;
+    probe(): i32 {
         return tideCell();
     }
 }

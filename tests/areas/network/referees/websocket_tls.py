@@ -68,6 +68,6 @@ def client_check_tls(port: int, path: str = "/", ca_file: str | None = None,
                 if sent_close and result["messages"] != expecting:
                     raise ws.WsProtocolError("unexpected message sequence")
             raise ws.WsProtocolError("no close frame within the deadline")
-    except (OSError, ws.WsProtocolError) as exc:
+    except (OSError, UnicodeDecodeError, ws.WsProtocolError) as exc:
         result["error"] = str(exc)
     return result

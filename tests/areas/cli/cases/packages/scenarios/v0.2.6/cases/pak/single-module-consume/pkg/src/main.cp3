@@ -1,5 +1,5 @@
 export class Glimmer {
-    id: number = 7;
+    id: i32 = 7;
     greet(): string {
         return "hello";
     }

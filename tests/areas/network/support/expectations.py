@@ -154,6 +154,7 @@ PHASE_T_WSS_SEQUENCE = [
     ("D1", "connection event", exact("connection")),
     ("D21", "first message delivered", exact("hello")),
     ("D22", "second message delivered", exact("second")),
+    ("D23", "TLS binary frame delivered byte-exact", exact("deadbeef")),
     ("D3", "close event with code and reason", exact("1000", "bye")),
     ("D4", "server closed and finished", exact("done")),
 ]

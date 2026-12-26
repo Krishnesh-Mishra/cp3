@@ -1,7 +1,5 @@
 import console from "std/console";
 
-export function checkConstructorGraphReentry(): undefined {
-
 let calls: i64 = 0;
 class Parcel {
   previous: Parcel | undefined;
@@ -20,5 +18,3 @@ const second = new Parcel(first);
 console.log(calls);
 console.log(first.previous === first);
 console.log(second.previous === first);
-    return undefined;
-}

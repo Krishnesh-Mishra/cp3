@@ -1,5 +1,5 @@
 export interface FormatOptions {
     prefix: string;
-    width: number;
+    width: usize;
 }
 export type FormatKind = "plain" | "boxed";

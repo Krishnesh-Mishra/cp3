@@ -7,10 +7,10 @@ import { describe as describeToken } from "./describe.cp3";
 export { describe } from "./describe.cp3";
 export { Token } from "./lexer/token.cp3";
 
-export function buildReport(prefix: string, width: number, kind: FormatKind, cells: number[]): string {
+export function buildReport(prefix: string, width: usize, kind: FormatKind, cells: i32[]): string {
     const options: FormatOptions = { prefix: prefix, width: width };
     let total = 0;
-    for (let i = 0; i < cells.length; i = i + 1) {
+    for (let i: usize = 0; i < cells.length; i = i + 1) {
         total = total + cells[i];
     }
     const token = new Token("word", "tide");

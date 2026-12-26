@@ -98,7 +98,7 @@ def main():
         archive, = package.rglob("*.cp3pak")
         with tarfile.open(archive) as packed:
             metadata = json.load(packed.extractfile("cp3pak.json"))
-        assert metadata["formatVersion"] == 3, metadata
+        assert metadata["formatVersion"] == 4, metadata
         run(app, "install", archive)
         main_file.write_text(
             'import { roundtrip } from "native-roundtrip";\n'
@@ -109,7 +109,7 @@ def main():
         assert run(app, "run", main_file).strip() == "9007199254740993"
 
         old_metadata = {**metadata, "formatVersion": 2}
-        installed = app / ".cp3" / "packages" / "native-roundtrip" / "cp3pak.json"
+        installed = app / ".cp3" / "packages" / "embedded" / "native-roundtrip" / "1.0.0" / "cp3pak.json"
         assert installed.is_file(), installed
         write_json(installed, old_metadata)
         run(app, "check", main_file, error="unsupported .cp3pak formatVersion 2")

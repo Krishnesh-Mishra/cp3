@@ -1,5 +1,5 @@
 export class Beacon {
-    id: number = 5;
+    id: i32 = 5;
     greet(): string {
         return "beacon";
     }

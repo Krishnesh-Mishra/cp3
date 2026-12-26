@@ -1,8 +1,5 @@
 import console from "std/console";
 import { checkConstructorGraphAliasCycle } from "./methods/constructor-graph/constructor-graph-alias-cycle.cp3";
-import { checkConstructorGraphReentry } from "./methods/constructor-graph/constructor-graph-reentry.cp3";
-import { checkConstructorGraphReferenceSlot } from "./methods/constructor-graph/constructor-graph-reference-slot.cp3";
-import { checkConstructorGraphSharedNodes } from "./methods/constructor-graph/constructor-graph-shared-nodes.cp3";
 import { checkCyclicReferenceScenarios } from "./methods/cycles/cyclic-reference-scenarios.cp3";
 import { checkRecursiveNodeCycleScenarios } from "./methods/cycles/recursive-node-cycle-scenarios.cp3";
 import { checkThreeTypeCyclesUAndT } from "./methods/cycles/three-type-cycles-u-and-t.cp3";
@@ -12,12 +9,6 @@ import { checkThreeTypeCyclesZAndW } from "./methods/cycles/three-type-cycles-z-
 
 console.log("memory.constructor-graph-alias-cycle");
 checkConstructorGraphAliasCycle();
-console.log("memory.constructor-graph-reentry");
-checkConstructorGraphReentry();
-console.log("memory.constructor-graph-reference-slot");
-checkConstructorGraphReferenceSlot();
-console.log("memory.constructor-graph-shared-nodes");
-checkConstructorGraphSharedNodes();
 console.log("memory.cyclic-reference-scenarios");
 checkCyclicReferenceScenarios();
 console.log("memory.recursive-node-cycle-scenarios");

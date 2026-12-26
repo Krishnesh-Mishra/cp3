@@ -49,7 +49,8 @@ against each original fixture.
 | `arrays-strings/string-for-of-snapshot` | `string` / iteration |
 | `types` checked numeric fixtures | `types/checked-numeric-operations` / one labeled output block per old fixture |
 | `types/*` (32 folder fixtures) | `types` project / `methods/{checked-integers,checked-operations,heterogeneous,native-numeric,primitives-and-unions}/*` checks |
-| `generics/*` (7), `memory/*` (12), `memory-weak/*` (3), `object/*` (2), `locale-apis/native-integer-formatting`, `destructuring/binding-and-assignment-patterns`, `native-only/numeric-rules` | corresponding single project / `methods/*` checks (`memory` splits into `constructor-graph/` + `cycles/`) |
+| `generics/*`, `object/*`, `locale-apis/native-integer-formatting`, `destructuring/binding-and-assignment-patterns`, `native-only/numeric-rules` | corresponding single project / `methods/*` checks |
+| `memory/*`, `memory-weak/*` | Grouped cycle and weak-reference checks. The constructor graph cases with their own class declarations and the timer-turn lifetime check retain independent programs. |
 | `control-flow/for-in-array-indices` | `control-flow` project / check; `control-flow/spread-into-fixed-parameters` (check) -> `errors/control-flow/` |
 | `perf-int/*` (8), `perf-map/*` (6) | `perf-int` / `perf-map` projects / `methods/*` checks |
 | `perf-array/alias-and-fanout` | `perf-array` project / appended check; `negative-reference-index`, `out-of-range-reference-index` (nonzero exit) -> `errors/perf-array/` |
@@ -57,7 +58,8 @@ against each original fixture.
 | `typed-arrays/runtime-errors/*` (5, nonzero exit) | `errors/typed-arrays/<same-name>` |
 | `syntax/compile-checks/comment-in-expression` (check) | `errors/syntax/comment-in-expression` |
 | `stdlib/console/shadowed-console` | `stdlib/console` project / appended check (its local `console` binding exits the process, so it runs last) |
-| `stdlib/fs/*`, `stdlib/json/*`, `stdlib/timer/*`, `stdlib/date/*`, `stdlib/env/*`, `stdlib/object/*`, `stdlib/os/*`, `stdlib/io/*` (former `cp3002` io cases), `stdlib/events/event-listeners` | corresponding `stdlib/<sub>` project / `methods/*` checks (stream/timer cases flush with an awaited sleep inside the check; `stdlib/process/process-exit-success` runs last in its project) |
+| `stdlib/fs/*`, `stdlib/json/*`, `stdlib/timer/*`, `stdlib/date/*`, `stdlib/env/*`, `stdlib/object/*`, `stdlib/os/*`, `stdlib/io/*`, `stdlib/events/event-listeners` | corresponding `stdlib/<sub>` project / `methods/*` checks. File and JSON stream checks await the event they assert. |
+| `stdlib/process/*` | The exit-success check runs last in the process project. Integer widths and computed spawn events run in fresh processes so the event loop drains before exit. |
 | `stdlib/parse/numeric-parsing` | flattened into `stdlib/parse` project |
 | `stdlib/compile-checks/*` (8, check mode) | `errors/stdlib/<sub>/<same-name>` |
 | `stdlib/process/process-exit-failure` (nonzero exit) | `errors/stdlib/process/process-exit-failure` |

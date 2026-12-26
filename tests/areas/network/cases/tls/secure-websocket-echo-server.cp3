@@ -15,8 +15,14 @@ wss.on("connection", (ws) => {
   console.log("D1|connection");
   ws.on("message", (msg) => {
     messages = messages + 1;
-    console.log(`D2${messages}|${msg}`);
-    ws.send("echo:" + msg);
+    if (messages <= 2) {
+      console.log(`D2${messages}|${msg}`);
+      ws.send("echo:" + msg);
+    } else {
+      const bytes = Buffer.from(msg);
+      console.log(`D23|${bytes.toString("hex")}`);
+      ws.send(bytes);
+    }
   });
   ws.on("close", (code, reason) => {
     console.log(`D3|${code}|${reason}`);
