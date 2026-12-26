@@ -52,8 +52,8 @@ function StatTiles({ agg, memory, showMemory }: { agg: Agg; memory: boolean; sho
   return (
     <div className="my-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-xl border border-fd-border bg-fd-card px-4 py-3">
-          <div className="text-2xl font-semibold tracking-tight text-fd-foreground">{t.value}</div>
+        <div key={t.label} className="rounded-xl border border-fd-border bg-fd-card px-3 py-3 sm:px-4">
+          <div className="text-xl font-semibold tracking-tight text-fd-foreground sm:text-2xl">{t.value}</div>
           <div className="mt-1 text-xs text-fd-muted-foreground">{t.label}</div>
         </div>
       ))}

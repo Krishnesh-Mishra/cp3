@@ -179,7 +179,7 @@
 
 .tooltipVs { margin-top: .45rem; padding-top: .45rem; border-top: 1px solid var(--color-fd-border); font-weight: 600; }
 
-.tblWrap { overflow-x: auto; }
+.tblWrap { overflow-x: auto; overscroll-behavior-x: contain; }
 
 .tbl {
   width: 100%;
@@ -237,6 +237,23 @@
 .slower { color: var(--case-slower); font-weight: 650; }
 .muted { color: var(--color-fd-muted-foreground); }
 .noteCell { font-family: inherit; font-size: .75rem; white-space: normal; color: var(--color-fd-muted-foreground); }
+
+@media (max-width: 640px) {
+  .card { padding: 1rem .75rem; }
+  .sub { display: block; margin: .125rem 0 0; }
+  .headline { white-space: normal; font-size: .8125rem; }
+  .chip { min-height: 2.25rem; }
+  .tbl :is(td, th) { padding: .5rem .375rem; }
+  .tbl :is(td, th):first-child {
+    position: sticky;
+    left: 0;
+    background: var(--color-fd-card);
+    box-shadow: 1px 0 var(--color-fd-border);
+  }
+  .tbl .cp3row td:first-child {
+    background: color-mix(in srgb, var(--case-accent) 10%, var(--color-fd-card));
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .root *, .root *::after { animation: none !important; transition: none !important; }

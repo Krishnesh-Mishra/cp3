@@ -45,9 +45,9 @@ export function IndustryMetricResults({ title, metrics, rows, showTable = true }
           {metrics.map(item => <button key={item.key} type="button" className={styles.chip} aria-pressed={key === item.key} onClick={() => setKey(item.key)}>{item.label}</button>)}
         </div>
         <div className="space-y-3" aria-live="polite">
-          {ordered.map(row => <div key={row.language} className="grid grid-cols-[6rem_1fr_auto] items-center gap-3 text-sm">
+          {ordered.map(row => <div key={row.language} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm sm:grid-cols-[6rem_1fr_auto] sm:gap-3">
             <span>{labelOf(row)}</span>
-            <div className="h-4 overflow-hidden rounded-sm" style={{ background: 'var(--case-track)' }}>
+            <div className="h-4 overflow-hidden rounded-sm max-sm:col-span-full max-sm:row-start-2" style={{ background: 'var(--case-track)' }}>
               <div className="h-full transition-all duration-300" style={{ width: `${100 * Number(row.values[metric.key]) / maximum}%`, background: row.language === 'cp3' ? 'var(--case-accent)' : 'var(--case-bar)' }} />
             </div>
             <span className="font-mono tabular-nums">{format(row.values[metric.key])}</span>
