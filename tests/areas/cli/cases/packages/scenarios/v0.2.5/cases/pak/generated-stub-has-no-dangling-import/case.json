@@ -34,11 +34,11 @@
       ],
       "filesExist": [
         ".cp3/packages/embedded/pak_stub/0.1.0/cp3pak.json",
-        ".cp3/packages/embedded/pak_stub/0.1.0/package.json",
         ".cp3/packages/embedded/pak_stub/0.1.0/src/index.cp3",
         ".cp3/packages/embedded/pak_stub/0.1.0/src/widget.cp3"
       ],
       "filesAbsent": [
+        ".cp3/packages/embedded/pak_stub/0.1.0/package.json",
         ".cp3/packages/embedded/pak_stub/0.1.0/index.cp3",
         ".cp3/packages/embedded/pak_stub/0.1.0/pak"
       ],

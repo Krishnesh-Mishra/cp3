@@ -484,11 +484,11 @@ class Suite:
         tls_env = {"SSL_CERT_FILE": str(ca_pem)}
         # T1/W_T: cp3 TLS client against an in-process cp3 TLS server. The
         # fetch and wss sides verify the loopback cert via SSL_CERT_FILE.
-        self.run_and_assert("tls/fetch-accepts-trusted-certificate.cp3", PHASE_T_FETCH, "t_fetch_ok",
+        self.run_and_assert("tls/fetch-accepts-trusted-certificate.cp3", {"F_T1": PHASE_T_FETCH["F_T1"]}, "t_fetch_ok",
                             env_overrides=tls_env)
         # T2: no SSL_CERT_FILE on this run: the embedded Mozilla CA bundle
         # must reject the self-signed loopback cert.
-        self.run_and_assert("tls/fetch-rejects-invalid-certificate.cp3", PHASE_T_FETCH,
+        self.run_and_assert("tls/fetch-rejects-invalid-certificate.cp3", {"F_T2": PHASE_T_FETCH["F_T2"]},
                             "t_fetch_rejected", env_remove=("SSL_CERT_FILE",))
         self.run_and_assert("tls/secure-websocket-round-trip.cp3", PHASE_T_WSS_INPROCESS,
                             "t_wss_inprocess", env_overrides=tls_env)
