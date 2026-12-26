@@ -18,7 +18,7 @@ export function OptimizationList({ children }: { children: ReactNode }) {
     const sticky = panel.current!;
     const el = list.current!;
     const bar = progress.current!;
-    const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+    const motion = matchMedia('(prefers-reduced-motion: no-preference) and (pointer: fine) and (min-width: 821px)');
     let distance = 0;
     let pinned = false;
     let offset = 0;

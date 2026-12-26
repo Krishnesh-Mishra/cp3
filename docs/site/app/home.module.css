@@ -407,16 +407,18 @@
   height: var(--travel, 0px);
 }
 .optimizationPanel {
-  position: sticky;
-  top: 4.25rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
   padding-block: clamp(1.5rem, 5svh, 5rem);
 }
 .optimizationPanel h2 { scroll-margin-top: 30svh; }
-@media (prefers-reduced-motion: no-preference) {
-  .optimizationPanel { min-height: calc(100svh - 4.25rem); }
+@media (prefers-reduced-motion: no-preference) and (pointer: fine) and (min-width: 821px) {
+  .optimizationPanel {
+    position: sticky;
+    top: 4.25rem;
+    min-height: calc(100svh - 4.25rem);
+  }
 }
 .optimizationFrame {
   width: min(68rem, 100% - 3rem);
@@ -811,8 +813,7 @@
   .steps button { font-size: .875rem; }
 }
 @media (max-width: 680px) {
-  .steps { margin-top: 2rem; }
-  .steps { margin-inline: -.5rem; }
+  .steps { margin: 2rem -.5rem 1.25rem; }
   .steps button { flex-direction: column; height: 4rem; gap: .375rem; font-size: clamp(.65rem, 3vw, .75rem); }
   .workload { min-height: 3.2em; font-size: .9375rem; }
   .benchmarkLinks { flex-wrap: wrap; gap: .875rem; }
@@ -824,6 +825,12 @@
   .sample { padding: 1rem; min-height: 15rem; }
   .sample pre { font-size: .75rem; line-height: 1.375rem; }
   .sampleFooter { padding: 1rem; flex-direction: column; align-items: flex-start; gap: .5rem; }
+}
+@media (max-width: 380px) {
+  .metrics strong { font-size: 1.75rem; white-space: normal; }
+  .steps button { font-size: .6875rem; }
+  .toolbar .languages { min-width: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .toolbar .copy { flex-shrink: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home *, .home *::after { animation: none !important; transition: none !important; }
