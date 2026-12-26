@@ -13,9 +13,9 @@ export function WheelForward() {
       if (e.ctrlKey) return; // pinch-zoom gesture, not scrolling
       const target = e.target as Element | null;
       if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('#nd-sidebar') || target.closest('#nd-toc')) return;
+      if (target.closest('#nd-sidebar, .docs-toc-rail, .docs-sidebar-drawer, [role="dialog"], dialog')) return;
       const scroller = document.querySelector<HTMLElement>('#nd-page [data-slot="scroll-shadow"]');
-      if (!scroller) return;
+      if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return;
       if (target.closest('[data-slot="scroll-shadow"]') === scroller) return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroller.clientHeight : 1;
       const delta = (e.deltaY !== 0 ? e.deltaY : e.shiftKey ? e.deltaX : 0) * unit;

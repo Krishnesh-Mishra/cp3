@@ -66,6 +66,10 @@ html:has(.panel[open]) { overflow: hidden; }
 }
 .list { max-height: min(18rem, 100dvh - 6rem); overflow-y: auto; }
 .list[data-back=true] { --from: -1rem; }
+@media (pointer: coarse) {
+  .trigger, .panel button { min-height: 2.5rem; }
+  .list { overscroll-behavior: contain; }
+}
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the dialog in the top layer until the reverse morph finishes. */
   .panel {

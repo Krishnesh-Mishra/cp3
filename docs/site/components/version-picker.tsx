@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { current, destination, versions } from '@/lib/versions';
 import styles from './version-picker.module.css';
@@ -42,11 +42,12 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
     if (panel.current?.open) panel.current.querySelector('button')?.focus();
   }, [stack]);
 
-  function open() {
+  function position() {
     const rect = trigger.current!.getBoundingClientRect();
     const dialog = panel.current!;
-    const width = Math.min(216, document.documentElement.clientWidth - 16);
-    const left = Math.max(8, Math.min(rect.left - 8, document.documentElement.clientWidth - width - 8));
+    const viewport = document.documentElement.clientWidth;
+    const width = Math.min(216, viewport - 16);
+    const left = Math.max(8, Math.min(rect.left - 8, viewport - width - 8));
     const top = Math.max(4, rect.top - 4);
     dialog.style.left = left + 'px';
     dialog.style.top = top + 'px';
@@ -55,9 +56,21 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
     dialog.style.setProperty('--start-y', rect.top - top + 'px');
     dialog.style.setProperty('--start-width', rect.width + 'px');
     dialog.style.setProperty('--start-height', rect.height + 'px');
+  }
+
+  useEffect(() => {
+    const resize = () => {
+      if (panel.current?.open) position();
+    };
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+
+  function open() {
+    position();
     setStack([]);
     setBack(false);
-    dialog.showModal();
+    panel.current!.showModal();
   }
 
   function move(next: string[][]) {

@@ -26,19 +26,42 @@ html {
   }
 }
 
-/* the full-width sticky header (top bar + HeroUI tabs row, ~94px) spans
-   every column; offset the page below it */
+/* Reserve the header's actual height, including wrapped navigation. */
+#fd-glass-layout {
+  grid-template-areas: "header header header header header"
+                       "left left-margin main right-margin right" !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
 #nd-page {
-  padding-top: 7.5rem;
+  min-height: 0;
+  padding-block: 1.5rem 1rem;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 639px) {
-  #nd-page { padding-top: 8.5rem; }
+#nd-page > [data-slot="scroll-shadow"] {
+  min-height: 0;
+  scroll-padding-block-start: 1rem;
+}
+#nd-page .prose [id] { scroll-margin-top: 0; }
+
+@media (min-width: 768px) and (min-height: 541px) {
+  #fd-glass-layout { height: 100dvh; }
 }
 
-/* anchored headings land below the sticky header, not under it */
-#nd-page :is(h2, h3, h4)[id] {
-  scroll-margin-top: 7rem;
+/* Use the document's native scroll on phones, including landscape. */
+@media (max-width: 767px), (max-height: 540px) {
+  #nd-page > [data-slot="scroll-shadow"] {
+    overflow: visible;
+    mask-image: none;
+    animation: none;
+  }
+  html:has(#nd-page) { scroll-padding-top: 8.5rem; }
+}
+
+@media (max-height: 540px) {
+  #fd-glass-layout > header { position: static; }
+  html:has(#nd-page) { scroll-padding-top: 1rem; }
 }
 
 /* ---- Custom sidebar (components/docs-sidebar.tsx) -------------------------
@@ -60,9 +83,7 @@ html {
 }
 
 .docs-sidebar {
-  position: sticky;
-  top: 6.25rem;
-  height: calc(100dvh - 6.75rem);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -111,6 +132,7 @@ html {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.25rem 0.75rem 1rem;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-fd-border) 70%, transparent) transparent;
@@ -319,8 +341,24 @@ button.docs-side-row {
 
 .docs-sidebar-drawer-head {
   justify-content: space-between;
-  padding: 0.75rem 1rem 0.5rem;
+  padding: max(.75rem, env(safe-area-inset-top)) 1rem .5rem;
   border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 60%, transparent);
+}
+
+@media (max-width: 767px) {
+  html:has(.docs-sidebar-drawer.is-open) { overflow: hidden; }
+  .docs-sidebar-drawer .docs-side-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .docs-sidebar-drawer .docs-side-row,
+  .docs-sidebar-drawer .docs-side-chevron,
+  .docs-sidebar-drawer .docs-sidebar-head-btn { min-height: 2.75rem; }
+  .docs-sidebar-drawer .docs-side-chevron,
+  .docs-sidebar-drawer .docs-sidebar-head-btn { width: 2.75rem; }
+  .docs-sidebar-drawer .docs-sidebar-scroll {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
 }
 
 .docs-sidebar-drawer-title {
@@ -350,9 +388,7 @@ button.docs-side-row {
 
   .docs-toc-rail {
     display: block;
-    position: sticky;
-    top: 6.75rem;
-    height: calc(100dvh - 7.25rem);
+    min-height: 0;
     overflow-y: auto;
     padding: 1.75rem 1rem 1rem 0.25rem;
     scrollbar-width: thin;
@@ -460,33 +496,66 @@ button.docs-side-row {
 
 .docs-toc-mobile .docs-toc-list {
   padding: 0 0.5rem 0.625rem;
+  max-height: 50dvh;
+  overflow-y: auto;
 }
 
 .docs-toc-mobile .docs-toc-link {
   white-space: normal;
+  padding-block: .625rem;
 }
 
 /* HeroUI section tabs on small screens: natural tab widths (the list
    container scrolls with chevrons), labels never wrap */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .docs-section-tabs .tabs__tab {
     flex: none;
     width: auto;
     white-space: nowrap;
+    min-height: 2.5rem;
+    padding-inline: .75rem;
+    font-size: .8125rem;
   }
+  .docs-section-tabs .tabs__list { padding-inline: 1.75rem; }
+  .docs-section-tabs .tabs__list-container > button {
+    width: 1.75rem;
+    height: 2.5rem;
+    background: var(--color-fd-background);
+  }
+  .docs-topbar [aria-label="Open Search"] { width: 2.25rem; height: 2.25rem; }
 }
 
 /* ---- Small screens ------------------------------------------------------ */
 @media (max-width: 767px) {
+  .docs-topbar { gap: 0 .25rem; }
+  .docs-topbar > button:first-child { width: 2.5rem; height: 2.5rem; }
+  .docs-topbar > nav { gap: 0; }
+  .docs-topbar > nav a { padding-inline: .25rem; }
   #nd-page {
-    padding-left: 1rem;
-    padding-right: 1rem;
+    padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom));
   }
+  #nd-page > [data-slot="scroll-shadow"] > h1 { line-height: 1.25; }
+  #nd-page > [data-slot="scroll-shadow"] > p { font-size: 1rem; margin-bottom: 1.25rem; }
+}
+@media (max-width: 359px) {
+  .docs-topbar { padding-inline: .5rem; }
+  .docs-topbar > nav a { font-size: .75rem; }
+}
 
-  /* wide tables scroll inside their wrapper instead of squeezing */
-  #nd-page .prose table {
-    min-width: 34rem;
-  }
+/* Archived HTML has bare tables and pre blocks. MDX supplies its own wrappers. */
+#nd-page .prose > div:not([class]) > :is(table, pre) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+#nd-page .prose > div:not([class]) > table {
+  display: block;
+  width: fit-content;
+}
+
+/* Keep the last search result reachable with a short viewport or keyboard. */
+#fd-search-list { max-height: min(460px, calc(100dvh - 6rem)); }
+@media (max-height: 540px) {
+  [role="dialog"]:has(#fd-search-list) { top: 1rem; }
 }
 
 /* ---- Page entrance ------------------------------------------------------- */

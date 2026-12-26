@@ -38,7 +38,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
       <Archive version={version}>
         <main id="nd-page" className="flex flex-col gap-2 min-w-0 [grid-area:main]">
           <Breadcrumb />
-          <ScrollShadow orientation="vertical" hideScrollBar size={36} className="max-h-[calc(100dvh-10rem)] w-full">
+          <ScrollShadow orientation="vertical" hideScrollBar size={36} className="w-full">
             <DocsTitle>{title}</DocsTitle>
             <DocsBody>
               <div dangerouslySetInnerHTML={{ __html: article(version, path) }} />
@@ -75,7 +75,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
           orientation="vertical"
           hideScrollBar
           size={36}
-          className="max-h-[calc(100dvh-10rem)] w-full "
+          className="w-full"
         >
           <DocsTitle>{page.data.title}</DocsTitle>
           <DocsDescription>{page.data.description}</DocsDescription>

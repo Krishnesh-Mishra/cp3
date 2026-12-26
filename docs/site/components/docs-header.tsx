@@ -134,7 +134,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
       )}
     >
       {/* Row 1: top bar */}
-      <div className="mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2">
+      <div className="docs-topbar mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6 max-md:h-auto max-md:flex-wrap max-md:gap-y-0 max-md:pt-2">
         <button
           type="button"
           aria-label="Toggle Sidebar"
@@ -146,11 +146,11 @@ export function DocsHeader({ version }: { version?: string | null }) {
         </button>
 
         <Link href="/" className="flex shrink-0 items-center" aria-label="CP3 home">
-          <Cp3Logo className="h-5 w-auto" />
+          <Cp3Logo className="h-5 w-auto max-sm:h-4" />
         </Link>
         {version && <VersionPicker path={pathname} selected={selectedVersion} />}
 
-        <nav aria-label="Documentation parts" className="ml-2 flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:ml-4 max-sm:order-last max-sm:basis-full max-sm:ml-0 max-sm:justify-between max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Documentation parts" className="flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:ml-4 max-md:order-last max-md:basis-full max-md:justify-between max-lg:[&_a]:px-1 max-lg:[&_a]:text-[13px] [&::-webkit-scrollbar]:hidden">
           {L1.filter(available).map((tab) => {
             const active = tab.title === l1.title;
             return (
@@ -159,7 +159,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
                 href={docUrl(tab.url, selectedVersion)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'group relative inline-flex whitespace-nowrap px-3 py-1.5 text-sm transition-colors',
+                  'group relative inline-flex min-h-10 items-center whitespace-nowrap px-3 text-sm transition-colors',
                   active
                     ? 'font-semibold text-fd-foreground'
                     : 'text-fd-muted-foreground hover:text-fd-foreground',
@@ -169,7 +169,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-fd-primary transition-transform duration-300 ease-out',
+                    'absolute inset-x-1 bottom-0.5 h-0.5 origin-left rounded-full bg-fd-primary transition-transform duration-300 ease-out lg:inset-x-3',
                     active ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-90',
                   )}
                 />
@@ -182,10 +182,10 @@ export function DocsHeader({ version }: { version?: string | null }) {
           <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-fd-border lg:block" />
           {SearchFull && (
             <>
-              <span className="flex h-9 items-center max-md:hidden">
+              <span className="flex h-9 items-center max-lg:hidden">
                 <SearchFull />
               </span>
-              <span className="md:hidden">{SearchSm && <SearchSm />}</span>
+              <span className="lg:hidden">{SearchSm && <SearchSm />}</span>
             </>
           )}
           <a
@@ -223,8 +223,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   render={(domProps: any) => <Link {...domProps} />}
                 >
-                  <span className='pr-12 -mx-1'>
-                  {tab.title}</span>
+                  <span className="lg:pr-12">{tab.title}</span>
                   <Tabs.Indicator />
                 </Tabs.Tab>
               ))}

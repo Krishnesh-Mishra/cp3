@@ -38,10 +38,16 @@ function useActiveHeading(items: TOCItemType[]): string | null {
   return active;
 }
 
-function scrollToHeading(event: MouseEvent, url: string) {
+async function scrollToHeading(event: MouseEvent, url: string) {
   event.preventDefault();
   const el = document.getElementById(url.slice(1));
   if (!el) return;
+  // The mobile panel changes the heading's position as it collapses.
+  const panel = event.currentTarget.closest('.docs-toc-mobile-panel');
+  if (panel) {
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(panel.getAnimations().map(animation => animation.finished));
+  }
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   window.history.replaceState(null, '', url);
@@ -70,8 +76,8 @@ function TocList({
               className="docs-toc-link"
               style={{ paddingLeft: `${(item.depth - baseDepth) * 12}px` }}
               onClick={(e) => {
-                scrollToHeading(e, item.url);
                 onNavigate?.();
+                void scrollToHeading(e, item.url);
               }}
             >
               {item.title}

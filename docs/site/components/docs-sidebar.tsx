@@ -416,18 +416,23 @@ export function DocsSidebarDrawer({ tree }: { tree: Root }) {
   const nodes = useSidebarNodes(tree, pathname);
   const { open, setOpen } = useDocsSidebar();
   const close = useCallback(() => setOpen(false), [setOpen]);
+  const drawer = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const previous = document.activeElement;
+    drawer.current?.querySelector('button')?.focus({ preventScroll: true });
+    drawer.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
+    desktop.addEventListener('change', close);
     document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      desktop.removeEventListener('change', close);
+      if (!desktop.matches && previous instanceof HTMLElement) previous.focus({ preventScroll: true });
     };
   }, [open, close]);
 
@@ -439,6 +444,7 @@ export function DocsSidebarDrawer({ tree }: { tree: Root }) {
         className={cn('docs-sidebar-overlay', open && 'is-open')}
       />
       <aside
+        ref={drawer}
         aria-label="Documentation sidebar"
         aria-hidden={!open || undefined}
         inert={!open || undefined}
