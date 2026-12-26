@@ -13,7 +13,7 @@ export function WheelForward() {
       if (e.ctrlKey) return; // pinch-zoom gesture, not scrolling
       const target = e.target as Element | null;
       if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('#nd-sidebar, .docs-toc-rail, .docs-sidebar-drawer, [role="dialog"], dialog')) return;
+      if (target.closest('#nd-sidebar, .docs-toc-rail, [role="dialog"], dialog')) return;
       const scroller = document.querySelector<HTMLElement>('#nd-page [data-slot="scroll-shadow"]');
       if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return;
       if (target.closest('[data-slot="scroll-shadow"]') === scroller) return;

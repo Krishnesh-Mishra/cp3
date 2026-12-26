@@ -4,7 +4,6 @@ import { DocsLayout } from 'fumadocs-ui/layouts/glass';
 import { baseOptions } from '@/lib/layout.shared';
 import { DocsHeader } from '@/components/docs-header';
 import {
-  DocsSidebarDrawer,
   DocsSidebarMain,
   DocsSidebarProvider,
   useDocsSidebar,
@@ -38,7 +37,7 @@ export function DocsShell({
           provider: DocsSidebarProvider,
           use: useDocsSidebar,
           main: () => <DocsSidebarMain tree={tree} />,
-          drawer: () => <DocsSidebarDrawer tree={tree} />,
+          drawer: () => null,
         },
       }}
     >

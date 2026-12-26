@@ -48,12 +48,14 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
     const viewport = document.documentElement.clientWidth;
     const width = Math.min(216, viewport - 16);
     const left = Math.max(8, Math.min(rect.left - 8, viewport - width - 8));
+    const fromBottom = rect.top > window.innerHeight / 2;
     const top = Math.max(4, rect.top - 4);
     dialog.style.left = left + 'px';
-    dialog.style.top = top + 'px';
+    dialog.style.top = fromBottom ? 'auto' : top + 'px';
+    dialog.style.bottom = fromBottom ? Math.max(4, window.innerHeight - rect.bottom - 4) + 'px' : 'auto';
     dialog.style.width = width + 'px';
     dialog.style.setProperty('--start-x', rect.left - left + 'px');
-    dialog.style.setProperty('--start-y', rect.top - top + 'px');
+    dialog.style.setProperty('--start-y', fromBottom ? 'calc(100% - var(--start-height) - 4px)' : rect.top - top + 'px');
     dialog.style.setProperty('--start-width', rect.width + 'px');
     dialog.style.setProperty('--start-height', rect.height + 'px');
   }

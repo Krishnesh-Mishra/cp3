@@ -1,15 +1,15 @@
 'use client';
 
 import type { Folder, Item, Node, Root } from 'fumadocs-core/page-tree';
+import { useTreeContext } from 'fumadocs-ui/contexts/tree';
 import { parseRoute } from '@/lib/routes.mjs';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, PanelLeft, X } from 'lucide-react';
+import { ChevronDown, PanelLeft } from 'lucide-react';
 import {
   createContext,
   type Dispatch,
   type SetStateAction,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -19,7 +19,7 @@ import {
 } from 'react';
 
 // ---------------------------------------------------------------------------
-// Custom sidebar state (desktop collapse + mobile drawer). Replaces the
+// Custom sidebar state for desktop collapse. Replaces the
 // fumadocs-ui glass sidebar entirely: this tree rendering, styling (see the
 // `.docs-sidebar` / `.docs-side-*` rules in global.css), and state live here.
 // Fumadocs still supplies the page-tree *data*; how it is displayed is ours.
@@ -29,8 +29,6 @@ interface DocsSidebarState {
   collapsible: boolean;
   collapsed: boolean;
   setCollapsed: Dispatch<SetStateAction<boolean>>;
-  open: boolean;
-  setOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 const SidebarContext = createContext<DocsSidebarState | null>(null);
@@ -42,27 +40,11 @@ export function DocsSidebarProvider({
   children: ReactNode;
   collapsible?: boolean;
 }) {
-  const [collapsed, setCollapsedState] = useState(false);
-  const [open, setOpenState] = useState(false);
-  const setCollapsed = useCallback<Dispatch<SetStateAction<boolean>>>(
-    (v) => setCollapsedState(v),
-    [],
-  );
-  const setOpen = useCallback<Dispatch<SetStateAction<boolean>>>((v) => setOpenState(v), []);
-
-  // navigating closes the mobile drawer
-  const pathname = usePathname();
-  const prevPathname = useRef(pathname);
-  useEffect(() => {
-    if (prevPathname.current !== pathname) {
-      prevPathname.current = pathname;
-      setOpenState(false);
-    }
-  }, [pathname]);
+  const [collapsed, setCollapsed] = useState(false);
 
   const value = useMemo<DocsSidebarState>(
-    () => ({ collapsible, collapsed, setCollapsed, open, setOpen }),
-    [collapsible, collapsed, setCollapsed, open, setOpen],
+    () => ({ collapsible, collapsed, setCollapsed }),
+    [collapsible, collapsed],
   );
   return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;
 }
@@ -345,7 +327,7 @@ function useSidebarNodes(tree: Root, pathname: string): Node[] {
 }
 
 // ---------------------------------------------------------------------------
-// Frames: desktop aside + mobile drawer, sharing one tree renderer
+// Desktop aside and mobile navigation share the same tree renderer.
 // ---------------------------------------------------------------------------
 
 function GithubIcon({ className }: { className?: string }) {
@@ -411,66 +393,17 @@ export function DocsSidebarMain({ tree }: { tree: Root }) {
   );
 }
 
-export function DocsSidebarDrawer({ tree }: { tree: Root }) {
+export function MobilePages({ close }: { close: () => void }) {
+  const { full: tree } = useTreeContext();
   const pathname = normUrl(usePathname() ?? '/');
   const nodes = useSidebarNodes(tree, pathname);
-  const { open, setOpen } = useDocsSidebar();
-  const close = useCallback(() => setOpen(false), [setOpen]);
-  const drawer = useRef<HTMLElement>(null);
-
+  const pages = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const desktop = window.matchMedia('(min-width: 768px)');
-    const previous = document.activeElement;
-    drawer.current?.querySelector('button')?.focus({ preventScroll: true });
-    drawer.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    desktop.addEventListener('change', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      desktop.removeEventListener('change', close);
-      if (!desktop.matches && previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-    };
-  }, [open, close]);
-
+    pages.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [pathname]);
   return (
-    <>
-      <div
-        aria-hidden="true"
-        onClick={close}
-        className={cn('docs-sidebar-overlay', open && 'is-open')}
-      />
-      <aside
-        ref={drawer}
-        aria-label="Documentation sidebar"
-        aria-hidden={!open || undefined}
-        inert={!open || undefined}
-        className={cn('docs-sidebar-drawer', open && 'is-open')}
-      >
-        <div className="docs-sidebar-head docs-sidebar-drawer-head">
-          <span className="docs-sidebar-drawer-title">Documentation</span>
-          <button
-            type="button"
-            aria-label="Close Sidebar"
-            onClick={close}
-            className="docs-sidebar-head-btn"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-        <nav
-          aria-label="Documentation"
-          className="docs-sidebar-scroll"
-          data-benchmark-sidebar={parseRoute(pathname).path.startsWith('/benchmarks/') || undefined}
-        >
-          <div className="docs-side-tree">
-            {open && <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />}
-          </div>
-        </nav>
-      </aside>
-    </>
+    <nav ref={pages} aria-label="Documentation pages" className="docs-side-tree">
+      <SidebarTree nodes={nodes} pathname={pathname} onNavigate={close} />
+    </nav>
   );
 }

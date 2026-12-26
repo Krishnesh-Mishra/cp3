@@ -5,10 +5,11 @@ import { archives } from '@/lib/versions';
 import { parseRoute, docUrl } from '@/lib/routes.mjs';
 import { Tabs } from '@heroui/react';
 import { useGlassLayout } from 'fumadocs-ui/layouts/glass';
-import { useDocsSidebar } from '@/components/docs-sidebar';
+import { MobilePages, useDocsSidebar } from '@/components/docs-sidebar';
+import { MobileMenu } from './mobile-menu';
 import { Cp3Logo } from '@/components/cp3-logo';
 import Link from 'next/link';
-import { PanelLeft } from 'lucide-react';
+import { ChevronDown, PanelLeft } from 'lucide-react';
 
 function GithubIcon({ className }: { className?: string }) {
   return (
@@ -101,7 +102,8 @@ export function DocsHeader({ version }: { version?: string | null }) {
       l2tabs.push({ title: part.slice(3).replaceAll('-', ' ').replace(/^./, c => c.toUpperCase()), url, match: ['/' + part + '/'] });
     }
   }
-  const selected = l2tabs.find((tab) => isActive(tab, pathname)) ?? l2tabs[0];
+  const section = l2tabs.find(tab => isActive(tab, pathname));
+  const selected = section ?? l2tabs[0];
   const sidebar = useDocsSidebar();
   const SearchFull = slots.searchTrigger ? slots.searchTrigger.full : undefined;
   const SearchSm = slots.searchTrigger ? slots.searchTrigger.sm : undefined;
@@ -116,7 +118,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
   }, []);
 
   useEffect(() => {
-    // on small screens the tab list scrolls: bring the selected tab into view
+    // Bring the selected tab into view when the desktop strip scrolls.
     document
       .querySelector('.docs-section-tabs [data-selected="true"]')
       ?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -134,23 +136,39 @@ export function DocsHeader({ version }: { version?: string | null }) {
       )}
     >
       {/* Row 1: top bar */}
-      <div className="docs-topbar mx-auto flex h-14 w-full min-w-0 max-w-[1600px] items-center gap-2 px-4 sm:px-6 max-md:h-auto max-md:flex-wrap max-md:gap-y-0 max-md:pt-2">
-        <button
-          type="button"
-          aria-label="Toggle Sidebar"
-          aria-expanded={sidebar.open}
-          onClick={() => sidebar.setOpen(!sidebar.open)}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground md:hidden"
-        >
-          <PanelLeft className="size-5" aria-hidden="true" />
-        </button>
-
+      <div className="mx-auto flex h-16 w-full min-w-0 max-w-[1600px] items-center gap-2 px-5 md:h-14 md:px-6">
         <Link href="/" className="flex shrink-0 items-center" aria-label="CP3 home">
-          <Cp3Logo className="h-5 w-auto max-sm:h-4" />
+          <Cp3Logo className="h-5 w-auto" />
         </Link>
-        {version && <VersionPicker path={pathname} selected={selectedVersion} />}
+        <div className="docs-mobile-nav ml-auto">
+          <MobileMenu
+            links={L1.filter(available).map(tab => ({ title: tab.title, url: docUrl(tab.url, selectedVersion) }))}
+            active={l1.title}
+            version={version && <VersionPicker path={pathname} selected={selectedVersion} />}
+          >
+            {close => (
+              <div className="docs-mobile-pages">
+                {l1.title !== 'Releases' && section && (
+                  <details>
+                    <summary>{section.title}<ChevronDown size={18} aria-hidden="true" /></summary>
+                    <nav aria-label={l1.title + ' sections'}>
+                      {l2tabs.map(tab => (
+                        <Link key={tab.url} href={docUrl(tab.url, selectedVersion)} onClick={close}
+                          aria-current={tab === section ? 'location' : undefined}>
+                          {tab.title}
+                        </Link>
+                      ))}
+                    </nav>
+                  </details>
+                )}
+                <MobilePages close={close} />
+              </div>
+            )}
+          </MobileMenu>
+        </div>
+        {version && <div className="docs-desktop-nav"><VersionPicker path={pathname} selected={selectedVersion} /></div>}
 
-        <nav aria-label="Documentation parts" className="flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:ml-4 max-md:order-last max-md:basis-full max-md:justify-between max-lg:[&_a]:px-1 max-lg:[&_a]:text-[13px] [&::-webkit-scrollbar]:hidden">
+        <nav aria-label="Documentation parts" className="docs-desktop-nav flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:ml-4 max-lg:[&_a]:px-1 max-lg:[&_a]:text-[13px] [&::-webkit-scrollbar]:hidden">
           {L1.filter(available).map((tab) => {
             const active = tab.title === l1.title;
             return (
@@ -178,7 +196,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="docs-desktop-nav ml-auto flex items-center gap-1.5">
           <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-fd-border lg:block" />
           {SearchFull && (
             <>
@@ -204,7 +222,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
       {/* Row 2: HeroUI secondary tabs (Level 2). Hidden on Releases:
           the sidebar already lists versions there. */}
       {l1.title !== 'Releases' && l2tabs.length > 0 && (
-      <div className="mx-auto w-full min-w-0 max-w-[1600px] px-4 sm:px-6">
+      <div className="docs-desktop-nav mx-auto w-full min-w-0 max-w-[1600px] px-6">
         <Tabs
           variant="secondary"
           align="start"
@@ -238,7 +256,7 @@ export function DocsHeader({ version }: { version?: string | null }) {
         type="button"
         aria-label="Show Sidebar"
         onClick={() => sidebar.setCollapsed(false)}
-        className="sidebar-reopen-btn fixed left-4 top-[104px] z-30 flex size-10 items-center justify-center rounded-full border border-fd-border bg-fd-popover text-fd-muted-foreground shadow-lg transition-all duration-200 hover:scale-105 hover:text-fd-foreground active:scale-95 max-md:hidden"
+        className="docs-desktop-nav sidebar-reopen-btn fixed left-4 top-[104px] z-30 flex size-10 items-center justify-center rounded-full border border-fd-border bg-fd-popover text-fd-muted-foreground shadow-lg transition-all duration-200 hover:scale-105 hover:text-fd-foreground active:scale-95"
       >
         <PanelLeft className="size-5" />
       </button>

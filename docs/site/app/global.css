@@ -56,7 +56,11 @@ html {
     mask-image: none;
     animation: none;
   }
-  html:has(#nd-page) { scroll-padding-top: 8.5rem; }
+  html:has(#nd-page) { scroll-padding-top: 7rem; }
+}
+
+@media (max-width: 767px) {
+  html:has(#nd-page) { scroll-padding-top: 5rem; }
 }
 
 @media (max-height: 540px) {
@@ -99,10 +103,11 @@ html {
   visibility: hidden;
 }
 
-@media (max-width: 767px) {
-  .docs-sidebar {
-    display: none;
-  }
+.docs-mobile-nav { display: none; }
+@media (max-width: 767px), (pointer: coarse) and (max-height: 540px) {
+  #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) { --fd-left-width: 0px; }
+  .docs-sidebar, .docs-desktop-nav { display: none; }
+  .docs-mobile-nav { display: block; }
 }
 
 .docs-sidebar-head {
@@ -301,78 +306,46 @@ button.docs-side-row {
   padding: 0.25rem 0.625rem;
 }
 
-/* ---- Mobile drawer sidebar (same tree, slide-in panel) ------------------ */
-
-.docs-sidebar-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgb(0 0 0 / 45%);
-  backdrop-filter: blur(2px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 220ms ease;
-}
-
-.docs-sidebar-overlay.is-open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.docs-sidebar-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 51;
-  width: min(360px, calc(100vw - 3rem));
+/* Mobile section chooser and the current section's page tree. */
+.docs-mobile-pages { padding-top: .75rem; }
+.docs-mobile-pages summary {
   display: flex;
-  flex-direction: column;
-  background: var(--color-fd-background);
-  border-inline-start: 1px solid var(--color-fd-border);
-  box-shadow: -16px 0 40px rgb(0 0 0 / 25%);
-  transform: translateX(105%);
-  transition: transform 300ms var(--ease-drawer);
-}
-
-.docs-sidebar-drawer.is-open {
-  transform: translateX(0);
-}
-
-.docs-sidebar-drawer-head {
+  align-items: center;
   justify-content: space-between;
-  padding: max(.75rem, env(safe-area-inset-top)) 1rem .5rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-fd-border) 60%, transparent);
-}
-
-@media (max-width: 767px) {
-  html:has(.docs-sidebar-drawer.is-open) { overflow: hidden; }
-  .docs-sidebar-drawer .docs-side-label {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .docs-sidebar-drawer .docs-side-row,
-  .docs-sidebar-drawer .docs-side-chevron,
-  .docs-sidebar-drawer .docs-sidebar-head-btn { min-height: 2.75rem; }
-  .docs-sidebar-drawer .docs-side-chevron,
-  .docs-sidebar-drawer .docs-sidebar-head-btn { width: 2.75rem; }
-  .docs-sidebar-drawer .docs-sidebar-scroll {
-    padding-bottom: max(1rem, env(safe-area-inset-bottom));
-  }
-}
-
-.docs-sidebar-drawer-title {
-  font-size: 0.875rem;
+  gap: .75rem;
+  min-height: 3rem;
+  font-size: 1.125rem;
   font-weight: 500;
-  color: var(--color-fd-foreground);
+  letter-spacing: -.02em;
+  list-style: none;
+  cursor: pointer;
 }
-
-@media (min-width: 768px) {
-  .docs-sidebar-drawer,
-  .docs-sidebar-overlay {
-    display: none;
-  }
+.docs-mobile-pages summary::-webkit-details-marker { display: none; }
+.docs-mobile-pages details[open] summary svg { rotate: 180deg; }
+.docs-mobile-pages details nav {
+  display: grid;
+  padding: 0 0 .75rem;
+  border-bottom: 1px solid var(--color-fd-border);
+  margin-bottom: .75rem;
 }
+.docs-mobile-pages details a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: .9375rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-mobile-pages details a[aria-current] { color: inherit; }
+.docs-mobile-pages .docs-side-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.docs-mobile-pages .docs-side-row {
+  min-height: 2.75rem;
+  font-size: .9375rem;
+  padding-inline: .5rem;
+}
+.docs-mobile-pages .docs-side-chevron { width: 2.75rem; height: 2.75rem; }
 
 /* ---- On-this-page TOC (components/docs-toc.tsx) -------------------------- */
 
@@ -522,26 +495,16 @@ button.docs-side-row {
     height: 2.5rem;
     background: var(--color-fd-background);
   }
-  .docs-topbar [aria-label="Open Search"] { width: 2.25rem; height: 2.25rem; }
 }
 
 /* ---- Small screens ------------------------------------------------------ */
 @media (max-width: 767px) {
-  .docs-topbar { gap: 0 .25rem; }
-  .docs-topbar > button:first-child { width: 2.5rem; height: 2.5rem; }
-  .docs-topbar > nav { gap: 0; }
-  .docs-topbar > nav a { padding-inline: .25rem; }
   #nd-page {
     padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom));
   }
   #nd-page > [data-slot="scroll-shadow"] > h1 { line-height: 1.25; }
   #nd-page > [data-slot="scroll-shadow"] > p { font-size: 1rem; margin-bottom: 1.25rem; }
 }
-@media (max-width: 359px) {
-  .docs-topbar { padding-inline: .5rem; }
-  .docs-topbar > nav a { font-size: .75rem; }
-}
-
 /* Archived HTML has bare tables and pre blocks. MDX supplies its own wrappers. */
 #nd-page .prose > div:not([class]) > :is(table, pre) {
   max-width: 100%;
@@ -602,8 +565,6 @@ button.docs-side-row {
   .docs-side-panel,
   .docs-side-chevron-icon,
   .docs-sidebar,
-  .docs-sidebar-drawer,
-  .docs-sidebar-overlay,
   .docs-toc-mobile-panel,
   .docs-toc-mobile-chevron {
     transition: none;

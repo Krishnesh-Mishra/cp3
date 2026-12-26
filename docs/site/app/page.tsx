@@ -8,6 +8,7 @@ import { FeatureArt } from '@/components/home-art';
 import { HomeCodeWindow, LibraryExamples } from '@/components/home-code-window';
 import { Performance } from '@/components/home-explore';
 import { HomeInteractions } from '@/components/home-interactions';
+import { HomeHeader } from '@/components/home-header';
 import { Optimizations } from '@/components/home-optimizations';
 import { highlights } from '@/components/home-results';
 import styles from './home.module.css';
@@ -80,7 +81,7 @@ const features = [
 
 export default function HomePage() {
   return (
-    <HomeLayout {...baseOptions()} links={navigation} className={styles.home}>
+    <HomeLayout {...baseOptions()} links={navigation} slots={{ header: HomeHeader }} className={styles.home}>
       <HomeInteractions />
       <div className={styles.stage}>
         <section className={styles.hero}>
