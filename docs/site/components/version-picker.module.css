@@ -14,9 +14,10 @@
   font-variant-numeric: tabular-nums;
 }
 .trigger:hover { color: var(--color-fd-foreground); }
+html:has(.panel[open]) { overflow: hidden; }
 .panel button:focus-visible {
-  outline: 2px solid var(--color-fd-muted-foreground);
-  outline-offset: -2px;
+  outline: 1px solid var(--color-fd-muted-foreground);
+  outline-offset: -1px;
 }
 .panel {
   position: fixed;
@@ -24,40 +25,41 @@
   margin: 0;
   max-height: calc(100dvh - 3rem);
   overflow: hidden;
-  padding: .2rem;
+  padding: .25rem;
   border-radius: .75rem;
   border: 1px solid var(--color-fd-border);
   background: var(--color-fd-popover);
   color: var(--color-fd-foreground);
   box-shadow: 0 12px 42px #0002, 0 2px 8px #0001;
-  font-size: .875rem;
+  font-size: .8125rem;
+  font-weight: 400;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 .panel::backdrop {
-  pointer-events: none;
   background: rgb(0 0 0 / 5%);
   backdrop-filter: blur(2px);
 }
 .current, .panel button {
   display: flex;
   align-items: center;
-  gap: .375rem;
-  padding: 0 .5rem;
+  gap: .25rem;
+  padding: 0 .625rem;
   min-height: 2rem;
   width: 100%;
 }
 .current {
   border-bottom: 1px solid var(--color-fd-border);
-  margin-bottom: .125rem;
+  margin-bottom: .25rem;
+  min-height: 1.875rem;
   font-size: .75rem;
 }
-.current strong { font-weight: 550; }
-.panel button { border-radius: .4rem; font-weight: 500; cursor: pointer; }
-.current span, .panel button span + span {
+.panel button { border-radius: .4rem; cursor: pointer; }
+.panel span + span {
   color: var(--color-fd-muted-foreground);
-  font-size: .7rem;
+  font-size: .75rem;
 }
-.current strong, .panel button span:first-of-type { margin-right: auto; }
+.panel span:first-of-type { margin-right: auto; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .panel button span:first-of-type { transition: translate .16s ease-out; }
   .panel button:hover span:first-of-type { translate: 2px 0; }
@@ -65,7 +67,7 @@
 .list { max-height: min(18rem, 100dvh - 6rem); overflow-y: auto; }
 .list[data-back=true] { --from: -1rem; }
 @media (prefers-reduced-motion: no-preference) {
-  /* Keep the popover in the top layer until the reverse morph finishes. */
+  /* Keep the dialog in the top layer until the reverse morph finishes. */
   .panel {
     --duration: .18s;
     --collapsed: inset(var(--start-y) calc(100% - var(--start-x) - var(--start-width))
@@ -75,7 +77,7 @@
     transition: clip-path var(--duration) ease-in-out, opacity var(--duration) ease-in,
       display var(--duration) allow-discrete, overlay var(--duration) allow-discrete;
   }
-  .panel:popover-open {
+  .panel[open] {
     --duration: .24s;
     clip-path: inset(0 round .75rem);
     opacity: 1;
@@ -85,24 +87,24 @@
     opacity: 0;
     transition: opacity .16s ease, display .18s allow-discrete, overlay .18s allow-discrete;
   }
-  .panel:popover-open::backdrop { opacity: 1; }
-  .current strong {
-    translate: calc(var(--start-x) - .4rem) 0;
+  .panel[open]::backdrop { opacity: 1; }
+  .current span:first-child {
+    translate: calc(var(--start-x) - .625rem) 0;
     transition: translate var(--duration) ease-in-out;
   }
-  .panel:popover-open .current strong {
+  .panel[open] .current span:first-child {
     translate: 0 0;
     transition-timing-function: var(--ease-out-strong);
   }
   @starting-style {
-    .panel:popover-open { clip-path: var(--collapsed); opacity: 0; }
-    .panel:popover-open::backdrop { opacity: 0; }
-    .panel:popover-open .current strong { translate: calc(var(--start-x) - .4rem) 0; }
+    .panel[open] { clip-path: var(--collapsed); opacity: 0; }
+    .panel[open]::backdrop { opacity: 0; }
+    .panel[open] .current span:first-child { translate: calc(var(--start-x) - .625rem) 0; }
   }
   .list { animation: slide .18s var(--ease-out-strong); }
   .list[data-root=true] { --from: 0; }
   .trigger svg { transition: rotate .2s ease; }
-  .trigger:has(+ :popover-open) svg { rotate: 180deg; }
+  .trigger:has(+ [open]) svg { rotate: 180deg; }
 }
 @keyframes slide {
   from { opacity: 0; translate: var(--from, 1rem) 0; }

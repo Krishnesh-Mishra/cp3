@@ -30,7 +30,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
   const id = useId();
   const router = useRouter();
   const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
   const [stack, setStack] = useState<string[][]>([]);
   const [back, setBack] = useState(false);
   const group = stack.at(-1) ?? versions;
@@ -38,18 +38,14 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
   const options = choices(group, root);
   const active = selected === 'latest' ? current : selected === 'next' ? 'Next' : selected;
 
-  function focusFirst() {
-    panel.current?.querySelector('button')?.focus();
-  }
-
   useLayoutEffect(() => {
-    if (panel.current?.matches(':popover-open')) focusFirst();
+    if (panel.current?.open) panel.current.querySelector('button')?.focus();
   }, [stack]);
 
   function open() {
     const rect = trigger.current!.getBoundingClientRect();
     const dialog = panel.current!;
-    const width = Math.min(224, document.documentElement.clientWidth - 16);
+    const width = Math.min(216, document.documentElement.clientWidth - 16);
     const left = Math.max(8, Math.min(rect.left - 8, document.documentElement.clientWidth - width - 8));
     const top = Math.max(4, rect.top - 4);
     dialog.style.left = left + 'px';
@@ -61,6 +57,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
     dialog.style.setProperty('--start-height', rect.height + 'px');
     setStack([]);
     setBack(false);
+    dialog.showModal();
   }
 
   function move(next: string[][]) {
@@ -68,21 +65,26 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
     setStack(next);
   }
   function choose(version: string) {
-    panel.current?.hidePopover();
+    panel.current?.close();
     const href = destination(path, version);
     router.push(href + (href.endsWith(path) ? window.location.hash : ''));
   }
   return (
     <>
-      <button ref={trigger} type="button" popoverTarget={id} className={styles.trigger} title={selected === 'latest' ? 'Latest release' : selected === 'next' ? 'Unreleased documentation from master' : 'Pinned release'}
+      <button ref={trigger} type="button" aria-controls={id} className={styles.trigger} title={selected === 'latest' ? 'Latest release' : selected === 'next' ? 'Unreleased documentation from master' : 'Pinned release'}
         aria-label={'Documentation version ' + active} aria-haspopup="dialog"
         onClick={open}>
         {active}<ChevronDown size={13} />
       </button>
-      <div popover="auto" id={id} ref={panel} role="dialog" aria-label="Documentation version"
+      <dialog id={id} ref={panel} aria-label="Documentation version"
         className={styles.panel}
-        onToggle={event => {
-          if (event.newState === 'open') focusFirst();
+        onClick={event => {
+          if (event.target !== event.currentTarget) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right ||
+              event.clientY < bounds.top || event.clientY > bounds.bottom) {
+            event.currentTarget.close();
+          }
         }}
         onKeyDown={event => {
           const rows = Array.from(panel.current!.querySelectorAll<HTMLButtonElement>('[data-option]'));
@@ -94,7 +96,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
           } else if (event.key === 'Backspace' && !root) move(stack.slice(0,-1));
         }}>
         <div className={styles.current}>
-          <strong>{active}</strong><span>Currently viewing</span>
+          <span>{active}</span><span>Currently viewing</span>
         </div>
         <div key={stack.length} className={styles.list} data-back={back} data-root={root}>
           {root ? <>
@@ -117,7 +119,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
             );
           })}
         </div>
-      </div>
+      </dialog>
     </>
   );
 }
