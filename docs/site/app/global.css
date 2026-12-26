@@ -159,6 +159,12 @@ body {
   #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) {
     --fd-left-width: var(--sidebar-width);
   }
+
+  @media not all and (pointer: coarse) and (max-height: 540px) {
+    #fd-glass-layout:has(> .docs-sidebar:not(.docs-sidebar-collapsed)) #nd-page > [data-slot="scroll-shadow"] {
+      @apply px-3;
+    }
+  }
 }
 
 /* narrower sidebar on md-lg so the article keeps comfortable width */
