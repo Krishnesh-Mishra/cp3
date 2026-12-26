@@ -21,8 +21,8 @@ import { useI18n } from 'fumadocs-ui/contexts/i18n';
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
 export default function DefaultSearchDialog(props: SharedProps) {
-  const { version } = parseRoute(usePathname());
-  return archives[version] ? <ArchiveSearch {...props} version={version} /> : <LatestSearch {...props} />;
+  const { version, path } = parseRoute(usePathname());
+  return archives[version] && !path.startsWith('/releases/') ? <ArchiveSearch {...props} version={version} /> : <PreviewSearch {...props} />;
 }
 
 function ArchiveSearch({ version, ...props }: SharedProps & { version: string }) {
@@ -50,7 +50,7 @@ function ArchiveSearch({ version, ...props }: SharedProps & { version: string })
   );
 }
 
-function LatestSearch(props: SharedProps) {
+function PreviewSearch(props: SharedProps) {
   const { locale } = useI18n(); // (optional) for i18n
   // the search index is exported as a static file, so query it over fetch
   const search = useStaticSearch({

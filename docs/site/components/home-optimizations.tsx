@@ -82,7 +82,7 @@ export function Optimizations() {
       {topics.map(({ title, body, link, href, art: Art, diagramLabel }) => {
         const explore = href === inventory;
         return (
-          <Link key={title} className={explore ? styles.optimizationExplore : undefined} href={href}>
+          <Link version="next" key={title} className={explore ? styles.optimizationExplore : undefined} href={href}>
             <div className={styles.diagram}>
               <svg viewBox="0 0 320 168" role="img" aria-label={diagramLabel} aria-hidden={!diagramLabel}
                 fill="none" stroke="currentColor"

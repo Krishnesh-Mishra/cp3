@@ -1,15 +1,17 @@
-import latest from './generated/latest.json';
+import preview from './generated/preview.json';
 import catalog from './generated/catalog.json';
 import { docUrl } from './routes.mjs';
 
 type Snapshot = { revision: string; titles: Record<string, string> };
-export const archives: Record<string, Snapshot> = catalog;
-export const versions = Object.keys(archives);
+const releases: Record<string, Snapshot> = catalog;
+export const versions = Object.keys(releases);
 export const current = versions[0];
 
+export const archives: Record<string, Snapshot> = { ...releases, latest: releases[current] };
+
 export function destination(path: string, version: string) {
-  const exists = version === 'latest' ? latestPaths.has(path) : archives[version]?.titles[path];
+  const exists = version === 'next' ? previewPaths.has(path) : archives[version]?.titles[path];
   return docUrl(exists ? path : '/introduction', version);
 }
 
-const latestPaths = new Set<string>(latest);
+const previewPaths = new Set<string>(preview);

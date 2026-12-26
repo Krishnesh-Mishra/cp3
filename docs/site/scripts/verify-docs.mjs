@@ -9,7 +9,11 @@ const base = (process.env.CP3_BASE_PATH ?? '/cp3') + '/';
 const read = file => readFileSync(file, 'utf8');
 const files = new Set(readdirSync('out', { recursive: true }).map(f => f.replaceAll('\\', '/')));
 const catalog = JSON.parse(read('lib/generated/catalog.json'));
-const latest = JSON.parse(read('lib/generated/latest.json'));
+const preview = JSON.parse(read('lib/generated/preview.json'));
+const sitemap = read('out/sitemap.xml');
+for (const version of ['latest', 'next']) assert(sitemap.includes('/' + version + '/docs/introduction/'));
+const current = Object.keys(catalog)[0];
+const latest = Object.keys(catalog[current].titles);
 
 assert.equal(read('../content/introduction.md').replaceAll('\r\n', '\n'), introduction(read('../../README.md')));
 assert.equal(docUrl('/releases/00-overview'), '/releases/00-overview');
@@ -17,14 +21,20 @@ assert.equal(docUrl('/language/04-numbers/index.md#range'), '/latest/docs/langua
 assert.equal(docUrl('/benchmarks/overview'), '/latest/benchmarks/overview');
 assert.equal(docUrl('/api-reference/00-overview', 'v1.12.3'), '/v1.12.3/api-reference/00-overview');
 
-for (const version of ['latest', ...Object.keys(catalog)]) {
-  const paths = version === 'latest' ? latest : Object.keys(catalog[version].titles);
+for (const version of ['next', 'latest', ...Object.keys(catalog)]) {
+  const paths = version === 'next' ? preview : version === 'latest' ? latest : Object.keys(catalog[version].titles);
   assert(paths.includes('/introduction'), version);
   for (const path of paths) {
     const url = docUrl(path, version);
     assert.deepEqual(parseRoute(url + '/'), { version, path });
     assert(files.has(url.slice(1) + '/index.html'), url);
     if (version === 'latest') {
+      const article = route => read('out' + route + '/index.html').match(/<main [\s\S]*?<\/main>/)?.[0];
+      const pinned = article(docUrl(path, current));
+      assert(pinned, path);
+      assert.equal(article(url)?.replaceAll('/latest/', '/' + current + '/'), pinned, path);
+    }
+    if (version === 'latest' || (version === 'next' && !latest.includes(path))) {
       assert(read('out' + path + '/index.html').includes('location.replace("' + base + url.slice(1) + '/"'), path);
     }
   }
@@ -43,4 +53,4 @@ for (const file of files) {
   }
 }
 assert(count > latest.length);
-console.log('Checked', count, 'local links across', Object.keys(catalog).length, 'releases and latest.');
+console.log('Checked', count, 'local links across', Object.keys(catalog).length, 'releases, Latest and Next.');

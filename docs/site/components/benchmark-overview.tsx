@@ -129,7 +129,7 @@ export function IndustrySuiteIndex() {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {data.suites.map(suite => (
-          <Link key={suite.name} href={`/benchmarks/industry/${suite.name}/`}
+          <Link version="next" key={suite.name} href={`/benchmarks/industry/${suite.name}/`}
             className="rounded-xl border border-fd-border bg-fd-card px-4 py-4 hover:border-fd-primary/60 transition-colors">
             <div className="font-semibold">{suite.title}</div>
             <div className="text-sm text-fd-muted-foreground mt-1">
@@ -151,7 +151,7 @@ function CollectionCards() {
   return (
     <div className="my-6 grid gap-3 sm:grid-cols-2">
       {collections.map(({name,href,agg}) => (
-        <Link key={name} href={href} className="rounded-xl border border-fd-border bg-fd-card px-4 py-4 hover:border-fd-primary/60 transition-colors">
+        <Link version="next" key={name} href={href} className="rounded-xl border border-fd-border bg-fd-card px-4 py-4 hover:border-fd-primary/60 transition-colors">
           <div className="font-semibold">{name}</div>
           <div className="text-sm text-fd-muted-foreground mt-1">{agg.total} cases and routes · {agg.counted} compared</div>
           <div className="text-sm text-fd-muted-foreground">CP3 first in {agg.firstCount} · median rank {fmtRank(agg)}</div>

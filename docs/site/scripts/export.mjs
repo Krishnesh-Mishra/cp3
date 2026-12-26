@@ -14,13 +14,15 @@ function alias(from, to) {
 }
 
 // Plain static redirects keep old bookmarks working without another Next export.
-for (const file of readdirSync('out/latest', { recursive: true })) {
-  const name = file.replaceAll('\\', '/');
-  if (!name.endsWith('/index.html')) continue;
-  const url = '/latest/' + name.slice(0, -11);
-  alias(parseRoute(url).path, url);
+for (const version of ['next', 'latest']) {
+  for (const file of readdirSync('out/' + version, { recursive: true })) {
+    const name = file.replaceAll('\\', '/');
+    if (!name.endsWith('/index.html')) continue;
+    const url = '/' + version + '/' + name.slice(0, -11);
+    alias(parseRoute(url).path, url);
+  }
 }
-for (const prefix of readdirSync('out').filter(name => /^(latest|v\d+\.\d+\.\d+)$/.test(name))) {
+for (const prefix of readdirSync('out').filter(name => /^(latest|next|v\d+\.\d+\.\d+)$/.test(name))) {
   for (const [section, target] of Object.entries(landings)) {
     const from = '/' + prefix + section;
     const to = '/' + prefix + target;

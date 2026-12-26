@@ -6,10 +6,10 @@ import { useRouter } from 'next/navigation';
 import { current, destination, versions } from '@/lib/versions';
 import styles from './version-picker.module.css';
 
-// Keep only levels where the reader has a choice. A one-release group
+// Always start with major versions alongside Latest and Next. A one-release group
 // is a direct link, even if both minor and patch levels were skipped.
-function choices(group: string[]) {
-  for (let depth = 1; depth <= 3; depth++) {
+function choices(group: string[], root: boolean) {
+  for (let depth = root ? 1 : 2; depth <= 3; depth++) {
     const groups = new Map<string, string[]>();
     for (const version of group) {
       const prefix = version.split('.').slice(0, depth).join('.');
@@ -17,7 +17,7 @@ function choices(group: string[]) {
       matches.push(version);
       groups.set(prefix, matches);
     }
-    if (groups.size > 1 || depth === 3) {
+    if (root || groups.size > 1 || depth === 3) {
       return {
         level: ['Major', 'Minor', 'Patch'][depth - 1],
         options: [...groups].map(([prefix, releases]) => ({
@@ -39,10 +39,11 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
   const [back, setBack] = useState(false);
   const [query, setQuery] = useState('');
   const group = stack.at(-1) ?? versions;
-  const { level, options } = choices(group);
+  const { level, options } = choices(group, stack.length === 0);
   const filter = query.trim().toLowerCase();
   const results = filter ? group.filter(v => v.includes(filter)).map(v => ({label: v, releases: [v]})) : options;
-  const active = selected === 'latest' ? current : selected;
+  const active = selected === 'latest' ? current : selected === 'next' ? 'Next' : selected;
+  const showNext = !stack.length && 'next unreleased master'.includes(filter);
   const showLatest = !stack.length && (!filter || 'latest'.includes(filter));
 
   function move(next: string[][]) {
@@ -58,7 +59,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
   }
   return (
     <>
-      <button ref={trigger} type="button" popoverTarget={id} className={styles.trigger} title={selected === 'latest' ? 'Latest release' : 'Pinned release'}
+      <button ref={trigger} type="button" popoverTarget={id} className={styles.trigger} title={selected === 'latest' ? 'Latest release' : selected === 'next' ? 'Unreleased documentation from master' : 'Pinned release'}
         aria-label={'Documentation version ' + active} aria-haspopup="dialog"
         onClick={() => {
           const rect = trigger.current!.getBoundingClientRect();
@@ -95,7 +96,11 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
             <button data-option onClick={() => choose('latest')} aria-current={selected === 'latest'}>
               Latest <span>{current}</span>{selected === 'latest' && <Check size={16} />}
             </button>}
-          <p aria-live="polite">{filter ? 'Matching releases' : level + ' version'}</p>
+          {showNext &&
+            <button data-option onClick={() => choose('next')} aria-current={selected === 'next'}>
+              Next <span>Unreleased · master</span>{selected === 'next' && <Check size={16} />}
+            </button>}
+          {results.length > 0 && <p aria-live="polite">{filter ? 'Matching releases' : level + ' version'}</p>}
           {results.map(({label, releases}) => {
             const nested = releases.length > 1;
             const pinned = releases.includes(selected);
@@ -108,7 +113,7 @@ export function VersionPicker({ path, selected }: { path: string; selected: stri
               </button>
             );
           })}
-          {!results.length && !showLatest && <div className={styles.empty}>No matching releases</div>}
+          {!results.length && !showLatest && !showNext && <div className={styles.empty}>No matching releases</div>}
         </div>
       </div>
     </>

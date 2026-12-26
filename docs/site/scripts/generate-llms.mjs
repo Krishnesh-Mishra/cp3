@@ -78,7 +78,7 @@ function listMarkdown(dir) {
 
 const HEADER = `# CP3
 
-> CP3 compiles TypeScript-shaped \`.cp3\` source ahead of time to a native executable through C++. There is no JavaScript runtime and no npm: \`std/*\` is the standard library. This website index always describes the latest release; for the docs of an installed compiler version, offline, run \`cp3 docs\` and point the agent at the \`/llms.txt\` address it prints.
+> CP3 compiles TypeScript-shaped \`.cp3\` source ahead of time to a native executable through C++. There is no JavaScript runtime and no npm: \`std/*\` is the standard library. This index follows master. For the docs of an installed compiler version, offline, run \`cp3 docs\` and point the agent at the \`/llms.txt\` address it prints.
 
 Read this file first, then fetch only the linked pages your task needs. Do not guess CP3 from TypeScript knowledge: it looks like TypeScript but differs in the rules below. Verify every change with \`cp3 check <file>\` before \`cp3 run\` or \`cp3 build\`.
 

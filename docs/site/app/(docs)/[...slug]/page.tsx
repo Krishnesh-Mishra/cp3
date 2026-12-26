@@ -23,14 +23,15 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
   if (process.env.NODE_ENV === 'development') {
     if (url === '/releases') redirect('/releases/00-overview');
     const prefix = url.split('/')[1];
-    if (prefix === 'latest' || versions.includes(prefix)) {
+    if (prefix === 'next' || prefix === 'latest' || versions.includes(prefix)) {
       for (const [section, target] of Object.entries(landings)) {
         if (url === '/' + prefix + section) redirect('/' + prefix + target);
       }
     }
   }
   const { version, path } = parseRoute(url);
-  if (version !== 'latest') {
+  if (version !== 'next' && !path.startsWith('/releases/')) {
+    if (url === path) redirect(docUrl(path, archives.latest.titles[path] ? 'latest' : 'next'));
     const title = archives[version]?.titles[path];
     if (!title || docUrl(path, version) !== url) notFound();
     return (
@@ -49,7 +50,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
     );
   }
   const slug = path.slice(1).split('/');
-  if (docUrl(path) !== url) redirect(docUrl(path));
+  if (docUrl(path, 'next') !== url) redirect(docUrl(path, 'next'));
   const page = source.getPage(slug);
   if (!page) notFound();
 
@@ -84,7 +85,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
               components={getMDXComponents({
                 // this allows you to link to other pages with relative file paths
                 a: ({ href, ...props }) => {
-                  return <RelativeLink {...props} href={href?.startsWith('/') ? docUrl(href) : href} />;
+                  return <RelativeLink {...props} href={href?.startsWith('/') ? docUrl(href, version) : href} />;
                 },
               })}
             />
@@ -99,12 +100,12 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
 
 export function generateStaticParams() {
   const urls = source.getPages().map(page => page.url);
-  for (const version of versions) {
+  for (const version of ['latest', ...versions]) {
     for (const path of Object.keys(archives[version].titles)) urls.push(docUrl(path, version));
   }
   if (process.env.NODE_ENV === 'development') {
     const existing = new Set(urls);
-    for (const prefix of ['latest', ...versions]) {
+    for (const prefix of ['next', 'latest', ...versions]) {
       for (const [section, target] of Object.entries(landings)) {
         if (existing.has('/' + prefix + target)) urls.push('/' + prefix + section);
       }
@@ -121,7 +122,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string[] }>;
 }): Promise<Metadata> {
   const { version, path } = parseRoute('/' + (await params).slug.join('/'));
-  if (version !== 'latest') return { title: archives[version]?.titles[path] };
+  if (version !== 'next' && !path.startsWith('/releases/')) return { title: archives[version]?.titles[path] };
   const slug = path.slice(1).split('/');
   const page = source.getPage(slug);
   if (!page) notFound();

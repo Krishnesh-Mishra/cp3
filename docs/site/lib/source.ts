@@ -23,7 +23,7 @@ const pageIcons = { Lightbulb, Rocket, Code2, Bot } as const;
 
 export const source = loader({
   baseUrl: '/',
-  url: slugs => docUrl('/' + slugs.join('/')),
+  url: slugs => docUrl('/' + slugs.join('/'), 'next'),
   source: docs.toFumadocsSource(),
   icon: (icon) => {
     const Icon = icon ? pageIcons[icon as keyof typeof pageIcons] : undefined;

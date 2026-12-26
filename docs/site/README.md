@@ -13,8 +13,10 @@ parses Markdown, rewrites repository links and refreshes the checked-in
 `node scripts/prepare.mjs` to refresh it without regenerating benchmarks.
 
 The default `/latest/docs/`, `/latest/api-reference/` and `/latest/benchmarks/`
-routes use the documentation from the current checkout. The badge follows the
-highest stable release in the archive. A URL starting with a release number,
+routes follow the highest stable release in the archive. Choose **Next** in
+the version picker to read the current checkout under `/next/docs/`,
+`/next/api-reference/` and `/next/benchmarks/`. Next updates on each site build.
+A URL starting with a release number,
 such as `/v0.3.1/docs/introduction/`, reads the documentation at that revision.
 The homepage and release notes are shared. The export emits small redirects for
 unversioned bookmarks.
@@ -25,9 +27,10 @@ snapshot. Two historical releases have explicit commit fallbacks in
 the Documentation workflow on master. A shallow clone lacks the data needed
 to assemble older releases.
 
-Snapshots use the Markdown and benchmark data from the release. Historical
+Snapshots use the Markdown and benchmark data from the release. Release
 MDX is read as data, with tabular results in place of interactive charts.
-Archived search matches page names and paths. The build shares identical
+Release search matches page names and paths. Next uses full-text search and
+interactive charts. The build shares identical
 article bodies during preparation and exports standalone pages for direct
 links. The size check covers the full output directory including navigation
 payloads, search, assets and redirects.
