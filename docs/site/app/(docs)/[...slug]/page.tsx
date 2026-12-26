@@ -1,3 +1,4 @@
+import { DocPage } from '@/components/doc-page';
 import { source } from '@/lib/source';
 import {
   DocsBody,
@@ -25,7 +26,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
   // scrolling the article (with the bottom shadow fading over it),
   // instead of sitting outside/below the pane.
   return (
-    <>
+    <DocPage slug={slug}>
       <main
         id="nd-page"
         data-fd-full={page.data.full}
@@ -55,7 +56,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string[
         </ScrollShadow>
       </main>
       <DocsTocRail items={page.data.toc} />
-    </>
+    </DocPage>
   );
 }
 
