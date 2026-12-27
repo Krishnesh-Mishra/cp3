@@ -2653,9 +2653,10 @@ def print_report(task: str, report: dict) -> None:
         GATE_BLOCKERS.append(f"FAIL {task}: {failure}")
 
 
-def print_server_table(task: str, rows: list[dict]) -> None:
+def print_server_table(task: str, rows: list[dict], *, per_trial=False) -> None:
     live_clear()
-    banner(task, "median boot/req/s; pooled latency p50/p95; CV = run-to-run variation %")
+    latency = "median of trial p50/p95" if per_trial else "pooled latency p50/p95"
+    banner(task, f"median boot/req/s; {latency}; CV = run-to-run variation %")
     cp3_row = next((r for r in rows if r["language"] == "cp3"), None)
     cp3_rps = cp3_row["rps"] if cp3_row and cp3_row["rps"] else None
     references = {name: next((r["rps"] for r in rows

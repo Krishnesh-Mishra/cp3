@@ -293,6 +293,7 @@ def main():
                     result.update(status="failed", note=str(exc))
         for result in candidates:
             times = samples[result["language"]]
+            result["samples_ms"] = times
             result["runs"] = len(times)
             if len(times) == reps and result["status"] != "failed":
                 result.update(status="pass", median_ms=round(statistics.median(times), 3),

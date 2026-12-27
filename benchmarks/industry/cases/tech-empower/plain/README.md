@@ -148,7 +148,7 @@ all and works with Docker completely absent:
 ```sh
 python runner.py --selftest --lang go
 # quicker smoke test:
-python runner.py --selftest --lang js --seconds 2 --latency 50 --warmup 10 --concurrency 4
+python runner.py --selftest --lang js --seconds 2 --warmup 10 --concurrency 4
 ```
 
 Via the suite:
@@ -157,60 +157,15 @@ Via the suite:
 python benchmarks/industry/runner/run_benchmark.py --only tech-empower/plain
 ```
 
-Measurement per language: boot time until `GET /plaintext` answers
-(30 s budget), verification of `/plaintext` and `/json`, a warmup
-burst on `/plaintext`, then throughput for `--seconds` seconds on
-`/plaintext` at `--concurrency` → `rps`, and `--latency` sequential
-requests on `/json` → `p50`/`p95` ms. Suite flags come from
-`benchlib._case_parser()` (`--seconds`, `--concurrency`,
-`--latency`, `--warmup`, …).
+### Measurement
 
-### Load measurement (`rps`)
-
-Throughput is measured with [k6](https://grafana.com/docs/k6/latest/)
-when available, because the Python `http.client` thread generator is
-GIL/connection-churn bound and unreliable for throughput numbers.
-The runner runs [`load/k6.js`](load/k6.js) as:
-
-```sh
-k6 run --quiet \
-  --env BASE_URL=http://127.0.0.1:<port> \
-  --env ROUTE=plaintext \
-  --env VUS=<--concurrency> \
-  --env DURATION=<--seconds>s \
-  --summary-export <tempfile>.json load/k6.js
-```
-
-with a timeout of `--seconds + 120` s. It then parses the
-summary-export JSON — `metrics.http_reqs` (`count` / `duration` or
-`rate` → `rps` and the row's `requests`) and
-`metrics.http_req_failed` (`rate × count` → load errors) — and
-appends `load=k6` to the row note. A non-zero k6 exit whose summary
-still parses (e.g. the script's `http_req_failed: rate==0`
-threshold tripping) is used the same way, with its failed requests
-counted as errors. Only `rps`/`requests` come from k6: the row's
-`p50`/`p95` remain the sequential Python `/json` latency, preserving
-row semantics.
-
-`load/k6.js` is a constant-VU scenario (`executor: "constant-vus"`,
-`exec: "runRoute"`) driven entirely by env vars: `BASE_URL`
-(default `http://127.0.0.1:8080`), `ROUTE` (`plaintext|json`,
-default `plaintext`), `VUS` (default `20`), `DURATION` (default
-`"10s"`). Its checks are cheap sanity checks (status 200 plus a
-per-route body check); correctness verification stays in
-`runner.py`.
-
-If k6 is missing or its run/summary fails, the runner logs
-`load: k6 not available/failed (<diag>); using python load` to
-stderr and falls back to the existing Python closed-loop thread
-load on `/plaintext` — never crashing the trial for a loadgen
-failure.
-
-Install k6 from the [grafana/k6 releases](https://github.com/grafana/k6/releases)
-(page) or your package manager, put it on `PATH`, or point the
-runner at a specific binary with the `K6_PATH` environment variable
-(`K6_PATH` wins over `PATH`). The runner never downloads k6 itself.
-The Python fallback is used automatically when neither is available.
+The shared [k6 driver](../../../runner/http_load.js) measures `/plaintext` and `/json`.
+Each route gets its own warmup and constant-VU load. Throughput and latency
+come from that same timed load. k6 is required. Set K6_PATH or put k6 on PATH.
+The runner rotates the entry order between rounds and boots a new server
+for each trial. It reports the medians of the trial RPS, p50 and p95 values
+only when every trial passes. See the [suite methodology](../../../README.md)
+for validation gates and interpretation.
 
 ## Docker
 

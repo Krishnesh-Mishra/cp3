@@ -17,7 +17,7 @@ CREATE TABLE world (
 );
 
 INSERT INTO world (id, randomNumber)
-SELECT g, floor(random() * 10000) + 1
+SELECT g, 1 + (g * 7919 + 37) % 10000
 FROM generate_series(1, 10000) AS g;
 
 CREATE TABLE fortune (

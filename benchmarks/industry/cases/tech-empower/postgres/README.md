@@ -47,7 +47,7 @@ Applied inside the throwaway container before any language runs
 (re-running it drops and recreates both tables):
 
 - `world(id, randomnumber)` — 10,000 rows, ids `1..10000`, each
-  `randomnumber` a random integer in `1..10000`.
+  `randomnumber` set to `1 + (id * 7919 + 37) % 10000`.
 - `fortune(id, message)` — the 12 standard TechEmpower fortunes
   (ids `1..12`).
 
@@ -178,7 +178,7 @@ Standalone, one language (prints `state:…` lines and exactly one
 ```sh
 python runner.py --selftest --lang go
 # quicker smoke test:
-python runner.py --selftest --lang js --seconds 2 --latency 50 --warmup 10 --concurrency 4
+python runner.py --selftest --lang js --seconds 2 --warmup 10 --concurrency 4
 ```
 
 Via the suite:
@@ -187,85 +187,15 @@ Via the suite:
 python benchmarks/industry/runner/run_benchmark.py --only tech-empower/postgres
 ```
 
-Suite flags come from `benchlib._case_parser()` (`--seconds`,
-`--concurrency`, `--latency`, `--warmup`, …).
+### Measurement
 
-### Per-route measurement
-
-Measurement is **per route**: for each language the runner builds and
-boots the entry **once**, verifies the four Postgres routes, then
-emits **one row per (language, route)** — `language=<lang>`,
-`variant="postgres-<route>"` with route ∈ `db|queries|fortunes|updates`:
-
-- **Readiness/boot**: poll `GET /db` after seeding until it returns
-  200 (30 s budget). The measured `boot_ms` is stamped on **every**
-  row of that language (`runs_boot_ms=[boot_ms]` likewise).
-- **Latency `p50`/`p95`**: `--latency` sequential requests on `/db`,
-  measured **once per language** and reused on all four of its rows
-  (so the p50/p95 columns are identical across a language's rows);
-  latency errors are counted on the `db` row only.
-- **Throughput `rps`/`requests` (per route)**: each route is driven
-  for `--seconds` seconds **per route** at `--concurrency` —
-  `/db`, `/queries?queries=20`, `/fortunes`, `/updates?queries=20`
-  (so a language's throughput pass lasts `4 × --seconds` in total,
-  plus per-route warmups). `rps`/`requests`/`errors` on a row belong
-  to its own route; verification errors are attributed to their route
-  by path prefix. A warmup burst (`--warmup`) hits the route about to
-  be measured. Builds, `binary_kb`, attempts and peak RSS are shared
-  by (identical on) the language's four rows.
-
-`benchlib.print_server_table` consumes these rows unchanged: every
-row carries `language`, `variant`, `build_ms`, `boot_ms`, `p50`,
-`p95`, `rps`, `requests`, `errors`, `peak_rss_mb`, `binary_kb`,
-`note`, `attempts`, `successful_runs`, `runs_rps` and `runs_boot_ms`.
-
-### Load measurement (`rps`)
-
-Throughput is measured with [k6](https://grafana.com/docs/k6/latest/)
-when available, because the Python `http.client` thread generator is
-GIL/connection-churn bound and unreliable for throughput numbers.
-Per route, the runner runs [`load/k6.js`](load/k6.js) as:
-
-```sh
-k6 run --quiet \
-  --env BASE_URL=http://127.0.0.1:<port> \
-  --env ROUTE=<route> \
-  --env QUERIES=20 \
-  --env VUS=<--concurrency> \
-  --env DURATION=<--seconds>s \
-  --summary-export <tempfile>.json load/k6.js
-```
-
-(`QUERIES=20` is passed only for the `queries` and `updates` routes.)
-with a timeout of `--seconds + 120` s. It then parses the
-summary-export JSON — `metrics.http_reqs` (`count` / `duration` or
-`rate` → that route row's `rps` and `requests`) and
-`metrics.http_req_failed` (`rate × count` → that row's load errors) —
-and appends `load=k6` to the row note. A non-zero k6 exit whose
-summary still parses (e.g. the script's `http_req_failed: rate==0`
-threshold tripping) is used the same way, with its failed requests
-counted as errors. Only `rps`/`requests` come from k6: the rows'
-`p50`/`p95` remain the shared sequential Python `/db` latency.
-
-`load/k6.js` is a constant-VU scenario (`executor: "constant-vus"`,
-`exec: "runRoute"`) driven entirely by env vars: `BASE_URL`
-(default `http://127.0.0.1:8080`), `ROUTE` (`db|queries|fortunes|updates`,
-default `db`), `VUS` (default `20`), `DURATION` (default `"10s"`) and
-`QUERIES` (default `20`, used for the `queries`/`updates` routes).
-Its checks are cheap sanity checks (status 200 plus a per-route body
-check); correctness verification of the four routes stays in
-`runner.py`.
-
-If k6 is missing or its run/summary fails, the runner logs
-`load: k6 not available/failed (<diag>); using python load` to stderr
-and falls back to the Python closed-loop thread load on that route's
-path — never crashing the trial for a loadgen failure.
-
-Install k6 from the [grafana/k6 releases](https://github.com/grafana/k6/releases)
-(page) or your package manager, put it on `PATH`, or point the runner
-at a specific binary with the `K6_PATH` environment variable
-(`K6_PATH` wins over `PATH`). The runner never downloads k6 itself.
-The Python fallback is used automatically when neither is available.
+The shared [k6 driver](../../../runner/http_load.js) measures `/db`, `/queries?queries=20`, `/fortunes` and `/updates?queries=20`.
+Each route gets its own warmup and constant-VU load. Throughput and latency
+come from that same timed load. k6 is required. Set K6_PATH or put k6 on PATH.
+The runner rotates the entry order between rounds and boots a new server
+for each trial. It reports the medians of the trial RPS, p50 and p95 values
+only when every trial passes. See the [suite methodology](../../../README.md)
+for validation gates and interpretation.
 
 ## Docker lifecycle
 
@@ -289,8 +219,7 @@ The Python fallback is used automatically when neither is available.
   else**. No other container is created, stopped, or removed; any
   unrelated containers on the machine are untouched.
 - If the docker CLI/daemon is unavailable (or startup/seed fails),
-  the runner still attempts the per-language builds and emits one
-  build-only row per route annotated `docker unavailable: …`, then
+  the runner emits one failed row per route annotated `docker unavailable: …`, then
   exits 0 with its single `RESULT` line instead of crashing without
   one. When the daemon is down at entry the runner also tries to
   auto-start Docker (Docker Desktop / service) and, at teardown,

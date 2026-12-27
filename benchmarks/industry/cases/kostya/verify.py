@@ -220,6 +220,7 @@ def verify(args):
                     if case in SMOKE_BF and not args.bf_verbose:
                         env["QUIET"] = "1"
                     times, memory = [], []
+                    result["samples_ms"] = times
                     for repetition in range(args.reps):
                         if execution_left <= 0:
                             raise RuntimeError("combined execution budget exhausted")

@@ -1,5 +1,4 @@
 import io
-import runpy
 import sys
 import subprocess
 import tempfile
@@ -11,7 +10,9 @@ from unittest.mock import patch
 import benchlib as runner
 from run_suite import _sync_case, discover_cases
 sys.path.insert(0, str(runner.BENCHMARKS / 'industry' / 'runner'))
-from industry_results import record_tech_empower
+from industry_results import record_tech_empower, verified_trials
+import industry_http
+import industry_suite
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
@@ -49,14 +50,48 @@ class BenchmarkTrialsTest(unittest.TestCase):
         self.assertEqual((db["p50"], db["build_ms"], db["errors"]), (4, 12, 3))
         self.assertEqual((db["attempts"], db["successful_runs"], db["requests"]), (3, 3, 600))
 
-    def test_k6_throughput_counts_only_successful_requests(self):
-        metrics = {"http_reqs": {"count": 1000, "rate": 100},
-                   "http_req_failed": {"value": 0.25}}
-        for case in ("plain", "cache", "postgres"):
-            with self.subTest(case=case):
-                path = runner.BENCHMARKS / "industry" / "cases" / "tech-empower" / case / "runner.py"
-                parse = runpy.run_path(str(path))["_parse_k6_summary"]
-                self.assertEqual(parse({"metrics": metrics}, 10), (75, 750, 250))
+    def test_http_invalid_body_or_partial_run_cannot_rank(self):
+        metrics = {
+            "http_reqs": {"values": {"count": 28392, "rate": 2839.2}},
+            "http_req_duration": {"values": {"med": 1, "p(95)": 4}},
+            "http_req_failed": {"values": {"rate": 0}},
+            "checks": {"values": {"passes": 237, "fails": 28155}},
+        }
+        invalid = industry_http.parse(metrics)
+        self.assertEqual((invalid["requests"], invalid["errors"], invalid["rps"]), (237, 28155, None))
+        metrics["checks"]["values"]["fails"] = 0
+        with self.assertRaises(ValueError):
+            industry_http.parse(metrics)
+        good = dict(requests=4000, errors=0, rps=400, successful_runs=1, boot_ms=4,
+                    p50=3, p95=6, peak_rss_mb=12, note="load=k6")
+        failed = dict(good, **invalid, successful_runs=0)
+        for group in ([good, good, failed], [good, good]):
+            summary = industry_http.summarize(group, 3)
+            self.assertEqual(summary["successful_runs"], 2)
+            self.assertIsNone(summary["rps"])
+            self.assertIsNone(summary["p95"])
+
+    def test_published_median_must_match_all_trials(self):
+        base = dict(language="js", variant="plain-json", errors=0, note="load=k6",
+                    requests=100, successful_runs=1, boot_ms=1, p50=1.5, p95=4)
+        rows = [dict(base, rps=v) for v in (100, 200, 300)]
+        summary = industry_http.summarize(rows, 3)
+        self.assertTrue(verified_trials(summary, 3))
+        self.assertFalse(verified_trials(dict(summary, rps=300), 3))
+        self.assertFalse(verified_trials(dict(summary, requests=100), 3))
+        self.assertFalse(verified_trials(summary, 4))
+        rows[1]["variant"] = "plain-plaintext"
+        self.assertFalse(verified_trials(summary, 3))
+
+    def test_industry_selection_includes_every_suite(self):
+        groups = industry_suite.catalog()
+        self.assertEqual(set(groups), {p.name for p in industry_suite.CASES.iterdir()
+                                       if p.is_dir() and not p.name.startswith((".", "_"))})
+        chosen = industry_suite.select(groups, "kostya,wrk2/plain,tech-empower/cache")
+        self.assertIn("kostya/mandel-b", chosen)
+        self.assertIn("wrk2/plain", chosen)
+        self.assertIn("tech-empower/cache", chosen)
+        self.assertNotIn("tech-empower/plain", chosen)
 
     def test_case_sync_preserves_cached_node_dependencies(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -93,7 +128,8 @@ class BenchmarkTrialsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=runner.BENCHMARKS) as folder:
             result_path = Path(folder) / "results.md"
             case = {"rows": [{"language": "cp3", "variant": "plain", "rps": 25,
-                              "requests": 100, "errors": 0, "note": "load=k6"}]}
+                              "requests": 100, "errors": 0, "note": "load=k6",
+                              "attempts": 3, "successful_runs": 3}]}
             self.assertTrue(record_tech_empower("plain", case, 4, 20, destination=result_path))
             case["rows"][0]["variant"] = "postgres-queries"
             self.assertTrue(record_tech_empower("postgres", case, 4, 20, destination=result_path))

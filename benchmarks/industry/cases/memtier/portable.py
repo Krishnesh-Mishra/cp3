@@ -4,6 +4,7 @@ from pathlib import Path
 import argparse
 import os
 import shutil
+import runpy
 import statistics
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import uuid
 
 import run as upstream
 from industry_results import record_section, table
-from peer import build_peer, kill_process_tree, normalized_text, windows_peak_rss
+from peer import build_portable, kill_process_tree, normalized_text, windows_peak_rss
 
 HERE = Path(__file__).resolve().parent
 
@@ -69,27 +70,34 @@ def main(argv):
     work=args.out.resolve();work.mkdir(parents=True)
     case=HERE/"resp2"
     env={**os.environ,"CP3_ROOT":str(args.cp3_root.resolve())}
-    commands={}
-    for language in args.language or ["cp3","cpp","go","js","python"]:
-        project=work/language
-        if language=="cp3":
-            shutil.copytree(case/language,project,ignore=shutil.ignore_patterns(".cp3"))
-            subprocess.run([str(args.cp3c.resolve()),"link",str(args.redis_package.resolve())],cwd=project,env=env,check=True,timeout=120)
-            subprocess.run([str(args.cp3c.resolve()),"build","src/index.cp3","--release"],cwd=project,env=env,check=True,timeout=300)
-            commands[language]=[str(project/".cp3/out"/("index.exe" if os.name=="nt" else "index"))]
-        else:
-            def invoke(command):
-                subprocess.run(command,cwd=project,env=env,check=True,timeout=180)
-            commands[language]=build_peer(language,case/language,project,invoke,
-                                         cpp_flags=["-lws2_32"] if language=="cpp" and os.name=="nt" else ())
-    rows=[]
-    for language,command in commands.items():
-        result={"language":language,"status":"failed","median_ms":None,"best_ms":None,"p95_ms":None,"peak_rss_mb":None,
-                "sets":0,"gets":0,"keys_verified":0,"runs":0,"note":""}
-        rows.append(result)
-        times,memory=[],[]
-        try:
-            for repetition in range(args.reps):
+    commands, failed = build_portable(case, args.language or ["cp3", "cpp", "go", "js", "python"],
+                                      work, args.cp3c, env, args.redis_package)
+    if args.redis_server_bin:
+        return measure(args, work, env, commands, failed)
+    # Share the HTTP runner's Docker ownership and cleanup rules.
+    docker = runpy.run_path(str(HERE.parent / "tech-empower/cache/runner.py"))
+    lifecycle = docker["_DockerLifecycle"]()
+    try:
+        error = docker["_ensure_docker_daemon"](shutil.which("docker"), lifecycle=lifecycle)
+        if error:
+            raise RuntimeError(error)
+        lifecycle.baseline_containers = docker["_list_running_containers"](lifecycle.docker)
+        return measure(args, work, env, commands, failed)
+    finally:
+        docker["_teardown_docker_daemon"](lifecycle)
+
+
+def measure(args, work, env, commands, failed):
+    rows = {lang: dict(language=lang, status="failed", runs=0, note=failed.get(lang, ""),
+                       samples_ms=[], memory=[]) for lang in [*commands, *failed]}
+    entries = list(commands.items())
+    for repetition in range(args.reps):
+        offset = repetition * len(entries) // args.reps
+        for language, command in entries[offset:] + entries[:offset]:
+            result = rows[language]
+            times, memory = result["samples_ms"], result["memory"]
+            print(f"RESP2 {language} {repetition+1}/{args.reps}", flush=True)
+            try:
                 trial=work/language/f"trial-{repetition}"
                 trial.mkdir()
                 with redis_instance(trial,args.redis_server_bin.resolve() if args.redis_server_bin else None,args.docker_image) as port:
@@ -113,12 +121,16 @@ def main(argv):
                         raise RuntimeError("Redis final-state oracle failed")
                     times.append(elapsed)
                     if rss is not None:memory.append(rss)
-            result.update(status="pass",median_ms=round(statistics.median(times),3),best_ms=round(min(times),3),
-                          p95_ms=round(max(times),3),peak_rss_mb=round(max(memory),2) if memory else None,
-                          sets=64,gets=192,keys_verified=64,runs=len(times))
-        except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
-            result.update(note=str(exc),runs=len(times))
-        print(language,result,flush=True)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                result["note"] = str(exc)
+            result["runs"] = len(times)
+            if len(times) == args.reps:
+                result.update(status="pass", median_ms=round(statistics.median(times), 3),
+                              best_ms=round(min(times), 3), p95_ms=round(max(times), 3),
+                              peak_rss_mb=round(max(memory), 2) if memory else None,
+                              sets=64, gets=192, keys_verified=64)
+            upstream.write_json(work / "trials.json", list(rows.values()))
+    rows = list(rows.values())
     header=f"Host: {sys.platform}; driver: portable RESP2 client; pipeline: 1; repetitions: {args.reps}\n\nEach sample uses an isolated Redis instance and verifies all 256 operations and final keys. Timing covers the client process; build and Redis startup are excluded.\n\n"
     record_section("memtier-portable-pipeline-1",header+table(rows,
                    ("language","status","median_ms","best_ms","p95_ms","peak_rss_mb","sets","gets","keys_verified","runs","note")))

@@ -249,38 +249,47 @@ def execute(args):
             if info["not_exact_in_binary64"]:
                 print(f"{name}: {info['not_exact_in_binary64']} of {info['tokens']} original integer tokens "
                       "are not exact in the CP3 binary64 DOM.")
-        for mode in modes:
-            if mode == "performance" and not args.allow_binary64_loss and any(
-                    info["not_exact_in_binary64"] for info in precision.values()):
-                print("Performance withheld: some original integer tokens lose precision in CP3.", file=sys.stderr)
-                observations["performance_status"] = "withheld: known binary64 precision difference"
-                success = False
-                break
-            log = work / (mode+".log")
-            bounded([str(binary), f"--{mode}-only"], work/"bin", log, args.timeout)
-            raw = log.read_text(encoding="utf-8", errors="replace")
-            if any(f"Read '{fname}'" not in raw for fname in PIN["performance"]):
-                raise ValueError(f"upstream harness did not read the complete corpus: {log}")
-            if mode == "verify":
-                ok = (f"Verifying {NAME} ... OK" in raw and
-                      f"Verifying {REFERENCE} ... OK" in raw and
-                      "Failed to generate reference" not in raw)
-                observations["verification"] = "pass" if ok else "fail"
-                print("DOM verification against RapidJSON:", observations["verification"])
-                success = observations["verification"] == "pass" and success
-            if mode == "conformance":
-                rows = read_table(work, "conformance.csv")
-                success = report_conformance(rows, observations) and success
-                report_conformance(rows, observations, REFERENCE, "reference_conformance")
-            if mode == "performance":
-                report_performance(read_table(work,"performance_*.csv"), observations)
-            if args.mode == "performance" and (
-                observations["verification"] != "pass" or
-                (not success and not args.allow_conformance_differences)
-            ):
-                print("Performance withheld: correctness did not pass.", file=sys.stderr)
-                observations["performance_status"] = "withheld: regression/verification gate"
-                break
+        observations["repetitions"] = args.reps
+        for index in range(args.reps):
+            trial = {}
+            for mode in modes:
+                if mode == "performance" and not args.allow_binary64_loss and any(
+                        info["not_exact_in_binary64"] for info in precision.values()):
+                    print("Performance withheld: some original integer tokens lose precision in CP3.", file=sys.stderr)
+                    observations["performance_status"] = "withheld: known binary64 precision difference"
+                    success = False
+                    break
+                log = work / (f"{index+1}-{mode}.log")
+                if mode == "conformance":
+                    (work / "result/conformance.csv").unlink(missing_ok=True)
+                bounded([str(binary), f"--{mode}-only"], work/"bin", log, args.timeout)
+                raw = log.read_text(encoding="utf-8", errors="replace")
+                if any(f"Read '{fname}'" not in raw for fname in PIN["performance"]):
+                    raise ValueError(f"upstream harness did not read the complete corpus: {log}")
+                if mode == "verify":
+                    ok = (f"Verifying {NAME} ... OK" in raw and
+                          f"Verifying {REFERENCE} ... OK" in raw and
+                          "Failed to generate reference" not in raw)
+                    observations["verification"] = "pass" if ok else "fail"
+                    print("DOM verification against RapidJSON:", observations["verification"])
+                    success = observations["verification"] == "pass" and success
+                if mode == "conformance":
+                    rows = read_table(work, "conformance.csv")
+                    success = report_conformance(rows, observations) and success
+                    report_conformance(rows, observations, REFERENCE, "reference_conformance")
+                if mode == "performance":
+                    report_performance(read_table(work,"performance_*.csv"), observations)
+                if args.mode == "performance" and (
+                    observations["verification"] != "pass" or
+                    (not success and not args.allow_conformance_differences)
+                ):
+                    print("Performance withheld: correctness did not pass.", file=sys.stderr)
+                    observations["performance_status"] = "withheld: regression/verification gate"
+                    break
+            for field in ("verification", "conformance", "reference_conformance"):
+                if field in observations:
+                    trial[field] = observations[field]
+            observations.setdefault("checks", []).append(trial)
         (work/"summary.json").write_text(json.dumps(observations, indent=2)+"\n", encoding="utf-8")
         if not args.no_record:
             record_receipt("nativejson-" + args.mode, observations)
@@ -294,6 +303,7 @@ def execute(args):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--upstream", type=Path, required=True, help="pinned local Milo Yip checkout")
+    cli.add_argument("--reps", type=int, default=1)
     cli.add_argument("--mode", choices=("check","verify","conformance","performance"), default="check")
     cli.add_argument("--allow-conformance-differences", action="store_true",
                      help="record timings on verified corpora even if separate conformance cases fail")
@@ -305,6 +315,8 @@ def main():
     cli.add_argument("--timeout", type=float, default=120)
     cli.add_argument("--build-timeout", type=float, default=240)
     args = cli.parse_args()
+    if not 1 <= args.reps <= 30 or (args.mode == "performance" and args.reps != 1):
+        cli.error("use 1..30 checks or one upstream performance harness invocation")
     if not (0 < args.timeout <= 600 and 0 < args.build_timeout <= 600):
         cli.error("timeouts must be positive and at most 600 seconds")
     try:

@@ -2,6 +2,8 @@
 from datetime import datetime
 from pathlib import Path
 import json
+import math
+import statistics
 import re
 import tempfile
 
@@ -34,6 +36,8 @@ def record_section(name, body, *, destination=RESULTS, stamp=None):
 
 def table(rows, fields=FIELDS):
     def cell(value):
+        if isinstance(value, float):
+            return f"{value:.3f}"
         return "-" if value is None else str(value).replace("|", "&#124;").replace("\n", " ")
     return "\n".join([
         "| " + " | ".join(fields) + " |",
@@ -48,24 +52,52 @@ def record_snapshot_case(name, rows, load, *, destination=RESULTS, stamp=None):
     record_section(f"tech-empower-{name}", metadata + table(rows), destination=destination, stamp=stamp)
 
 
-def record_tech_empower(name, result, seconds, concurrency, *, destination=RESULTS):
+def verified_trials(row, reps):
+    """Recompute the published figures independently from the route samples."""
+    trials = row.get("trials", [])
+    if not reps or len(trials) != reps or row.get("attempts") != reps:
+        return False
+    if any(t.get("language") != row["language"] or t.get("variant") != row["variant"]
+           or t.get("errors") != 0 or t.get("successful_runs") != 1
+           or not t.get("requests") or "load=k6" not in t.get("note", "") for t in trials):
+        return False
+    if sum(t["requests"] for t in trials) != row.get("requests"):
+        return False
+    for key in ("rps", "p50", "p95"):
+        values = [t.get(key) for t in trials]
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 for v in values):
+            return False
+        if statistics.median(values) != row.get(key):
+            return False
+    return all(t["rps"] > 0 and t["p95"] >= t["p50"] for t in trials)
+
+
+def record_tech_empower(name, result, seconds, concurrency, *, destination=RESULTS, reps=None):
     rows = []
     methods = set()
     for row in result.get("rows", []):
-        route = {"plain": "plaintext", "cache": "cached-queries"}.get(name)
+        route = row.get("route") or {"plain": "plaintext", "cache": "cached-queries"}.get(name)
         if route is None:
             route = row["variant"].removeprefix("postgres-")
         path = f"/{route}" + ("?queries=20" if route in ("queries", "updates", "cached-queries") else "")
-        ok = bool(row.get("rps")) and row.get("errors") == 0
+        ok = (bool(row.get("rps")) and row.get("errors") == 0 and
+              row.get("successful_runs") == row.get("attempts") and row.get("attempts", 0) > 0)
+        if reps is not None:
+            ok = ok and verified_trials(row, reps)
         if ok:
             methods.add("k6" if "load=k6" in row.get("note", "") else "Python")
-        rows.append({**row, "route": route, "path": path, "status": "ok" if ok else "failed",
-                     "p50_ms": row.get("p50"), "p95_ms": row.get("p95")})
+        # The Express primary's working set excludes its worker processes.
+        rss = None if row["language"] == "js-express" else row.get("peak_rss_mb")
+        rows.append({**row, "peak_rss_mb": rss if ok else None, "route": route, "path": path, "status": "ok" if ok else "failed",
+                     "rps": row["rps"] if ok else None,
+                     "p50_ms": row.get("p50") if ok else None, "p95_ms": row.get("p95") if ok else None})
     if not rows:
         return False
+    for omission in result.get("omits", []):
+        rows.append(dict(language=omission["language"], status="skipped"))
     record_snapshot_case(name, rows, {"method": " and ".join(sorted(methods)) or "unavailable",
                        "duration_seconds": seconds, "concurrency": concurrency}, destination=destination)
-    return True
+    return all(row["status"] == "ok" for row in rows) and not result.get("omits")
 
 
 def receipt_table(data):

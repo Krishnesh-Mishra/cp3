@@ -1,49 +1,9 @@
 #!/usr/bin/env python3
-"""tech-empower/postgres case runner (custom protocol driver).
+"""Local TechEmpower-style postgres entry using the shared validated k6 driver.
 
-benchlib.compute_case_main / server_case_main cannot drive this case: it
-needs a throwaway PostgreSQL container, seeded from seed.sql, that lives
-only for this runner's duration, plus per-language builds that take a
-port argument and connect via CP3_PG_* env vars. This runner therefore
-performs that sequence itself per language, then emits the same state
-protocol + RESULT payload shape the suite expects (task=
-tech-empower/postgres, table=server, rows, omits), so
-benchmarks/custom/runner/run_suite.py renders it with
-benchlib.print_server_table unchanged. Row shape required by that
-printer:
-  {"language", "variant", "build_ms", "boot_ms", "p50", "p95", "rps",
-   "errors", "peak_rss_mb", "binary_kb", "note", "attempts",
-   "successful_runs", "runs_rps"} (+ "runs_boot_ms", "requests").
-
-Container lifecycle: one uniquely named container
-(`cp3-te-pg-<pid>-<random4>`) is created with `docker run -d`, seeded,
-used for every language in this run, and removed with `docker rm -f
-<exact name>` in a finally block. No other container is ever touched;
-if the (unique) name somehow already exists the runner aborts docker
-setup without removing anything. Before creating the container the
-daemon is probed; if it is down the runner tries to start Docker
-(Docker Desktop on Windows/macOS, the docker service on Linux) and
-polls for readiness for up to 180s. Daemon ownership is remembered
-from that entry probe: right after the daemon is ready the baseline
-set of running containers is captured, and teardown (after our own
-container is removed) shuts Docker down again only if this run
-started it at entry and no container outside that baseline is
-running then. A daemon that was already running at entry is never shut
-down. Only if the docker CLI is missing
-from PATH, or the daemon is still not ready after that auto-start
-attempt, do builds still get attempted with every attempted row
-carrying the note "docker unavailable: ..." -- the runner still emits
-exactly one RESULT line and exits 0 rather than crashing without a
-RESULT.
-
-Standalone (no suite env): BENCH_CASE_DIR defaults to this file's
-directory, BENCH_CP3C falls back to the canonical build tree, and
-`--selftest --lang <lang>` runs one language and prints a summary to
-stderr.
-
-    python runner.py --selftest --lang go
-    python runner.py --selftest --lang js --seconds 2 --latency 50 \
-        --warmup 10 --concurrency 4
+Run one peer with --selftest --lang js --seconds 2 --warmup 10.
+The suite consumes state lines and a final RESULT payload. Individual
+failures remain in that payload so the conductor can report every entry.
 """
 from __future__ import annotations
 
@@ -75,6 +35,9 @@ except ModuleNotFoundError:  # standalone: benchlib lives in benchmarks/custom/r
         if "benchlib" in sys.modules:
             break
     import benchlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "runner"))
+import industry_http
 
 CONFIG = {'name': 'postgres',
  'relpath': 'tech-empower/postgres',
@@ -1308,302 +1271,6 @@ def _verify_routes(port: int, container_name: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# measurement: per-route throughput (db, queries, fortunes, updates;
-# k6 via load/k6.js when available, else the Python closed-loop
-# threads below), plus one shared sequential latency pass on /db
-# whose p50/p95 are reused on every route row of the language.
-# ---------------------------------------------------------------------------
-
-def _session(port: int):
-    session_cls = getattr(benchlib, "Session", None)
-    if session_cls is not None:
-        return session_cls(port)
-    return None  # caller falls back to fresh _http_get calls
-
-
-def _parse_k6_summary(summary, seconds: float):
-    """(rps, requests, failed) from a k6 --summary-export dict, or None.
-
-    rps prefers http_reqs count / duration_seconds, then the http_reqs
-    rate value, then count / the requested duration. Failed requests
-    are rate * count from http_req_failed (its `fails` counter when no
-    rate is present). Anything unusable returns None (caller falls
-    back to the Python load generator).
-    """
-    if not isinstance(summary, dict):
-        return None
-    metrics = summary.get("metrics")
-    if not isinstance(metrics, dict):
-        return None
-    reqs = metrics.get("http_reqs")
-    values = reqs.get("values") if isinstance(reqs, dict) else None
-    if not isinstance(values, dict):
-        # Tolerate a flat metric shape (count/rate directly on the
-        # metric) from other k6 versions.
-        values = reqs if isinstance(reqs, dict) else None
-    if not isinstance(values, dict):
-        return None
-    try:
-        count = int(values.get("count") or 0)
-    except (TypeError, ValueError):
-        return None
-    if count <= 0:
-        return None
-    duration = values.get("duration_seconds")
-    if duration is None:
-        duration = summary.get("duration_seconds")
-    try:
-        duration = float(duration) if duration is not None else None
-    except (TypeError, ValueError):
-        duration = None
-    if duration is not None and duration > 0:
-        rps = count / duration
-    elif values.get("rate") is not None:
-        try:
-            rps = float(values["rate"])
-        except (TypeError, ValueError):
-            return None
-    elif seconds > 0:
-        rps = count / seconds
-    else:
-        return None
-    failed_metric = metrics.get("http_req_failed")
-    failed_values = (failed_metric.get("values")
-                     if isinstance(failed_metric, dict) else None)
-    wrapped = isinstance(failed_values, dict)
-    if not wrapped:
-        # Flat shape (k6 v2): the rate is under "value", not "rate",
-        # and its passes/fails counters do NOT mean failed-request
-        # counts, so they must not be used as such.
-        failed_values = (failed_metric
-                         if isinstance(failed_metric, dict) else None)
-    failed = 0
-    if isinstance(failed_values, dict):
-        rate_value = failed_values.get("rate")
-        if rate_value is None and not wrapped:
-            rate_value = failed_values.get("value")
-        try:
-            if rate_value is not None:
-                failed = int(round(float(rate_value) * count))
-            elif wrapped and failed_values.get("fails") is not None:
-                failed = int(failed_values["fails"])
-        except (TypeError, ValueError):
-            failed = 0
-    failed = max(0, min(failed, count))
-    successful = count - failed
-    return rps * successful / count, successful, failed
-
-
-def _run_k6_load(port: int, seconds: float, concurrency: int,
-                 route: str = "db", queries: int | None = None):
-    """One constant-VU k6 run on one Postgres route.
-
-    `route` is the k6.js ROUTE name (db|queries|fortunes|updates);
-    `queries` (when not None) is passed as QUERIES for the
-    queries/updates routes. Returns (rps, requests, failed, diag).
-    rps is None when k6 is unavailable or the run/summary is unusable,
-    in which case diag explains why and the caller falls back to the
-    Python load generator. A non-zero k6 exit (e.g. its
-    http_req_failed threshold tripping) with a parseable summary still
-    returns the parsed numbers, so its failed requests count as errors.
-    """
-    k6 = benchlib.find_k6()
-    if not k6:
-        return None, 0, 0, "k6 not found (set K6_PATH or put k6 on PATH)"
-    script = _case_dir() / "load" / "k6.js"
-    if not script.is_file():
-        return None, 0, 0, f"k6 script missing: {script}"
-    fd, tmp_name = tempfile.mkstemp(prefix="tech-empower-k6-", suffix=".json")
-    os.close(fd)
-    summary_path = Path(tmp_name)
-    try:
-        argv = [k6, "run", "--quiet",
-                "--env", f"BASE_URL=http://127.0.0.1:{port}",
-                "--env", f"ROUTE={route}",
-                "--env", f"VUS={concurrency}",
-                "--env", f"DURATION={seconds:g}s"]
-        if queries is not None:
-            argv += ["--env", f"QUERIES={queries}"]
-        argv += ["--summary-export", str(summary_path), str(script)]
-        try:
-            # stdin=DEVNULL: k6 must never block on the runner's
-            # terminal/pipe (prompts, script-from-stdin detection).
-            result = subprocess.run(
-                argv, capture_output=True, stdin=subprocess.DEVNULL,
-                text=True, encoding="utf-8", errors="replace",
-                timeout=seconds + 120)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return None, 0, 0, f"k6 run failed: {exc}"
-        diag = benchlib.first_diagnostic(
-            (result.stderr or "") + (result.stdout or "")) or ""
-        try:
-            summary = json.loads(
-                summary_path.read_text(encoding="utf-8", errors="replace"))
-        except (OSError, ValueError) as exc:
-            return None, 0, 0, (
-                f"k6 exited {result.returncode}"
-                f"{': ' + diag if diag else ''}; "
-                f"summary parse failed: {exc}")
-        parsed = _parse_k6_summary(summary, seconds)
-        if parsed is None:
-            return None, 0, 0, (
-                f"k6 exited {result.returncode}"
-                f"{': ' + diag if diag else ''}; "
-                f"summary missing usable http_reqs metrics")
-        if result.returncode != 0:
-            print(f"load: k6 exited {result.returncode}; using its "
-                  f"parseable summary (failed requests count as errors)",
-                  file=sys.stderr, flush=True)
-        rps, count, failed = parsed
-        return rps, count, failed, ""
-    finally:
-        try:
-            summary_path.unlink()
-        except OSError:
-            pass
-
-
-def _route_body_ok(route: str, body: str) -> bool:
-    """Cheap success shape check for one Python-fallback response."""
-    if not body:
-        return False
-    if route == "fortunes":
-        return "<table>" in body
-    try:
-        parsed = json.loads(body)
-    except ValueError:
-        return False
-    if route == "db":
-        return _world_problem(parsed) is None
-    return (isinstance(parsed, list) and bool(parsed)
-            and all(_world_problem(r) is None for r in parsed))
-
-
-def _measure_route_load(port: int, args, route: str, path: str,
-                        queries: int | None):
-    """Returns (rps, errors, ok_requests, load_method) for ONE route.
-
-    Warmup hits this route's `path`; throughput runs for
-    args.seconds (per route) via k6 when available, else via the
-    Python closed-loop threads generalized to the same `path`.
-    """
-    errors = 0
-    ok_requests = 0
-
-    warmup = max(0, min(int(getattr(args, "warmup", 100) or 0), WARMUP_CAP))
-    seconds = float(getattr(args, "seconds", 10.0) or 0.0)
-    concurrency = max(1, int(getattr(args, "concurrency", 8) or 1))
-
-    session = _session(port)
-    try:
-        for _ in range(warmup):
-            try:
-                if session is not None:
-                    session.get(path)
-                else:
-                    _http_get(port, path, timeout=5.0)
-            except Exception:
-                if session is not None:
-                    session.close()
-    finally:
-        if session is not None:
-            session.close()
-
-    # Closed-loop throughput: each thread owns one keep-alive session
-    # (benchlib.Session reconnects once transparently) and loops until
-    # the deadline; failures count as errors, never as throughput.
-    per_thread: list[tuple[int, int]] = [(0, 0)] * concurrency
-
-    def worker(index: int, deadline: float) -> None:
-        good = bad = 0
-        sess = _session(port)
-        try:
-            while time.perf_counter() < deadline:
-                try:
-                    if sess is not None:
-                        status, body, _ms = sess.get(path)
-                    else:
-                        status, _, body, _ms = _http_get(
-                            port, path, timeout=5.0)
-                    if status == 200 and _route_body_ok(route, body):
-                        good += 1
-                    else:
-                        bad += 1
-                except Exception:
-                    bad += 1
-                    if sess is not None:
-                        sess.close()
-        finally:
-            if sess is not None:
-                sess.close()
-            per_thread[index] = (good, bad)
-
-    rps: float | None = None
-    load_method = "python"
-    if seconds > 0:
-        k6_rps, k6_count, k6_failed, k6_diag = _run_k6_load(
-            port, seconds, concurrency, route=route, queries=queries)
-        if k6_rps is not None:
-            rps = k6_rps
-            ok_requests += k6_count
-            errors += k6_failed
-            load_method = "k6"
-            print(f"load: using k6 route={route} (requests={k6_count}, "
-                  f"failed={k6_failed}, rps={rps})",
-                  file=sys.stderr, flush=True)
-        else:
-            # Python fallback, exactly the closed-loop thread load
-            # above on this route's path; a loadgen failure must
-            # never crash the trial.
-            print(f"load: k6 not available/failed ({k6_diag}); "
-                  f"using python load route={route}", file=sys.stderr,
-                  flush=True)
-            start = time.perf_counter()
-            deadline = start + seconds
-            threads = [threading.Thread(target=worker, args=(i, deadline),
-                                        daemon=True)
-                       for i in range(concurrency)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-            load_ok = sum(good for good, _ in per_thread)
-            load_err = sum(bad for _, bad in per_thread)
-            errors += load_err
-            ok_requests += load_ok
-            rps = load_ok / seconds if seconds > 0 else None
-    return rps, errors, ok_requests, load_method
-
-
-def _measure_db_latency(port: int, args):
-    """Returns (latency samples, errors): sequential latency on /db, once.
-
-    run_trial reuses these numbers on every route row of the language.
-    """
-    errors = 0
-    latency_count = max(0, int(getattr(args, "latency", 300) or 0))
-    latencies: list[float] = []
-    session = _session(port)
-    try:
-        for _ in range(latency_count):
-            try:
-                if session is not None:
-                    status, _body, ms = session.get("/db")
-                else:
-                    status, _, _body, ms = _http_get(port, "/db", timeout=5.0)
-                latencies.append(ms)
-                if status != 200:
-                    errors += 1
-            except Exception:
-                errors += 1
-    finally:
-        if session is not None:
-            session.close()
-
-    return latencies, errors
-
-
-# ---------------------------------------------------------------------------
 # per-language trial
 # ---------------------------------------------------------------------------
 
@@ -1616,16 +1283,16 @@ def _verification_errors_for_route(route: str,
 
 def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv,
               container_name: str, pg_port: int) -> list[dict]:
-    """Boot once, then emit ONE ROW PER (language, route).
-
-    Row variant is "postgres-<route>" (route in db|queries|fortunes|
-    updates); every row of the language carries the same measured
-    boot_ms, and p50/p95 come from one shared sequential latency pass
-    on /db. rps/requests/errors are per route: verification errors are
-    attributed to their route by path prefix, the /db latency errors
-    to the db row, and each route's load errors to its own row.
-    """
+    """Report throughput and latency from the same load on each route."""
     build_row = dict(prepared)
+    # Updates change the database. Restore the private seed before every server boot.
+    try:
+        subprocess.run(["docker", "exec", container_name, "psql", "-U", DB_USER, "-d", DB_NAME,
+                        "-v", "ON_ERROR_STOP=1", "-f", "/tmp/seed.sql"],
+                       capture_output=True, timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        build_row.update(errors=1, attempts=1, note=f"fixture reset failed: {error}")
+        return _rows_for_each_route(build_row)
     port = _free_port()
     env = {**os.environ,
            "CP3_PG_HOST": "127.0.0.1",
@@ -1674,48 +1341,10 @@ def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv,
         build_row["runs_boot_ms"] = [boot_ms]
 
         verification_errors = _verify_routes(port, container_name)
-        latencies, latency_errors = _measure_db_latency(port, args)
-
-        warmup = min(max(0, int(getattr(args, "warmup", 0) or 0)), WARMUP_CAP)
-        for route, path, queries in PG_ROUTES:
+        for route, _, _ in PG_ROUTES:
             row = _clone_row_for_route(build_row, route)
-            row["boot_ms"] = boot_ms
-            row["runs_boot_ms"] = [boot_ms]
-            row["attempts"] = 1
-            row["latencies"] = latencies
-
-            route_rps, load_errors, ok_requests, load_method = \
-                _measure_route_load(port, args, route, path, queries)
-
-            route_verification = _verification_errors_for_route(
-                route, verification_errors)
-            route_errors = (len(route_verification) + load_errors
-                            + (latency_errors if route == "db" else 0))
-            row["errors"] = route_errors
-            row["requests"] = ok_requests
-            row["rps"] = route_rps
-            row["runs_rps"] = [route_rps] if route_rps is not None else []
-            row["successful_runs"] = 1 if route_rps is not None else 0
-
-            details = []
-            if route_verification:
-                shown = "; ".join(route_verification[:3])
-                details.append(f"verification errors="
-                                f"{len(route_verification)} ({shown})")
-            details.append(
-                f"warmup {warmup}, throughput "
-                f"{getattr(args, 'concurrency', 8)} threads x "
-                f"{getattr(args, 'seconds', 0):g}s on {path} "
-                f"(per route), {getattr(args, 'latency', 0)} latency "
-                f"reqs on /db (shared)")
-            if load_errors:
-                details.append(f"load errors={load_errors}")
-            if route == "db" and latency_errors:
-                details.append(f"latency errors={latency_errors}")
-            _append_note(row, "; ".join(details))
-            if load_method == "k6":
-                _append_note(row, "load=k6")
-            route_rows.append(row)
+            errors = _verification_errors_for_route(route, verification_errors)
+            route_rows.append(industry_http.measure(row, benchlib.find_k6(), port, args, route, errors))
         return route_rows
     finally:
         # Covers KeyboardInterrupt too: the server tree is killed here
@@ -1754,16 +1383,6 @@ def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv,
                 pass
 
 
-def _docker_unavailable_rows(language: str, case_dir: Path,
-                             docker_error: str) -> list[dict]:
-    """Build-only per-route rows used when docker is unavailable."""
-    row = _new_row(language)
-    _build_for_language(language, case_dir, row)
-    prefix = f"docker unavailable: {docker_error}"
-    row["note"] = f"{prefix}; {row['note']}" if row.get("note") else prefix
-    return _rows_for_each_route(row)
-
-
 # ---------------------------------------------------------------------------
 # main (durable-checkpoint pattern: CONFIG + custom main + state protocol)
 # ---------------------------------------------------------------------------
@@ -1789,6 +1408,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", default=None,
                         help="run only this language (with --selftest)")
     args, _unknown = parser.parse_known_args(argv)
+    if args.concurrency < 1 or not 0.001 <= args.seconds <= 3600 or args.warmup < 0:
+        parser.error("invalid load settings")
     if args.reps < 1:
         parser.error("--reps must be positive")
 
@@ -1817,6 +1438,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"docker: unavailable/problem: {docker_error}",
                   file=sys.stderr, flush=True)
 
+        entries = []
         for language in languages:
             if language in omits_config:
                 reason = omits_config[language]
@@ -1831,30 +1453,19 @@ def main(argv: list[str] | None = None) -> int:
                                   "kind": "skip"})
                 continue
             print(f"state:running-lang:{language}", flush=True)
-            if docker_error is not None:
-                lang_rows = _docker_unavailable_rows(
-                    language, case_dir, docker_error)
+            prepared = _new_row(language)
+            if docker_error:
+                prepared["note"] = f"docker unavailable: {docker_error}"
+                rows.extend(_rows_for_each_route(prepared))
+                continue
+            ok, make_argv = _build_for_language(language, case_dir, prepared)
+            if ok and make_argv is not None:
+                def trial(lang=language, base=prepared, make=make_argv):
+                    return run_trial(lang, case_dir, args, base, make, container_name, pg_port)
+                entries.append((language, trial))
             else:
-                prepared = _new_row(language)
-                ok, make_argv = _build_for_language(language, case_dir, prepared)
-                if ok and make_argv is not None:
-                    lang_rows = benchlib.repeat_http_trials(
-                        args.reps, lambda: run_trial(
-                            language, case_dir, args, prepared, make_argv,
-                            container_name or "", pg_port or 5432))
-                else:
-                    lang_rows = _rows_for_each_route(prepared)
-            rows.extend(lang_rows)
-            if getattr(args, "selftest", False):
-                for row in lang_rows:
-                    print(f"selftest {language} {row.get('variant')}: "
-                          f"rps={row.get('rps')} "
-                          f"boot_ms={row.get('boot_ms')} "
-                          f"p50={row.get('p50')} p95={row.get('p95')} "
-                          f"errors={row.get('errors')} "
-                          f"requests={row.get('requests')} "
-                          f"note={row.get('note')!r}",
-                          file=sys.stderr, flush=True)
+                rows.extend(_rows_for_each_route(prepared))
+        rows.extend(industry_http.rounds(entries, args.reps))
     finally:
         # Only ever the exact container this run created (never any other).
         # Runs on KeyboardInterrupt too; the interrupt then propagates
@@ -1876,6 +1487,8 @@ def main(argv: list[str] | None = None) -> int:
     payload = {"task": CONFIG["relpath"], "name": CONFIG["name"],
                "table": "server", "rows": rows, "omits": omit_list}
     print("RESULT " + json.dumps(payload), flush=True)
+    if args.selftest:
+        return int(not rows or any(row["successful_runs"] != args.reps for row in rows))
     return 0
 
 

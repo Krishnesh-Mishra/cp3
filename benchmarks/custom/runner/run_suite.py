@@ -226,7 +226,9 @@ def run_case(case: Case, flags: list[str], env_extra: dict, index: int, total: i
                       flush=True)
             elif text.strip():
                 print(f"  | {text}", flush=True)
-        proc.wait()
+        if proc.wait() and case.root_name == "industry":
+            print(f"  ! {case.name}: runner exited {proc.returncode}")
+            return None
     except KeyboardInterrupt:
         try:
             if proc.poll() is None:
@@ -399,6 +401,7 @@ def _run_suite(root_name: str) -> int:
         sys.stdout = bl.Tee(original_stdout, results_log)
 
     completed = False
+    industry_failure = False
     if root_name == "industry":
         sys.path.insert(0, str(BENCHMARKS / "industry" / "runner"))
         from industry_results import record_tech_empower
@@ -448,12 +451,17 @@ def _run_suite(root_name: str) -> int:
                 env_extra["CP3_ROOT"] = str(cp3_root)
             result = run_case(case, flags, env_extra, index, total)
             if result is None:
+                industry_failure |= root_name == "industry"
                 print(f"  ! {case.name}: runner produced no RESULT")
                 bl.GATE_NOT_RUN.append(f"{case.name}: runner failed")
                 continue
             rows = result.get("rows") or []
             if case.root_name == "industry" and case.parts[0] == "tech-empower":
-                record_tech_empower(case.name, result, args.seconds, args.concurrency)
+                if args.results:
+                    (results_dir / f"{case.name}.json").write_text(
+                        json.dumps(result, indent=2) + "\n", encoding="utf-8")
+                if not record_tech_empower(case.name, result, args.seconds, args.concurrency, reps=args.reps):
+                    industry_failure = True
             for omit in result.get("omits") or []:
                 if omit.get("kind") == "skip":
                     bl.GATE_NOT_RUN.append(f"{case.name}: {omit.get('language')}: toolchain not available")
@@ -477,7 +485,18 @@ def _run_suite(root_name: str) -> int:
                     shutil.copyfile(report_path, results_dir / f"{case.name}.json")
                 bl.record_task(case.name, lambda: bl.print_report(case.name, result))
             elif table == "server":
-                bl.record_task(case.name, lambda rows=rows: bl.print_server_table(case.name, rows))
+                if case.root_name == "industry":
+                    groups = {}
+                    for row in rows:
+                        route = row.get("route") or ("cached-queries" if case.name == "cache"
+                                                     else row["variant"].removeprefix("postgres-"))
+                        groups.setdefault(route, []).append(row)
+                    for route, group in groups.items():
+                        label = f"{case.name}/{route}"
+                        bl.record_task(label, lambda group=group, label=label:
+                                       bl.print_server_table(label, group, per_trial=True))
+                else:
+                    bl.record_task(case.name, lambda rows=rows: bl.print_server_table(case.name, rows))
             elif table == "hello":
                 bl.record_task(case.name, lambda rows=rows: bl.print_hello_table(
                     case.name, rows, header, expected=expected))
@@ -510,7 +529,7 @@ def _run_suite(root_name: str) -> int:
                 bl.write_task_sections(bl.TASK_SECTIONS, sys.argv)
             except Exception as exc:
                 print(f"[runner] results.md sections not updated: {exc}", file=original_stdout)
-    if bl.GATE_BLOCKERS:
+    if bl.GATE_BLOCKERS or industry_failure:
         return 1
     if args.strict and bl.GATE_WARNINGS:
         return 1

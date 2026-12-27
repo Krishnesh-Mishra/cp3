@@ -57,16 +57,14 @@ Applied inside the throwaway PostgreSQL container before any language
 runs (re-running it drops and recreates both tables):
 
 - `world(id, randomnumber)` — 10,000 rows, ids `1..10000`, each
-  `randomnumber` a random integer in `1..10000`. This is the table the
+  `randomnumber` set to `1 + (id * 7919 + 37) % 10000`. This is the table the
   cache-miss path reads.
 - `fortune(id, message)` — the 12 standard TechEmpower fortunes. Kept
   from the original seed; this case does not serve `/fortunes`.
 
 Unquoted identifiers fold to lowercase, so the column is
 `world.randomnumber` in PostgreSQL even though the JSON key is
-camelCase (`randomNumber`). Redis starts empty for each runner
-invocation (a fresh container), so the first lookup of each id is a
-miss that fills `world:<id>`.
+camelCase (`randomNumber`). The runner clears its private Redis database before each verification, then seeds all 10,000 keys before warmup. It requires 20 hits per timed response and zero misses.
 
 ## Environment variables
 
@@ -200,7 +198,7 @@ Standalone, one language (prints `state:…` lines and exactly one
 ```sh
 python runner.py --selftest --lang go
 # quicker smoke test:
-python runner.py --selftest --lang js --seconds 2 --latency 50 --warmup 10 --concurrency 4
+python runner.py --selftest --lang js --seconds 2 --warmup 10 --concurrency 4
 ```
 
 Via the suite:
@@ -209,66 +207,15 @@ Via the suite:
 python benchmarks/industry/runner/run_benchmark.py --only tech-empower/cache
 ```
 
-Measurement per language (one row per language, `variant="cache"` for
-the base rows): boot time until `GET /cached-queries?queries=1`
-answers with a shape-valid single world (30 s budget), the
-verification above, a warmup burst on `/cached-queries?queries=1`,
-then throughput for `--seconds` seconds on
-`/cached-queries?queries=20` at `--concurrency` → `rps`, and
-`--latency` sequential requests on `/cached-queries?queries=1` →
-`p50`/`p95` ms. Suite flags come from `benchlib._case_parser()`
-(`--seconds`, `--concurrency`, `--latency`, `--warmup`, …).
+### Measurement
 
-### Load measurement (`rps`)
-
-Throughput is measured with [k6](https://grafana.com/docs/k6/latest/)
-when available, because the Python `http.client` thread generator is
-GIL/connection-churn bound and unreliable for throughput numbers.
-The runner runs [`load/k6.js`](load/k6.js) as:
-
-```sh
-k6 run --quiet \
-  --env BASE_URL=http://127.0.0.1:<port> \
-  --env ROUTE=cached-queries \
-  --env QUERIES=20 \
-  --env VUS=<--concurrency> \
-  --env DURATION=<--seconds>s \
-  --summary-export <tempfile>.json load/k6.js
-```
-
-with a timeout of `--seconds + 120` s. It then parses the
-summary-export JSON — `metrics.http_reqs` (`count` / `duration` or
-`rate` → `rps` and the row's `requests`) and
-`metrics.http_req_failed` (`rate × count` → load errors) — and
-appends `load=k6` to the row note. A non-zero k6 exit whose summary
-still parses (e.g. the script's `http_req_failed: rate==0`
-threshold tripping) is used the same way, with its failed requests
-counted as errors. Only `rps`/`requests` come from k6: the row's
-`p50`/`p95` remain the sequential Python
-`/cached-queries?queries=1` latency, preserving row semantics.
-
-`load/k6.js` is a constant-VU scenario (`executor: "constant-vus"`,
-`exec: "runRoute"`) driven entirely by env vars: `BASE_URL`
-(default `http://127.0.0.1:8080`), `ROUTE` (`cached-queries` is this
-case's route; the script also retains mappings for the sibling-case
-routes, default `cached-queries`), `VUS` (default `20`), `DURATION`
-(default `"10s"`) and `QUERIES` (default `20`, used for the
-`cached-queries` route as `/cached-queries?queries=${QUERIES}`). Its
-checks are cheap sanity checks (status 200 plus a per-route body
-check); correctness verification stays in `runner.py`.
-
-If k6 is missing or its run/summary fails, the runner logs
-`load: k6 not available/failed (<diag>); using python load` to
-stderr and falls back to the existing Python closed-loop thread
-load on `/cached-queries?queries=20` (validating a length-20,
-shape-valid JSON array per response) — never crashing the trial for
-a loadgen failure.
-
-Install k6 from the [grafana/k6 releases](https://github.com/grafana/k6/releases)
-(page) or your package manager, put it on `PATH`, or point the
-runner at a specific binary with the `K6_PATH` environment variable
-(`K6_PATH` wins over `PATH`). The runner never downloads k6 itself.
-The Python fallback is used automatically when neither is available.
+The shared [k6 driver](../../../runner/http_load.js) measures `/cached-queries?queries=20`.
+Each route gets its own warmup and constant-VU load. Throughput and latency
+come from that same timed load. k6 is required. Set K6_PATH or put k6 on PATH.
+The runner rotates the entry order between rounds and boots a new server
+for each trial. It reports the medians of the trial RPS, p50 and p95 values
+only when every trial passes. See the [suite methodology](../../../README.md)
+for validation gates and interpretation.
 
 ## Docker lifecycle
 
@@ -311,8 +258,7 @@ running then. A daemon that was already running at entry is never
 shut down.
 
 If the docker CLI/daemon is unavailable (or startup/seed fails for
-either container), the runner still attempts the per-language builds
-and emits rows annotated `docker unavailable: …`, then exits 0 with
+either container), the runner emits failed rows annotated `docker unavailable: …`, then exits 0 with
 its single `RESULT` line instead of crashing without one.
 
 ## Deviations / known blockers
@@ -329,24 +275,14 @@ its single `RESULT` line instead of crashing without one.
   supporting **trust (AuthenticationOk) and cleartext-password
   authentication only** (no MD5, SCRAM, or TLS), with a bounded
   connection pool (max 16, one checkout per request), and a minimal
-  inline-command RESP client for Redis (`GET`/`SET` only, one
-  connection per `/cached-queries` request).
+  inline-command RESP client for Redis (`GET`/`SET` only, with up to 16 idle connections).
 - **cpp-drogon**: PostgreSQL comes from Drogon's ORM `DbClient` pool
   (libpq). This Drogon install was built without hiredis, so Redis
-  uses a minimal blocking RESP client (one connection per request);
+  uses a minimal blocking RESP client (up to 16 idle connections);
   see the comment in `cpp/drogon/main.cpp`. Redis errors are misses.
 - **rust-axum**: PostgreSQL via sqlx (lazy pool, max 16); Redis via a
-  minimal inline-command RESP client over a tokio `TcpStream`, one
-  connection per request.
+  minimal inline-command RESP client over a tokio `TcpStream`, up to 16 idle connections.
 - **go-gin**: PostgreSQL via pgxpool (max 16); Redis via a minimal
-  inline-command RESP client over `net.Conn`, one connection per
-  request.
+  inline-command RESP client over `net.Conn`, up to 16 idle connections.
 - **js-express**: PostgreSQL via the industry `pg` package `Pool`
-  (max 16 per cluster worker); Redis via a minimal inline-command
-  RESP client over `node:net`, one connection per request.
-- **Verified live**: `python runner.py --selftest --lang cp3` and
-  `--lang go` (each `--seconds 2 --latency 50 --warmup 10
-  --concurrency 20`, with `K6_PATH` pointing at a temporary k6
-  binary) both report `errors=0` with `variant="cache"`, and both
-  throwaway containers are removed afterwards (unrelated containers
-  such as `intigra-redis-1` untouched).
+  (max 16 per cluster worker); Redis via `node-redis` with one client per worker.

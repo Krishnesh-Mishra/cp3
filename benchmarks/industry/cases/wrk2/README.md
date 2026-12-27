@@ -27,7 +27,7 @@ Run the local Python driver on Windows or Linux with CP3, C++, Go, Node and Pyth
 python benchmarks/industry/cases/wrk2/run.py --portable --cp3c path/to/cp3c --cp3-root . --out build/wrk-portable
 ```
 
-This profile runs the five implementations in `plain/` and checks every response. It measures scheduling-to-response latency for a fixed offered load and records the results separately from upstream wrk2.
+This profile leaves the peer runtimes at their default thread counts, rotates the starting entry across three rounds and rejects dropped arrivals or invalid responses. It runs the five implementations in `plain/` and checks every response. It measures scheduling-to-response latency for a fixed offered load and records the results separately from upstream wrk2.
 
 ## Run upstream wrk2 on Linux
 

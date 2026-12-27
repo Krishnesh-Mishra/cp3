@@ -1,33 +1,9 @@
 #!/usr/bin/env python3
-"""tech-empower/plain case runner (custom protocol driver).
+"""Local TechEmpower-style plain entry using the shared validated k6 driver.
 
-The PLAIN case needs no database: the entries serve only the two
-database-free TechEmpower routes (/plaintext and /json, plus a 404
-fallback), so this runner needs NO Docker, NO PostgreSQL and NO Redis
-at all -- there is no container lifecycle, no seeding, and servers are
-started with no CP3_PG_*/CP3_REDIS_* environment. Per-language builds
-take a port argument; this runner builds each entry, boots it on a
-free loopback port, verifies /plaintext (exact body + text/plain) and
-/json (exact object + application/json), measures /plaintext
-throughput and sequential /json latency, then emits the same state
-protocol + RESULT payload shape the suite expects (task=
-tech-empower/plain, table=server, rows, omits), so
-benchmarks/custom/runner/run_suite.py renders it with
-benchlib.print_server_table unchanged. Row shape required by that
-printer:
-  {"language", "variant", "build_ms", "boot_ms", "p50", "p95", "rps",
-   "errors", "peak_rss_mb", "binary_kb", "note", "attempts",
-   "successful_runs", "runs_rps"} (+ "runs_boot_ms", "requests").
-One row per language, with variant="plain" for the base entries.
-
-Standalone (no suite env): BENCH_CASE_DIR defaults to this file's
-directory, BENCH_CP3C falls back to the canonical build tree, and
-`--selftest --lang <lang>` runs one language and prints a summary to
-stderr.
-
-    python runner.py --selftest --lang go
-    python runner.py --selftest --lang js --seconds 2 --latency 50 \
-        --warmup 10 --concurrency 4
+Run one peer with --selftest --lang js --seconds 2 --warmup 10.
+The suite consumes state lines and a final RESULT payload. Individual
+failures remain in that payload so the conductor can report every entry.
 """
 from __future__ import annotations
 
@@ -55,6 +31,9 @@ except ModuleNotFoundError:  # standalone: benchlib lives in benchmarks/custom/r
         if "benchlib" in sys.modules:
             break
     import benchlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "runner"))
+import industry_http
 
 CONFIG = {'name': 'plain',
  'relpath': 'tech-empower/plain',
@@ -665,275 +644,13 @@ def _verify_routes(port: int) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# measurement: warmup, throughput on /plaintext (k6 via load/k6.js
-# when available, else the Python closed-loop threads below),
-# sequential latency on /json (p50/p95).
-# ---------------------------------------------------------------------------
-
-def _session(port: int):
-    session_cls = getattr(benchlib, "Session", None)
-    if session_cls is not None:
-        return session_cls(port)
-    return None  # caller falls back to fresh _http_get calls
-
-
-def _parse_k6_summary(summary, seconds: float):
-    """(rps, requests, failed) from a k6 --summary-export dict, or None.
-
-    rps prefers http_reqs count / duration_seconds, then the http_reqs
-    rate value, then count / the requested duration. Failed requests
-    are rate * count from http_req_failed (its `fails` counter when no
-    rate is present). Anything unusable returns None (caller falls
-    back to the Python load generator).
-    """
-    if not isinstance(summary, dict):
-        return None
-    metrics = summary.get("metrics")
-    if not isinstance(metrics, dict):
-        return None
-    reqs = metrics.get("http_reqs")
-    values = reqs.get("values") if isinstance(reqs, dict) else None
-    if not isinstance(values, dict):
-        # Tolerate a flat metric shape (count/rate directly on the
-        # metric) from other k6 versions.
-        values = reqs if isinstance(reqs, dict) else None
-    if not isinstance(values, dict):
-        return None
-    try:
-        count = int(values.get("count") or 0)
-    except (TypeError, ValueError):
-        return None
-    if count <= 0:
-        return None
-    duration = values.get("duration_seconds")
-    if duration is None:
-        duration = summary.get("duration_seconds")
-    try:
-        duration = float(duration) if duration is not None else None
-    except (TypeError, ValueError):
-        duration = None
-    if duration is not None and duration > 0:
-        rps = count / duration
-    elif values.get("rate") is not None:
-        try:
-            rps = float(values["rate"])
-        except (TypeError, ValueError):
-            return None
-    elif seconds > 0:
-        rps = count / seconds
-    else:
-        return None
-    failed_metric = metrics.get("http_req_failed")
-    failed_values = (failed_metric.get("values")
-                     if isinstance(failed_metric, dict) else None)
-    wrapped = isinstance(failed_values, dict)
-    if not wrapped:
-        # Flat shape (k6 v2): the rate is under "value", not "rate",
-        # and its passes/fails counters do NOT mean failed-request
-        # counts, so they must not be used as such.
-        failed_values = (failed_metric
-                         if isinstance(failed_metric, dict) else None)
-    failed = 0
-    if isinstance(failed_values, dict):
-        rate_value = failed_values.get("rate")
-        if rate_value is None and not wrapped:
-            rate_value = failed_values.get("value")
-        try:
-            if rate_value is not None:
-                failed = int(round(float(rate_value) * count))
-            elif wrapped and failed_values.get("fails") is not None:
-                failed = int(failed_values["fails"])
-        except (TypeError, ValueError):
-            failed = 0
-    failed = max(0, min(failed, count))
-    successful = count - failed
-    return rps * successful / count, successful, failed
-
-
-def _run_k6_load(port: int, seconds: float, concurrency: int):
-    """One constant-VU k6 run on /plaintext.
-
-    Returns (rps, requests, failed, diag). rps is None when k6 is
-    unavailable or the run/summary is unusable, in which case diag
-    explains why and the caller falls back to the Python load
-    generator. A non-zero k6 exit (e.g. its http_req_failed threshold
-    tripping) with a parseable summary still returns the parsed
-    numbers, so its failed requests count as errors.
-    """
-    k6 = benchlib.find_k6()
-    if not k6:
-        return None, 0, 0, "k6 not found (set K6_PATH or put k6 on PATH)"
-    script = _case_dir() / "load" / "k6.js"
-    if not script.is_file():
-        return None, 0, 0, f"k6 script missing: {script}"
-    fd, tmp_name = tempfile.mkstemp(prefix="tech-empower-k6-", suffix=".json")
-    os.close(fd)
-    summary_path = Path(tmp_name)
-    try:
-        argv = [k6, "run", "--quiet",
-                "--env", f"BASE_URL=http://127.0.0.1:{port}",
-                "--env", "ROUTE=plaintext",
-                "--env", f"VUS={concurrency}",
-                "--env", f"DURATION={seconds:g}s",
-                "--summary-export", str(summary_path),
-                str(script)]
-        try:
-            # stdin=DEVNULL: k6 must never block on the runner's
-            # terminal/pipe (prompts, script-from-stdin detection).
-            result = subprocess.run(
-                argv, capture_output=True, stdin=subprocess.DEVNULL,
-                text=True, encoding="utf-8", errors="replace",
-                timeout=seconds + 120)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return None, 0, 0, f"k6 run failed: {exc}"
-        diag = benchlib.first_diagnostic(
-            (result.stderr or "") + (result.stdout or "")) or ""
-        try:
-            summary = json.loads(
-                summary_path.read_text(encoding="utf-8", errors="replace"))
-        except (OSError, ValueError) as exc:
-            return None, 0, 0, (
-                f"k6 exited {result.returncode}"
-                f"{': ' + diag if diag else ''}; "
-                f"summary parse failed: {exc}")
-        parsed = _parse_k6_summary(summary, seconds)
-        if parsed is None:
-            return None, 0, 0, (
-                f"k6 exited {result.returncode}"
-                f"{': ' + diag if diag else ''}; "
-                f"summary missing usable http_reqs metrics")
-        if result.returncode != 0:
-            print(f"load: k6 exited {result.returncode}; using its "
-                  f"parseable summary (failed requests count as errors)",
-                  file=sys.stderr, flush=True)
-        rps, count, failed = parsed
-        return rps, count, failed, ""
-    finally:
-        try:
-            summary_path.unlink()
-        except OSError:
-            pass
-
-
-def _measure(port: int, args) -> tuple[float | None, list[float], int, int, str]:
-    """Returns (rps, latency samples, errors, ok_requests, load_method).
-
-    Throughput comes from k6 (load/k6.js) when k6 is available, else
-    from the Python thread load generator; warmup and the sequential
-    /json latency (row p50/p95) are always Python, unchanged.
-    """
-    errors = 0
-    ok_requests = 0
-
-    warmup = max(0, min(int(getattr(args, "warmup", 100) or 0), WARMUP_CAP))
-    seconds = float(getattr(args, "seconds", 10.0) or 0.0)
-    concurrency = max(1, int(getattr(args, "concurrency", 8) or 1))
-    latency_count = max(0, int(getattr(args, "latency", 300) or 0))
-
-    session = _session(port)
-    try:
-        for _ in range(warmup):
-            try:
-                if session is not None:
-                    session.get("/plaintext")
-                else:
-                    _http_get(port, "/plaintext", timeout=5.0)
-            except Exception:
-                if session is not None:
-                    session.close()
-    finally:
-        if session is not None:
-            session.close()
-
-    # Closed-loop throughput: each thread owns one keep-alive session
-    # (benchlib.Session reconnects once transparently) and loops until
-    # the deadline; failures count as errors, never as throughput.
-    per_thread: list[tuple[int, int]] = [(0, 0)] * concurrency
-
-    def worker(index: int, deadline: float) -> None:
-        good = bad = 0
-        sess = _session(port)
-        try:
-            while time.perf_counter() < deadline:
-                try:
-                    if sess is not None:
-                        status, body, _ms = sess.get("/plaintext")
-                    else:
-                        status, _, body, _ms = _http_get(
-                            port, "/plaintext", timeout=5.0)
-                    if status == 200 and body == "Hello, World!":
-                        good += 1
-                    else:
-                        bad += 1
-                except Exception:
-                    bad += 1
-                    if sess is not None:
-                        sess.close()
-        finally:
-            if sess is not None:
-                sess.close()
-            per_thread[index] = (good, bad)
-
-    rps: float | None = None
-    load_method = "python"
-    if seconds > 0:
-        k6_rps, k6_count, k6_failed, k6_diag = _run_k6_load(
-            port, seconds, concurrency)
-        if k6_rps is not None:
-            rps = k6_rps
-            ok_requests += k6_count
-            errors += k6_failed
-            load_method = "k6"
-            print(f"load: using k6 (requests={k6_count}, "
-                  f"failed={k6_failed}, rps={rps})",
-                  file=sys.stderr, flush=True)
-        else:
-            # Python fallback, exactly the closed-loop thread load
-            # below; a loadgen failure must never crash the trial.
-            print(f"load: k6 not available/failed ({k6_diag}); "
-                  f"using python load", file=sys.stderr, flush=True)
-            start = time.perf_counter()
-            deadline = start + seconds
-            threads = [threading.Thread(target=worker, args=(i, deadline),
-                                        daemon=True)
-                       for i in range(concurrency)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-            load_ok = sum(good for good, _ in per_thread)
-            load_err = sum(bad for _, bad in per_thread)
-            errors += load_err
-            ok_requests += load_ok
-            rps = load_ok / seconds if seconds > 0 else None
-
-    latencies: list[float] = []
-    session = _session(port)
-    try:
-        for _ in range(latency_count):
-            try:
-                if session is not None:
-                    status, _body, ms = session.get("/json")
-                else:
-                    status, _, _body, ms = _http_get(port, "/json", timeout=5.0)
-                latencies.append(ms)
-                if status != 200:
-                    errors += 1
-            except Exception:
-                errors += 1
-    finally:
-        if session is not None:
-            session.close()
-
-    return rps, latencies, errors, ok_requests, load_method
-
-
-# ---------------------------------------------------------------------------
 # per-language trial
 # ---------------------------------------------------------------------------
 
-def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv) -> dict:
-    row = dict(prepared)
+def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv) -> list[dict]:
+    route_rows = [dict(prepared, route=route, variant="plain-" + route)
+                  for route in ("plaintext", "json")]
+    row = route_rows[0]
     port = _free_port()
     # Plain case: servers get no CP3_PG_*/CP3_REDIS_* env at all (the
     # entries do not read them); strip any inherited copies defensively.
@@ -970,37 +687,17 @@ def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv) ->
             _append_note(row, f"never became ready within "
                               f"{SERVER_READY_TIMEOUT_S:g}s "
                               f"(exit={proc.poll()})")
-            return row
+            route_rows[1].update(errors=1, attempts=1, note=row["note"])
+            return route_rows
         row["boot_ms"] = boot_ms
         row["runs_boot_ms"] = [boot_ms]
 
-        verification_errors = _verify_routes(port)
-        rps, latencies, load_errors, ok_requests, load_method = _measure(
-            port, args)
-
-        row["errors"] = len(verification_errors) + load_errors
-        row["requests"] = ok_requests
-        row["rps"] = rps
-        row["runs_rps"] = [rps] if rps is not None else []
-        row["latencies"] = latencies
-        row["successful_runs"] = 1 if rps is not None else 0
-
-        details = []
-        if verification_errors:
-            shown = "; ".join(verification_errors[:3])
-            details.append(f"verification errors={len(verification_errors)} "
-                           f"({shown})")
-        details.append(
-            f"warmup {min(max(0, int(getattr(args, 'warmup', 0) or 0)), WARMUP_CAP)}, "
-            f"throughput {getattr(args, 'concurrency', 8)} threads x "
-            f"{getattr(args, 'seconds', 0):g}s on /plaintext, "
-            f"{getattr(args, 'latency', 0)} latency reqs on /json")
-        if load_errors:
-            details.append(f"load errors={load_errors}")
-        _append_note(row, "; ".join(details))
-        if load_method == "k6":
-            _append_note(row, "load=k6")
-        return row
+        errors = _verify_routes(port)
+        for item in route_rows:
+            item["boot_ms"] = boot_ms
+            industry_http.measure(item, benchlib.find_k6(), port, args, item["route"],
+                                  [e for e in errors if e.startswith("/" + item["route"])])
+        return route_rows
     finally:
         # Covers KeyboardInterrupt too: the server tree is killed here
         # and the interrupt then propagates (no fake RESULT is emitted).
@@ -1009,7 +706,8 @@ def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv) ->
                 sampler.stop()
                 sampler.join(timeout=5)
                 if getattr(sampler, "peak", None) is not None:
-                    row["peak_rss_mb"] = sampler.peak / 1048576.0
+                    for item in route_rows:
+                        item["peak_rss_mb"] = sampler.peak / 1048576.0
             except Exception:
                 pass
         if proc is not None and proc.poll() is None:
@@ -1054,6 +752,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", default=None,
                         help="run only this language (with --selftest)")
     args, _unknown = parser.parse_known_args(argv)
+    if args.concurrency < 1 or not 0.001 <= args.seconds <= 3600 or args.warmup < 0:
+        parser.error("invalid load settings")
     if args.reps < 1:
         parser.error("--reps must be positive")
 
@@ -1068,6 +768,7 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict] = []
     omit_list: list[dict] = []
 
+    entries = []
     for language in languages:
         if language in omits_config:
             reason = omits_config[language]
@@ -1082,23 +783,21 @@ def main(argv: list[str] | None = None) -> int:
                               "kind": "skip"})
             continue
         print(f"state:running-lang:{language}", flush=True)
-        row = _new_row(language)
-        ok, make_argv = _build_for_language(language, case_dir, row)
+        prepared = _new_row(language)
+        ok, make_argv = _build_for_language(language, case_dir, prepared)
         if ok and make_argv is not None:
-            [row] = benchlib.repeat_http_trials(
-                args.reps, lambda: [run_trial(language, case_dir, args, row, make_argv)])
-        rows.append(row)
-        if getattr(args, "selftest", False):
-            print(f"selftest {language}: rps={row.get('rps')} "
-                  f"boot_ms={row.get('boot_ms')} p50={row.get('p50')} "
-                  f"p95={row.get('p95')} errors={row.get('errors')} "
-                  f"note={row.get('note')!r}",
-                  file=sys.stderr, flush=True)
-
+            def trial(lang=language, base=prepared, make=make_argv):
+                return run_trial(lang, case_dir, args, base, make)
+            entries.append((language, trial))
+        else:
+            rows.extend([dict(prepared, route=r, variant="plain-" + r) for r in ("plaintext", "json")])
+    rows.extend(industry_http.rounds(entries, args.reps))
     print("state:done", flush=True)
     payload = {"task": CONFIG["relpath"], "name": CONFIG["name"],
                "table": "server", "rows": rows, "omits": omit_list}
     print("RESULT " + json.dumps(payload), flush=True)
+    if args.selftest:
+        return int(not rows or any(row["successful_runs"] != args.reps for row in rows))
     return 0
 
 

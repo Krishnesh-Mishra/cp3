@@ -94,3 +94,30 @@ def windows_peak_rss(process):
 
 def normalized_text(data):
     return data.replace(b"\r\n", b"\n") if os.name == "nt" else data
+
+
+def build_portable(case, languages, work, compiler, env, redis_package=None):
+    """Build independent peers. Keep a failed build visible and run the rest."""
+    commands, failures = {}, {}
+    for language in dict.fromkeys(languages):
+        project = work / language
+        print(f"Building {case.name}/{language}", flush=True)
+        try:
+            with (work / f"{language}-build.log").open("wb") as log:
+                def invoke(command):
+                    subprocess.run(command, cwd=project, env=env, check=True,
+                                   timeout=300, stdout=log, stderr=subprocess.STDOUT)
+                if language == "cp3":
+                    shutil.copytree(case / language, project, ignore=shutil.ignore_patterns(".cp3"))
+                    if redis_package is not None:
+                        invoke([str(compiler.resolve()), "link", str(redis_package.resolve())])
+                    invoke([str(compiler.resolve()), "build", "src/index.cp3", "--release"])
+                    exe = "index.exe" if os.name == "nt" else "index"
+                    commands[language] = [str(project / ".cp3/out" / exe)]
+                else:
+                    flags = ["-lws2_32"] if language == "cpp" and os.name == "nt" else []
+                    commands[language] = build_peer(language, case / language, project, invoke, cpp_flags=flags)
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            failures[language] = f"{type(error).__name__}, see {language}-build.log"
+            print(f"{language}: {failures[language]}", flush=True)
+    return commands, failures

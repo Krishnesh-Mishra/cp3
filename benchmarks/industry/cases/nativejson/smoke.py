@@ -84,6 +84,7 @@ def main():
                         run.bounded(argv,project,work/f"{language}-build.log",cfg.timeout)
                     command=build_peer(language,case/language,project,invoke,cpp_flags=flags)
                 times,memory=[],[]
+                result["samples_ms"] = times
                 for repetition in range(cfg.reps):
                     stdout=work/f"{language}-{repetition}.stdout";rss_file=work/f"{language}-{repetition}.rss"
                     timer=shutil.which("time") if os.name=="posix" else None
@@ -101,6 +102,7 @@ def main():
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 result["note"]=str(error)
             print(language,result["status"],result["note"],flush=True)
+        (work / "trials.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
         record_section("nativejson-public-projection", f"Host: {sys.platform}; repetitions: {cfg.reps}; verified positions: {expected.decode().splitlines()[0]}\n\n" + table(rows,
                        ("language","status","median_ms","best_ms","p95_ms","peak_rss_mb","runs","note")))
         return 0 if all(row["status"]=="pass" for row in rows) else 1
