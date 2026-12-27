@@ -8,6 +8,14 @@ Ordinary channel sends clone the transferable payload. A compiler proof can sele
 
 The compiler emits `postMessageFresh` or `requestFresh` at eligible sites, and `ChannelPort::sendFresh` performs the transfer. FIFO delivery and the receiving representation are preserved.
 
+## Shared resource calls
+
+For shared resource methods with ordinary value parameters, the compiler evaluates arguments into temporaries, moves them into the owner loop's task and moves the captured values into the method call. Reference and rest parameters are outside this path.
+
+When the method returns a promise, `forwardSharedResourceResult` registers one settlement continuation on the owner loop. It holds the operation guard until it posts the value or rejection to the caller's loop. The source promise stays on the owner loop. The caller settles its own promise and releases the external loop reference on either outcome.
+
+Source: `src/std/concurrency/codegen.cpp` and `src/runtime/include/cp3/parallel/shared_resource.hpp`.
+
 ## Delivery and task scheduling
 
 | Implemented | Scope |
