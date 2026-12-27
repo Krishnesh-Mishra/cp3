@@ -639,22 +639,34 @@ public:
     std::shared_ptr<detail::FetchBodyState> bodyStateHandle() const;
     /// Internal: the server installs the streaming body state at headers time.
     void setBodyState(std::shared_ptr<detail::FetchBodyState> state) const {
-        bodyState_ = std::move(state);
+        bodySlot_.state = std::move(state);
+    }
+    /// Unframed requests still receive an empty terminal chunk after dispatch.
+    void expectEmptyBody() { bodySlot_.empty = BodySlot::Empty::Pending; }
+    void finishEmptyBody(bool aborted) {
+        bodySlot_.empty = aborted ? BodySlot::Empty::Aborted : BodySlot::Empty::Complete;
+        if (auto state = bodySlot_.state) {
+            if (aborted) state->finishError("request aborted");
+            else state->finishComplete();
+        }
     }
     /// Internal: awaits body completion WITHOUT claiming it (the body
     /// parsers' door: they parse the completed buffer, then downstream
     /// readers may still claim it).
     Promise<void> bodyDone() const { return bodyStateHandle()->donePromise; }
     /// Internal: true once the body state completed (or errored).
-    bool bodyComplete() const { return bodyState_ && bodyState_->complete; }
+    bool bodyComplete() const {
+        return bodySlot_.state ? bodySlot_.state->complete : bodySlot_.empty == BodySlot::Empty::Complete;
+    }
     /// Internal: the body error text ("" when none).
     std::string bodyError() const {
-        return bodyState_ ? bodyState_->error : std::string();
+        if (bodySlot_.state) return bodySlot_.state->error;
+        return bodySlot_.empty == BodySlot::Empty::Aborted ? "request aborted" : "";
     }
     /// Internal: the buffered body text so far (parsers read it after
     /// `bodyDone()` fulfils; no claim).
     std::string bodyTextSnapshot() const {
-        return bodyState_ ? bodyState_->buffer : std::string();
+        return bodySlot_.state ? bodySlot_.state->buffer : std::string();
     }
     /// Internal: replaces the buffered body (the body parsers store the
     /// canonical parsed JSON back through here after completion).
@@ -678,7 +690,7 @@ public:
     double bodyLimit() const { return bodyLimit_; }
     /// Ledger L (appended): buffered body size in bytes (bodyLimit middleware).
     std::size_t bodySize() const {
-        return bodyState_ ? bodyState_->buffer.size() : 0;
+        return bodySlot_.state ? bodySlot_.state->buffer.size() : 0;
     }
     /// Internal: the server stores the query/header maps before dispatch.
     void setQuery(StringMap map) { query = std::move(map); }
@@ -700,7 +712,24 @@ public:
     }
 
 private:
-    mutable std::shared_ptr<detail::FetchBodyState> bodyState_;
+    struct BodySlot {
+        mutable std::shared_ptr<detail::FetchBodyState> state;
+        enum class Empty { None, Pending, Complete, Aborted };
+        Empty empty = Empty::None;
+        BodySlot() = default;
+        BodySlot(BodySlot&&) = default;
+        BodySlot& operator=(BodySlot&&) = default;
+        // A copied request must share the original reader claim and end event.
+        BodySlot(const BodySlot& other) { *this = other; }
+        BodySlot& operator=(const BodySlot& other) {
+            if (other.empty != Empty::None && !other.state) other.materialize();
+            state = other.state;
+            empty = other.empty;
+            return *this;
+        }
+        void materialize() const;
+    };
+    BodySlot bodySlot_;
     mutable std::shared_ptr<FormData> formCache_;
     mutable double bodyLimit_ = -1.0;  // accumulation limit; <0 = none
     void* appImpl_ = nullptr;

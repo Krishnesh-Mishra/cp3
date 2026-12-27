@@ -929,8 +929,15 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
     // STREAMING BODY: install the shared body state, then dispatch NOW (at
     // headers time). Chunks arrive via onData below while the chain runs;
     // buffered readers await the state, stream subscribers replay from it.
-    auto bodyState = std::make_shared<detail::FetchBodyState>();
-    pending->context.request.setBodyState(bodyState);
+    std::shared_ptr<detail::FetchBodyState> bodyState;
+    if (req->getHeader("content-length").data() || req->getHeader("transfer-encoding").data()) {
+        bodyState = std::make_shared<detail::FetchBodyState>();
+        request.setBodyState(bodyState);
+    } else {
+        // The parser emits only an empty terminal chunk for unframed requests.
+        // Start a stream on first access, including during dispatch.
+        request.expectEmptyBody();
+    }
     pending->socketKey = static_cast<void*>(res);
     pending->context.response.bindNative(
         res, server && server->ssl, pending->context.request.method == "HEAD");
@@ -949,10 +956,12 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
         pending->aborted = true;
         pending->context.done = true;
         pending->context.response.bindNative(nullptr);
-        bodyState->finishError("request aborted");
+        if (bodyState) bodyState->finishError("request aborted");
+        else pending->context.request.finishEmptyBody(true);
     });
     res->onData([pending, bodyState](std::string_view chunk, bool isLast) {
-        onRequestData(pending, bodyState, chunk, isLast);
+        if (bodyState) onRequestData(pending, bodyState, chunk, isLast);
+        else if (isLast && !pending->aborted) pending->context.request.finishEmptyBody(false);
     });
     dispatch(pending);
 }
@@ -1201,15 +1210,20 @@ bool parseRequestFormData(const std::string& body, const std::string& contentTyp
 
 }  // namespace detail
 
-std::shared_ptr<detail::FetchBodyState> HttpRequest::bodyStateHandle() const {
-    if (!bodyState_) {
-        // A request nobody streamed into (hand-built, WS upgrade captures):
-        // an immediately-complete empty body, the pre-streaming behaviour.
-        bodyState_ = std::make_shared<detail::FetchBodyState>();
-        bodyState_->complete = true;
-        bodyState_->donePromise.fulfill();
+void HttpRequest::BodySlot::materialize() const {
+    state = std::make_shared<detail::FetchBodyState>();
+    if (empty == Empty::Aborted) {
+        state->finishError("request aborted");
+    } else if (empty != Empty::Pending) {
+        // Hand-built and upgrade requests also start with an empty body.
+        state->complete = true;
+        state->donePromise.fulfill();
     }
-    return bodyState_;
+}
+
+std::shared_ptr<detail::FetchBodyState> HttpRequest::bodyStateHandle() const {
+    if (!bodySlot_.state) bodySlot_.materialize();
+    return bodySlot_.state;
 }
 
 void HttpRequest::setCachedFormData(FormData form) const {
@@ -1252,11 +1266,10 @@ Promise<FormData> HttpRequest::formData() const {
 }
 
 std::optional<buffer::File> HttpRequest::file(const std::string& name) const {
-    if (!formCache_ && bodyState_ && bodyState_->complete &&
-        bodyState_->error.empty()) {
+    if (!formCache_ && bodyComplete() && bodyError().empty()) {
         // Synchronous on-demand parse of the completed body.
         FormData parsed;
-        if (detail::parseRequestFormData(bodyState_->buffer,
+        if (detail::parseRequestFormData(bodyStateHandle()->buffer,
                                          requestContentTypeOf(*this), parsed)) {
             formCache_ = std::make_shared<FormData>(std::move(parsed));
         }
