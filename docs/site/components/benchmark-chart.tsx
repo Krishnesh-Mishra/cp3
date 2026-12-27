@@ -28,13 +28,13 @@ interface ChartProps {
   showValues?: boolean;
 }
 
-const fmt = (v: number | undefined, digits = 2): string =>
-  v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits });
-
 const colors = ['var(--case-mid)', 'var(--case-light)', 'var(--case-p95)', 'var(--color-fd-muted-foreground)'];
+const cp3Colors = ['var(--case-accent)', 'var(--case-accent-light)', 'var(--case-accent-mid)', 'var(--case-accent)'];
 
-function ChartTooltip({ row, series, unit }: { row: BenchmarkRow; series: BenchmarkSeries[]; unit: string }) {
-  const groups = new Map<number, BenchmarkSeries[]>();
+type StyledSeries = BenchmarkSeries & { cp3Color: string };
+
+function ChartTooltip({ row, series, unit }: { row: BenchmarkRow; series: StyledSeries[]; unit: string }) {
+  const groups = new Map<number, StyledSeries[]>();
   for (const item of series) {
     const value = row.values[item.key];
     if (value != null && Number.isFinite(value)) groups.set(value, [...(groups.get(value) ?? []), item]);
@@ -45,10 +45,10 @@ function ChartTooltip({ row, series, unit }: { row: BenchmarkRow; series: Benchm
       {[...groups].map(([value, items]) => (
         <div key={value} className={styles.tooltipRow}>
           <span>
-            <span className={styles.dot} style={{ backgroundColor: row.id === 'cp3' ? 'var(--case-accent)' : items[0].color }} />
+            <span className={styles.dot} style={{ backgroundColor: row.id === 'cp3' ? items[0].cp3Color : items[0].color }} />
             {items.map(item => item.label).join(' · ')}
           </span>
-          <span className={styles.tooltipVal}>{fmt(value, 3)} {unit}</span>
+          <span className={styles.tooltipVal}>{value.toLocaleString('en-US', { maximumFractionDigits: 3 })} {unit}</span>
         </div>
       ))}
       {row.detail && <div className={styles.tooltipVs}>{row.detail}</div>}
@@ -74,34 +74,16 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
   );
 }
 
-export function BenchmarkCard({ title, subtitle, headline, delay, children }: { title: string; subtitle: string; headline?: string; delay: number; children: ReactNode }) {
+export function BenchmarkCard({ title, subtitle, delay, children }: { title: string; subtitle: string; delay: number; children: ReactNode }) {
   return (
     <figure className={`${styles.root} ${styles.card} not-prose`} style={{ animationDelay: `${delay}ms` }}>
-      <div className={styles.headRow}>
-        <figcaption>
-          <span className={styles.title}>{title}</span>
-          <span className={styles.sub}>{subtitle}</span>
-        </figcaption>
-        {headline && <span className={styles.headline}>{headline}</span>}
-      </div>
+      <figcaption className={styles.headRow}>
+        <span className={styles.title}>{title}</span>
+        <span className={styles.sub}>{subtitle}</span>
+      </figcaption>
       {children}
     </figure>
   );
-}
-
-function headlineFor(rows: BenchmarkRow[], key: string, unit: string, lowerIsBetter?: boolean) {
-  const value = rows.find(row => row.id === 'cp3')?.values[key];
-  if (value == null || !Number.isFinite(value) || lowerIsBetter == null) return;
-  const headline = `CP3 ${fmt(value)} ${unit}`;
-  const others = rows.flatMap(row => {
-    const number = row.values[key];
-    return row.id !== 'cp3' && number != null && Number.isFinite(number) ? [number] : [];
-  });
-  if (!others.length) return headline;
-  const best = lowerIsBetter ? Math.min(...others) : Math.max(...others);
-  const rank = lowerIsBetter ? 'lowest' : 'highest';
-  if (lowerIsBetter ? value <= best : value >= best) return `${headline} · ${rank}`;
-  return best === 0 ? headline : `${headline} · ${(value / best).toFixed(2)}× the ${rank}`;
 }
 
 // The tooltip keeps exact values, including ties. Bar labels compare each series to CP3.
@@ -146,7 +128,11 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
     }
     return { ...row, bars };
   }).filter(row => Object.keys(row.bars).length > 0);
-  const styled = series.map((item, index) => ({ ...item, color: item.color ?? colors[index % colors.length] }));
+  const styled = series.map((item, index) => ({
+    ...item,
+    color: item.color ?? colors[index % colors.length],
+    cp3Color: cp3Colors[index % cp3Colors.length],
+  }));
   const drawn = styled.filter(item => data.some(row => row.bars[item.key] != null));
   if (!drawn.length) return null;
 
@@ -157,15 +143,14 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
   }
   const cp3 = data.find(row => row.id === 'cp3');
   const grouped = drawn.length > 1;
-  const barSize = grouped ? 8 : 10;
-  const barGap = 2;
+  const barSize = grouped ? 7 : 9;
+  const barGap = 3;
   const rowHeight = drawn.length * barSize + (drawn.length - 1) * barGap + 14;
   const height = data.length * rowHeight;
   const axisWidth = Math.max(52, ...data.map(row => row.label.length * 6.2 + 10));
   const direction = lowerIsBetter == null ? '' : lowerIsBetter ? 'lower is better' : 'higher is better';
   return (
-    <BenchmarkCard title={title} subtitle={[subtitle, direction].filter(Boolean).join(' · ')}
-      headline={headlineFor(data, primary, unit, lowerIsBetter)} delay={delay}>
+    <BenchmarkCard title={title} subtitle={[subtitle, direction].filter(Boolean).join(' · ')} delay={delay}>
       {grouped && <div className={styles.legend} aria-hidden="true">
         {drawn.map(item => (
           <span key={item.key} className={styles.legendItem}>
@@ -187,13 +172,13 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
           <Tooltip cursor={false} offset={8} animationDuration={150} animationEasing="ease-out"
             content={({ active, payload }) => active && payload[0] &&
               <ChartTooltip row={payload[0].payload} series={styled} unit={unit} />} />
-          {drawn.map((item, index) => (
+          {/* Cell changes restart Recharts animations. Keep the paths mounted for CSS fades. */}
+          {drawn.map(item => (
             <Bar key={item.key} dataKey={`bars.${item.key}`} name={item.label} fill={item.color}
-              barSize={barSize} background={{ fill: 'var(--case-track)' }}
-              animationDuration={900} animationBegin={index * 80} animationEasing="ease-out">
+              barSize={barSize} radius={3} isAnimationActive={false}>
               {data.map(row => (
-                <Cell key={row.id} fill={row.id === 'cp3' ? 'var(--case-accent)' : item.color}
-                  fillOpacity={active && row.id !== active ? 0.4 : 1} />
+                <Cell key={row.id} fill={row.id === 'cp3' ? item.cp3Color : item.color}
+                  className={active && row.id !== active ? styles.dimmed : undefined} />
               ))}
               {showValues ? (
                 <LabelList position="right" fontSize={11} fill="var(--color-fd-foreground)" />
