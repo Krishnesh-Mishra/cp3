@@ -90,7 +90,7 @@ struct MainLoopTarget {
     uv_loop_t* loop = nullptr;
     uv_async_t* async = nullptr;
     std::thread::id thread;
-    bool ready = false;
+    std::atomic<bool> ready{false};
 };
 
 // Leaked on purpose: the poster target (and its uv_async) must outlive any
@@ -173,12 +173,14 @@ EphemeralLane& ephemeralLane() {
 }  // namespace
 
 void ensureMainLoopPoster() {
-    uv::ensureLoop();
     void* handle = uv::loopHandle();
     if (handle == nullptr) return;
     MainLoopTarget& target = mainTarget();
+    // The process-wide poster is published once. Failed initialization
+    // leaves it unpublished so a later call can retry.
+    if (target.ready.load(std::memory_order_acquire)) return;
     std::lock_guard<std::mutex> lock(target.mutex);
-    if (target.ready) return;
+    if (target.ready.load(std::memory_order_relaxed)) return;
     auto* async = new uv_async_t();
     if (uv_async_init(static_cast<uv_loop_t*>(handle), async, &onMainAsync) != 0) {
         delete async;
@@ -188,12 +190,12 @@ void ensureMainLoopPoster() {
     target.async = async;
     target.loop = static_cast<uv_loop_t*>(handle);
     target.thread = std::this_thread::get_id();
-    target.ready = true;
     while (!target.pending.empty()) {
         target.queue.push(std::move(target.pending.front()));
         target.pending.pop();
     }
     if (!target.queue.empty()) uv_async_send(async);
+    target.ready.store(true, std::memory_order_release);
 }
 
 void postToMainLoop(std::function<void()> fn) {
@@ -201,7 +203,7 @@ void postToMainLoop(std::function<void()> fn) {
     uv_async_t* async = nullptr;
     {
         std::lock_guard<std::mutex> lock(target.mutex);
-        if (!target.ready) {
+        if (!target.ready.load(std::memory_order_relaxed)) {
             // No loop-thread entry point has captured the main loop yet;
             // queue as pending (flushed by ensureMainLoopPoster) rather
             // than capturing whichever foreign thread calls first.
@@ -598,12 +600,10 @@ enum class WaitDir { Read, Write, ReadWrite };
 struct FdState;
 
 struct WaitOp {
-    std::uint64_t id = 0;
     Promise<void> promise;
     WaitDir dir = WaitDir::Read;
     WaitOptions options;
     FdState* state = nullptr;
-    std::uintptr_t fd = 0;
     bool settled = false;   // loop thread only; claimed exactly once
     bool retained = false;  // retainExternal taken at registration
     EventLoop::TimerId timerId = 0;
@@ -636,7 +636,6 @@ std::unordered_map<std::uintptr_t, FdState*>& states() {
 
 thread_local EventLoop::TimerId watcherId = 0;
 thread_local bool watcherActive = false;
-thread_local std::uint64_t nextWaiterId = 1;
 
 void checkClosedFds();
 
@@ -920,11 +919,11 @@ void onPoll(uv_poll_t* handle, int status, int events) {
     // time): settle without any vector allocation. A miss leaves the
     // subscription untouched, exactly as startPoll's early return did.
     if (state->waiters.size() == 1) {
-        std::shared_ptr<WaitOp> only = state->waiters.front();
-        if (!waiterHit(*only, events)) {
+        if (!waiterHit(*state->waiters.front(), events)) {
             if (!state->started) startPoll(state);
             return;
         }
+        auto only = std::move(state->waiters.front());
         state->waiters.clear();
         state->readWaiters = 0;
         state->writeWaiters = 0;
@@ -943,9 +942,9 @@ void onPoll(uv_poll_t* handle, int status, int events) {
     std::vector<std::shared_ptr<WaitOp>> ready;
     state->readWaiters = 0;
     state->writeWaiters = 0;
-    for (const auto& op : all) {
+    for (auto& op : all) {
         if (waiterHit(*op, events)) {
-            ready.push_back(op);
+            ready.push_back(std::move(op));
         } else {
             if (op->dir == WaitDir::Read || op->dir == WaitDir::ReadWrite) {
                 ++state->readWaiters;
@@ -953,7 +952,7 @@ void onPoll(uv_poll_t* handle, int status, int events) {
             if (op->dir == WaitDir::Write || op->dir == WaitDir::ReadWrite) {
                 ++state->writeWaiters;
             }
-            state->waiters.push_back(op);
+            state->waiters.push_back(std::move(op));
         }
     }
 
@@ -989,7 +988,6 @@ Promise<void> waitFdInternal(double fdNumber, WaitDir dir, WaitOptions options) 
             Thrown::make(std::string("std/io: invalid fd")));
     }
 
-    uv::ensureLoop();
     void* loop = uv::loopHandle();
     if (loop == nullptr) {
         detail::invokeQuietlyErr(options.onError, "std/io: libuv loop is unavailable");
@@ -1030,12 +1028,9 @@ Promise<void> waitFdInternal(double fdNumber, WaitDir dir, WaitOptions options) 
     }
 
     auto op = std::make_shared<WaitOp>();
-    op->id = nextWaiterId++;
-    op->promise = Promise<void>::pending();
     op->dir = dir;
     op->options = std::move(options);
     op->state = state;
-    op->fd = fd;
     state->waiters.push_back(op);
     if (dir == WaitDir::Read || dir == WaitDir::ReadWrite) {
         ++state->readWaiters;
@@ -1446,7 +1441,6 @@ Promise<void> waitUntil(WaitUntilOptions options) {
 
     auto op = std::make_shared<WaitUntilOpState>();
     op->options = std::move(options);
-    op->promise = Promise<void>::pending();
     op->interval = op->options.initialIntervalMs;
     op->maxInterval = op->options.maxIntervalMs < op->options.initialIntervalMs
                           ? op->options.initialIntervalMs
