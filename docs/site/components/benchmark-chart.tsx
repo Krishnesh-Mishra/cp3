@@ -80,10 +80,10 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
 
 export function BenchmarkCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <Card variant="secondary" className={`${styles.root} not-prose`}>
+    <Card variant="tertiary" className={`${styles.root} not-prose`}>
       <Card.Header>
-        <Card.Title>{title}</Card.Title>
-        {subtitle && <Card.Description>{subtitle}</Card.Description>}
+        <Card.Title className="text-[13px] leading-5">{title}</Card.Title>
+        {subtitle && <Card.Description className="text-xs leading-4">{subtitle}</Card.Description>}
       </Card.Header>
       <Card.Content>{children}</Card.Content>
     </Card>
