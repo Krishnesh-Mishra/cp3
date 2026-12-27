@@ -16,6 +16,20 @@ Libuv is deliberately **not** a peer. It is an external event source plugged int
 
 If a program never imports anything network- or I/O-related, no libuv is initialized at all, and generated code never sees a `uv.h` type. uWebSockets rides the same libuv loop through `uWS::Loop` with a deliberately borrowed (never freed) handle. There is exactly one `uv_loop_init` in the tree — the per-thread loop is leaked for the life of the thread by design, because a program exits once the event loop has no pending work left.
 
+## Cross-thread replies and external work
+
+When exactly one task is ready, `runOnce()` and `pumpReadyTasks()` pop it before invoking it, saving a temporary deque. A nested pump sees the task already removed. Larger batches still drain in FIFO order from a detached queue. The ready-task pump drains microtasks after the callback and runs cycle collection, when enabled, after the batch.
+
+The timed condition-variable wait wakes for incoming work, a stop request or the timer deadline. The untimed wait also accepts a zero external producer count. `retainExternal()` increments the count under the mutex without waking the loop. Posts signal incoming work, and `releaseExternal()` notifies waiters only when the count falls to zero.
+
+## Standalone I/O waits
+
+Descriptor waits and `waitUntil()` reuse the pending promise constructed with each waiter. A lone matching descriptor waiter moves directly out of the subscription. With multiple waiters, the poll callback moves matching handles into a ready list and keeps the rest subscribed.
+
+The main-loop poster publishes its ready flag once, after installing the async handle and transferring pending callbacks to the queue. Later initialization checks read the flag with acquire ordering and skip the mutex. Posting still locks the queue. Failed initialization leaves the poster available for retry.
+
+Source: `src/std/io/runtime.cpp` and `src/runtime/src/async/eventloop.cpp`.
+
 ## Timers and the heap
 
 Runtime timers live in a binary min-heap ordered by `(deadline, insertion id)`, with a fast FIFO path for delay-zero timers. Repeating timers use libuv's fixed-schedule semantics (`deadline += period`, minimum 1 ms), and the timer phase drains due timers back-to-back. Await-able sleeps, microtasks, and `setImmediate` are scheduled on the same machinery.
