@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useId, useState, type ReactNode } from 'react';
+import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from 'recharts';
 import styles from './benchmark-case-results.module.css';
 
 export interface BenchmarkSeries {
@@ -28,16 +28,17 @@ interface ChartProps {
   showValues?: boolean;
 }
 
-const colors = ['var(--case-mid)', 'var(--case-light)', 'var(--case-p95)', 'var(--color-fd-muted-foreground)'];
-const cp3Colors = ['var(--case-accent)', 'var(--case-accent-light)', 'var(--case-accent-mid)', 'var(--case-accent)'];
+const colors = ['var(--case-mid)', 'var(--case-light)', 'var(--case-p95)', 'var(--case-tail)'];
 
-type StyledSeries = BenchmarkSeries & { cp3Color: string };
+type Measurement = { key: string; label: string; color: string; value: number };
+type ChartRow = BenchmarkRow & { measurements: Measurement[]; extent: number };
 
-function ChartTooltip({ row, series, unit }: { row: BenchmarkRow; series: StyledSeries[]; unit: string }) {
-  const groups = new Map<number, StyledSeries[]>();
-  for (const item of series) {
-    const value = row.values[item.key];
-    if (value != null && Number.isFinite(value)) groups.set(value, [...(groups.get(value) ?? []), item]);
+const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+
+function ChartTooltip({ row, unit }: { row: ChartRow; unit: string }) {
+  const groups = new Map<number, Measurement[]>();
+  for (const item of row.measurements) {
+    groups.set(item.value, [...(groups.get(item.value) ?? []), item]);
   }
   return (
     <div className={styles.tooltip}>
@@ -45,10 +46,10 @@ function ChartTooltip({ row, series, unit }: { row: BenchmarkRow; series: Styled
       {[...groups].map(([value, items]) => (
         <div key={value} className={styles.tooltipRow}>
           <span>
-            <span className={styles.dot} style={{ backgroundColor: row.id === 'cp3' ? items[0].cp3Color : items[0].color }} />
+            <span className={styles.dot} style={{ backgroundColor: items[0].color }} />
             {items.map(item => item.label).join(' · ')}
           </span>
-          <span className={styles.tooltipVal}>{value.toLocaleString('en-US', { maximumFractionDigits: 3 })} {unit}</span>
+          <span className={styles.tooltipVal}>{format(value)} {unit}</span>
         </div>
       ))}
       {row.detail && <div className={styles.tooltipVs}>{row.detail}</div>}
@@ -66,7 +67,7 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
       dy="0.35em"
       textAnchor="end"
       fill={isCp3 ? 'var(--case-accent)' : 'var(--color-fd-muted-foreground)'}
-      fontSize={11}
+      fontSize={12}
       fontWeight={isCp3 ? 650 : 450}
     >
       {rows.find(row => row.id === lang)?.label}
@@ -86,72 +87,70 @@ export function BenchmarkCard({ title, subtitle, delay, children }: { title: str
   );
 }
 
-// The tooltip keeps exact values, including ties. Bar labels compare each series to CP3.
-function InsideDelta(props: Record<string, unknown>) {
-  const x = Number(props.x ?? 0);
-  const y = Number(props.y ?? 0);
-  const width = Number(props.width ?? 0);
-  const height = Number(props.height ?? 0);
-  const value = props.value as number | undefined;
-  const payload = props.payload as BenchmarkRow | undefined;
-  const cp3Val = props.cp3Val as number | undefined;
-  const darkText = props.darkText as boolean | undefined;
-  if (cp3Val == null || cp3Val === 0 || value == null || !payload || payload.id === 'cp3') return null;
-  const label = `${Number((Number(value) / cp3Val).toFixed(2))}×`;
-  const wide = width >= 48;
+function MeasurementBar({ x, y, width, height, payload, active }: BarShapeProps & { active: string | null }) {
+  const clipId = useId();
+  const row: ChartRow = payload;
+  const radius = Math.min(8, width / 2);
+  const scale = row.extent ? width / row.extent : 0;
+  const dimmed = active && active !== row.id;
   return (
-    <text
-      x={wide ? x + width - 8 : x + width + 6}
-      y={y + height / 2}
-      dy="0.35em"
-      textAnchor={wide ? 'end' : 'start'}
-      fontSize={10}
-      fontWeight={600}
-      fill={wide ? (darkText ? 'var(--color-fd-foreground)' : 'var(--color-fd-background)') : 'var(--color-fd-muted-foreground)'}
-    >
-      {label}
-    </text>
+    <g className={dimmed ? `${styles.bar} ${styles.dimmed}` : styles.bar}
+      role="img" aria-label={`${row.label}, ${row.measurements.map(m => `${m.label} ${m.value}`).join(', ')}`}>
+      <defs>
+        <clipPath id={clipId}>
+          <rect x={x} y={y} width={width} height={height} rx={radius} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
+        {row.measurements.map(({ key, color, value }, index) => {
+          // Each endpoint is a measured value on the same axis. Only the gap
+          // between consecutive endpoints belongs to this segment.
+          const start = (row.measurements[index - 1]?.value ?? 0) * scale;
+          const end = value * scale;
+          return <rect key={key} x={x + start} y={y} width={end - start} height={height} fill={color} />;
+        })}
+      </g>
+      {row.id === 'cp3' && (
+        <rect x={x - 3} y={y - 3} width={width + 6} height={height + 6} rx={radius + 3}
+          fill="none" stroke="var(--case-accent)" strokeWidth={2} strokeDasharray="1 4" strokeLinecap="round" />
+      )}
+    </g>
   );
 }
 
 export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit, lowerIsBetter, delay = 0, showValues }: ChartProps) {
   const [active, setActive] = useState<string | null>(null);
-  const data = rows.map(row => {
-    // Keep all measurements for the tooltip while drawing each distinct value once.
-    const seen = new Set<number>();
-    const bars: Record<string, number> = {};
-    for (const item of series) {
-      const value = row.values[item.key];
-      if (value == null || !Number.isFinite(value) || seen.has(value)) continue;
-      seen.add(value);
-      bars[item.key] = value;
-    }
-    return { ...row, bars };
-  }).filter(row => Object.keys(row.bars).length > 0);
   const styled = series.map((item, index) => ({
     ...item,
     color: item.color ?? colors[index % colors.length],
-    cp3Color: cp3Colors[index % cp3Colors.length],
   }));
-  const drawn = styled.filter(item => data.some(row => row.bars[item.key] != null));
-  if (!drawn.length) return null;
+  const data = rows.flatMap(row => {
+    const measurements = styled.flatMap(({ key, label, color }) => {
+      const value = row.values[key];
+      return value != null && Number.isFinite(value) && value >= 0 ? [{ key, label, color, value }] : [];
+    }).sort((a, b) => a.value - b.value);
+    if (!measurements.length) return [];
+    return [{ ...row, measurements, extent: measurements[measurements.length - 1].value }];
+  });
+  if (!data.length) return null;
+  const drawn = styled.filter(item => data.some(row => row.measurements.some(m => m.key === item.key)));
 
   const primary = drawn[0].key;
   if (lowerIsBetter != null) {
     const direction = lowerIsBetter ? 1 : -1;
-    data.sort((a, b) => direction * ((a.bars[primary] ?? direction * Infinity) - (b.bars[primary] ?? direction * Infinity)));
+    data.sort((a, b) => direction * ((a.values[primary] ?? direction * Infinity) - (b.values[primary] ?? direction * Infinity)));
   }
   const cp3 = data.find(row => row.id === 'cp3');
   const grouped = drawn.length > 1;
-  const barSize = grouped ? 7 : 9;
-  const barGap = 3;
-  const rowHeight = drawn.length * barSize + (drawn.length - 1) * barGap + 14;
-  const height = data.length * rowHeight;
-  const axisWidth = Math.max(52, ...data.map(row => row.label.length * 6.2 + 10));
+  const barSize = 24;
+  const height = data.length * (barSize + 14);
+  const labelValues = showValues ?? !grouped;
+  const axisWidth = Math.max(60, ...data.map(row => row.label.length * 6.5 + 14));
   const direction = lowerIsBetter == null ? '' : lowerIsBetter ? 'lower is better' : 'higher is better';
   return (
     <BenchmarkCard title={title} subtitle={[subtitle, direction].filter(Boolean).join(' · ')} delay={delay}>
-      {grouped && <div className={styles.legend} aria-hidden="true">
+      {grouped && <div className={styles.chartLegend}>
+        <span className={styles.legendItem}>Each color ends at its value</span>
         {drawn.map(item => (
           <span key={item.key} className={styles.legendItem}>
             <span className={styles.dot} style={{ backgroundColor: item.color }} />
@@ -159,36 +158,23 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
           </span>
         ))}
         {cp3 && <span className={styles.legendItem}>
-          <span className={`${styles.dot} ${styles.cp3dot}`} />CP3 row
+          <span className={styles.cp3dot} />CP3 row
         </span>}
       </div>}
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, bottom: 0, left: 0 }}
-          barGap={barGap}
+        <BarChart data={data} layout="vertical" margin={{ top: 0, right: labelValues ? 58 : 6, bottom: 0, left: 0 }}
           onMouseMove={state => setActive(state?.activeLabel != null ? String(state.activeLabel) : null)}
           onMouseLeave={() => setActive(null)}>
-          <XAxis type="number" hide />
+          <XAxis type="number" domain={[0, 'dataMax']} hide />
           <YAxis type="category" dataKey="id" width={axisWidth} tick={<LangTick rows={data} />} tickLine={false} axisLine={false} />
           <Tooltip cursor={false} offset={8} animationDuration={150} animationEasing="ease-out"
             content={({ active, payload }) => active && payload[0] &&
-              <ChartTooltip row={payload[0].payload} series={styled} unit={unit} />} />
-          {/* Cell changes restart Recharts animations. Keep the paths mounted for CSS fades. */}
-          {drawn.map(item => (
-            <Bar key={item.key} dataKey={`bars.${item.key}`} name={item.label} fill={item.color}
-              barSize={barSize} radius={3} isAnimationActive={false}>
-              {data.map(row => (
-                <Cell key={row.id} fill={row.id === 'cp3' ? item.cp3Color : item.color}
-                  className={active && row.id !== active ? styles.dimmed : undefined} />
-              ))}
-              {showValues ? (
-                <LabelList position="right" fontSize={11} fill="var(--color-fd-foreground)" />
-              ) : cp3 && (
-                <LabelList dataKey={`bars.${item.key}`} content={props => (
-                  <InsideDelta {...props} cp3Val={cp3.values[item.key]} darkText={item.color === 'var(--case-light)' || item.color === 'var(--case-bar)'} />
-                )} />
-              )}
-            </Bar>
-          ))}
+              <ChartTooltip row={payload[0].payload} unit={unit} />} />
+          <Bar dataKey="extent" barSize={barSize} isAnimationActive={false}
+            shape={props => <MeasurementBar {...props} active={active} />}>
+            {labelValues && <LabelList position="right" offset={8} fontSize={11} fill="var(--color-fd-foreground)"
+              formatter={value => format(Number(value))} />}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </BenchmarkCard>
