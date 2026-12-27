@@ -7,9 +7,7 @@
 //                             PostgreSQL on a miss (and then populating the
 //                             cache); Redis errors are misses. Anything else -> 404.
 //
-// Pooling: PostgreSQL uses the sqlx pool (max 16 connections, lazy). Redis
-// uses one connection per /cached-queries request (sequential GET/SETs over
-// a tokio TcpStream), closed after the request.
+// Pooling: PostgreSQL uses the sqlx pool (max 16 connections, lazy). Redis reuses up to 16 idle connections.
 //
 // Env:
 //   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
@@ -145,7 +143,7 @@ struct QueriesParams {
     queries: Option<String>,
 }
 
-// ---------- Minimal Redis client (inline commands, one per request) -------
+// ---------- Minimal Redis client (inline commands, exclusive checkout) -------
 //
 // Just enough RESP over tokio TcpStream for /cached-queries:
 //   GET world:<id>     -> "$<len>\r\n<data>\r\n" or "$-1\r\n" (nil)
@@ -302,16 +300,21 @@ async fn cached_queries(
 ) -> Response {
     let n = parse_queries(params.queries.as_ref());
     let mut rng = Rng::new();
-    // One Redis connection for this HTTP request (sequential GET/SETs,
-    // closed by Drop at scope exit); PostgreSQL comes from the sqlx pool.
-    // Redis errors are treated as cache misses, never request errors.
-    let mut redis = RedisClient::connect().await;
+    static IDLE: std::sync::Mutex<Vec<RedisClient>> = std::sync::Mutex::new(Vec::new());
+    let mut redis = IDLE.lock().unwrap().pop();
+    if redis.is_none() {
+        redis = RedisClient::connect().await;
+    }
     let mut worlds: Vec<World> = Vec::with_capacity(n);
     for _ in 0..n {
         let id = rng.range_1_10000();
         let mut random_number: Option<i32> = None;
         if let Some(r) = redis.as_mut() {
-            random_number = r.get(&format!("world:{}", id)).await;
+            let key = format!("world:{}", id);
+            match tokio::time::timeout(std::time::Duration::from_secs(5), r.get(&key)).await {
+                Ok(value) => random_number = value,
+                Err(_) => r.broken = true,
+            }
             if r.broken {
                 r.close().await;
                 redis = None;
@@ -329,7 +332,10 @@ async fn cached_queries(
             }
             if let Some(rn) = random_number {
                 if let Some(r) = redis.as_mut() {
-                    r.set(&format!("world:{}", id), rn).await;
+                    let key = format!("world:{}", id);
+                    if tokio::time::timeout(std::time::Duration::from_secs(5), r.set(&key, rn)).await.is_err() {
+                        r.broken = true;
+                    }
                     if r.broken {
                         r.close().await;
                         redis = None;
@@ -342,8 +348,11 @@ async fn cached_queries(
             random_number: random_number.unwrap(),
         });
     }
-    if let Some(r) = redis.as_mut() {
-        r.close().await;
+    if let Some(client) = redis {
+        let mut idle = IDLE.lock().unwrap();
+        if idle.len() < 16 {
+            idle.push(client);
+        }
     }
     Json(worlds).into_response()
 }

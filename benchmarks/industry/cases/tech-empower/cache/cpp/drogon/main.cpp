@@ -55,7 +55,7 @@
 // core,orm,postgres), so drogon::nosql::RedisClient is only the skipped
 // stub ("Redis is not supported by drogon") and no hiredis headers/libs
 // exist to link -- /cached-queries therefore uses the minimal blocking
-// RESP client below (one connection per request, sequential), not a fresh
+// RESP client below (pooled connections, sequential commands), not a fresh
 // PG connection: PostgreSQL still comes from the DbClient pool.
 
 // Socket headers first: on Windows winsock2.h must precede any windows.h
@@ -229,7 +229,7 @@ struct Responder {
 // would remove the stall at the cost of a much larger callback state
 // machine mixing Redis and DB completions.
 //
-// One instance per /cached-queries request (like the go/js entries),
+// One pooled instance checked out exclusively for each request,
 // connected lazily on first use and used strictly sequentially by the
 // chain, so no locking is needed. Every failure marks the client broken
 // and is reported as a cache miss (getInt) / false (setInt) -- Redis
@@ -268,6 +268,7 @@ class BlockingRedisClient {
   public:
     BlockingRedisClient(std::string host, int port)
             : host_(std::move(host)), port_(port) {}
+    bool healthy() const { return !broken_; }
     ~BlockingRedisClient() { closeSocketHandle(socket_); }
 
     BlockingRedisClient(const BlockingRedisClient &) = delete;
@@ -405,6 +406,9 @@ class BlockingRedisClient {
 // Accumulator for /cached-queries: one world JSON
 // object is appended per completed item; the array is flushed when `total`
 // items are done.
+std::mutex redisMutex;
+std::vector<std::shared_ptr<BlockingRedisClient>> idleRedis;
+
 struct WorldListState {
     std::shared_ptr<Responder> responder;
     // This request's blocking Redis connection, used sequentially by the chain.
@@ -414,6 +418,13 @@ struct WorldListState {
     bool failed = false;
     std::string body = "[";
     std::mutex mutex;
+
+    ~WorldListState() {
+        if (redisClient && redisClient->healthy()) {
+            std::lock_guard<std::mutex> guard(redisMutex);
+            if (idleRedis.size() < 16) idleRedis.push_back(std::move(redisClient));
+        }
+    }
 
     // Append one world; returns true while more items remain to fetch.
     bool append(int id, int randomNumber) {
@@ -521,10 +532,16 @@ void handleCachedQueries(const drogon::HttpRequestPtr &request, Callback &&callb
     auto state = std::make_shared<WorldListState>();
     state->responder = std::make_shared<Responder>(std::move(callback));
     state->total = clampedQueries(request);
-    // One blocking Redis connection for this request (connected lazily on
-    // the first GET; a connect failure degrades to all-miss, like go/js).
-    state->redisClient =
-            std::make_shared<BlockingRedisClient>(g_redisHost, g_redisPort);
+    {
+        std::lock_guard<std::mutex> guard(redisMutex);
+        if (!idleRedis.empty()) {
+            state->redisClient = std::move(idleRedis.back());
+            idleRedis.pop_back();
+        }
+    }
+    if (!state->redisClient) {
+        state->redisClient = std::make_shared<BlockingRedisClient>(g_redisHost, g_redisPort);
+    }
     nextCachedWorld(state);
 }
 

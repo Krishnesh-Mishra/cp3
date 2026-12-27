@@ -9,8 +9,7 @@
 //
 // Pooling: PostgreSQL connections are pooled (Arc<Mutex<...>> + Condvar,
 // max 16, created lazily; one checkout per DB-backed HTTP request, returned
-// after use, discarded on error, blocking when exhausted). Redis uses one
-// connection per /cached-queries request (sequential GET/SETs), closed after.
+// after use, discarded on error, blocking when exhausted). Redis reuses up to 16 idle connections.
 //
 // Env:
 //   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
@@ -392,7 +391,7 @@ impl PgPool {
     }
 }
 
-// ---------- Minimal Redis client (inline commands, one per request) -------
+// ---------- Minimal Redis client (inline commands, exclusive checkout) -------
 //
 // Just enough RESP over TcpStream for /cached-queries:
 //   GET world:<id>     -> "$<len>\r\n<data>\r\n" or "$-1\r\n" (nil)
@@ -414,6 +413,7 @@ impl RedisClient {
         let stream = TcpStream::connect((host.as_str(), port)).ok()?;
         let _ = stream.set_nodelay(true);
         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
         Some(Self {
             stream,
             buffer: Vec::new(),
@@ -580,10 +580,11 @@ fn route(
             for _ in 0..n {
                 ids.push(rng.range_1_10000());
             }
-            // One Redis connection for this HTTP request (sequential GET/SETs,
-            // closed by Drop at scope exit); PostgreSQL comes from the pool.
-            // Redis errors are treated as cache misses, never request errors.
-            let mut redis = RedisClient::connect();
+            static IDLE: std::sync::Mutex<Vec<RedisClient>> = std::sync::Mutex::new(Vec::new());
+            let mut redis = IDLE.lock().unwrap().pop();
+            if redis.is_none() {
+                redis = RedisClient::connect();
+            }
             let mut client = match pool.checkout() {
                 Ok(c) => c,
                 Err(e) => return Err(e),
@@ -633,7 +634,12 @@ fn route(
                 }
                 parts.push(world_json(id, random_number.unwrap()));
             }
-            drop(redis);
+            if let Some(client) = redis {
+                let mut idle = IDLE.lock().unwrap();
+                if idle.len() < 16 {
+                    idle.push(client);
+                }
+            }
             match failure {
                 None => {
                     pool.checkin(client);

@@ -10,8 +10,7 @@
 //
 // Pooling: PostgreSQL connections are pooled (BlockingQueue, max 16, created
 // lazily; one checkout per DB-backed HTTP request, returned in finally after
-// use, discarded on exception, blocking when exhausted). Redis uses one
-// connection per /cached-queries request (sequential GET/SETs), closed after.
+// use, discarded on exception, blocking when exhausted). Redis reuses up to 16 idle connections.
 //
 // Env:
 //   PORT              default 8080
@@ -182,14 +181,15 @@ public final class Main {
         };
     }
 
+    private static final java.util.concurrent.ArrayBlockingQueue<RedisClient> idleRedis =
+            new java.util.concurrent.ArrayBlockingQueue<>(16);
+
     private static Response cachedQueries(int n) throws IOException {
         StringBuilder sb = new StringBuilder();
         sb.append('[');
-        // One Redis connection for this HTTP request (sequential GET/SETs,
-        // closed in the finally below); PostgreSQL comes from the pool.
-        // Redis errors are treated as cache misses, never request errors.
-        RedisClient redis = RedisClient.connectOrNull();
         PgClient pg = checkout();
+        RedisClient redis = idleRedis.poll();
+        if (redis == null) redis = RedisClient.connectOrNull();
         boolean ok = false;
         try {
             for (int i = 0; i < n; i++) {
@@ -226,7 +226,7 @@ public final class Main {
             }
             ok = true;
         } finally {
-            if (redis != null) {
+            if (redis != null && (redis.broken || !idleRedis.offer(redis))) {
                 redis.closeQuietly();
             }
             if (ok) {

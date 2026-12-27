@@ -11,8 +11,7 @@
 // Pooling: PostgreSQL connections are pooled (buffered channel of up to 16,
 // created lazily; one checkout per DB-backed HTTP request held across that
 // request's sequential queries, returned after use, discarded on error,
-// blocking when exhausted). Redis uses one connection per /cached-queries
-// request (sequential GET/SETs), closed afterwards.
+// blocking when exhausted). Redis reuses up to 16 idle connections.
 //
 // Env:
 //
@@ -316,7 +315,7 @@ func (p *pgPool) discard(c *pgClient) {
 	p.slots <- struct{}{}
 }
 
-// ---- minimal Redis client (inline commands, one per request) --------------
+// ---- minimal Redis client (inline commands, exclusive checkout) --------------
 //
 // Just enough RESP over net.Conn for /cached-queries:
 //
@@ -329,6 +328,19 @@ type redisClient struct {
 	conn   net.Conn
 	r      *bufio.Reader
 	broken bool
+}
+
+// Borrow exclusively. A slow request holds no pool lock.
+var idleRedis = make(chan *redisClient, 16)
+
+func takeRedis() *redisClient {
+	select {
+	case client := <-idleRedis:
+		return client
+	default:
+		client, _ := connectRedis()
+		return client
+	}
 }
 
 func connectRedis() (*redisClient, error) {
@@ -452,14 +464,20 @@ func (s *server) cachedQueries(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	// One Redis connection for this HTTP request (sequential GET/SETs,
-	// closed on return); PostgreSQL comes from the pool. Redis errors are
-	// treated as cache misses, never request errors.
-	var rc *redisClient
-	if c, err := connectRedis(); err == nil {
-		rc = c
-		defer rc.close()
+	rc := takeRedis()
+	if rc != nil {
+		_ = rc.conn.SetDeadline(time.Now().Add(5 * time.Second))
 	}
+	defer func() {
+		if rc == nil {
+			return
+		}
+		select {
+		case idleRedis <- rc:
+		default:
+			rc.close()
+		}
+	}()
 
 	var b strings.Builder
 	b.WriteByte('[')

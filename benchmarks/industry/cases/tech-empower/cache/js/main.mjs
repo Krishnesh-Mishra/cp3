@@ -11,8 +11,7 @@
  * Pooling: PostgreSQL connections are pooled (promise-based pool, max 16,
  * created lazily; one checkout per DB-backed HTTP request held across that
  * request's sequential queries, returned after use, discarded on error,
- * blocking when exhausted). Redis uses one connection per /cached-queries
- * request (sequential GET/SETs), closed afterwards.
+ * blocking when exhausted). Redis reuses up to 16 idle connections.
  *
  * Env (defaults):
  *   PORT=8080
@@ -342,6 +341,8 @@ async function withPg(fn) {
 //   GET world:<id>     -> "$<len>\r\n<data>\r\n" or "$-1\r\n" (nil)
 //   SET world:<id> <n> -> "+OK\r\n" (simple string)
 // Every failure marks the client broken and behaves as a cache miss.
+const idleRedis = [];
+
 class RedisClient {
   constructor() {
     this.socket = null;
@@ -539,14 +540,17 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/cached-queries') {
       const n = clampQueries(url);
       const worlds = await withPg(async (client) => {
-        // One Redis connection for this HTTP request (sequential GET/SETs,
-        // closed in the finally below); PostgreSQL comes from the pool.
-        // Redis errors are treated as cache misses, never request errors.
-        let redis = null;
-        try {
-          redis = await RedisClient.connect();
-        } catch {
-          redis = null;
+        let redis = idleRedis.pop();
+        while (redis?.broken) {
+          redis.close();
+          redis = idleRedis.pop();
+        }
+        if (!redis) {
+          try {
+            redis = await RedisClient.connect();
+          } catch {
+            redis = null;
+          }
         }
         const out = [];
         try {
@@ -579,7 +583,8 @@ const server = http.createServer(async (req, res) => {
             out.push({ id, randomNumber });
           }
         } finally {
-          if (redis) redis.close();
+          if (redis && !redis.broken && idleRedis.length < 16) idleRedis.push(redis);
+          else if (redis) redis.close();
         }
         return out;
       });

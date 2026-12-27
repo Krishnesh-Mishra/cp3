@@ -12,8 +12,7 @@
 //
 // Pooling: PostgreSQL connections are pooled (bounded pool of up to 16,
 // created lazily; one checkout per DB-backed HTTP request, returned after
-// use, discarded and replaced on error). Redis uses one connection per
-// /cached-queries request (sequential GET/SETs on it), closed afterwards.
+// use, discarded and replaced on error). Redis reuses up to 16 idle connections.
 //
 // Listen port: argv[1] if present (takes precedence, suite convention),
 //              else PORT env var, else 8080.
@@ -466,7 +465,7 @@ class PgPool {
     int created_ = 0;
 };
 
-// ---------- minimal Redis client (inline commands, one per request) -------
+// ---------- minimal Redis client (inline commands, exclusive checkout) -------
 //
 // Speaks just enough RESP over a raw TCP socket for /cached-queries:
 //   GET world:<id>        -> "$<len>\r\n<data>\r\n" or "$-1\r\n" (nil)
@@ -549,6 +548,14 @@ class RedisConnection {
         freeaddrinfo(res);
         if (s == kInvalidSock) {
             throw std::runtime_error("could not connect to Redis at " + host + ":" + port_str);
+        }
+#ifdef _WIN32
+        DWORD timeout = 5000;
+#else
+        timeval timeout{5, 0};
+#endif
+        for (int option : {SO_RCVTIMEO, SO_SNDTIMEO}) {
+            setsockopt(s, SOL_SOCKET, option, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
         }
         return s;
     }
@@ -720,14 +727,22 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
 
     if (path == "/cached-queries") {
         int n = clamped_queries_param(query);
-        // One Redis connection for this HTTP request (sequential GET/SETs,
-        // closed by the unique_ptr at scope exit); PostgreSQL goes through
-        // the pool. Any Redis failure is treated as a cache miss.
+        static std::mutex redis_mutex;
+        static std::vector<std::unique_ptr<RedisConnection>> idle;
         std::unique_ptr<RedisConnection> redis;
-        try {
-            redis = std::make_unique<RedisConnection>(redis_cfg);
-        } catch (...) {
-            redis.reset();
+        {
+            std::lock_guard<std::mutex> guard(redis_mutex);
+            if (!idle.empty()) {
+                redis = std::move(idle.back());
+                idle.pop_back();
+            }
+        }
+        if (!redis) {
+            try {
+                redis = std::make_unique<RedisConnection>(redis_cfg);
+            } catch (...) {
+                // Fall back to PostgreSQL on connection failure.
+            }
         }
         auto pg = pool.checkout();
         try {
@@ -767,6 +782,10 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
                 body += world_json(id, random_number);
             }
             body += "]";
+            if (redis) {
+                std::lock_guard<std::mutex> guard(redis_mutex);
+                if (idle.size() < 16) idle.push_back(std::move(redis));
+            }
             pool.checkin(std::move(pg));
             return Response{200, "application/json", body};
         } catch (...) {
