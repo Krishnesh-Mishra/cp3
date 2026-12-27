@@ -1,101 +1,124 @@
 # Industry benchmark results
 
+See the [measurement rules](README.md) before comparing rows. Each section is dated independently.
+Small and smoke inputs verify correctness and include process startup. The portable profiles
+use local drivers. Historical upstream and performance sections use different workloads.
+
+The December 27 Windows run used CP3 0.4.1 and three repetitions. The HTTP checks used
+eight k6 VUs, 100 warmup requests per route and two seconds of measured load.
+These short trials check the harness and do not establish a sustained throughput ranking.
+The original cache trial encountered Windows socket exhaustion. After adding connection
+reuse, all 30 replacement trials passed with 904,140 Redis hits for 45,207 requests.
+The initial PostgreSQL run had a host timeout and an incomplete reset. Both attempts
+were excluded from comparisons. NativeJSON DOM conformance remained at 126/136
+on all three checks, so no DOM timing is reported.
+
 ## Latest results by test
 
 <!-- latest-by-test:start -->
 <!-- test:tech-empower-plain:start -->
 ### tech-empower-plain
-_Updated 2026-12-19T15:25:04._
+_Updated 2026-12-27T14:10:29._
 
-Load: k6; duration: 10.0s; concurrency: 8
+Load: k6; duration: 2.0s; concurrency: 8
 
 | language | variant | route | path | status | rps | requests | errors | p50_ms | p95_ms | boot_ms | peak_rss_mb | binary_kb | build_ms | attempts | successful_runs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cpp | plain | plaintext | /plaintext | ok | 48087.75074780024 | 1440190 | 0 | 0.076299998909235 | 0.22909999825060368 | 181.70779998763464 | 5.57421875 | 41.013671875 | 2119.332999980543 | 3 | 3 |
-| rust | plain | plaintext | /plaintext | ok | 48125.46309819672 | 1446023 | 0 | 0.11870000162161887 | 0.218700006371364 | 179.8939000000246 | 5.25 | 873.5 | 1184.6737999876495 | 3 | 3 |
-| go | plain | plaintext | /plaintext | ok | 41263.00965192869 | 1238280 | 0 | 0.11574999371077865 | 0.25919999461621046 | 179.86899998504668 | 20.62109375 | 6207.0 | 14890.58790000854 | 3 | 3 |
-| js | plain | plaintext | /plaintext | ok | 23581.226535769627 | 712940 | 0 | 0.11665000056382269 | 0.2248000237159431 | 178.01790000521578 | 71.07421875 | - | - | 3 | 3 |
-| java | plain | plaintext | /plaintext | ok | 30810.799957249936 | 938587 | 0 | 0.10524998651817441 | 0.22600000374950469 | 226.57309999340214 | 357.484375 | 4.5947265625 | 665.2050999982748 | 3 | 3 |
-| cp3 | plain | plaintext | /plaintext | ok | 41992.15032275227 | 1299394 | 0 | 0.08489999163430184 | 0.18709999858401716 | 174.43110002204776 | 20.921875 | 8168.5 | 24471.768699993845 | 3 | 3 |
-| cpp-drogon | drogon | plaintext | /plaintext | ok | 31403.843642159525 | 943787 | 0 | 0.08164999599102885 | 0.16319999122060835 | 179.02330000652 | 11.3515625 | 10228.013671875 | 13229.52140000416 | 3 | 3 |
-| rust-axum | axum | plaintext | /plaintext | ok | 36647.86093582176 | 1125023 | 0 | 0.07914999150671065 | 0.16319999122060835 | 177.2441000211984 | 7.4140625 | 2370.0 | 47346.98259999277 | 3 | 3 |
-| go-gin | gin | plaintext | /plaintext | ok | 39514.02922882 | 1147719 | 0 | 0.10480001219548285 | 0.2717000024858862 | 174.19590000645258 | 22.56640625 | 15658.0 | 8297.843799984548 | 3 | 3 |
-| js-express | express | plaintext | /plaintext | ok | 24748.608445770627 | 735929 | 0 | 0.27415000658947974 | 0.6263000250328332 | 795.2359000046272 | 65.71484375 | - | 1543.633499997668 | 3 | 3 |
+| cpp | plain-plaintext | plaintext | /plaintext | ok | 41511.534 | 239275 | 0 | 0 | 1.000 | 188.550 | 5.605 | 41.014 | - | 3 | 3 |
+| cpp | plain-json | json | /json | ok | 35420.364 | 211259 | 0 | 0 | 0.999 | 188.550 | 5.605 | 41.014 | - | 3 | 3 |
+| rust | plain-plaintext | plaintext | /plaintext | ok | 42257.578 | 252413 | 0 | 0 | 1.000 | 169.826 | 5.270 | 873.500 | - | 3 | 3 |
+| rust | plain-json | json | /json | ok | 31949.450 | 192296 | 0 | 0 | 1.000 | 169.826 | 5.270 | 873.500 | - | 3 | 3 |
+| go | plain-plaintext | plaintext | /plaintext | ok | 34975.974 | 207402 | 0 | 0 | 0.558 | 180.243 | 20.039 | 6207.000 | - | 3 | 3 |
+| go | plain-json | json | /json | ok | 27861.659 | 174054 | 0 | 0 | 0.573 | 180.243 | 20.039 | 6207.000 | - | 3 | 3 |
+| js | plain-plaintext | plaintext | /plaintext | ok | 21712.317 | 134716 | 0 | 0 | 1.035 | 179.036 | 80.445 | - | - | 3 | 3 |
+| js | plain-json | json | /json | ok | 20137.043 | 124081 | 0 | 0 | 1.039 | 179.036 | 80.445 | - | - | 3 | 3 |
+| java | plain-plaintext | plaintext | /plaintext | ok | 21629.011 | 123319 | 0 | 0 | 1.008 | 253.345 | 362.785 | 4.595 | - | 3 | 3 |
+| java | plain-json | json | /json | ok | 27285.706 | 163498 | 0 | 0 | 1.003 | 253.345 | 362.785 | 4.595 | - | 3 | 3 |
+| cp3 | plain-plaintext | plaintext | /plaintext | ok | 34726.774 | 202492 | 0 | 0 | 1.002 | 179.865 | 25.148 | 8168.500 | 23718.264 | 3 | 3 |
+| cp3 | plain-json | json | /json | ok | 36053.331 | 207214 | 0 | 0 | 1.001 | 179.865 | 25.148 | 8168.500 | 23718.264 | 3 | 3 |
+| cpp-drogon | plain-plaintext | plaintext | /plaintext | ok | 30225.357 | 181429 | 0 | 0 | 1.011 | 175.438 | 11.438 | 10228.014 | - | 3 | 3 |
+| cpp-drogon | plain-json | json | /json | ok | 26828.112 | 157288 | 0 | 0 | 1.018 | 175.438 | 11.438 | 10228.014 | - | 3 | 3 |
+| rust-axum | plain-plaintext | plaintext | /plaintext | ok | 39245.996 | 235545 | 0 | 0 | 1.000 | 186.430 | 7.414 | 2370.000 | 41578.986 | 3 | 3 |
+| rust-axum | plain-json | json | /json | ok | 36540.212 | 219510 | 0 | 0 | 1.000 | 186.430 | 7.414 | 2370.000 | 41578.986 | 3 | 3 |
+| go-gin | plain-plaintext | plaintext | /plaintext | ok | 34758.840 | 208619 | 0 | 0 | 0.560 | 177.648 | 22.496 | 15658.000 | - | 3 | 3 |
+| go-gin | plain-json | json | /json | ok | 30527.996 | 179497 | 0 | 0 | 0.572 | 177.648 | 22.496 | 15658.000 | - | 3 | 3 |
+| js-express | plain-plaintext | plaintext | /plaintext | ok | 21705.215 | 131225 | 0 | 0 | 1.013 | 652.833 | - | - | - | 3 | 3 |
+| js-express | plain-json | json | /json | ok | 19348.834 | 115310 | 0 | 0 | 1.021 | 652.833 | - | - | - | 3 | 3 |
 <!-- test:tech-empower-plain:end -->
 
 <!-- test:tech-empower-postgres:start -->
 ### tech-empower-postgres
-_Updated 2026-12-19T15:06:35._
+_Updated 2026-12-27T14:42:51._
 
-Load: k6 and Python; duration: 10.0s; concurrency: 8
+Load: k6; duration: 2.0s; concurrency: 8
 
 | language | variant | route | path | status | rps | requests | errors | p50_ms | p95_ms | boot_ms | peak_rss_mb | binary_kb | build_ms | attempts | successful_runs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cpp | postgres-db | db | /db | ok | 8978.672368391264 | 266597 | 0 | 0.5996499967295676 | 1.0177000076510012 | 183.4011000173632 | 6.9765625 | 118.513671875 | 3915.2419000165537 | 3 | 3 |
-| cpp | postgres-queries | queries | /queries?queries=20 | ok | 649.3875098710848 | 19448 | 0 | 0.5996499967295676 | 1.0177000076510012 | 183.4011000173632 | 6.9765625 | 118.513671875 | 3915.2419000165537 | 3 | 3 |
-| cpp | postgres-fortunes | fortunes | /fortunes | ok | 8187.626947989908 | 245251 | 0 | 0.5996499967295676 | 1.0177000076510012 | 183.4011000173632 | 6.9765625 | 118.513671875 | 3915.2419000165537 | 3 | 3 |
-| cpp | postgres-updates | updates | /updates?queries=20 | ok | 206.47410426222098 | 6191 | 0 | 0.5996499967295676 | 1.0177000076510012 | 183.4011000173632 | 6.9765625 | 118.513671875 | 3915.2419000165537 | 3 | 3 |
-| rust | postgres-db | db | /db | ok | 8628.53396346336 | 257326 | 0 | 0.5444500129669905 | 0.7271000067703426 | 179.8333999759052 | 5.9296875 | 898.0 | 1627.1040000137873 | 3 | 3 |
-| rust | postgres-queries | queries | /queries?queries=20 | ok | 598.2085486848316 | 18203 | 0 | 0.5444500129669905 | 0.7271000067703426 | 179.8333999759052 | 5.9296875 | 898.0 | 1627.1040000137873 | 3 | 3 |
-| rust | postgres-fortunes | fortunes | /fortunes | ok | 7729.967585529277 | 231643 | 0 | 0.5444500129669905 | 0.7271000067703426 | 179.8333999759052 | 5.9296875 | 898.0 | 1627.1040000137873 | 3 | 3 |
-| rust | postgres-updates | updates | /updates?queries=20 | ok | 198.87051322465476 | 5954 | 0 | 0.5444500129669905 | 0.7271000067703426 | 179.8333999759052 | 5.9296875 | 898.0 | 1627.1040000137873 | 3 | 3 |
-| go | postgres-db | db | /db | ok | 7796.724877626442 | 234426 | 0 | 0.5835499905515462 | 0.8978999976534396 | 184.1112999827601 | 21.02734375 | 6282.5 | - | 3 | 3 |
-| go | postgres-queries | queries | /queries?queries=20 | ok | 588.0671574092256 | 17593 | 0 | 0.5835499905515462 | 0.8978999976534396 | 184.1112999827601 | 21.02734375 | 6282.5 | - | 3 | 3 |
-| go | postgres-fortunes | fortunes | /fortunes | ok | 6527.994958778915 | 196493 | 0 | 0.5835499905515462 | 0.8978999976534396 | 184.1112999827601 | 21.02734375 | 6282.5 | - | 3 | 3 |
-| go | postgres-updates | updates | /updates?queries=20 | ok | 193.28579545578518 | 5789 | 0 | 0.5835499905515462 | 0.8978999976534396 | 184.1112999827601 | 21.02734375 | 6282.5 | - | 3 | 3 |
-| js | postgres-db | db | /db | ok | 6845.924900203845 | 207169 | 0 | 0.7454500009771436 | 1.048700010869652 | 192.473200004315 | 91.3203125 | - | - | 3 | 3 |
-| js | postgres-queries | queries | /queries?queries=20 | ok | 612.3211275257872 | 18131 | 0 | 0.7454500009771436 | 1.048700010869652 | 192.473200004315 | 91.3203125 | - | - | 3 | 3 |
-| js | postgres-fortunes | fortunes | /fortunes | ok | 5846.698651482828 | 173910 | 0 | 0.7454500009771436 | 1.048700010869652 | 192.473200004315 | 91.3203125 | - | - | 3 | 3 |
-| js | postgres-updates | updates | /updates?queries=20 | ok | 199.87708107804943 | 5998 | 0 | 0.7454500009771436 | 1.048700010869652 | 192.473200004315 | 91.3203125 | - | - | 3 | 3 |
-| java | postgres-db | db | /db | ok | 7436.0434421558975 | 225201 | 0 | 0.926900000195019 | 1.2981999898329377 | 239.50519997742958 | 318.34375 | 11.076171875 | - | 3 | 3 |
-| java | postgres-queries | queries | /queries?queries=20 | ok | 635.8869354671751 | 18947 | 0 | 0.926900000195019 | 1.2981999898329377 | 239.50519997742958 | 318.34375 | 11.076171875 | - | 3 | 3 |
-| java | postgres-fortunes | fortunes | /fortunes | ok | 7557.489081421563 | 219704 | 0 | 0.926900000195019 | 1.2981999898329377 | 239.50519997742958 | 318.34375 | 11.076171875 | - | 3 | 3 |
-| java | postgres-updates | updates | /updates?queries=20 | ok | 201.90259243826034 | 5984 | 0 | 0.926900000195019 | 1.2981999898329377 | 239.50519997742958 | 318.34375 | 11.076171875 | - | 3 | 3 |
-| cp3 | postgres-db | db | /db | ok | 8356.02521357434 | 250509 | 0 | 0.6504500051960349 | 0.9424000163562596 | 859.4811999937519 | 28.8515625 | 9207.5 | 27711.563999997452 | 3 | 3 |
-| cp3 | postgres-queries | queries | /queries?queries=20 | ok | 633.4859535807396 | 18913 | 0 | 0.6504500051960349 | 0.9424000163562596 | 859.4811999937519 | 28.8515625 | 9207.5 | 27711.563999997452 | 3 | 3 |
-| cp3 | postgres-fortunes | fortunes | /fortunes | ok | 7161.286135550445 | 221567 | 0 | 0.6504500051960349 | 0.9424000163562596 | 859.4811999937519 | 28.8515625 | 9207.5 | 27711.563999997452 | 3 | 3 |
-| cp3 | postgres-updates | updates | /updates?queries=20 | ok | 197.43604762229262 | 5940 | 0 | 0.6504500051960349 | 0.9424000163562596 | 859.4811999937519 | 28.8515625 | 9207.5 | 27711.563999997452 | 3 | 3 |
-| cpp-drogon | postgres-db | db | /db | ok | 8754.501087828301 | 263005 | 0 | 0.547999981790781 | 0.7750999939162284 | 198.04740001563914 | 14.953125 | 10339.513671875 | - | 3 | 3 |
-| cpp-drogon | postgres-queries | queries | /queries?queries=20 | ok | 694.7535040743187 | 20804 | 0 | 0.547999981790781 | 0.7750999939162284 | 198.04740001563914 | 14.953125 | 10339.513671875 | - | 3 | 3 |
-| cpp-drogon | postgres-fortunes | fortunes | /fortunes | ok | 8159.023320231726 | 244757 | 0 | 0.547999981790781 | 0.7750999939162284 | 198.04740001563914 | 14.953125 | 10339.513671875 | - | 3 | 3 |
-| cpp-drogon | postgres-updates | updates | /updates?queries=20 | ok | 210.97328409891867 | 6350 | 0 | 0.547999981790781 | 0.7750999939162284 | 198.04740001563914 | 14.953125 | 10339.513671875 | - | 3 | 3 |
-| rust-axum | postgres-db | db | /db | ok | 4576.345536824779 | 134263 | 0 | 0.9571000118739903 | 1.6485000087413937 | 181.62840002332814 | 13.6484375 | 5278.0 | 46640.858099999605 | 3 | 3 |
-| rust-axum | postgres-queries | queries | /queries?queries=20 | ok | 295.8161086547233 | 8576 | 0 | 0.9571000118739903 | 1.6485000087413937 | 181.62840002332814 | 13.6484375 | 5278.0 | 46640.858099999605 | 3 | 3 |
-| rust-axum | postgres-fortunes | fortunes | /fortunes | ok | 4346.949368782998 | 130221 | 0 | 0.9571000118739903 | 1.6485000087413937 | 181.62840002332814 | 13.6484375 | 5278.0 | 46640.858099999605 | 3 | 3 |
-| rust-axum | postgres-updates | updates | /updates?queries=20 | ok | 118.69549570989905 | 3495 | 0 | 0.9571000118739903 | 1.6485000087413937 | 181.62840002332814 | 13.6484375 | 5278.0 | 46640.858099999605 | 3 | 3 |
-| go-gin | postgres-db | db | /db | ok | 7255.373840289102 | 224291 | 0 | 0.6025000038789585 | 0.9025000035762787 | 199.91100000333972 | 28.4921875 | 20363.5 | - | 3 | 3 |
-| go-gin | postgres-queries | queries | /queries?queries=20 | ok | 653.8156903458564 | 19576 | 0 | 0.6025000038789585 | 0.9025000035762787 | 199.91100000333972 | 28.4921875 | 20363.5 | - | 3 | 3 |
-| go-gin | postgres-fortunes | fortunes | /fortunes | ok | 7008.022473348667 | 201122 | 0 | 0.6025000038789585 | 0.9025000035762787 | 199.91100000333972 | 28.4921875 | 20363.5 | - | 3 | 3 |
-| go-gin | postgres-updates | updates | /updates?queries=20 | ok | 206.2323084491781 | 6153 | 0 | 0.6025000038789585 | 0.9025000035762787 | 199.91100000333972 | 28.4921875 | 20363.5 | - | 3 | 3 |
-| js-express | postgres-db | db | /db | ok | 5384.095777613698 | 158837 | 0 | 0.8507499878760427 | 1.2560999894049019 | 812.567199987825 | 70.88671875 | - | 1791.2480999948457 | 3 | 3 |
-| js-express | postgres-queries | queries | /queries?queries=20 | ok | 501.1819941695829 | 14927 | 0 | 0.8507499878760427 | 1.2560999894049019 | 812.567199987825 | 70.88671875 | - | 1791.2480999948457 | 3 | 3 |
-| js-express | postgres-fortunes | fortunes | /fortunes | ok | 4674.511385526334 | 143130 | 0 | 0.8507499878760427 | 1.2560999894049019 | 812.567199987825 | 70.88671875 | - | 1791.2480999948457 | 3 | 3 |
-| js-express | postgres-updates | updates | /updates?queries=20 | ok | 170.52173105732908 | 4956 | 0 | 0.8507499878760427 | 1.2560999894049019 | 812.567199987825 | 70.88671875 | - | 1791.2480999948457 | 3 | 3 |
+| cpp | postgres-db | db | /db | ok | 8495.373 | 51558 | 0 | 1.039 | 1.127 | 185.748 | 6.984 | 118.514 | - | 3 | 3 |
+| cpp | postgres-queries | queries | /queries?queries=20 | ok | 608.590 | 3811 | 0 | 12.786 | 15.017 | 185.748 | 6.984 | 118.514 | - | 3 | 3 |
+| cpp | postgres-fortunes | fortunes | /fortunes | ok | 7462.420 | 45335 | 0 | 1.059 | 1.512 | 185.748 | 6.984 | 118.514 | - | 3 | 3 |
+| cpp | postgres-updates | updates | /updates?queries=20 | ok | 185.974 | 1126 | 0 | 42.174 | 51.573 | 185.748 | 6.984 | 118.514 | - | 3 | 3 |
+| rust | postgres-db | db | /db | ok | 8004.336 | 48303 | 0 | 1.052 | 1.242 | 183.747 | 5.965 | 914.500 | - | 3 | 3 |
+| rust | postgres-queries | queries | /queries?queries=20 | ok | 561.971 | 3510 | 0 | 13.863 | 16.446 | 183.747 | 5.965 | 914.500 | - | 3 | 3 |
+| rust | postgres-fortunes | fortunes | /fortunes | ok | 7030.090 | 43435 | 0 | 1.063 | 1.603 | 183.747 | 5.965 | 914.500 | - | 3 | 3 |
+| rust | postgres-updates | updates | /updates?queries=20 | ok | 176.212 | 1089 | 0 | 44.551 | 52.593 | 183.747 | 5.965 | 914.500 | - | 3 | 3 |
+| go | postgres-db | db | /db | ok | 7263.766 | 42618 | 0 | 1.064 | 1.610 | 181.776 | 19.910 | 6282.500 | - | 3 | 3 |
+| go | postgres-queries | queries | /queries?queries=20 | ok | 536.876 | 3177 | 0 | 14.493 | 17.179 | 181.776 | 19.910 | 6282.500 | - | 3 | 3 |
+| go | postgres-fortunes | fortunes | /fortunes | ok | 5552.652 | 34084 | 0 | 1.090 | 2.130 | 181.776 | 19.910 | 6282.500 | - | 3 | 3 |
+| go | postgres-updates | updates | /updates?queries=20 | ok | 169.503 | 1047 | 0 | 46.144 | 55.501 | 181.776 | 19.910 | 6282.500 | - | 3 | 3 |
+| js | postgres-db | db | /db | ok | 5945.259 | 34610 | 0 | 1.060 | 2.002 | 191.482 | 85.234 | - | - | 3 | 3 |
+| js | postgres-queries | queries | /queries?queries=20 | ok | 568.072 | 3473 | 0 | 13.764 | 16.108 | 191.482 | 85.234 | - | - | 3 | 3 |
+| js | postgres-fortunes | fortunes | /fortunes | ok | 5541.661 | 33372 | 0 | 1.086 | 2.097 | 191.482 | 85.234 | - | - | 3 | 3 |
+| js | postgres-updates | updates | /updates?queries=20 | ok | 174.221 | 1088 | 0 | 44.347 | 54.696 | 191.482 | 85.234 | - | - | 3 | 3 |
+| java | postgres-db | db | /db | ok | 6354.387 | 37848 | 0 | 1.071 | 1.643 | 261.692 | 337.570 | 11.076 | - | 3 | 3 |
+| java | postgres-queries | queries | /queries?queries=20 | ok | 616.920 | 3787 | 0 | 12.725 | 14.961 | 261.692 | 337.570 | 11.076 | - | 3 | 3 |
+| java | postgres-fortunes | fortunes | /fortunes | ok | 6650.354 | 40465 | 0 | 1.068 | 1.626 | 261.692 | 337.570 | 11.076 | - | 3 | 3 |
+| java | postgres-updates | updates | /updates?queries=20 | ok | 186.844 | 1129 | 0 | 42.400 | 47.738 | 261.692 | 337.570 | 11.076 | - | 3 | 3 |
+| cp3 | postgres-db | db | /db | ok | 7748.738 | 46841 | 0 | 1.054 | 1.292 | 247.874 | 29.355 | 9209.000 | 29108.395 | 3 | 3 |
+| cp3 | postgres-queries | queries | /queries?queries=20 | ok | 611.178 | 3609 | 0 | 12.274 | 16.642 | 247.874 | 29.355 | 9209.000 | 29108.395 | 3 | 3 |
+| cp3 | postgres-fortunes | fortunes | /fortunes | ok | 6906.225 | 41563 | 0 | 1.065 | 1.605 | 247.874 | 29.355 | 9209.000 | 29108.395 | 3 | 3 |
+| cp3 | postgres-updates | updates | /updates?queries=20 | ok | 175.183 | 1090 | 0 | 44.140 | 51.089 | 247.874 | 29.355 | 9209.000 | 29108.395 | 3 | 3 |
+| cpp-drogon | postgres-db | db | /db | ok | 8564.722 | 51374 | 0 | 1.039 | 1.116 | 188.044 | 14.945 | 10339.514 | - | 3 | 3 |
+| cpp-drogon | postgres-queries | queries | /queries?queries=20 | ok | 623.928 | 3847 | 0 | 12.315 | 14.507 | 188.044 | 14.945 | 10339.514 | - | 3 | 3 |
+| cpp-drogon | postgres-fortunes | fortunes | /fortunes | ok | 6804.435 | 41029 | 0 | 1.063 | 1.612 | 188.044 | 14.945 | 10339.514 | - | 3 | 3 |
+| cpp-drogon | postgres-updates | updates | /updates?queries=20 | ok | 188.325 | 1152 | 0 | 41.563 | 46.201 | 188.044 | 14.945 | 10339.514 | - | 3 | 3 |
+| rust-axum | postgres-db | db | /db | ok | 4865.148 | 28882 | 0 | 1.593 | 2.139 | 174.268 | 13.555 | 5278.000 | 45961.638 | 3 | 3 |
+| rust-axum | postgres-queries | queries | /queries?queries=20 | ok | 274.208 | 1667 | 0 | 28.369 | 36.300 | 174.268 | 13.555 | 5278.000 | 45961.638 | 3 | 3 |
+| rust-axum | postgres-fortunes | fortunes | /fortunes | ok | 4191.903 | 25107 | 0 | 1.623 | 2.234 | 174.268 | 13.555 | 5278.000 | 45961.638 | 3 | 3 |
+| rust-axum | postgres-updates | updates | /updates?queries=20 | ok | 96.149 | 598 | 0 | 81.217 | 98.029 | 174.268 | 13.555 | 5278.000 | 45961.638 | 3 | 3 |
+| go-gin | postgres-db | db | /db | ok | 8066.873 | 47282 | 0 | 1.054 | 1.248 | 187.609 | 27.691 | 20363.500 | - | 3 | 3 |
+| go-gin | postgres-queries | queries | /queries?queries=20 | ok | 616.953 | 3673 | 0 | 12.578 | 15.266 | 187.609 | 27.691 | 20363.500 | - | 3 | 3 |
+| go-gin | postgres-fortunes | fortunes | /fortunes | ok | 6352.257 | 38424 | 0 | 1.075 | 1.641 | 187.609 | 27.691 | 20363.500 | - | 3 | 3 |
+| go-gin | postgres-updates | updates | /updates?queries=20 | ok | 187.778 | 1137 | 0 | 41.603 | 48.458 | 187.609 | 27.691 | 20363.500 | - | 3 | 3 |
+| js-express | postgres-db | db | /db | ok | 4940.848 | 30104 | 0 | 1.592 | 2.131 | 816.264 | - | - | - | 3 | 3 |
+| js-express | postgres-queries | queries | /queries?queries=20 | ok | 463.436 | 2784 | 0 | 16.813 | 19.278 | 816.264 | - | - | - | 3 | 3 |
+| js-express | postgres-fortunes | fortunes | /fortunes | ok | 4924.195 | 30007 | 0 | 1.597 | 2.145 | 816.264 | - | - | - | 3 | 3 |
+| js-express | postgres-updates | updates | /updates?queries=20 | ok | 160.461 | 973 | 0 | 49.488 | 53.925 | 816.264 | - | - | - | 3 | 3 |
 <!-- test:tech-empower-postgres:end -->
 
 <!-- test:tech-empower-cache:start -->
 ### tech-empower-cache
-_Updated 2026-12-19T15:17:18._
+_Updated 2026-12-27T14:35:48._
 
-Load: k6; duration: 10.0s; concurrency: 8
+Load: k6; duration: 2.0s; concurrency: 8
 
 | language | variant | route | path | status | rps | requests | errors | p50_ms | p95_ms | boot_ms | peak_rss_mb | binary_kb | build_ms | attempts | successful_runs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cpp | cache | cached-queries | /cached-queries?queries=20 | ok | 552.6112695225687 | 16253 | 0 | 1.4251500106183812 | 3.530199988745153 | 183.95560001954436 | 6.73046875 | 104.513671875 | 3578.5007999802474 | 3 | 3 |
-| rust | cache | cached-queries | /cached-queries?queries=20 | failed | 267.2560225605982 | 9114 | 15 | 2.5311500066891313 | 6.502200005343184 | 207.08409999497235 | 5.67578125 | 905.0 | 1936.5740999928676 | 3 | 3 |
-| go | cache | cached-queries | /cached-queries?queries=20 | failed | 256.6634477706636 | 8398 | 9 | 2.121950004948303 | 5.028800020227209 | 177.76500000036322 | 17.26171875 | 6260.0 | - | 3 | 3 |
-| js | cache | cached-queries | /cached-queries?queries=20 | ok | 411.45069070711037 | 12869 | 0 | 1.9714999943971634 | 2.766599995084107 | 185.4536999890115 | 95.19140625 | - | - | 3 | 3 |
-| java | cache | cached-queries | /cached-queries?queries=20 | failed | 446.5255193477122 | 13228 | 12 | 2.2188999864738435 | 13.060500001301989 | 233.93270000815392 | 229.33984375 | 8.8193359375 | - | 3 | 3 |
-| cp3 | cache | cached-queries | /cached-queries?queries=20 | ok | 679.6905447490888 | 20636 | 0 | 0.5147499905433506 | 0.6456999981310219 | 800.5433999933302 | 24.65234375 | 9593.0 | 29180.26059999829 | 3 | 3 |
-| cpp-drogon | drogon | cached-queries | /cached-queries?queries=20 | failed | 432.9977269666959 | 13444 | 215 | 1.2220999924466014 | 7.2484000120311975 | 194.04800000484101 | 15.34375 | 10319.513671875 | - | 3 | 3 |
-| rust-axum | axum | cached-queries | /cached-queries?queries=20 | ok | 545.345095075324 | 14925 | 0 | 1.8175500008510426 | 25.692800001706928 | 199.66010001371615 | 12.89453125 | 5225.0 | 47905.7785999903 | 3 | 3 |
-| go-gin | gin | cached-queries | /cached-queries?queries=20 | failed | 468.0309669431847 | 13910 | 15 | 1.9627500005299225 | 4.366100009065121 | 231.38620000099763 | 24.7578125 | 20346.0 | - | 3 | 3 |
-| js-express | express | cached-queries | /cached-queries?queries=20 | ok | 555.8107464408369 | 16826 | 0 | 0.8691499970154837 | 1.6960000211838633 | 2667.466900020372 | 115.21875 | - | 2778.1816000060644 | 3 | 3 |
+| cpp | cache | cached-queries | /cached-queries?queries=20 | ok | 811.414 | 4891 | 0 | 9.473 | 11.254 | 187.358 | 6.457 | 106.514 | 4132.003 | 3 | 3 |
+| rust | cache | cached-queries | /cached-queries?queries=20 | ok | 817.272 | 4899 | 0 | 9.486 | 11.061 | 185.384 | 5.488 | 906.000 | 2663.680 | 3 | 3 |
+| go | cache | cached-queries | /cached-queries?queries=20 | ok | 773.550 | 4628 | 0 | 9.994 | 12.075 | 193.755 | 15.953 | 6260.000 | 2511.873 | 3 | 3 |
+| js | cache | cached-queries | /cached-queries?queries=20 | ok | 724.601 | 4386 | 0 | 10.539 | 12.718 | 182.943 | 78.176 | - | - | 3 | 3 |
+| java | cache | cached-queries | /cached-queries?queries=20 | ok | 709.867 | 4309 | 0 | 10.527 | 13.830 | 254.250 | 95.477 | 9.087 | 848.364 | 3 | 3 |
+| cp3 | cache | cached-queries | /cached-queries?queries=20 | ok | 772.423 | 4682 | 0 | 9.976 | 11.714 | 182.402 | 28.531 | 9593.000 | 35534.959 | 3 | 3 |
+| cpp-drogon | drogon | cached-queries | /cached-queries?queries=20 | ok | 817.643 | 4804 | 0 | 9.489 | 10.878 | 185.429 | 15.246 | 10318.014 | 9295.572 | 3 | 3 |
+| rust-axum | axum | cached-queries | /cached-queries?queries=20 | ok | 740.784 | 4479 | 0 | 10.466 | 13.194 | 198.824 | 11.895 | 5233.000 | 53750.924 | 3 | 3 |
+| go-gin | gin | cached-queries | /cached-queries?queries=20 | ok | 722.224 | 4398 | 0 | 10.692 | 12.373 | 177.002 | 22.535 | 20346.000 | 5584.079 | 3 | 3 |
+| js-express | express | cached-queries | /cached-queries?queries=20 | ok | 595.104 | 3731 | 0 | 12.732 | 15.578 | 2525.785 | - | - | - | 3 | 3 |
 <!-- test:tech-empower-cache:end -->
 
 <!-- test:benchmarks-game-small-binary-trees:start -->
 ### benchmarks-game-small-binary-trees
-_Updated 2026-12-19T12:21:07._
+_Updated 2026-12-27T13:57:35._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["10"]`
 
@@ -106,16 +129,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 177.489 | 22.317 | 414.49 | 11.5 | 3 |  |
-| cpp | pass | 19.542 | 18.098 | 61.614 | 5.29 | 3 |  |
-| go | pass | 11.408 | 11.402 | 230.68 | 8.54 | 3 |  |
-| js | pass | 64.795 | 60.14 | 65.62 | 40.66 | 3 |  |
-| python | pass | 67.71 | 58.079 | 74.117 | 11.86 | 3 |  |
+| cp3 | pass | 37.582 | 32.734 | 373.706 | 11.48 | 3 |  |
+| cpp | pass | 46.369 | 45.171 | 94.463 | 5.28 | 3 |  |
+| go | pass | 20.739 | 18.387 | 248.955 | 8.46 | 3 |  |
+| js | pass | 112.7 | 98.33 | 121.954 | 62.84 | 3 |  |
+| python | pass | 96.306 | 77.314 | 132.723 | 11.82 | 3 |  |
 <!-- test:benchmarks-game-small-binary-trees:end -->
 
 <!-- test:benchmarks-game-small-fannkuch-redux:start -->
 ### benchmarks-game-small-fannkuch-redux
-_Updated 2026-12-19T12:21:21._
+_Updated 2026-12-27T13:57:47._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["7"]`
 
@@ -126,16 +149,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 217.155 | 21.564 | 545.14 | 10.99 | 3 |  |
-| cpp | pass | 13.108 | 11.556 | 57.853 | 5.28 | 3 |  |
-| go | pass | 14.192 | 12.83 | 237.919 | 6.25 | 3 |  |
-| js | pass | 66.769 | 63.687 | 73.496 | 38.53 | 3 |  |
-| python | pass | 61.669 | 59.041 | 61.876 | 11.77 | 3 |  |
+| cp3 | pass | 20.78 | 18.286 | 339.094 | 11.01 | 3 |  |
+| cpp | pass | 21.792 | 19.316 | 68.257 | 5.27 | 3 |  |
+| go | pass | 9.244 | 9.121 | 216.2 | 6.22 | 3 |  |
+| js | pass | 63.575 | 55.922 | 67.233 | 61.14 | 3 |  |
+| python | pass | 48.598 | 47.861 | 59.537 | 11.62 | 3 |  |
 <!-- test:benchmarks-game-small-fannkuch-redux:end -->
 
 <!-- test:benchmarks-game-small-n-body:start -->
 ### benchmarks-game-small-n-body
-_Updated 2026-12-19T12:21:34._
+_Updated 2026-12-27T13:58:01._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["1000"]`
 
@@ -146,16 +169,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 202.558 | 23.195 | 371.281 | 11.04 | 3 |  |
-| cpp | pass | 12.371 | 12.175 | 51.823 | 5.27 | 3 |  |
-| go | pass | 9.291 | 8.885 | 230.431 | 6.23 | 3 |  |
-| js | pass | 58.147 | 57.636 | 73.684 | 37.63 | 3 |  |
-| python | pass | 60.115 | 57.896 | 61.405 | 11.81 | 3 |  |
+| cp3 | pass | 210.121 | 28.532 | 556.044 | 11.02 | 3 |  |
+| cpp | pass | 23.332 | 23.035 | 86.702 | 5.32 | 3 |  |
+| go | pass | 11.7 | 9.703 | 273.3 | 6.34 | 3 |  |
+| js | pass | 73.157 | 62.48 | 73.477 | 62.34 | 3 |  |
+| python | pass | 70.723 | 65.431 | 78.227 | 12.07 | 3 |  |
 <!-- test:benchmarks-game-small-n-body:end -->
 
 <!-- test:benchmarks-game-small-spectral-norm:start -->
 ### benchmarks-game-small-spectral-norm
-_Updated 2026-12-19T12:21:49._
+_Updated 2026-12-27T13:58:13._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["100"]`
 
@@ -166,16 +189,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 187.615 | 25.117 | 433.95 | 11.04 | 3 |  |
-| cpp | pass | 11.953 | 11.235 | 56.484 | 5.3 | 3 |  |
-| go | pass | 10.689 | 9.699 | 222.767 | 6.18 | 3 |  |
-| js | pass | 68.151 | 63.58 | 75.782 | 40.4 | 3 |  |
-| python | pass | 110.801 | 107.255 | 129.297 | 11.56 | 3 |  |
+| cp3 | pass | 183.451 | 32.706 | 556.653 | 11.03 | 3 |  |
+| cpp | pass | 26.247 | 19.456 | 118.717 | 5.3 | 3 |  |
+| go | pass | 9.714 | 8.418 | 312.515 | 6.35 | 3 |  |
+| js | pass | 68.786 | 68.747 | 72.011 | 62.59 | 3 |  |
+| python | pass | 115.74 | 99.447 | 116.116 | 11.66 | 3 |  |
 <!-- test:benchmarks-game-small-spectral-norm:end -->
 
 <!-- test:benchmarks-game-small-mandelbrot:start -->
 ### benchmarks-game-small-mandelbrot
-_Updated 2026-12-19T12:31:18._
+_Updated 2026-12-27T13:58:29._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["200"]`
 
@@ -186,16 +209,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 58.988 | 26.189 | 268.164 | 11.04 | 3 |  |
-| cpp | pass | 41.256 | 40.892 | 74.761 | 5.27 | 3 |  |
-| go | pass | 17.774 | 13.21 | 250.959 | 6.19 | 3 |  |
-| js | pass | 85.02 | 84.062 | 100.963 | 54.52 | 3 |  |
-| python | pass | 276.249 | 213.434 | 291.902 | 11.66 | 3 |  |
+| cp3 | pass | 23.528 | 21.714 | 295.41 | 11.04 | 3 |  |
+| cpp | pass | 21.021 | 18.656 | 59.289 | 5.28 | 3 |  |
+| go | pass | 10.801 | 10.507 | 215.542 | 6.38 | 3 |  |
+| js | pass | 58.67 | 57.949 | 64.612 | 61.75 | 3 |  |
+| python | pass | 153.727 | 140.952 | 156.499 | 11.69 | 3 |  |
 <!-- test:benchmarks-game-small-mandelbrot:end -->
 
 <!-- test:benchmarks-game-small-pidigits:start -->
 ### benchmarks-game-small-pidigits
-_Updated 2026-12-19T12:24:34._
+_Updated 2026-12-27T13:58:43._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["30"]`
 
@@ -206,16 +229,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 157.283 | 15.397 | 532.555 | 11.07 | 3 |  |
-| cpp | pass | 10.991 | 10.633 | 63.075 | 5.89 | 3 |  |
-| go | pass | 7.497 | 6.865 | 243.432 | 6.28 | 3 |  |
-| js | pass | 44.193 | 42.033 | 56.05 | 35.18 | 3 |  |
-| python | pass | 30.013 | 27.908 | 39.255 | 11.58 | 3 |  |
+| cp3 | pass | 22.11 | 19.962 | 393.423 | 11.05 | 3 |  |
+| cpp | pass | 25.193 | 22.317 | 78.928 | 5.91 | 3 |  |
+| go | pass | 11.533 | 9.356 | 252.52 | 6.19 | 3 |  |
+| js | pass | 70.647 | 61.3 | 75.204 | 60.49 | 3 |  |
+| python | pass | 53.972 | 38.833 | 62.206 | 11.66 | 3 |  |
 <!-- test:benchmarks-game-small-pidigits:end -->
 
 <!-- test:benchmarks-game-small-fasta:start -->
 ### benchmarks-game-small-fasta
-_Updated 2026-12-19T12:22:38._
+_Updated 2026-12-27T13:58:57._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["1000"]`
 
@@ -226,16 +249,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 213.875 | 40.577 | 535.484 | 11.21 | 3 |  |
-| cpp | pass | 16.534 | 16.341 | 46.234 | 5.22 | 3 |  |
-| go | pass | 14.158 | 13.748 | 241.14 | 6.28 | 3 |  |
-| js | pass | 80.412 | 73.77 | 82.322 | 39.86 | 3 |  |
-| python | pass | 53.475 | 49.401 | 57.087 | 11.8 | 3 |  |
+| cp3 | pass | 178.018 | 43.425 | 510.048 | 11.27 | 3 |  |
+| cpp | pass | 41.535 | 32.633 | 92.641 | 5.22 | 3 |  |
+| go | pass | 14.574 | 14.494 | 218.397 | 6.3 | 3 |  |
+| js | pass | 97.229 | 91.65 | 102.72 | 61.97 | 3 |  |
+| python | pass | 76.243 | 66.854 | 101.918 | 11.86 | 3 |  |
 <!-- test:benchmarks-game-small-fasta:end -->
 
 <!-- test:benchmarks-game-small-k-nucleotide:start -->
 ### benchmarks-game-small-k-nucleotide
-_Updated 2026-12-19T12:22:57._
+_Updated 2026-12-27T13:59:16._
 
 Host: win32; profile: small; repetitions: 3; arguments: `[]`
 
@@ -246,16 +269,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 224.871 | 30.906 | 516.605 | 12.18 | 3 |  |
-| cpp | pass | 17.307 | 14.995 | 53.9 | 5.4 | 3 |  |
-| go | pass | 13.713 | 12.309 | 185.434 | 7.34 | 3 |  |
-| js | pass | 95.484 | 91.62 | 97.847 | 44.99 | 3 |  |
-| python | pass | 90.944 | 82.148 | 100.573 | 12.61 | 3 |  |
+| cp3 | pass | 209.163 | 35.906 | 584.66 | 12.16 | 3 |  |
+| cpp | pass | 28.461 | 22.295 | 80.248 | 5.4 | 3 |  |
+| go | pass | 13.177 | 13.133 | 306.669 | 7.31 | 3 |  |
+| js | pass | 100.161 | 94.897 | 108.996 | 66.48 | 3 |  |
+| python | pass | 103.629 | 84.075 | 118.029 | 12.58 | 3 |  |
 <!-- test:benchmarks-game-small-k-nucleotide:end -->
 
 <!-- test:benchmarks-game-small-reverse-complement:start -->
 ### benchmarks-game-small-reverse-complement
-_Updated 2026-12-19T12:23:14._
+_Updated 2026-12-27T13:59:30._
 
 Host: win32; profile: small; repetitions: 3; arguments: `[]`
 
@@ -266,16 +289,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 236.329 | 28.358 | 480.454 | 11.68 | 3 |  |
-| cpp | pass | 24.201 | 22.826 | 76.083 | 5.27 | 3 |  |
-| go | pass | 16.334 | 8.982 | 274.813 | 6.27 | 3 |  |
-| js | pass | 106.081 | 95.375 | 118.218 | 41.08 | 3 |  |
-| python | pass | 59.777 | 55.616 | 61.854 | 11.75 | 3 |  |
+| cp3 | pass | 265.849 | 38.409 | 655.206 | 11.66 | 3 |  |
+| cpp | pass | 32.254 | 26.892 | 107.778 | 5.27 | 3 |  |
+| go | pass | 14.715 | 11.958 | 317.818 | 6.43 | 3 |  |
+| js | pass | 109.837 | 105.313 | 111.591 | 62.79 | 3 |  |
+| python | pass | 63.15 | 55.609 | 66.307 | 11.82 | 3 |  |
 <!-- test:benchmarks-game-small-reverse-complement:end -->
 
 <!-- test:benchmarks-game-small-regex-redux:start -->
 ### benchmarks-game-small-regex-redux
-_Updated 2026-12-19T12:23:39._
+_Updated 2026-12-27T13:59:52._
 
 Host: win32; profile: small; repetitions: 3; arguments: `[]`
 
@@ -286,16 +309,16 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 324.975 | 22.577 | 745.228 | 11.94 | 3 |  |
-| cpp | pass | 28.591 | 18.4 | 110.493 | 5.45 | 3 |  |
-| go | pass | 18.5 | 13.29 | 381.999 | 6.83 | 3 |  |
-| js | pass | 64.914 | 62.482 | 95.796 | 36.0 | 3 |  |
-| python | pass | 78.186 | 46.269 | 80.512 | 12.79 | 3 |  |
+| cp3 | pass | 20.878 | 20.077 | 373.983 | 11.94 | 3 |  |
+| cpp | pass | 26.914 | 26.201 | 62.348 | 5.42 | 3 |  |
+| go | pass | 12.358 | 11.397 | 259.024 | 6.82 | 3 |  |
+| js | pass | 58.365 | 58.06 | 60.544 | 61.22 | 3 |  |
+| python | pass | 55.71 | 48.149 | 67.329 | 13.11 | 3 |  |
 <!-- test:benchmarks-game-small-regex-redux:end -->
 
 <!-- test:kostya-smoke-base64:start -->
 ### kostya-smoke-base64
-_Updated 2026-12-19T12:26:07._
+_Updated 2026-12-27T14:00:31._
 
 Host: win32; profile: smoke; repetitions: 3; inputs: `{"bytes": 23, "rounds_each": 11}`
 
@@ -303,16 +326,16 @@ Wall time includes program startup and output; build and oracle validation are e
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 272.423 | 19.922 | 517.054 | 11.23 | 3 |  |
-| cpp | pass | 18.391 | 16.551 | 143.303 | 5.25 | 3 |  |
-| go | pass | 13.128 | 9.665 | 427.599 | 6.45 | 3 |  |
-| js | pass | 64.44 | 63.527 | 71.67 | 35.52 | 3 |  |
-| python | pass | 45.718 | 40.293 | 53.471 | 11.59 | 3 |  |
+| cp3 | pass | 284.429 | 31.67 | 540.889 | 11.24 | 3 |  |
+| cpp | pass | 28.505 | 22.867 | 131.181 | 5.27 | 3 |  |
+| go | pass | 12.815 | 11.318 | 305.013 | 6.26 | 3 |  |
+| js | pass | 72.434 | 69.138 | 79.345 | 60.74 | 3 |  |
+| python | pass | 41.265 | 40.985 | 78.727 | 11.66 | 3 |  |
 <!-- test:kostya-smoke-base64:end -->
 
 <!-- test:kostya-smoke-bench-b:start -->
 ### kostya-smoke-bench-b
-_Updated 2026-12-19T12:26:20._
+_Updated 2026-12-27T14:00:47._
 
 Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "1fcf9ecd7532ff06039d7b44b9d9203b756b107e03cbcc183159b729d9d2e1ff"}`
 
@@ -320,16 +343,16 @@ Wall time includes program startup and output; build and oracle validation are e
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 202.752 | 20.189 | 283.194 | 11.27 | 3 |  |
-| cpp | pass | 13.815 | 12.509 | 108.106 | 5.46 | 3 |  |
-| go | pass | 11.497 | 9.84 | 398.435 | 6.39 | 3 |  |
-| js | pass | 71.262 | 65.081 | 78.233 | 36.09 | 3 |  |
-| python | pass | 38.22 | 27.138 | 45.745 | 11.67 | 3 |  |
+| cp3 | pass | 222.182 | 27.192 | 432.974 | 11.27 | 3 |  |
+| cpp | pass | 18.517 | 17.496 | 96.029 | 5.49 | 3 |  |
+| go | pass | 11.447 | 11.037 | 475.379 | 6.43 | 3 |  |
+| js | pass | 74.406 | 68.981 | 76.829 | 61.13 | 3 |  |
+| python | pass | 44.971 | 36.336 | 57.179 | 11.62 | 3 |  |
 <!-- test:kostya-smoke-bench-b:end -->
 
 <!-- test:kostya-smoke-mandel-b:start -->
 ### kostya-smoke-mandel-b
-_Updated 2026-12-19T12:26:20._
+_Updated 2026-12-27T14:00:48._
 
 Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "274db243d401cd2422d95800efa87bb13404ea376b4d24953e278319b4fa9bdb"}`
 
@@ -337,16 +360,16 @@ Wall time includes program startup and output; build and oracle validation are e
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 21.301 | 20.795 | 21.543 | 10.42 | 3 |  |
-| cpp | pass | 15.302 | 12.853 | 17.678 | 4.97 | 3 |  |
-| go | pass | 10.864 | 10.577 | 14.06 | 6.15 | 3 |  |
-| js | pass | 52.674 | 50.663 | 58.592 | 36.18 | 3 |  |
-| python | pass | 30.526 | 28.522 | 33.554 | 11.81 | 3 |  |
+| cp3 | pass | 35.858 | 33.087 | 38.195 | 10.38 | 3 |  |
+| cpp | pass | 35.253 | 34.446 | 35.912 | 4.98 | 3 |  |
+| go | pass | 25.727 | 20.081 | 33.911 | 6.13 | 3 |  |
+| js | pass | 119.724 | 118.004 | 140.389 | 61.0 | 3 |  |
+| python | pass | 62.559 | 55.426 | 66.274 | 11.76 | 3 |  |
 <!-- test:kostya-smoke-mandel-b:end -->
 
 <!-- test:kostya-smoke-json:start -->
 ### kostya-smoke-json
-_Updated 2026-12-19T12:27:05._
+_Updated 2026-12-27T14:01:43._
 
 Host: win32; profile: smoke; repetitions: 3; inputs: `{"sha256": "c0106d138155040bbdce531441902e756adf5f7e794383bb3bee9589588f27b0", "records": 2}`
 
@@ -354,16 +377,16 @@ Wall time includes program startup and output; build and oracle validation are e
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 247.36 | 18.757 | 434.562 | 11.43 | 3 |  |
-| cpp | pass | 14.065 | 13.173 | 115.174 | 5.51 | 3 |  |
-| go | pass | 17.291 | 13.248 | 461.555 | 6.73 | 3 |  |
-| js | pass | 54.631 | 49.379 | 58.596 | 36.2 | 3 |  |
-| python | pass | 48.976 | 45.057 | 49.968 | 13.29 | 3 |  |
+| cp3 | pass | 199.968 | 20.366 | 441.63 | 11.42 | 3 |  |
+| cpp | pass | 50.45 | 45.376 | 174.935 | 5.51 | 3 |  |
+| go | pass | 15.126 | 13.437 | 560.314 | 6.79 | 3 |  |
+| js | pass | 82.611 | 74.869 | 89.535 | 60.98 | 3 |  |
+| python | pass | 78.365 | 73.149 | 108.618 | 13.39 | 3 |  |
 <!-- test:kostya-smoke-json:end -->
 
 <!-- test:kostya-smoke-matmul:start -->
 ### kostya-smoke-matmul
-_Updated 2026-12-19T12:27:17._
+_Updated 2026-12-27T14:01:59._
 
 Host: win32; profile: smoke; repetitions: 3; inputs: `{"size": 11, "effective_size": 10}`
 
@@ -371,16 +394,16 @@ Wall time includes program startup and output; build and oracle validation are e
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 157.855 | 23.681 | 367.501 | 11.56 | 3 |  |
-| cpp | pass | 17.058 | 13.303 | 96.925 | 5.29 | 3 |  |
-| go | pass | 12.028 | 11.679 | 439.91 | 6.58 | 3 |  |
-| js | pass | 53.735 | 52.065 | 60.653 | 40.82 | 3 |  |
-| python | pass | 111.695 | 101.88 | 115.818 | 12.9 | 3 |  |
+| cp3 | pass | 188.13 | 48.918 | 389.36 | 11.55 | 3 |  |
+| cpp | pass | 20.242 | 19.196 | 109.496 | 5.28 | 3 |  |
+| go | pass | 11.696 | 9.877 | 467.368 | 6.56 | 3 |  |
+| js | pass | 71.35 | 61.508 | 72.714 | 62.87 | 3 |  |
+| python | pass | 152.935 | 102.173 | 167.47 | 13.02 | 3 |  |
 <!-- test:kostya-smoke-matmul:end -->
 
 <!-- test:kostya-smoke-primes:start -->
 ### kostya-smoke-primes
-_Updated 2026-12-19T12:27:29._
+_Updated 2026-12-27T14:02:19._
 
 Host: win32; profile: smoke; repetitions: 3; inputs: `{"limit": 100, "prefix": 2}`
 
@@ -388,16 +411,16 @@ Wall time includes program startup and output; build and oracle validation are e
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 194.684 | 33.246 | 406.295 | 11.22 | 3 |  |
-| cpp | pass | 14.324 | 13.761 | 99.911 | 5.25 | 3 |  |
-| go | pass | 11.121 | 9.075 | 381.255 | 6.29 | 3 |  |
-| js | pass | 47.964 | 45.238 | 51.215 | 35.52 | 3 |  |
-| python | pass | 28.881 | 27.835 | 32.913 | 11.86 | 3 |  |
+| cp3 | pass | 167.933 | 32.87 | 356.825 | 11.23 | 3 |  |
+| cpp | pass | 35.527 | 33.205 | 133.038 | 5.28 | 3 |  |
+| go | pass | 16.488 | 15.3 | 431.586 | 6.25 | 3 |  |
+| js | pass | 103.415 | 89.726 | 107.497 | 60.67 | 3 |  |
+| python | pass | 58.951 | 51.415 | 86.742 | 12.09 | 3 |  |
 <!-- test:kostya-smoke-primes:end -->
 
 <!-- test:nativejson-check:start -->
 ### nativejson-check
-_Updated 2026-12-19T06:02:56._
+_Updated 2026-12-27T14:05:03._
 
 | metric | value |
 | --- | --- |
@@ -410,9 +433,10 @@ _Updated 2026-12-19T06:02:56._
 | integer_precision / twitter.json / not_exact_in_binary64 | 172 |
 | upstream | 478d5727c2a4048e835a29c65adecc7d795360d5 |
 | oracle | f54b0e47a08782a6131cc3d60f94d038fa6e0a51 |
-| host | Linux-6.6.114.1-microsoft-standard-WSL2-x86_64-with-glibc2.43 |
+| host | Windows-11-10.0.26300-SP0 |
 | oracle_compatibility | deleted unused ill-formed GenericStringRef assignment in scratch include |
 | not_measured | ["SAX round-trip", "SAX UTF-8/UTF-16 statistics", "standalone jsonstat code size", "allocation counts", "RSS"] |
+| repetitions | 3 |
 | verification | pass |
 | conformance / 1. Parse Validation / passed | 31 |
 | conformance / 1. Parse Validation / total | 34 |
@@ -438,6 +462,7 @@ _Updated 2026-12-19T06:02:56._
 | reference_conformance / 4. Roundtrip / passed | 27 |
 | reference_conformance / 4. Roundtrip / total | 27 |
 | reference_conformance / 4. Roundtrip / failures | [] |
+| checks | [{"verification": "pass", "conformance": {"1. Parse Validation": {"passed": 31, "total": 34, "failures": ["fail13", "fail25", "fail27"]}, "2. Parse Double": {"passed": 66, "total": 66, "failures": []}, "3. Parse String": {"passed": 9, "total": 9, "failures": []}, "4. Roundtrip": {"passed": 20, "total": 27, "failures": ["roundtrip13", "roundtrip14", "roundtrip18", "roundtrip19", "roundtrip20", "roundtrip21", "roundtrip27"]}}, "reference_conformance": {"1. Parse Validation": {"passed": 34, "total": 34, "failures": []}, "2. Parse Double": {"passed": 47, "total": 66, "failures": ["double19", "double21", "double29", "double32", "double37", "double40", "double44", "double45", "double48", "double55", "double56", "double57", "double59", "double60", "double61", "double62", "double63", "double64", "double65"]}, "3. Parse String": {"passed": 9, "total": 9, "failures": []}, "4. Roundtrip": {"passed": 27, "total": 27, "failures": []}}}, {"verification": "pass", "conformance": {"1. Parse Validation": {"passed": 31, "total": 34, "failures": ["fail13", "fail25", "fail27"]}, "2. Parse Double": {"passed": 66, "total": 66, "failures": []}, "3. Parse String": {"passed": 9, "total": 9, "failures": []}, "4. Roundtrip": {"passed": 20, "total": 27, "failures": ["roundtrip13", "roundtrip14", "roundtrip18", "roundtrip19", "roundtrip20", "roundtrip21", "roundtrip27"]}}, "reference_conformance": {"1. Parse Validation": {"passed": 34, "total": 34, "failures": []}, "2. Parse Double": {"passed": 47, "total": 66, "failures": ["double19", "double21", "double29", "double32", "double37", "double40", "double44", "double45", "double48", "double55", "double56", "double57", "double59", "double60", "double61", "double62", "double63", "double64", "double65"]}, "3. Parse String": {"passed": 9, "total": 9, "failures": []}, "4. Roundtrip": {"passed": 27, "total": 27, "failures": []}}}, {"verification": "pass", "conformance": {"1. Parse Validation": {"passed": 31, "total": 34, "failures": ["fail13", "fail25", "fail27"]}, "2. Parse Double": {"passed": 66, "total": 66, "failures": []}, "3. Parse String": {"passed": 9, "total": 9, "failures": []}, "4. Roundtrip": {"passed": 20, "total": 27, "failures": ["roundtrip13", "roundtrip14", "roundtrip18", "roundtrip19", "roundtrip20", "roundtrip21", "roundtrip27"]}}, "reference_conformance": {"1. Parse Validation": {"passed": 34, "total": 34, "failures": []}, "2. Parse Double": {"passed": 47, "total": 66, "failures": ["double19", "double21", "double29", "double32", "double37", "double40", "double44", "double45", "double48", "double55", "double56", "double57", "double59", "double60", "double61", "double62", "double63", "double64", "double65"]}, "3. Parse String": {"passed": 9, "total": 9, "failures": []}, "4. Roundtrip": {"passed": 27, "total": 27, "failures": []}}}] |
 <!-- test:nativejson-check:end -->
 
 <!-- test:nativejson-public-cp3:start -->
@@ -576,17 +601,17 @@ Wall time includes program startup and output; build and oracle validation are e
 
 <!-- test:nativejson-public-projection:start -->
 ### nativejson-public-projection
-_Updated 2026-12-19T12:29:47._
+_Updated 2026-12-27T14:28:15._
 
 Host: win32; repetitions: 3; verified positions: 55563
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 212.674 | 39.479 | 483.444 | 13.38 | 3 |  |
-| cpp | pass | 26.879 | 21.349 | 137.282 | 8.36 | 3 |  |
-| go | pass | 53.359 | 51.295 | 408.166 | 20.61 | 3 |  |
-| js | pass | 109.34 | 105.225 | 117.903 | 67.12 | 3 |  |
-| python | pass | 150.735 | 147.408 | 161.405 | 24.77 | 3 |  |
+| cp3 | pass | 196.044 | 36.404 | 383.445 | 13.340 | 3 |  |
+| cpp | pass | 14.807 | 12.626 | 131.992 | 8.370 | 3 |  |
+| go | pass | 39.435 | 38.877 | 541.291 | 20.430 | 3 |  |
+| js | pass | 100.101 | 99.181 | 113.104 | 76.160 | 3 |  |
+| python | pass | 137.302 | 126.644 | 141.153 | 24.680 | 3 |  |
 <!-- test:nativejson-public-projection:end -->
 
 <!-- test:wrk2-portable-cp3:start -->
@@ -761,20 +786,34 @@ _Updated 2026-12-19T12:32:00._
 
 <!-- test:memtier-portable-pipeline-1:start -->
 ### memtier-portable-pipeline-1
-_Updated 2026-12-19T12:35:28._
+_Updated 2026-12-27T14:30:36._
 
 Host: win32; driver: portable RESP2 client; pipeline: 1; repetitions: 3
-Fixture: Redis 8.12.2 Windows x64 MSYS2 build; measured clients were native Windows processes.
 
 Each sample uses an isolated Redis instance and verifies all 256 operations and final keys. Timing covers the client process; build and Redis startup are excluded.
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | sets | gets | keys_verified | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 56.557 | 36.038 | 443.269 | 12.13 | 64 | 192 | 64 | 3 |  |
-| cpp | pass | 33.54 | 29.417 | 69.117 | 5.92 | 64 | 192 | 64 | 3 |  |
-| go | pass | 44.137 | 29.08 | 156.373 | 7.38 | 64 | 192 | 64 | 3 |  |
-| js | pass | 73.362 | 71.252 | 76.136 | 56.25 | 64 | 192 | 64 | 3 |  |
-| python | pass | 65.244 | 64.517 | 67.85 | 13.9 | 64 | 192 | 64 | 3 |  |
+| cp3 | pass | 116.225 | 107.832 | 426.478 | 12.150 | 64 | 192 | 64 | 3 |  |
+| cpp | pass | 100.568 | 89.037 | 172.454 | 5.920 | 64 | 192 | 64 | 3 |  |
+| go | pass | 102.770 | 96.381 | 184.624 | 7.370 | 64 | 192 | 64 | 3 |  |
+| js | pass | 166.209 | 163.898 | 192.585 | 63.090 | 64 | 192 | 64 | 3 |  |
+| python | pass | 151.309 | 129.289 | 155.656 | 14.020 | 64 | 192 | 64 | 3 |  |
 <!-- test:memtier-portable-pipeline-1:end -->
+
+<!-- test:wrk2-portable-plain:start -->
+### wrk2-portable-plain
+_Updated 2026-12-27T14:29:46._
+
+Portable HTTP, 500 offered requests/s, 16 connections, 1s warmup, 2s measured, 3 trials. Medians of per-trial measurements. Latency includes scheduling delay.
+
+| server | status | runs | achieved_rps | p50_ms | p95_ms | p99_ms | p99_9_ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| cp3 | pass | 3 | 500.000 | 0.943 | 1.675 | 14.089 | 24.987 |
+| cpp | pass | 3 | 500.000 | 0.835 | 1.470 | 17.263 | 25.815 |
+| go | pass | 3 | 500.000 | 0.777 | 1.387 | 15.481 | 25.719 |
+| js | pass | 3 | 500.000 | 0.906 | 1.649 | 15.714 | 25.274 |
+| python | pass | 3 | 500.000 | 1.031 | 1.815 | 13.824 | 25.110 |
+<!-- test:wrk2-portable-plain:end -->
 
 <!-- latest-by-test:end -->

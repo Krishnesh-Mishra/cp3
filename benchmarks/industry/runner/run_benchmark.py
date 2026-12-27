@@ -17,6 +17,10 @@ for case in sorted(CASES.iterdir()):
 
 
 def main():
+    # On Windows, a redirected PowerShell stream can default to cp1252.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     args = sys.argv[1:]
     if args and args[0] in LAUNCHERS:
         suite = args[0]
