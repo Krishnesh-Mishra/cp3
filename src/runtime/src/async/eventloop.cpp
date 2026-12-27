@@ -604,19 +604,16 @@ bool EventLoop::popNextDue(std::int64_t now, Task& out) {
 void EventLoop::setDrainHook(std::function<void()> hook) { drainHook_ = std::move(hook); }
 
 void EventLoop::retainExternal() noexcept {
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        ++external_;
-    }
-    wakeCv_.notify_all();
+    // Adding a producer cannot satisfy either wait predicate. Its first
+    // post (or the final release without a post) wakes a sleeping loop.
+    std::lock_guard<std::mutex> lock(mutex_);
+    ++external_;
 }
 
 void EventLoop::releaseExternal() noexcept {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (external_ > 0) {
-            --external_;
-        }
+        if (external_ == 0 || --external_ != 0) return;
     }
     wakeCv_.notify_all();
 }
@@ -692,7 +689,12 @@ bool EventLoop::runOnce() {
         didWork = true;
     }
 
-    if (!readyTasks_.empty()) {
+    if (readyTasks_.size() == 1) {
+        Task task = std::move(readyTasks_.front());
+        readyTasks_.pop_front();
+        task();
+        didWork = true;
+    } else if (!readyTasks_.empty()) {
         std::deque<Task> batch;
         batch.swap(readyTasks_);
         while (!batch.empty()) {
@@ -754,6 +756,18 @@ bool EventLoop::pumpReadyTasks(CycleCollector* const& cycles) {
     takeIncoming(incoming);
     if (readyTasks_.empty()) {
         return false;
+    }
+    // A single cross-thread reply needs no temporary deque. Detach it
+    // before invocation so nested pumps still see an empty ready queue.
+    if (readyTasks_.size() == 1) {
+        {
+            Task task = std::move(readyTasks_.front());
+            readyTasks_.pop_front();
+            task();
+            drainMicrotasks();
+        }
+        if (cycles) cycles->collect();
+        return true;
     }
     std::deque<Task> batch;
     batch.swap(readyTasks_);
