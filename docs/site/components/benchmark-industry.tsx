@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { BenchmarkTabs } from './benchmark-tabs';
 import { DocsTable } from './docs-table';
 import { langLabel } from './benchmark-labels';
 import styles from './benchmark-case-results.module.css';
@@ -52,26 +52,27 @@ const columns = [
 const valid = (r: IndustryRow) => r.status === 'ok' && r.rps != null && r.rps > 0 && r.errors === 0;
 
 export function IndustryDetailResults({ data }: { data: IndustryRow[] }) {
-  const routes = [...new Set(data.map(row => row.path ?? row.route))];
-  const [selection, setSelection] = useState(routes[0]);
-  const route = routes.includes(selection) ? selection : routes[0];
-  const rows = data.filter(row => (row.path ?? row.route) === route)
+  const routes = [...new Set(data.map(row => row.path ?? row.route ?? ''))];
+  if (!routes.length) return <p>No results recorded yet.</p>;
+  return (
+    <BenchmarkTabs label="Endpoint" options={routes}>
+      {route => <EndpointResults data={data} route={route} animateWidths={routes.length > 1} />}
+    </BenchmarkTabs>
+  );
+}
+
+function EndpointResults({ data, route, animateWidths }: {
+  data: IndustryRow[]; route: string; animateWidths: boolean;
+}) {
+  const rows = data.filter(row => (row.path ?? row.route ?? '') === route)
     .sort((a, b) => Number(valid(b)) - Number(valid(a)) || (b.rps ?? 0) - (a.rps ?? 0));
   const passed = rows.filter(valid);
-  if (!rows.length) return <p>No results recorded yet.</p>;
   return (
-    <section className={`${styles.root} ${styles.results} not-prose`} aria-label="HTTP benchmark">
-      <div className={styles.routes} role="group" aria-label="Endpoint">
-        {routes.map(path => (
-          <button type="button" key={path} aria-pressed={path === route} onClick={() => setSelection(path)}>
-            {path}
-          </button>
-        ))}
-      </div>
+    <section className={styles.results} aria-label="HTTP benchmark">
       <IndustryMetricResults
         title={`GET ${route}`}
         showTable={false}
-        animateWidths={routes.length > 1}
+        animateWidths={animateWidths}
         metrics={metrics.filter(m => passed.some(row => row[m.key] != null))}
         rows={passed.map(row => ({
           language: row.language, label: langLabel(row.language),
