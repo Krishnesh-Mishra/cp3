@@ -39,7 +39,7 @@ export function IndustryMetricResults({ title, metrics, rows, showTable = true }
           unit={series[0].unit} lowerIsBetter={series[0].lowerIsBetter} />
       ))}
       {showTable && <BenchmarkCard title="Recorded metrics">
-        <DocsTable label={title}
+        <DocsTable label={title} singleLine
           columns={[
             { key: 'entry', label: 'Entry' },
             { key: 'status', label: 'Status' },

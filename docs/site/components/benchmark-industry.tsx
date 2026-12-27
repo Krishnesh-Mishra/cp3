@@ -78,7 +78,7 @@ export function IndustryDetailResults({ data }: { data: IndustryRow[] }) {
         }))}
       />
       <BenchmarkCard title="Results" subtitle={route ?? undefined}>
-        <DocsTable label={`Results for ${route}`}
+        <DocsTable label={`Results for ${route}`} singleLine
           columns={[
             { key: 'entry', label: 'Entry' },
             { key: 'status', label: 'Status' },

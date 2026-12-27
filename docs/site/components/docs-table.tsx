@@ -10,15 +10,16 @@ export interface DocsColumn {
 
 interface DocsTableProps {
   label: string;
+  singleLine?: boolean;
   columns: DocsColumn[];
   rows: { id: string; cells: ReactNode[] }[];
 }
 
-export function DocsTable({ label, columns, rows }: DocsTableProps) {
+export function DocsTable({ label, columns, rows, singleLine = false }: DocsTableProps) {
   return (
     <Table>
       <Table.ScrollContainer>
-        <Table.Content aria-label={label}>
+        <Table.Content aria-label={label} className={singleLine ? 'whitespace-nowrap' : undefined}>
           <Table.Header>
             {columns.map((column, index) => (
               <Table.Column key={`column-${column.key}`} id={`column-${column.key}`}

@@ -85,7 +85,7 @@ function ResultsTable({ rows }: { rows: CaseRow[] }) {
   const cols = COLUMNS.filter((c) => c.key === 'vs' || rows.some((r) => (r as unknown as Record<string, unknown>)[c.key] != null));
   return (
     <BenchmarkCard title="All recorded metrics" subtitle="latest recorded run · same numbers as the raw result below">
-      <DocsTable label="All recorded metrics"
+      <DocsTable label="All recorded metrics" singleLine
         columns={[
           { key: 'lang', label: 'Language' },
           ...cols.map(({ key, label }) => ({ key, label })),
