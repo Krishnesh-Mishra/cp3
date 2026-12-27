@@ -1,6 +1,7 @@
 'use client';
 
-import { BenchmarkChart, type BenchmarkSeries } from './benchmark-chart';
+import { BenchmarkCard, BenchmarkChart, type BenchmarkSeries } from './benchmark-chart';
+import { DocsTable } from './docs-table';
 import { langLabel } from './benchmark-labels';
 import styles from './benchmark-case-results.module.css';
 
@@ -32,23 +33,27 @@ export function IndustryMetricResults({ title, metrics, rows, showTable = true }
     id: row.language, label: labelOf(row), values: row.values,
   }));
   return (
-    <section className={`${styles.root} not-prose`} aria-label={title}>
+    <section className={styles.results} aria-label={title}>
       {[...groups].map(([name, series]) => (
         <BenchmarkChart key={name} title={name} rows={data} series={series}
           unit={series[0].unit} lowerIsBetter={series[0].lowerIsBetter} />
       ))}
-      {showTable && <figure className={styles.card}>
-        <figcaption className={styles.title}>Recorded metrics</figcaption>
-        <div className={styles.tblWrap}>
-          <table className={styles.tbl}>
-            <thead><tr><th>Entry</th><th>Status</th>{metrics.map(item => <th key={item.key}>{item.label}{item.unit ? ` (${item.unit})` : ''}</th>)}</tr></thead>
-            <tbody>{rows.map(row => <tr key={row.language} className={row.language === 'cp3' ? styles.cp3row : undefined}>
-              <td>{labelOf(row)}</td><td>{row.status ?? 'recorded'}</td>
-              {metrics.map(item => <td key={item.key}>{format(row.values[item.key])}</td>)}
-            </tr>)}</tbody>
-          </table>
-        </div>
-      </figure>}
+      {showTable && <BenchmarkCard title="Recorded metrics">
+        <DocsTable label={title}
+          columns={[
+            { key: 'entry', label: 'Entry' },
+            { key: 'status', label: 'Status' },
+            ...metrics.map(item => ({
+              key: item.key,
+              label: item.unit ? `${item.label} (${item.unit})` : item.label,
+            })),
+          ]}
+          rows={rows.map(row => ({
+            id: row.language,
+            cells: [labelOf(row), row.status ?? 'recorded', ...metrics.map(item => format(row.values[item.key]))],
+          }))}
+        />
+      </BenchmarkCard>}
     </section>
   );
 }

@@ -1,7 +1,11 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
-import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps } from 'recharts';
+import { useId, type ReactNode } from 'react';
+import { Card } from '@heroui/react/card';
+import {
+  Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  useActiveTooltipLabel, type BarShapeProps,
+} from 'recharts';
 import styles from './benchmark-case-results.module.css';
 
 export interface BenchmarkSeries {
@@ -24,11 +28,10 @@ interface ChartProps {
   unit?: string;
   subtitle?: string;
   lowerIsBetter?: boolean;
-  delay?: number;
   showValues?: boolean;
 }
 
-const colors = ['var(--case-mid)', 'var(--case-light)', 'var(--case-p95)', 'var(--case-tail)'];
+const colors = ['var(--case-strong)', 'var(--case-medium)', 'var(--case-light)', 'var(--case-faint)'];
 
 type Measurement = { key: string; label: string; color: string; value: number };
 type ChartRow = BenchmarkRow & { measurements: Measurement[]; extent: number };
@@ -75,24 +78,26 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
   );
 }
 
-export function BenchmarkCard({ title, subtitle, delay, children }: { title: string; subtitle: string; delay: number; children: ReactNode }) {
+export function BenchmarkCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <figure className={`${styles.root} ${styles.card} not-prose`} style={{ animationDelay: `${delay}ms` }}>
-      <figcaption className={styles.headRow}>
-        <span className={styles.title}>{title}</span>
-        <span className={styles.sub}>{subtitle}</span>
-      </figcaption>
-      {children}
-    </figure>
+    <Card variant="secondary" className={`${styles.root} not-prose`}>
+      <Card.Header>
+        <Card.Title>{title}</Card.Title>
+        {subtitle && <Card.Description>{subtitle}</Card.Description>}
+      </Card.Header>
+      <Card.Content>{children}</Card.Content>
+    </Card>
   );
 }
 
-function MeasurementBar({ x, y, width, height, payload, active }: BarShapeProps & { active: string | null }) {
+function MeasurementBar({ x, y, width, height, payload }: BarShapeProps) {
   const clipId = useId();
+  // Keep the chart data stable on hover so Recharts preserves the SVG nodes.
+  const active = useActiveTooltipLabel();
   const row: ChartRow = payload;
   const radius = Math.min(8, width / 2);
   const scale = row.extent ? width / row.extent : 0;
-  const dimmed = active && active !== row.id;
+  const dimmed = active != null && active !== row.id;
   return (
     <g className={dimmed ? `${styles.bar} ${styles.dimmed}` : styles.bar}
       role="img" aria-label={`${row.label}, ${row.measurements.map(m => `${m.label} ${m.value}`).join(', ')}`}>
@@ -118,11 +123,10 @@ function MeasurementBar({ x, y, width, height, payload, active }: BarShapeProps 
   );
 }
 
-export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit, lowerIsBetter, delay = 0, showValues }: ChartProps) {
-  const [active, setActive] = useState<string | null>(null);
+export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit, lowerIsBetter, showValues }: ChartProps) {
   const styled = series.map((item, index) => ({
     ...item,
-    color: item.color ?? colors[index % colors.length],
+    color: item.color ?? (series.length === 1 ? 'var(--case-medium)' : colors[index % colors.length]),
   }));
   const data = rows.flatMap(row => {
     const measurements = styled.flatMap(({ key, label, color }) => {
@@ -136,6 +140,8 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
   const drawn = styled.filter(item => data.some(row => row.measurements.some(m => m.key === item.key)));
 
   const primary = drawn[0].key;
+  // Show the legend in the same order as the endpoints on the bar.
+  drawn.sort((a, b) => colors.indexOf(a.color) - colors.indexOf(b.color));
   if (lowerIsBetter != null) {
     const direction = lowerIsBetter ? 1 : -1;
     data.sort((a, b) => direction * ((a.values[primary] ?? direction * Infinity) - (b.values[primary] ?? direction * Infinity)));
@@ -148,7 +154,7 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
   const axisWidth = Math.max(60, ...data.map(row => row.label.length * 6.5 + 14));
   const direction = lowerIsBetter == null ? '' : lowerIsBetter ? 'lower is better' : 'higher is better';
   return (
-    <BenchmarkCard title={title} subtitle={[subtitle, direction].filter(Boolean).join(' · ')} delay={delay}>
+    <BenchmarkCard title={title} subtitle={[subtitle, direction].filter(Boolean).join(' · ')}>
       {grouped && <div className={styles.chartLegend}>
         <span className={styles.legendItem}>Each color ends at its value</span>
         {drawn.map(item => (
@@ -162,16 +168,13 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
         </span>}
       </div>}
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ top: 0, right: labelValues ? 58 : 6, bottom: 0, left: 0 }}
-          onMouseMove={state => setActive(state?.activeLabel != null ? String(state.activeLabel) : null)}
-          onMouseLeave={() => setActive(null)}>
+        <BarChart data={data} layout="vertical" margin={{ top: 0, right: labelValues ? 58 : 6, bottom: 0, left: 0 }}>
           <XAxis type="number" domain={[0, 'dataMax']} hide />
           <YAxis type="category" dataKey="id" width={axisWidth} tick={<LangTick rows={data} />} tickLine={false} axisLine={false} />
           <Tooltip cursor={false} offset={8} animationDuration={150} animationEasing="ease-out"
             content={({ active, payload }) => active && payload[0] &&
               <ChartTooltip row={payload[0].payload} unit={unit} />} />
-          <Bar dataKey="extent" barSize={barSize} isAnimationActive={false}
-            shape={props => <MeasurementBar {...props} active={active} />}>
+          <Bar dataKey="extent" barSize={barSize} isAnimationActive={false} shape={MeasurementBar}>
             {labelValues && <LabelList position="right" offset={8} fontSize={11} fill="var(--color-fd-foreground)"
               formatter={value => format(Number(value))} />}
           </Bar>

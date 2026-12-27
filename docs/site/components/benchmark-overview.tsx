@@ -86,7 +86,7 @@ function CoverageBars({ agg }: { agg: Agg }) {
 function RamSection({ agg }: { agg: Agg }) {
   return (
     <BenchmarkChart title="Median peak memory" unit="MiB" subtitle="peak RSS · MiB" lowerIsBetter showValues
-      series={[{ key: 'rss', label: 'Median peak memory', color: 'var(--case-bar)' }]}
+      series={[{ key: 'rss', label: 'Median peak memory' }]}
       rows={agg.medianRssByLang.map(({ lang, medianRss }) => ({ id: lang, label: langLabel(lang), values: { rss: medianRss } }))} />
   );
 }

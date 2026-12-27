@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { BenchmarkCard, BenchmarkChart } from './benchmark-chart';
+import { DocsTable } from './docs-table';
 import { langLabel } from './benchmark-labels';
 import styles from './benchmark-case-results.module.css';
 
@@ -34,10 +35,10 @@ export interface CaseRow {
 type TimingKey = 'medianMs' | 'bestMs' | 'p50Ms' | 'p95Ms';
 
 const TIMING_SERIES: { key: TimingKey; label: string; color: string }[] = [
-  { key: 'medianMs', label: 'Median', color: 'var(--case-mid)' },
-  { key: 'bestMs', label: 'Best', color: 'var(--case-light)' },
-  { key: 'p50Ms', label: 'P50', color: 'var(--case-mid)' },
-  { key: 'p95Ms', label: 'P95', color: 'var(--case-p95)' },
+  { key: 'medianMs', label: 'Median', color: 'var(--case-medium)' },
+  { key: 'bestMs', label: 'Best', color: 'var(--case-strong)' },
+  { key: 'p50Ms', label: 'P50', color: 'var(--case-medium)' },
+  { key: 'p95Ms', label: 'P95', color: 'var(--case-light)' },
 ];
 
 const fmt = (v: number | undefined, digits = 2): string =>
@@ -80,35 +81,20 @@ const COLUMNS: Column[] = [
   numCol('binKiB', 'Bin KiB', 0),
 ];
 
-function ResultsTable({ rows, delay }: { rows: CaseRow[]; delay: number }) {
+function ResultsTable({ rows }: { rows: CaseRow[] }) {
   const cols = COLUMNS.filter((c) => c.key === 'vs' || rows.some((r) => (r as unknown as Record<string, unknown>)[c.key] != null));
   return (
-    <BenchmarkCard title="All recorded metrics" subtitle="latest recorded run · same numbers as the raw result below" delay={delay}>
-      <div className={styles.tblWrap}>
-        <table className={styles.tbl}>
-          <thead>
-            <tr>
-              <th>Language</th>
-              {cols.map((c) => (
-                <th key={c.key}>{c.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.lang} className={r.lang === 'cp3' ? styles.cp3row : undefined}>
-                <td>
-                  {r.lang === 'cp3' && <span className={styles.langDot} />}
-                  {langLabel(r.lang)}
-                </td>
-                {cols.map((c) => (
-                  <td key={c.key}>{c.render(r)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <BenchmarkCard title="All recorded metrics" subtitle="latest recorded run · same numbers as the raw result below">
+      <DocsTable label="All recorded metrics"
+        columns={[
+          { key: 'lang', label: 'Language' },
+          ...cols.map(({ key, label }) => ({ key, label })),
+        ]}
+        rows={rows.map(row => ({
+          id: row.lang,
+          cells: [langLabel(row.lang), ...cols.map(column => column.render(row))],
+        }))}
+      />
     </BenchmarkCard>
   );
 }
@@ -127,13 +113,13 @@ export function CaseResults({ data }: { data: CaseRow[] }) {
   const hasTiming = TIMING_SERIES.some((s) => data.some((r) => r[s.key] != null));
   const hasMemory = data.some((r) => r.rss != null);
   return (
-    <div className={`${styles.root} not-prose`}>
+    <div className={styles.results}>
       {hasTiming && <BenchmarkChart title="Timing" rows={rows} series={TIMING_SERIES}
         unit="ms" subtitle="milliseconds" lowerIsBetter />}
       {hasMemory && <BenchmarkChart title="Max RAM Consumption" rows={rows}
-        series={[{ key: 'rss', label: 'Max RAM Consumption', color: 'var(--case-bar)' }]}
-        unit="MiB" subtitle="peak RSS · MiB" lowerIsBetter delay={hasTiming ? 90 : 0} />}
-      <ResultsTable rows={data} delay={hasTiming || hasMemory ? 180 : 0} />
+        series={[{ key: 'rss', label: 'Max RAM Consumption' }]}
+        unit="MiB" subtitle="peak RSS · MiB" lowerIsBetter />}
+      <ResultsTable rows={data} />
     </div>
   );
 }
