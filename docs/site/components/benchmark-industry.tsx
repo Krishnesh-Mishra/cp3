@@ -93,7 +93,7 @@ export function IndustryDetailResults({ data }: { data: IndustryRow[] }) {
             ],
           }))}
         />
-        {passed.length !== rows.length && <p className="text-sm text-fd-muted-foreground">Only successful entries appear in the chart.</p>}
+        {passed.length !== rows.length && <p className="text-xs text-fd-muted-foreground">Only successful entries appear in the chart.</p>}
       </BenchmarkCard>
     </section>
   );

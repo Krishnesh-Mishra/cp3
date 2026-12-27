@@ -70,7 +70,7 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
       dy="0.35em"
       textAnchor="end"
       fill={isCp3 ? 'var(--case-accent)' : 'var(--color-fd-muted-foreground)'}
-      fontSize={12}
+      fontSize={11}
       fontWeight={isCp3 ? 650 : 450}
     >
       {rows.find(row => row.id === lang)?.label}
@@ -80,10 +80,10 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
 
 export function BenchmarkCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <Card variant="tertiary" className={`${styles.root} not-prose`}>
+    <Card className={`${styles.root} not-prose`}>
       <Card.Header>
-        <Card.Title className="text-[13px] leading-5">{title}</Card.Title>
-        {subtitle && <Card.Description className="text-xs leading-4">{subtitle}</Card.Description>}
+        <Card.Title className="text-xs leading-4">{title}</Card.Title>
+        {subtitle && <Card.Description className="text-[11px] leading-4">{subtitle}</Card.Description>}
       </Card.Header>
       <Card.Content>{children}</Card.Content>
     </Card>

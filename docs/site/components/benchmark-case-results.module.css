@@ -49,7 +49,7 @@
   align-items: center;
   gap: .25rem;
   color: var(--color-fd-muted-foreground);
-  font-size: .75rem;
+  font-size: .6875rem;
   font-weight: 500;
 }
 .dot {
@@ -103,7 +103,7 @@
 .faster { color: var(--case-accent); font-weight: 650; }
 .slower { color: var(--color-fd-muted-foreground); font-weight: 550; }
 .muted { color: var(--color-fd-muted-foreground); }
-.noteCell { font-family: inherit; font-size: .75rem; white-space: normal; color: var(--color-fd-muted-foreground); }
+.noteCell { font-family: inherit; white-space: normal; color: var(--color-fd-muted-foreground); }
 
 @media (prefers-reduced-motion: reduce) {
   .root *, .root *::after { animation: none !important; transition: none !important; }
@@ -118,7 +118,7 @@
 .routes button {
   padding: .6rem .75rem;
   color: var(--color-fd-muted-foreground);
-  font: 500 .825rem var(--font-mono);
+  font: 500 .75rem var(--font-mono);
   border-bottom: 2px solid transparent;
   cursor: pointer;
 }
