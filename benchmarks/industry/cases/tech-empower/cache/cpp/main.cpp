@@ -10,9 +10,9 @@
 //                               missing/invalid/<1 => 1, >500 => 500.
 //   anything else            -> 404.
 //
-// Pooling: PostgreSQL connections are pooled (bounded pool of up to 16,
+// Pooling: PostgreSQL connections are pooled (bounded pool of up to the worker count,
 // created lazily; one checkout per DB-backed HTTP request, returned after
-// use, discarded and replaced on error). Redis reuses up to 16 idle connections.
+// use, discarded and replaced on error). Redis reuses up to the worker count.
 //
 // Listen port: argv[1] if present (takes precedence, suite convention),
 //              else PORT env var, else 8080.
@@ -40,7 +40,7 @@
 // only AuthenticationOk (trust) and cleartext password authentication.
 // MD5/SCRAM/other auth methods throw a clear error; configure pg_hba.conf
 // for trust or cleartext password auth. PostgreSQL connections come from a
-// bounded pool (max 16, blocking when exhausted - see PgPool below); Redis
+// bounded pool (max worker count, blocking when exhausted - see PgPool below); Redis
 // is reached with a minimal inline-command RESP client (GET/SET only).
 // All SQL is static except internally generated
 // integers (random ids/values, clamped counts) — never user strings.
@@ -79,6 +79,14 @@
 #endif
 
 namespace {
+int connectionLimit() {
+    const char* value = std::getenv("CP3_WORKERS");
+    const int workers = value ? std::atoi(value) : 0;
+    if (workers > 0) return workers;
+    const auto cores = std::thread::hardware_concurrency();
+    return cores ? static_cast<int>(cores) : 1;
+}
+
 
 #ifdef _WIN32
 using sock_t = SOCKET;
@@ -394,17 +402,17 @@ class PgConnection {
     sock_t sock_ = kInvalidSock;
 };
 
-// ---------- PostgreSQL connection pool (max 16, lazy, blocking) ----------
+// ---------- PostgreSQL connection pool (max worker count, lazy, blocking) ----------
 //
 // PgConnection reads exactly-sized messages straight off its socket (no
 // buffered reader state), so a pooled connection is just the object itself.
-// checkout() blocks on the condition variable when all 16 connections are
+// checkout() blocks on the condition variable when all connections are
 // in use; checkin() returns a healthy connection for reuse, discard()
 // closes a failed one and frees a slot (the next checkout reconnects).
 
 class PgPool {
   public:
-    static constexpr int kMaxConnections = 16;
+    const int kMaxConnections = connectionLimit();
 
     explicit PgPool(PgConfig cfg) : cfg_(std::move(cfg)) {}
 
@@ -727,6 +735,7 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
 
     if (path == "/cached-queries") {
         int n = clamped_queries_param(query);
+        auto pg = pool.checkout();
         static std::mutex redis_mutex;
         static std::vector<std::unique_ptr<RedisConnection>> idle;
         std::unique_ptr<RedisConnection> redis;
@@ -744,7 +753,6 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
                 // Fall back to PostgreSQL on connection failure.
             }
         }
-        auto pg = pool.checkout();
         try {
             std::string body = "[";
             for (int i = 0; i < n; ++i) {
@@ -784,7 +792,7 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
             body += "]";
             if (redis) {
                 std::lock_guard<std::mutex> guard(redis_mutex);
-                if (idle.size() < 16) idle.push_back(std::move(redis));
+                if (idle.size() < static_cast<std::size_t>(connectionLimit())) idle.push_back(std::move(redis));
             }
             pool.checkin(std::move(pg));
             return Response{200, "application/json", body};

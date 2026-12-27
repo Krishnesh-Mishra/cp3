@@ -45,7 +45,7 @@
 //   benchmarks/.cache/build/tech-empower-cpp-drogon/Release/tech-empower-cpp-drogon.exe [port]
 //
 // Deviation: this is the Drogon framework variant (Drogon HTTP server +
-// Drogon ORM over libpq, one pooled DbClient with 16 connections); the
+// Drogon ORM over libpq, one pooled DbClient with one connection per worker); the
 // dependency-free stdlib entry remains cpp/main.cpp. Queries within one
 // request are issued sequentially (the next SELECT/UPDATE is sent from the
 // previous query's callback), matching the stdlib entry's one-connection
@@ -70,6 +70,14 @@
 #include <vector>
 
 namespace {
+int connectionLimit() {
+    const char* value = std::getenv("CP3_WORKERS");
+    const int workers = value ? std::atoi(value) : 0;
+    if (workers > 0) return workers;
+    const auto cores = std::thread::hardware_concurrency();
+    return cores ? static_cast<int>(cores) : 1;
+}
+
 
 using Callback = std::function<void(const drogon::HttpResponsePtr &)>;
 
@@ -453,7 +461,7 @@ int main(int argc, char *argv[]) {
     (void)WSAStartup(MAKEWORD(2, 2), &wsaData);
 #endif
 
-    g_dbClient = drogon::orm::DbClient::newPgClient(pgConnInfo(), 16);
+    g_dbClient = drogon::orm::DbClient::newPgClient(pgConnInfo(), connectionLimit());
     // Absorb the libstdc++ refcount drift described at g_dbClientSpareRefs
     // (32768 copies cover tens of millions of query completions at the
     // measured drift rate, far beyond one benchmark run).

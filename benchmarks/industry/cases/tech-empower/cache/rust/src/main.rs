@@ -8,8 +8,8 @@
 //                             cache); Redis errors are misses. Anything else -> 404.
 //
 // Pooling: PostgreSQL connections are pooled (Arc<Mutex<...>> + Condvar,
-// max 16, created lazily; one checkout per DB-backed HTTP request, returned
-// after use, discarded on error, blocking when exhausted). Redis reuses up to 16 idle connections.
+// max worker count, created lazily; one checkout per DB-backed HTTP request, returned
+// after use, discarded on error, blocking when exhausted). Redis reuses up to the worker count.
 //
 // Env:
 //   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
@@ -34,7 +34,7 @@
 //   implemented directly over std TcpStream (StartupMessage, cleartext
 //   PasswordMessage, Simple Query). Only trust (AuthenticationOk) and
 //   cleartext-password authentication are supported; other auth methods
-//   (e.g. MD5, SASL/SCRAM) return an error. Connections are pooled (max 16);
+//   (e.g. MD5, SASL/SCRAM) return an error. Connections are pooled (max worker count);
 //   a connection is discarded (closed with Terminate 'X') only on error.
 //   Redis is reached with a minimal inline-command RESP client (GET/SET).
 //   SQL is static except for internally generated integer ids/values.
@@ -92,6 +92,13 @@ impl Rng {
 }
 
 // ---------- Postgres wire protocol (minimal, std only) ----------
+
+fn connection_limit() -> usize {
+    std::env::var("CP3_WORKERS").ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
 
 fn env_or(key: &str, default: &str) -> String {
     env::var(key).unwrap_or_else(|_| default.to_string())
@@ -320,9 +327,7 @@ impl Drop for PgClient {
     }
 }
 
-// ---------- PostgreSQL connection pool (max 16, lazy, blocking) ----------
-
-const PG_POOL_MAX: usize = 16;
+// ---------- PostgreSQL connection pool (max worker count, lazy, blocking) ----------
 
 struct PgPoolState {
     idle: Vec<PgClient>,
@@ -354,7 +359,7 @@ impl PgPool {
                     // first use and is discarded by the caller.
                     return Ok(client);
                 }
-                if state.created < PG_POOL_MAX {
+                if state.created < connection_limit() {
                     state.created += 1;
                     break;
                 }
@@ -580,15 +585,15 @@ fn route(
             for _ in 0..n {
                 ids.push(rng.range_1_10000());
             }
+            let mut client = match pool.checkout() {
+                Ok(c) => c,
+                Err(e) => return Err(e),
+            };
             static IDLE: std::sync::Mutex<Vec<RedisClient>> = std::sync::Mutex::new(Vec::new());
             let mut redis = IDLE.lock().unwrap().pop();
             if redis.is_none() {
                 redis = RedisClient::connect();
             }
-            let mut client = match pool.checkout() {
-                Ok(c) => c,
-                Err(e) => return Err(e),
-            };
             let mut parts: Vec<String> = Vec::with_capacity(n);
             let mut failure: Option<BoxError> = None;
             for &id in &ids {
@@ -636,7 +641,7 @@ fn route(
             }
             if let Some(client) = redis {
                 let mut idle = IDLE.lock().unwrap();
-                if idle.len() < 16 {
+                if idle.len() < connection_limit() {
                     idle.push(client);
                 }
             }

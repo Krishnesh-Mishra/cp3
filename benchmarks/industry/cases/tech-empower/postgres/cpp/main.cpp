@@ -11,7 +11,7 @@
 //                               JSON array of the updated objects
 //   queries clamp: missing/invalid/<1 => 1, >500 => 500.
 //
-// Pooling: PostgreSQL connections are pooled (bounded pool of up to 16,
+// Pooling: PostgreSQL connections are pooled (bounded pool of up to the worker count,
 // created lazily; one checkout per DB-backed HTTP request, returned after
 // use, discarded and replaced on error).
 //
@@ -39,7 +39,7 @@
 // only AuthenticationOk (trust) and cleartext password authentication.
 // MD5/SCRAM/other auth methods throw a clear error; configure pg_hba.conf
 // for trust or cleartext password auth. PostgreSQL connections come from a
-// bounded pool (max 16, blocking when exhausted - see PgPool below).
+// bounded pool (max worker count, blocking when exhausted - see PgPool below).
 // All SQL is static except internally generated
 // integers (random ids/values, clamped counts) — never user strings.
 
@@ -77,6 +77,14 @@
 #endif
 
 namespace {
+int connectionLimit() {
+    const char* value = std::getenv("CP3_WORKERS");
+    const int workers = value ? std::atoi(value) : 0;
+    if (workers > 0) return workers;
+    const auto cores = std::thread::hardware_concurrency();
+    return cores ? static_cast<int>(cores) : 1;
+}
+
 
 #ifdef _WIN32
 using sock_t = SOCKET;
@@ -392,17 +400,17 @@ class PgConnection {
     sock_t sock_ = kInvalidSock;
 };
 
-// ---------- PostgreSQL connection pool (max 16, lazy, blocking) ----------
+// ---------- PostgreSQL connection pool (max worker count, lazy, blocking) ----------
 //
 // PgConnection reads exactly-sized messages straight off its socket (no
 // buffered reader state), so a pooled connection is just the object itself.
-// checkout() blocks on the condition variable when all 16 connections are
+// checkout() blocks on the condition variable when all connections are
 // in use; checkin() returns a healthy connection for reuse, discard()
 // closes a failed one and frees a slot (the next checkout reconnects).
 
 class PgPool {
   public:
-    static constexpr int kMaxConnections = 16;
+    const int kMaxConnections = connectionLimit();
 
     explicit PgPool(PgConfig cfg) : cfg_(std::move(cfg)) {}
 

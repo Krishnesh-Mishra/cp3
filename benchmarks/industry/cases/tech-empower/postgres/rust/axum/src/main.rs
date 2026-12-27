@@ -6,7 +6,7 @@
 //   GET /fortunes             -> 200 text/html; charset=utf-8 fortunes table
 //   GET /updates?queries=N    -> 200 application/json array of N updated world objects
 //
-// Pooling: PostgreSQL uses the sqlx pool (max 16 connections, lazy).
+// Pooling: PostgreSQL uses the sqlx pool (max worker count connections, lazy).
 //
 // Env:
 //   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
@@ -86,6 +86,13 @@ impl Rng {
 }
 
 // ---------- Helpers ----------
+
+fn connection_limit() -> usize {
+    std::env::var("CP3_WORKERS").ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
 
 fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
@@ -281,7 +288,7 @@ async fn main() {
     // Lazy pool: database routes surface an unreachable Postgres as 500
     // per request instead of failing startup.
     let pool = PgPoolOptions::new()
-        .max_connections(16)
+        .max_connections(connection_limit() as u32)
         .connect_lazy_with(options);
 
     let app = Router::new()

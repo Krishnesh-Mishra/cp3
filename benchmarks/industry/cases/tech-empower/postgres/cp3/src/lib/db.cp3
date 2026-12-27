@@ -1,29 +1,12 @@
-// lib/db -- the PostgreSQL data layer: this worker's connection pool and
-// every query against it. ALL `postgres` package pool/query symbols are
-// imported only here (config.cp3 uses conninfo() alone to build the
-// connection string). poolQuery* serialize per connection internally, so
-// handlers never share a live connection; every result is clear()ed.
-//
-// Failure sentinels (preserved from the single-file original):
-//   * fetchWorld returns World { id: 0 } on any failure -- id 0 is never
-//     a seeded world id, so controllers map it to a 500.
-//   * fetchFortunes returns [] on failure -- a successful query always
-//     yields at least one row (the UNION ALL adds the request-time
-//     fortune), so empty unambiguously means failure -> 500.
-//
-// fetchFortunes returns Fortune[] rather than ready-made HTML (chosen
-// over the HTML-string alternative): the row shape fits types.cp3
-// cleanly, the PG COLLATE "C" union query stays in this layer, and HTML
-// rendering remains the fortune controller's job.
-
+import { env } from "std/env";
 import console from "std/console";
 import {
   clear,
   intParam,
   pack2,
-  poolCreate,
-  poolQuery,
-  poolQueryParams,
+  createClient,
+  CreateClientOptions,
+  PostgresClient,
   resultError,
   resultOk,
   rowCount,
@@ -33,13 +16,22 @@ import { getPgConninfo } from "./config.cp3";
 import { toInt } from "../helpers/httpHelpers.cp3";
 import { Fortune, World } from "../types.cp3";
 
-// The worker graph initializes the package's module state separately on each
-// worker. One connection per worker can serve the handler's sequential queries.
-const pool = poolCreate(getPgConninfo(), 1, 0);
+// Worker-local facades share one process-wide connection budget.
+const options = new CreateClientOptions();
+options.shared = true;
+options.poolSize = parseTo<i32>(env.get<string>("CP3_WORKERS", { default: "1" }));
+const opening = createClient(getPgConninfo(), options);
+const clients: PostgresClient[] = [];
+
+export async function initDb(): Promise<undefined> {
+  const client = await opening;
+  clients.push(client);
+  return undefined;
+}
 
 export async function fetchWorld(id: i32): Promise<World> {
-  const res = await poolQueryParams(
-    pool,
+  const client = clients.length > 0 ? clients[0] : await opening;
+  const res = await client.queryParams(
     "SELECT id, randomnumber FROM world WHERE id = $1",
     intParam(id as i64)
   );
@@ -61,8 +53,8 @@ export async function fetchWorld(id: i32): Promise<World> {
 }
 
 export async function updateWorld(id: i32, newRandomNumber: i32): Promise<bool> {
-  const res = await poolQueryParams(
-    pool,
+  const client = clients.length > 0 ? clients[0] : await opening;
+  const res = await client.queryParams(
     "UPDATE world SET randomnumber = $1 WHERE id = $2",
     pack2(intParam(newRandomNumber as i64), intParam(id as i64))
   );
@@ -79,8 +71,8 @@ export async function fetchFortunes(): Promise<Fortune[]> {
   // The request-time fortune is unioned in, and ordering uses the C
   // collation so the result is byte order on the message text - the
   // same order the other entries produce by sorting in the app.
-  const res = await poolQuery(
-    pool,
+  const client = clients.length > 0 ? clients[0] : await opening;
+  const res = await client.query(
     "SELECT id, message FROM (" +
       "SELECT id, message FROM fortune " +
       "UNION ALL SELECT 0 AS id, 'Additional fortune added at request time.' AS message" +

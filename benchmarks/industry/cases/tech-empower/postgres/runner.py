@@ -290,9 +290,18 @@ def _build_cp3(row: dict, case_dir: Path):
         row["note"] = "build failed: cp3c not available"
         return False, None
     try:
-        benchlib.install_cp3_release_package(
-            entry, "postgres", "0.4.0",
-            "e9a6617e1483a37c573ede1b69cab3ec5615454e17f8aee46a49fab6a0fbce93")
+        local = os.environ.get("CP3_BENCH_PACKAGE_DIR")
+        if local:
+            for name in ["postgres"]:
+                archive = Path(local).resolve() / f"{name}.cp3pak"
+                installed = benchlib.run_command(
+                    [str(benchlib.CP3C), "install", str(archive)], cwd=entry, timeout=180)
+                if installed.returncode != 0:
+                    raise ValueError(installed.stderr or installed.stdout)
+        else:
+            benchlib.install_cp3_release_package(
+                entry, "postgres", "0.4.0",
+                "e9a6617e1483a37c573ede1b69cab3ec5615454e17f8aee46a49fab6a0fbce93")
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         row["note"] = f"postgres package install failed: {exc}"
         return False, None
@@ -1294,7 +1303,11 @@ def run_trial(language: str, case_dir: Path, args, prepared: dict, make_argv,
         build_row.update(errors=1, attempts=1, note=f"fixture reset failed: {error}")
         return _rows_for_each_route(build_row)
     port = _free_port()
-    env = {**os.environ,
+    # The same process-wide connection budget applies to every entry.
+    workers = int(os.environ.get("CP3_WORKERS") or os.cpu_count() or 1)
+    if workers < 1:
+        raise ValueError("CP3_WORKERS must be positive")
+    env = {**os.environ, "CP3_WORKERS": str(workers),
            "CP3_PG_HOST": "127.0.0.1",
            "CP3_PG_PORT": str(pg_port),
            "CP3_PG_DB": DB_NAME,

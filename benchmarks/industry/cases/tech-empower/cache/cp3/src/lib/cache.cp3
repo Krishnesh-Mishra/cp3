@@ -1,48 +1,3 @@
-// lib/cache -- Redis cache for /cached-queries: this worker's OWN
-// redis-cp3 client (createClient(url, { concurrency: 1 }) -- ONE TCP
-// connection, NOT shared with any other worker), created from
-// CP3_REDIS_HOST/PORT (defaults 127.0.0.1/6379; a bad port exits 2
-// exactly as lib/config does for PostgreSQL). ALL `redis` package
-// symbols are imported only here. Use redis-cp3 0.3.0 with CP3 0.4.1:
-// its typed lifecycle callbacks, single-flight
-// connect(), and reconnect-after-unexpected-close are what let this
-// module stay small.
-//
-// Per-worker ownership (cluster migration): module state is
-// thread_local in a worker unit, so the `client` below is created
-// once per worker thread (at that worker's module init) and is only
-// ever dispatched from that worker's own event loop. It replaces the
-// pre-migration design -- a single-loop threads:1 server sharing one
-// pooled client with concurrency:16 -- which existed because the
-// pooled client wedged when dispatched cross-thread (hammer-verified
-// then; see git history). With ownership per worker, multi-worker
-// scaling no longer needs the shared pool or the threads:1 pin.
-//
-// Why concurrency: 1 (not a pool): this worker's handlers issue cache
-// commands sequentially (GET, then on miss fetch + SET, each awaited),
-// so at most one command per request is ever in flight and the loop
-// interleaves other requests while it awaits its reply. Concurrent
-// requests' commands queue on the single connection and their replies
-// are matched FIFO inside the package -- no desync, no mutex.
-// Parallelism across requests comes from the workers themselves;
-// total Redis connections are workers x 1. Raise this only for a
-// handler that issues many parallel commands (Promise.all /
-// pipelining), which /cached-queries does not.
-//
-// Connection lifecycle lives in the library: connect() is
-// single-flight (concurrent ops share one attempt instead of racing a
-// second connect() onto one client), an unexpected socket loss emits
-// error/close and leaves the client reconnectable, and the next
-// connect()/command re-establishes the connection on this same
-// instance. The callbacks below only mirror that lifecycle into
-// `clientReady`; there is no client discarding or generation
-// tracking any more.
-//
-// Failures: cacheGetWorld returns the -1 sentinel on miss or any error
-// (non-integer cached text included); cacheSetWorld returns false on any
-// error. Neither throws -- a Redis outage degrades /cached-queries to
-// plain /queries behaviour, never to a failed request.
-
 import { env } from "std/env";
 import console from "std/console";
 import process from "std/process";
@@ -61,17 +16,9 @@ function redisUrl(): string {
   return `redis://${host}:${redisPort}`;
 }
 
-// TCP connections for THIS worker's client (package `concurrency`
-// option): exactly 1 -- see the header for why a pool is neither
-// needed nor wanted on a per-worker loop.
-const CONNECTIONS: i32 = 1;
-
-// This worker's own client, for the life of its worker thread.
-// (createClient is inlined here rather than wrapped in a typed
-// factory: importing the RedisClient type name trips a cp3 frontend
-// ordering bug inside the package -- CP3302 'Fifo' -- probed live;
-// the inferred type suffices.)
-const client = createClient(redisUrl(), { concurrency: CONNECTIONS });
+// One Redis pool across all HTTP workers. Only the facade is worker-local.
+const connections = parseTo<i32>(env.get<string>("CP3_WORKERS", { default: "1" }));
+const client = createClient(redisUrl(), { concurrency: connections, shared: true });
 
 // Mirror of the library's lifecycle state, maintained by its callbacks:
 // ready flips true on "ready"; error/close/end (connection lost, failed
@@ -128,31 +75,29 @@ export async function initCache(): Promise<undefined> {
 
 // --- operations (interleaved on this worker's loop; no mutex -- see header) --
 
-// Flatten a redis GET reply at the boundary (the redis-cp3 package's own
-// flatten pattern): optionals lowered inline in an expression do not
-// survive cp3 codegen, a dedicated helper does.
-function flatNullableString(s: string | null): string {
-  const t: string | null = s;
-  return t ?? "";
-}
-
-// Cached randomNumber for world:<id>, or -1 on miss/error. Never throws.
-export async function cacheGetWorld(id: i32) {
-  if (!(await ensureCacheClient())) return -1 as i32;
-  try {
-    const raw = await client.get(`world:${id}`);
-    // null (miss) becomes "" here and toInt maps it -- like any other
-    // non-integer cached text -- to the -1 sentinel.
-    return toInt(flatNullableString(raw), -1 as i32);
-  } catch {
-    clientReady = client.isReady();
-    return -1 as i32;
+// Preserve the key order and miss sentinel for each position, including duplicates.
+export async function cacheGetWorlds(ids: i32[]): Promise<i32[]> {
+  const values: i32[] = [];
+  if (clientReady && client.isReady() || await ensureCacheClient()) {
+    const keys: string[] = ["MGET"];
+    for (const id of ids) keys.push(`world:${id}`);
+    try {
+      const reply = await client.sendCommand(keys);
+      if (reply.kids.length === ids.length) {
+        for (const item of reply.kids) values.push(toInt(item.text, -1 as i32));
+        return values;
+      }
+    } catch {
+      clientReady = client.isReady();
+    }
   }
+  for (const id of ids) values.push(-1 as i32);
+  return values;
 }
 
 // Populate world:<id>; false on any error. Never throws.
 export async function cacheSetWorld(id: i32, randomNumber: i32): Promise<bool> {
-  if (!(await ensureCacheClient())) return false;
+  if ((!clientReady || !client.isReady()) && !(await ensureCacheClient())) return false;
   try {
     await client.set(`world:${id}`, `${randomNumber}`, new SetOptions());
     return true;

@@ -7,7 +7,7 @@
 //                             PostgreSQL on a miss (and then populating the
 //                             cache); Redis errors are misses. Anything else -> 404.
 //
-// Pooling: PostgreSQL uses the sqlx pool (max 16 connections, lazy). Redis reuses up to 16 idle connections.
+// Pooling: PostgreSQL uses the sqlx pool (max worker count connections, lazy). Redis reuses up to the worker count.
 //
 // Env:
 //   PORT=8080 (default 8080; argv[1], when present and valid, takes precedence over PORT)
@@ -92,6 +92,13 @@ impl Rng {
 }
 
 // ---------- Helpers ----------
+
+fn connection_limit() -> usize {
+    std::env::var("CP3_WORKERS").ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
 
 fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
@@ -300,6 +307,9 @@ async fn cached_queries(
 ) -> Response {
     let n = parse_queries(params.queries.as_ref());
     let mut rng = Rng::new();
+    static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    let _slot = SLOTS.get_or_init(|| tokio::sync::Semaphore::new(connection_limit()))
+        .acquire().await.expect("Redis semaphore is never closed");
     static IDLE: std::sync::Mutex<Vec<RedisClient>> = std::sync::Mutex::new(Vec::new());
     let mut redis = IDLE.lock().unwrap().pop();
     if redis.is_none() {
@@ -350,7 +360,7 @@ async fn cached_queries(
     }
     if let Some(client) = redis {
         let mut idle = IDLE.lock().unwrap();
-        if idle.len() < 16 {
+        if idle.len() < connection_limit() {
             idle.push(client);
         }
     }
@@ -374,7 +384,7 @@ async fn main() {
     // Lazy pool: the route surfaces a database error as 500 per request
     // if Postgres is not yet reachable.
     let pool = PgPoolOptions::new()
-        .max_connections(16)
+        .max_connections(connection_limit() as u32)
         .connect_lazy_with(options);
 
     let app = Router::new().route("/cached-queries", get(cached_queries))

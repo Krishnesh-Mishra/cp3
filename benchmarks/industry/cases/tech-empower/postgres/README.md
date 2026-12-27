@@ -229,16 +229,13 @@ for validation gates and interpretation.
 
 ## Deviations / known blockers
 
-- **CP3 0.4.1** runs one HTTP loop and one PostgreSQL connection per
-  Worker. Set `CP3_WORKERS` to control the Worker count. The pool
-  serializes queries on each connection. Its `/fortunes` sorts in PostgreSQL with
-  `ORDER BY message COLLATE "C"` (byte order).
+- **CP3** uses worker-local facades over one shared PostgreSQL pool. The supervisor resolves the worker count before starting workers. Each pool has that many slots in total. Set `CP3_WORKERS` to override the logical CPU count for all entries. Set `CP3_BENCH_PACKAGE_DIR` to a directory containing the local `postgres.cp3pak` to test unpublished builds. Otherwise the runner uses the pinned published versions.
 - **cpp, rust, go, js, java** are standard-library-only: no
   PostgreSQL driver is used. Each implements a minimal hand-written
   PostgreSQL wire-protocol client supporting **trust
   (AuthenticationOk) and cleartext-password authentication only**
   (no MD5, SCRAM, or TLS). Connections come from a bounded pool
-  (max 16) added for this case; one checkout serves a request's
+  (max worker count) added for this case; one checkout serves a request's
   sequential queries. They sort fortunes in application code
   (bytewise string compare), which produces the same order as the
   cp3 entry's `COLLATE "C"`.

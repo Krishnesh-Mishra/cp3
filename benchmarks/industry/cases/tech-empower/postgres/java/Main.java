@@ -6,7 +6,7 @@
 //   /fortunes             -> 200 text/html; charset=utf-8 (sorted, HTML-escaped fortunes table)
 //   /updates?queries=N    -> 200 application/json [ ... ] (N clamped to 1..500, default 1)
 //
-// Pooling: PostgreSQL connections are pooled (BlockingQueue, max 16, created
+// Pooling: PostgreSQL connections are pooled (BlockingQueue, max worker count, created
 // lazily; one checkout per DB-backed HTTP request, returned in finally after
 // use, discarded on exception, blocking when exhausted).
 //
@@ -24,7 +24,7 @@
 // Deviation: No JDBC driver / build tool. Uses a static minimal PostgreSQL
 // wire-protocol client over java.net.Socket (trust / cleartext auth only,
 // simple query protocol only; no SASL/MD5, no prepared statements).
-// PG connections are pooled (max 16, see PG_IDLE/PG_SLOTS below).
+// PG connections are pooled (max worker count, see PG_IDLE/PG_SLOTS below).
 // SQL is static except for internally generated random integers.
 
 import com.sun.net.httpserver.HttpExchange;
@@ -62,8 +62,8 @@ public final class Main {
 
 
     // PostgreSQL connection pool: PG_SLOTS bounds how many connections exist
-    // (checkout blocks when all 16 are in use); PG_IDLE holds returned ones.
-    private static final int PG_POOL_MAX = 16;
+    // (checkout blocks when all slots are in use); PG_IDLE holds returned ones.
+    private static final int PG_POOL_MAX = Math.max(1, envIntOrDefault("CP3_WORKERS", Runtime.getRuntime().availableProcessors()));
     private static final Semaphore PG_SLOTS = new Semaphore(PG_POOL_MAX, true);
     private static final BlockingQueue<PgClient> PG_IDLE = new LinkedBlockingQueue<>(PG_POOL_MAX);
 

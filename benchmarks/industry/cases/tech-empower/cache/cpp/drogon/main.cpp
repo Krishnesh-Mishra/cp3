@@ -46,7 +46,7 @@
 //   benchmarks/.cache/build/tech-empower-cpp-drogon/Release/tech-empower-cpp-drogon.exe [port]
 //
 // Deviation: this is the Drogon framework variant (Drogon HTTP server +
-// Drogon ORM over libpq, one pooled DbClient with 16 connections); the
+// Drogon ORM over libpq, one pooled DbClient with one connection per worker); the
 // dependency-free stdlib entry remains cpp/main.cpp. Queries within one
 // request are issued sequentially (the next SELECT/UPDATE is sent from the
 // previous query's callback), matching the stdlib entry's one-connection
@@ -75,6 +75,7 @@
 #include <drogon/orm/DbClient.h>
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -90,6 +91,14 @@
 #include <vector>
 
 namespace {
+int connectionLimit() {
+    const char* value = std::getenv("CP3_WORKERS");
+    const int workers = value ? std::atoi(value) : 0;
+    if (workers > 0) return workers;
+    const auto cores = std::thread::hardware_concurrency();
+    return cores ? static_cast<int>(cores) : 1;
+}
+
 
 using Callback = std::function<void(const drogon::HttpResponsePtr &)>;
 
@@ -407,12 +416,15 @@ class BlockingRedisClient {
 // object is appended per completed item; the array is flushed when `total`
 // items are done.
 std::mutex redisMutex;
+std::condition_variable redisAvailable;
+int redisBorrowed = 0;
 std::vector<std::shared_ptr<BlockingRedisClient>> idleRedis;
 
 struct WorldListState {
     std::shared_ptr<Responder> responder;
     // This request's blocking Redis connection, used sequentially by the chain.
     std::shared_ptr<BlockingRedisClient> redisClient;
+    bool borrowed = false;
     int total = 1;
     int done = 0;
     bool failed = false;
@@ -420,10 +432,12 @@ struct WorldListState {
     std::mutex mutex;
 
     ~WorldListState() {
-        if (redisClient && redisClient->healthy()) {
-            std::lock_guard<std::mutex> guard(redisMutex);
-            if (idleRedis.size() < 16) idleRedis.push_back(std::move(redisClient));
-        }
+        if (!borrowed) return;
+        std::lock_guard<std::mutex> guard(redisMutex);
+        if (redisClient && redisClient->healthy()) idleRedis.push_back(std::move(redisClient));
+        else redisClient.reset();
+        --redisBorrowed;
+        redisAvailable.notify_one();
     }
 
     // Append one world; returns true while more items remain to fetch.
@@ -533,7 +547,10 @@ void handleCachedQueries(const drogon::HttpRequestPtr &request, Callback &&callb
     state->responder = std::make_shared<Responder>(std::move(callback));
     state->total = clampedQueries(request);
     {
-        std::lock_guard<std::mutex> guard(redisMutex);
+        std::unique_lock<std::mutex> guard(redisMutex);
+        redisAvailable.wait(guard, [] { return redisBorrowed < connectionLimit(); });
+        ++redisBorrowed;
+        state->borrowed = true;
         if (!idleRedis.empty()) {
             state->redisClient = std::move(idleRedis.back());
             idleRedis.pop_back();
@@ -558,13 +575,13 @@ int main(int argc, char *argv[]) {
     g_redisHost = envOr("CP3_REDIS_HOST", "127.0.0.1");
     g_redisPort = parsePortValue(envOr("CP3_REDIS_PORT", "6379"), 6379);
 
-    g_dbClient = drogon::orm::DbClient::newPgClient(pgConnInfo(), 16);
+    g_dbClient = drogon::orm::DbClient::newPgClient(pgConnInfo(), connectionLimit());
 
     auto &app = drogon::app();
     app.addListener("127.0.0.1", static_cast<uint16_t>(port))
             // A blocking Redis call stalls its I/O thread. Match the other
             // Cache servers' ability to serve multiple requests concurrently.
-            .setThreadNum(0)
+            .setThreadNum(connectionLimit())
             .setLogLevel(trantor::Logger::kWarn)
             .registerHandler(
                     "/cached-queries",

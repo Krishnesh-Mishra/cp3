@@ -7,7 +7,7 @@
 //	/fortunes             -> all fortunes (+1 added) sorted by message, HTML table
 //	/updates?queries=N    -> N random world rows updated with new random numbers, JSON array
 //
-// Pooling: PostgreSQL uses the pgxpool pool (max 16 connections).
+// Pooling: PostgreSQL uses the pgxpool pool (max worker count connections).
 //
 // Env:
 //
@@ -34,6 +34,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,6 +44,14 @@ import (
 )
 
 // ---- configuration -------------------------------------------------------
+
+func connectionLimit() int {
+	n, err := strconv.Atoi(os.Getenv("CP3_WORKERS"))
+	if err != nil || n < 1 {
+		return runtime.NumCPU()
+	}
+	return n
+}
 
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
@@ -71,7 +80,7 @@ func newPool() *pgxpool.Pool {
 	cfg.ConnConfig.User = envOr("CP3_PG_USER", "postgres")
 	cfg.ConnConfig.Password = envOr("CP3_PG_PASSWORD", "postgres")
 	cfg.ConnConfig.TLSConfig = nil // sslmode=disable
-	cfg.MaxConns = 16
+	cfg.MaxConns = int32(connectionLimit())
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {

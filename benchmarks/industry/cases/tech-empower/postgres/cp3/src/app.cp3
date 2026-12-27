@@ -1,13 +1,15 @@
 import { createServer } from "std/network";
 import console from "std/console";
 import { env } from "std/env";
+import { initDb } from "./lib/db.cp3";
 import { handleDb, handleQueries, handleUpdates } from "./controllers/worldController.cp3";
 import { handleFortunes } from "./controllers/fortuneController.cp3";
 import { getRoutePaths } from "./routes/appRoutes.cp3";
 
-// The worker owns its HTTP server, routes, and PostgreSQL pool state.
+// The worker owns its HTTP server, routes, and a facade for the shared PostgreSQL pool.
 export default (thread: Thread<f64, f64>) => {
   const app = createServer();
+  initDb();
   const routes = getRoutePaths();
 
   app.get(routes.db, async (req, res) => {

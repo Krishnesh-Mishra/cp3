@@ -8,7 +8,7 @@
 //	                           Redis errors are treated as misses (N clamped 1..500).
 //	Anything else            -> 404.
 //
-// Pooling: PostgreSQL uses the pgxpool pool (max 16 connections). Redis reuses up to 16 idle connections.
+// Pooling: PostgreSQL uses the pgxpool pool (max worker count connections). Redis reuses up to the worker count.
 //
 // Env:
 //
@@ -39,6 +39,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,14 @@ import (
 )
 
 // ---- configuration -------------------------------------------------------
+
+func connectionLimit() int {
+	n, err := strconv.Atoi(os.Getenv("CP3_WORKERS"))
+	if err != nil || n < 1 {
+		return runtime.NumCPU()
+	}
+	return n
+}
 
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
@@ -76,7 +85,7 @@ func newPool() *pgxpool.Pool {
 	cfg.ConnConfig.User = envOr("CP3_PG_USER", "postgres")
 	cfg.ConnConfig.Password = envOr("CP3_PG_PASSWORD", "postgres")
 	cfg.ConnConfig.TLSConfig = nil // sslmode=disable
-	cfg.MaxConns = 16
+	cfg.MaxConns = int32(connectionLimit())
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
@@ -101,7 +110,8 @@ type redisClient struct {
 }
 
 // Borrow exclusively. A slow request holds no pool lock.
-var idleRedis = make(chan *redisClient, 16)
+var redisSlots = make(chan struct{}, connectionLimit())
+var idleRedis = make(chan *redisClient, connectionLimit())
 
 func takeRedis() *redisClient {
 	select {
@@ -233,6 +243,8 @@ func (s *server) cachedQueries(c *gin.Context) {
 	n := clampQueries(c)
 	ctx := c.Request.Context()
 
+	redisSlots <- struct{}{}
+	defer func() { <-redisSlots }()
 	rc := takeRedis()
 	if rc != nil {
 		_ = rc.conn.SetDeadline(time.Now().Add(5 * time.Second))

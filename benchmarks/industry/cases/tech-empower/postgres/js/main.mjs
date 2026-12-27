@@ -7,7 +7,7 @@
  *   /fortunes          -> fortunes table as HTML      (text/html; charset=utf-8)
  *   /updates?queries=N -> N random World row updates as a JSON array (clamped 1..500)
  *
- * Pooling: PostgreSQL connections are pooled (promise-based pool, max 16,
+ * Pooling: PostgreSQL connections are pooled (promise-based pool, max worker count,
  * created lazily; one checkout per DB-backed HTTP request held across that
  * request's sequential queries, returned after use, discarded on error,
  * blocking when exhausted).
@@ -27,12 +27,13 @@
  *   No `pg` (or any npm) dependency is used. PostgreSQL is reached through a
  *   minimal wire-protocol client implemented directly on node:net. Only
  *   trust (AuthenticationOk) and cleartext-password authentication are
- *   supported - no TLS, MD5, or SCRAM. Connections are pooled (max 16, see
+ *   supported - no TLS, MD5, or SCRAM. Connections are pooled (max worker count, see
  *   PgPool below) and queries on a checked-out connection are sequential.
  *   SQL strings are static except for internally generated random integers.
  */
 
 import http from 'node:http';
+import os from 'node:os';
 import net from 'node:net';
 
 const PORT = parseInt(process.argv[2], 10) || parseInt(process.env.PORT ?? '8080', 10) || 8080;
@@ -236,13 +237,13 @@ class PgClient {
   }
 }
 
-// Promise-based PostgreSQL connection pool (max 16, lazy, blocking).
+// Promise-based PostgreSQL connection pool (max worker count, lazy, blocking).
 // checkout() hands out an idle client, creates a new one below the cap, or
 // queues the caller until a checkin/discard frees capacity. checkin()
 // returns a healthy client (or hands it straight to a waiter); discard()
 // closes a failed client and lets a waiter create a replacement.
 class PgPool {
-  constructor(max = 16) {
+  constructor(max) {
     this.max = max;
     this.idle = [];
     this.created = 0;
@@ -317,7 +318,8 @@ class PgPool {
   }
 }
 
-const pgPool = new PgPool(16);
+const connectionLimit = Number(process.env.CP3_WORKERS) || os.cpus().length;
+const pgPool = new PgPool(connectionLimit);
 
 async function withPg(fn) {
   const client = await pgPool.checkout();

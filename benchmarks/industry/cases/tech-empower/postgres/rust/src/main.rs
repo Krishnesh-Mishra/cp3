@@ -7,7 +7,7 @@
 //   GET /updates?queries=N    -> 200 application/json array of N updated world objects
 //
 // Pooling: PostgreSQL connections are pooled (Arc<Mutex<...>> + Condvar,
-// max 16, created lazily; one checkout per DB-backed HTTP request, returned
+// max worker count, created lazily; one checkout per DB-backed HTTP request, returned
 // after use, discarded on error, blocking when exhausted).
 //
 // Env:
@@ -31,7 +31,7 @@
 //   implemented directly over std TcpStream (StartupMessage, cleartext
 //   PasswordMessage, Simple Query). Only trust (AuthenticationOk) and
 //   cleartext-password authentication are supported; other auth methods
-//   (e.g. MD5, SASL/SCRAM) return an error. Connections are pooled (max 16);
+//   (e.g. MD5, SASL/SCRAM) return an error. Connections are pooled (max worker count);
 //   a connection is discarded (closed with Terminate 'X') only on error.
 //   SQL is static except for internally generated integer ids/values.
 
@@ -88,6 +88,13 @@ impl Rng {
 }
 
 // ---------- Postgres wire protocol (minimal, std only) ----------
+
+fn connection_limit() -> usize {
+    std::env::var("CP3_WORKERS").ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
 
 fn env_or(key: &str, default: &str) -> String {
     env::var(key).unwrap_or_else(|_| default.to_string())
@@ -316,9 +323,7 @@ impl Drop for PgClient {
     }
 }
 
-// ---------- PostgreSQL connection pool (max 16, lazy, blocking) ----------
-
-const PG_POOL_MAX: usize = 16;
+// ---------- PostgreSQL connection pool (max worker count, lazy, blocking) ----------
 
 struct PgPoolState {
     idle: Vec<PgClient>,
@@ -350,7 +355,7 @@ impl PgPool {
                     // first use and is discarded by the caller (see with_pg).
                     return Ok(client);
                 }
-                if state.created < PG_POOL_MAX {
+                if state.created < connection_limit() {
                     state.created += 1;
                     break;
                 }

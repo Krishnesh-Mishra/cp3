@@ -8,9 +8,9 @@
 //                             cache); Redis errors are treated as misses.
 //   anything else            -> 404
 //
-// Pooling: PostgreSQL connections are pooled (BlockingQueue, max 16, created
+// Pooling: PostgreSQL connections are pooled (BlockingQueue, max worker count, created
 // lazily; one checkout per DB-backed HTTP request, returned in finally after
-// use, discarded on exception, blocking when exhausted). Redis reuses up to 16 idle connections.
+// use, discarded on exception, blocking when exhausted). Redis reuses up to the worker count.
 //
 // Env:
 //   PORT              default 8080
@@ -28,7 +28,7 @@
 // Deviation: No JDBC driver / build tool. Uses a static minimal PostgreSQL
 // wire-protocol client over java.net.Socket (trust / cleartext auth only,
 // simple query protocol only; no SASL/MD5, no prepared statements).
-// PG connections are pooled (max 16, see PG_IDLE/PG_SLOTS below); Redis is
+// PG connections are pooled (max worker count, see PG_IDLE/PG_SLOTS below); Redis is
 // reached with a minimal inline-command RESP client (GET/SET only).
 // SQL is static except for internally generated random integers.
 
@@ -68,8 +68,8 @@ public final class Main {
     private static final int REDIS_PORT = envIntOrDefault("CP3_REDIS_PORT", 6379);
 
     // PostgreSQL connection pool: PG_SLOTS bounds how many connections exist
-    // (checkout blocks when all 16 are in use); PG_IDLE holds returned ones.
-    private static final int PG_POOL_MAX = 16;
+    // (checkout blocks when all slots are in use); PG_IDLE holds returned ones.
+    private static final int PG_POOL_MAX = Math.max(1, envIntOrDefault("CP3_WORKERS", Runtime.getRuntime().availableProcessors()));
     private static final Semaphore PG_SLOTS = new Semaphore(PG_POOL_MAX, true);
     private static final BlockingQueue<PgClient> PG_IDLE = new LinkedBlockingQueue<>(PG_POOL_MAX);
 
@@ -182,7 +182,7 @@ public final class Main {
     }
 
     private static final java.util.concurrent.ArrayBlockingQueue<RedisClient> idleRedis =
-            new java.util.concurrent.ArrayBlockingQueue<>(16);
+            new java.util.concurrent.ArrayBlockingQueue<>(PG_POOL_MAX);
 
     private static Response cachedQueries(int n) throws IOException {
         StringBuilder sb = new StringBuilder();

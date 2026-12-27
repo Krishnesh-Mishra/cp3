@@ -8,10 +8,10 @@
 //	                           Redis errors are treated as misses (N clamped 1..500).
 //	Anything else            -> 404.
 //
-// Pooling: PostgreSQL connections are pooled (buffered channel of up to 16,
+// Pooling: PostgreSQL connections are pooled (buffered channel of up to the worker count,
 // created lazily; one checkout per DB-backed HTTP request held across that
 // request's sequential queries, returned after use, discarded on error,
-// blocking when exhausted). Redis reuses up to 16 idle connections.
+// blocking when exhausted). Redis reuses up to the worker count.
 //
 // Env:
 //
@@ -31,7 +31,7 @@
 // only). Instead this file implements a minimal PostgreSQL wire-protocol
 // client over net.Conn supporting trust (AuthenticationOk) and cleartext
 // password authentication only — no MD5, SCRAM, or TLS. Connections are
-// pooled (max 16, see pgPool below) and the queries for one HTTP request
+// pooled (max worker count, see pgPool below) and the queries for one HTTP request
 // run sequentially on its single checkout. Redis is reached with a minimal
 // inline-command RESP client (GET/SET only).
 package main
@@ -47,6 +47,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,14 @@ type pgConfig struct {
 	db       string
 	user     string
 	password string
+}
+
+func connectionLimit() int {
+	n, err := strconv.Atoi(os.Getenv("CP3_WORKERS"))
+	if err != nil || n < 1 {
+		return runtime.NumCPU()
+	}
+	return n
 }
 
 func envOr(key, def string) string {
@@ -269,10 +278,10 @@ func (c *pgClient) close() {
 	c.conn.Close()
 }
 
-// ---- PostgreSQL connection pool (max 16, lazy, blocking) ------------------
+// ---- PostgreSQL connection pool (max worker count, lazy, blocking) ------------------
 //
-// A slot semaphore (capacity 16) bounds how many connections exist; the
-// idle channel holds returned connections. checkout blocks when all 16 are
+// A slot semaphore (capacity equal to the worker count) bounds how many connections exist; the
+// idle channel holds returned connections. checkout blocks when all slots are
 // in use. checkin hands a healthy connection back for reuse; discard closes
 // a failed one and frees its slot (the next checkout reconnects).
 
@@ -283,15 +292,15 @@ type pgPool struct {
 }
 
 func newPGPool(cfg pgConfig) *pgPool {
-	slots := make(chan struct{}, 16)
-	for i := 0; i < 16; i++ {
+	slots := make(chan struct{}, connectionLimit())
+	for i := 0; i < cap(slots); i++ {
 		slots <- struct{}{}
 	}
-	return &pgPool{cfg: cfg, slots: slots, idle: make(chan *pgClient, 16)}
+	return &pgPool{cfg: cfg, slots: slots, idle: make(chan *pgClient, connectionLimit())}
 }
 
 func (p *pgPool) checkout() (*pgClient, error) {
-	<-p.slots // block while all 16 connections are in use
+	<-p.slots // block while all connections are in use
 	select {
 	case c := <-p.idle:
 		return c, nil
@@ -331,7 +340,7 @@ type redisClient struct {
 }
 
 // Borrow exclusively. A slow request holds no pool lock.
-var idleRedis = make(chan *redisClient, 16)
+var idleRedis = make(chan *redisClient, connectionLimit())
 
 func takeRedis() *redisClient {
 	select {

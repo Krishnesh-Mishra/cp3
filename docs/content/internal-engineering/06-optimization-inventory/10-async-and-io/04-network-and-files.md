@@ -37,6 +37,16 @@ The HTTP server keeps one entry per tracked socket. Its count goes to zero when 
 
 Plain HTTP fetch pools idle connections by origin. Explicit connection-close requests and streaming uploads bypass the pool. A stale connection can be retried once for an idempotent request.
 
+## Local database client patches
+
+These changes live in local copies of the `postgres` 0.4.1 and `redis` 0.3.1 packages. They ship separately from the CP3 compiler.
+
+When the PostgreSQL pool is full, a release hands the connection directly to the oldest waiting caller. Only callers with a positive `connectionTimeoutMillis` arm a timer. Release and timeout both remove the claim before resolving it, so only one can settle the wait.
+
+On established PostgreSQL sockets, statement preparation and queries without a statement timeout use `io.pollUntilDone` to resume on socket readiness. Pending or refused connections retain timer polling because the reactor can miss those wakeups. Queries with a statement timeout retain the cancellation watchdog.
+
+The Redis client advances an offset through complete RESP frames in a receive buffer and slices off the consumed prefix once per batch. A partial frame stays buffered for the next read. A standalone RESP3 client can share its command socket with subscriptions when isolation is disabled. Pools, RESP2 clients and clients requesting isolation route subscriptions through a dedicated subscriber outside round-robin command dispatch.
+
 ## Read and write buffers
 
 Plain HTTP request heads and bodies can be submitted as a two-buffer write, avoiding a body copy. Seekable synchronous file reads fill the size-probed allocation directly. If more bytes are allowed, a one-byte EOF probe avoids a speculative 256 KiB scratch allocation. Growing files and virtual files reporting zero size still drain up to the requested limit, and read errors remain errors. Non-seekable inputs retain streaming reads. Synchronous writes consume caller views directly where supported.

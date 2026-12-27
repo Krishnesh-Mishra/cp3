@@ -10,8 +10,8 @@
  *                                (clamped 1..500, application/json)
  *   anything else            -> 404
  *
- * Pooling: PostgreSQL uses the industry `pg` package Pool (max 16
- * connections per worker process, created lazily by the pool), queried with
+ * Pooling: PostgreSQL uses the industry `pg` package Pool (one
+ * connection per worker process, created lazily by the pool), queried with
  * parameterized $1 statements. Redis uses the industry `redis`
  * (node-redis) package: one client per worker process, created at startup
  * from CP3_REDIS_HOST/PORT and shared by all handlers in that worker
@@ -52,9 +52,9 @@
  * Deviation:
  *   Express + cluster variant using the industry packages pg + redis;
  *   the stdlib entry remains ../main.mjs with its hand-rolled RESP client
- *   as the stdlib baseline. Cluster workers = cpu-1 processes
- *   (Math.max(1, os.cpus().length - 1), mirroring the cp3 entry's cpus-1
- *   convention), each with its own pg Pool (max 16) and one node-redis
+ *   as the stdlib baseline. Cluster workers = one process per CPU
+ *   (os.cpus().length, mirroring the cp3 entry's CPU count
+ *   convention), each with its own pg Pool (one connection) and one node-redis
  *   client. DB error -> 500 empty body; the worker keeps serving.
  */
 
@@ -120,12 +120,12 @@ function send500(res) {
 }
 
 if (cluster.isPrimary) {
-  const workerCount = Math.max(1, os.cpus().length - 1);
+  const workerCount = Number(process.env.CP3_WORKERS) || os.cpus().length;
   for (let i = 0; i < workerCount; i++) {
     cluster.fork({ ...process.env, PORT: String(PORT) });
   }
 } else {
-  // Industry `pg` connection pool: max 16 connections in this worker,
+  // Industry `pg` connection pool: one connection in this worker,
   // created lazily; checkout blocks (via the pool) when exhausted.
   const pool = new pg.Pool({
     host: PG_HOST,
@@ -133,7 +133,7 @@ if (cluster.isPrimary) {
     database: PG_DB,
     user: PG_USER,
     password: PG_PASSWORD,
-    max: 16,
+    max: 1,
   });
 
   // Industry `redis` (node-redis) client: one per worker, shared by all

@@ -263,26 +263,21 @@ its single `RESULT` line instead of crashing without one.
 
 ## Deviations / known blockers
 
-- **CP3 0.4.1** runs one HTTP loop per Worker. Each Worker owns a Redis
-  0.3.0 client with one connection and a PostgreSQL 0.4.0 pool with one
-  connection. On a Redis error the route queries PostgreSQL, and the
-  next cache operation can reconnect. Set `CP3_WORKERS` to control the
-  Worker count. The runner installs the pinned release packages when
-  needed. PostgreSQL's published native binding targets Windows x64.
+- **CP3** uses worker-local facades over one shared PostgreSQL pool and one shared Redis pool. The supervisor resolves the worker count before starting workers. Each pool has that many slots in total. Set `CP3_WORKERS` to override the logical CPU count for all entries. Set `CP3_BENCH_PACKAGE_DIR` to a directory containing the local `postgres.cp3pak` and `redis.cp3pak` to test unpublished builds. Otherwise the runner uses the pinned published versions.
 - **cpp, rust, go, js, java** (stdlib entries) are
   standard-library-only: no PostgreSQL or Redis driver is used. Each
   implements a minimal hand-written PostgreSQL wire-protocol client
   supporting **trust (AuthenticationOk) and cleartext-password
   authentication only** (no MD5, SCRAM, or TLS), with a bounded
-  connection pool (max 16, one checkout per request), and a minimal
-  inline-command RESP client for Redis (`GET`/`SET` only, with up to 16 idle connections).
+  connection pool (max worker count, one checkout per request), and a minimal
+  inline-command RESP client for Redis (`GET`/`SET` only, with up to the worker count).
 - **cpp-drogon**: PostgreSQL comes from Drogon's ORM `DbClient` pool
   (libpq). This Drogon install was built without hiredis, so Redis
-  uses a minimal blocking RESP client (up to 16 idle connections);
+  uses a minimal blocking RESP client (up to the worker count);
   see the comment in `cpp/drogon/main.cpp`. Redis errors are misses.
-- **rust-axum**: PostgreSQL via sqlx (lazy pool, max 16); Redis via a
-  minimal inline-command RESP client over a tokio `TcpStream`, up to 16 idle connections.
-- **go-gin**: PostgreSQL via pgxpool (max 16); Redis via a minimal
-  inline-command RESP client over `net.Conn`, up to 16 idle connections.
+- **rust-axum**: PostgreSQL via sqlx (lazy pool, max worker count); Redis via a
+  minimal inline-command RESP client over a tokio `TcpStream`, up to the worker count.
+- **go-gin**: PostgreSQL via pgxpool (max worker count); Redis via a minimal
+  inline-command RESP client over `net.Conn`, up to the worker count.
 - **js-express**: PostgreSQL via the industry `pg` package `Pool`
-  (max 16 per cluster worker); Redis via `node-redis` with one client per worker.
+  (one connection per cluster worker); Redis via `node-redis` with one client per worker.

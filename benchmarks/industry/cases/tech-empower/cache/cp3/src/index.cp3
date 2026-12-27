@@ -98,6 +98,7 @@ if (process.argv.length > 2) {
 // header). Workers are threads in this process, so they share this
 // env map; the write lands before any worker is spawned.
 process.env.set("PORT", `${port}`);
+process.env.set("CP3_WORKERS", `${threads}`);
 
 console.log(`supervisor: starting ${threads} worker(s) on port ${port}`);
 
