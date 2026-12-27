@@ -1,6 +1,5 @@
 // controllers/fortuneController -- logic for GET /fortunes: renders
-// the fortunes table (rows arrive pre-sorted by the db layer's
-// COLLATE "C" query, messages HTML-escaped) as an HttpResult with
+// the application-sorted fortunes with HTML-escaped messages as an HttpResult with
 // content type text/html; charset=utf-8. An empty result is the db
 // layer's failure sentinel and yields the same 500 JSON result as the
 // original entry. The entry's adapter writes the result out.

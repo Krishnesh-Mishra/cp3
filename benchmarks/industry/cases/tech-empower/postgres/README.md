@@ -236,8 +236,7 @@ for validation gates and interpretation.
   (AuthenticationOk) and cleartext-password authentication only**
   (no MD5, SCRAM, or TLS). Connections come from a bounded pool
   (max worker count) added for this case; one checkout serves a request's
-  sequential queries. They sort fortunes in application code
-  (bytewise string compare), which produces the same order as the
-  cp3 entry's `COLLATE "C"`.
+  sequential queries. Like CP3, they add the request-time fortune and
+  sort the full list in application code.
 - The runner uses **postgres-cp3 v0.4.0** and installs that release when
   needed. Its published native binding targets Windows x64.
