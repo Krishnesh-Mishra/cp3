@@ -212,13 +212,10 @@ public final class Main {
         PgClient pg = checkout();
         boolean ok = false;
         try {
+            pg.sendWorlds(n);
             for (int i = 0; i < n; i++) {
-                int id = ThreadLocalRandom.current().nextInt(1, 10001);
-                List<List<String>> rows = pg.query(
-                        "SELECT id, randomnumber FROM world WHERE id=" + id);
-                if (rows.isEmpty()) {
-                    throw new IOException("World not found: " + id);
-                }
+                List<List<String>> rows = pg.readResult();
+                if (rows.isEmpty()) throw new IOException("World not found");
                 List<String> row = rows.get(0);
                 int rowId = Integer.parseInt(row.get(0));
                 int randomNumber = Integer.parseInt(row.get(1));
@@ -280,17 +277,20 @@ public final class Main {
         PgClient pg = checkout();
         boolean ok = false;
         try {
+            pg.sendWorlds(n);
+            List<String> writes = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
-                int id = ThreadLocalRandom.current().nextInt(1, 10001);
-                pg.query("SELECT id, randomnumber FROM world WHERE id=" + id);
+                List<List<String>> rows = pg.readResult();
+                if (rows.isEmpty()) throw new IOException("World not found");
+                int id = Integer.parseInt(rows.get(0).get(0));
                 int newRandomNumber = ThreadLocalRandom.current().nextInt(1, 10001);
-                pg.query("UPDATE world SET randomnumber=" + newRandomNumber + " WHERE id=" + id);
-                if (i > 0) {
-                    sb.append(',');
-                }
+                writes.add("UPDATE world SET randomnumber=" + newRandomNumber + " WHERE id=" + id);
+                if (i > 0) sb.append(',');
                 sb.append("{\"id\":").append(id)
                         .append(",\"randomNumber\":").append(newRandomNumber).append('}');
             }
+            pg.sendQueries(writes);
+            for (int i = 0; i < n; i++) pg.readResult();
             ok = true;
         } finally {
             if (ok) {
@@ -460,14 +460,33 @@ public final class Main {
             out.flush();
         }
 
-        List<List<String>> query(String sql) throws IOException {
-            byte[] sqlBytes = sql.getBytes(StandardCharsets.UTF_8);
-            out.writeByte('Q');
-            out.writeInt(4 + sqlBytes.length + 1);
-            out.write(sqlBytes);
-            out.writeByte(0);
-            out.flush();
+        void sendWorlds(int count) throws IOException {
+            List<String> statements = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                int id = ThreadLocalRandom.current().nextInt(1, 10001);
+                statements.add("SELECT id, randomnumber FROM world WHERE id=" + id);
+            }
+            sendQueries(statements);
+        }
 
+        List<List<String>> query(String sql) throws IOException {
+            sendQueries(List.of(sql));
+            return readResult();
+        }
+
+        void sendQueries(List<String> statements) throws IOException {
+            // Each Q produces its own ReadyForQuery. Flush once per group.
+            for (String sql : statements) {
+                byte[] sqlBytes = sql.getBytes(StandardCharsets.UTF_8);
+                out.writeByte('Q');
+                out.writeInt(4 + sqlBytes.length + 1);
+                out.write(sqlBytes);
+                out.writeByte(0);
+            }
+            out.flush();
+        }
+
+        List<List<String>> readResult() throws IOException {
             List<List<String>> rows = new ArrayList<>();
             String error = null;
             while (true) {

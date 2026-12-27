@@ -1,4 +1,4 @@
-// TechEmpower FrameworkBenchmarks — Postgres — Rust (Axum + Tokio + sqlx variant)
+// TechEmpower FrameworkBenchmarks â€” Postgres â€” Rust (Axum + Tokio + sqlx variant)
 //
 // Routes (all GET, bind 127.0.0.1):
 //   GET /db                   -> 200 application/json {"id":<id>,"randomNumber":<n>}
@@ -182,21 +182,55 @@ async fn db(State(pool): State<PgPool>) -> Response {
     }
 }
 
+// SQLx serializes operations on one connection. Use bounded independent
+// futures on the existing shared pool and collect the completed rows.
+async fn worlds_for_request(pool: &PgPool, rng: &mut Rng, n: usize, update: bool) -> Result<Vec<World>, sqlx::Error> {
+    let mut worlds = Vec::with_capacity(n);
+    let mut reads = tokio::task::JoinSet::new();
+    while worlds.len() < n {
+        for _ in 0..(n - worlds.len()).min(8) {
+            let id = rng.range_1_10000();
+            let pool = pool.clone();
+            reads.spawn(async move { select_world(&pool, id).await });
+        }
+        while let Some(row) = reads.join_next().await {
+            worlds.push(row.map_err(|e| sqlx::Error::Protocol(e.to_string()))??);
+        }
+    }
+    if update {
+        for group in worlds.chunks_mut(8) {
+            let mut writes = tokio::task::JoinSet::new();
+            for world in group {
+                let id = world.id;
+                world.random_number = rng.range_1_10000();
+                let number = world.random_number;
+                let pool = pool.clone();
+                writes.spawn(async move {
+                    sqlx::query("UPDATE world SET randomnumber = $1 WHERE id = $2")
+                        .bind(number)
+                        .bind(id)
+                        .execute(&pool)
+                        .await
+                });
+            }
+            while let Some(result) = writes.join_next().await {
+                result.map_err(|e| sqlx::Error::Protocol(e.to_string()))??;
+            }
+        }
+    }
+    Ok(worlds)
+}
+
 async fn queries(
     State(pool): State<PgPool>,
     Query(params): Query<QueriesParams>,
 ) -> Response {
     let n = parse_queries(params.queries.as_ref());
     let mut rng = Rng::new();
-    let mut worlds: Vec<World> = Vec::with_capacity(n);
-    for _ in 0..n {
-        let id = rng.range_1_10000();
-        match select_world(&pool, id).await {
-            Ok(world) => worlds.push(world),
-            Err(e) => return db_error("/queries", e),
-        }
+    match worlds_for_request(&pool, &mut rng, n, false).await {
+        Ok(worlds) => Json(worlds).into_response(),
+        Err(e) => db_error("/queries", e),
     }
-    Json(worlds).into_response()
 }
 
 async fn fortunes(State(pool): State<PgPool>) -> Response {
@@ -247,28 +281,10 @@ async fn updates(
 ) -> Response {
     let n = parse_queries(params.queries.as_ref());
     let mut rng = Rng::new();
-    let mut worlds: Vec<World> = Vec::with_capacity(n);
-    for _ in 0..n {
-        let id = rng.range_1_10000();
-        let world = match select_world(&pool, id).await {
-            Ok(w) => w,
-            Err(e) => return db_error("/updates", e),
-        };
-        let new_number = rng.range_1_10000();
-        if let Err(e) = sqlx::query("UPDATE world SET randomnumber = $1 WHERE id = $2")
-            .bind(new_number)
-            .bind(world.id)
-            .execute(&pool)
-            .await
-        {
-            return db_error("/updates", e);
-        }
-        worlds.push(World {
-            id: world.id,
-            random_number: new_number,
-        });
+    match worlds_for_request(&pool, &mut rng, n, true).await {
+        Ok(worlds) => Json(worlds).into_response(),
+        Err(e) => db_error("/updates", e),
     }
-    Json(worlds).into_response()
 }
 
 // ---------- Main ----------

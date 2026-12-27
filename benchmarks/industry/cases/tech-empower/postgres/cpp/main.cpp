@@ -1,4 +1,4 @@
-// cp3 — TechEmpower FrameworkBenchmarks (postgres) — C++ entry
+// cp3 â€” TechEmpower FrameworkBenchmarks (postgres) â€” C++ entry
 //
 // Routes (all GET, bind 127.0.0.1):
 //   /db                      -> 200 application/json {"id":<id>,"randomNumber":<n>}
@@ -41,7 +41,7 @@
 // for trust or cleartext password auth. PostgreSQL connections come from a
 // bounded pool (max worker count, blocking when exhausted - see PgPool below).
 // All SQL is static except internally generated
-// integers (random ids/values, clamped counts) — never user strings.
+// integers (random ids/values, clamped counts) â€” never user strings.
 
 #include <algorithm>
 #include <cerrno>
@@ -232,13 +232,23 @@ class PgConnection {
     // Simple Query: returns DataRows (each a list of column strings,
     // empty string for NULL). Throws with the server 'M' message on error.
     std::vector<std::vector<std::string>> query(const std::string& sql) {
-        std::string msg;
-        msg.push_back('Q');
-        put_be32(msg, static_cast<std::int32_t>(4 + sql.size() + 1));
-        msg += sql;
-        msg.push_back('\0');
-        send_all_sock(sock_, msg);
+        send_queries({sql});
+        return read_result();
+    }
 
+    // Every Q has its own ReadyForQuery. A failed checkout is discarded.
+    void send_queries(const std::vector<std::string>& statements) {
+        std::string msg;
+        for (const auto& sql : statements) {
+            msg.push_back('Q');
+            put_be32(msg, static_cast<std::int32_t>(4 + sql.size() + 1));
+            msg += sql;
+            msg.push_back('\0');
+        }
+        send_all_sock(sock_, msg);
+    }
+
+    std::vector<std::vector<std::string>> read_result() {
         std::vector<std::vector<std::string>> rows;
         for (;;) {
             PgMessage m = read_message();
@@ -344,7 +354,7 @@ class PgConnection {
                 case 'R': {
                     std::int32_t code = get_be32(m.payload, 0);
                     if (code == 0) {
-                        // AuthenticationOk — keep reading until 'Z'.
+                        // AuthenticationOk â€” keep reading until 'Z'.
                     } else if (code == 3) {
                         send_password_message();
                     } else {
@@ -586,13 +596,29 @@ std::string world_json(int id, int random_number) {
            ",\"randomNumber\":" + std::to_string(random_number) + "}";
 }
 
-std::pair<int, int> fetch_world(PgConnection& pg, int id) {
-    std::string sql = "SELECT id, randomnumber FROM world WHERE id = " + std::to_string(id) + ";";
-    auto rows = pg.query(sql);
+std::string world_select(int id) {
+    return "SELECT id, randomnumber FROM world WHERE id = " + std::to_string(id) + ";";
+}
+
+std::pair<int, int> read_world(PgConnection& pg, int id) {
+    auto rows = pg.read_result();
     if (rows.empty() || rows[0].size() < 2) {
         throw std::runtime_error("world row not found for id=" + std::to_string(id));
     }
     return {parse_db_int(rows[0][0]), parse_db_int(rows[0][1])};
+}
+
+std::vector<std::pair<int, int>> fetch_worlds(PgConnection& pg, int n) {
+    std::vector<int> ids;
+    std::vector<std::string> statements;
+    std::vector<std::pair<int, int>> worlds;
+    for (int i = 0; i < n; ++i) {
+        ids.push_back(random_int(1, 10000));
+        statements.push_back(world_select(ids.back()));
+    }
+    pg.send_queries(statements);
+    for (int id : ids) worlds.push_back(read_world(pg, id));
+    return worlds;
 }
 
 std::string html_escape(const std::string& s) {
@@ -628,7 +654,8 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
         auto pg = pool.checkout();
         try {
             int id = random_int(1, 10000);
-            auto row = fetch_world(*pg, id);
+            pg->send_queries({world_select(id)});
+            auto row = read_world(*pg, id);
             pool.checkin(std::move(pg));
             return Response{200, "application/json", world_json(row.first, row.second)};
         } catch (...) {
@@ -641,10 +668,9 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
         auto pg = pool.checkout();
         try {
             std::string body = "[";
-            for (int i = 0; i < n; ++i) {
-                int id = random_int(1, 10000);
-                auto row = fetch_world(*pg, id);
-                if (i > 0) body += ",";
+            auto worlds = fetch_worlds(*pg, n);
+            for (const auto& row : worlds) {
+                if (body.size() > 1) body += ",";
                 body += world_json(row.first, row.second);
             }
             body += "]";
@@ -690,15 +716,18 @@ Response dispatch(const std::string& method, const std::string& target, PgPool& 
         auto pg = pool.checkout();
         try {
             std::string body = "[";
-            for (int i = 0; i < n; ++i) {
-                int id = random_int(1, 10000);
-                auto row = fetch_world(*pg, id);
-                int new_number = random_int(1, 10000);
-                std::string sql = "UPDATE world SET randomnumber = " + std::to_string(new_number) +
-                                  " WHERE id = " + std::to_string(row.first) + ";";
-                pg->query(sql);
-                if (i > 0) body += ",";
-                body += world_json(row.first, new_number);
+            auto worlds = fetch_worlds(*pg, n);
+            std::vector<std::string> writes;
+            for (auto& row : worlds) {
+                row.second = random_int(1, 10000);
+                writes.push_back("UPDATE world SET randomnumber = " + std::to_string(row.second) +
+                                 " WHERE id = " + std::to_string(row.first) + ";");
+            }
+            pg->send_queries(writes);
+            for (int i = 0; i < n; ++i) pg->read_result();
+            for (const auto& row : worlds) {
+                if (body.size() > 1) body += ",";
+                body += world_json(row.first, row.second);
             }
             body += "]";
             pool.checkin(std::move(pg));

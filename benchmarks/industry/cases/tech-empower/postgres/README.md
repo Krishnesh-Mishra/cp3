@@ -236,7 +236,13 @@ for validation gates and interpretation.
   (AuthenticationOk) and cleartext-password authentication only**
   (no MD5, SCRAM, or TLS). Connections come from a bounded pool
   (max worker count) added for this case; one checkout serves a request's
-  sequential queries. Like CP3, they add the request-time fortune and
+  pipelined statements. Each statement has a separate simple-query frame
+  and ReadyForQuery response. Like CP3, they add the request-time fortune and
   sort the full list in application code.
+- **Go Gin** pipelines parameterized statements with a separate Sync per
+  execution. **CP3** uses the same protocol boundaries when the local
+  PostgreSQL driver provides `queryMany`. The pinned driver sends queries
+  serially. **Rust Axum** runs up to eight SQLx operations concurrently per
+  request against its shared pool. This can use multiple connections.
 - The runner uses **postgres-cp3 v0.4.0** and installs that release when
   needed. Its published native binding targets Windows x64.

@@ -9,7 +9,7 @@
 //
 // Pooling: PostgreSQL connections are pooled (buffered channel of up to the worker count,
 // created lazily; one checkout per DB-backed HTTP request held across that
-// request's sequential queries, returned after use, discarded on error,
+// request's pipelined queries, returned after use, discarded on error,
 // blocking when exhausted).
 //
 // Env:
@@ -27,9 +27,9 @@
 // Deviation: no external PostgreSQL driver is used (spec/constraint: stdlib
 // only). Instead this file implements a minimal PostgreSQL wire-protocol
 // client over net.Conn supporting trust (AuthenticationOk) and cleartext
-// password authentication only — no MD5, SCRAM, or TLS. Connections are
+// password authentication only â€” no MD5, SCRAM, or TLS. Connections are
 // pooled (max worker count, see pgPool below) and the queries for one HTTP request
-// run sequentially on its single checkout.
+// are pipelined on its single checkout.
 package main
 
 import (
@@ -211,9 +211,27 @@ func (c *pgClient) startup() error {
 // query runs one Simple Query and returns the DataRow values
 // (nil columns are reported as "").
 func (c *pgClient) query(sql string) ([][]string, error) {
-	if err := writeMessage(c.conn, 'Q', append([]byte(sql), 0)); err != nil {
+	if err := c.sendQueries([]string{sql}); err != nil {
 		return nil, err
 	}
+	return c.readResult()
+}
+
+// Frame each statement separately. The caller drains one ReadyForQuery
+// per statement or discards the connection on failure.
+func (c *pgClient) sendQueries(statements []string) error {
+	var buf []byte
+	for _, sql := range statements {
+		buf = append(buf, 'Q')
+		buf = binary.BigEndian.AppendUint32(buf, uint32(len(sql)+5))
+		buf = append(buf, sql...)
+		buf = append(buf, 0)
+	}
+	_, err := c.conn.Write(buf)
+	return err
+}
+
+func (c *pgClient) readResult() ([][]string, error) {
 	var rows [][]string
 	var queryErr error
 	for {
@@ -346,10 +364,35 @@ func randomID() int {
 	return rand.IntN(10000) + 1
 }
 
-// fetchWorld runs the SELECT for one id on c and returns its values.
 func fetchWorld(c *pgClient, id int) (int, int, error) {
-	rows, err := c.query(fmt.Sprintf(
-		"SELECT id, randomnumber FROM world WHERE id=%d", id))
+	worlds, err := fetchWorlds(c, []int{id})
+	if err != nil {
+		return 0, 0, err
+	}
+	return worlds[0][0], worlds[0][1], nil
+}
+
+func fetchWorlds(c *pgClient, ids []int) ([][2]int, error) {
+	statements := make([]string, len(ids))
+	for i, id := range ids {
+		statements[i] = fmt.Sprintf("SELECT id, randomnumber FROM world WHERE id=%d", id)
+	}
+	if err := c.sendQueries(statements); err != nil {
+		return nil, err
+	}
+	worlds := make([][2]int, len(ids))
+	for i, id := range ids {
+		rid, rn, err := readWorld(c, id)
+		if err != nil {
+			return nil, err
+		}
+		worlds[i] = [2]int{rid, rn}
+	}
+	return worlds, nil
+}
+
+func readWorld(c *pgClient, id int) (int, int, error) {
+	rows, err := c.readResult()
 	if err != nil {
 		return 0, 0, err
 	}
@@ -445,16 +488,20 @@ func (s *server) queries(w http.ResponseWriter, r *http.Request) {
 
 	var b strings.Builder
 	b.WriteByte('[')
-	for i := 0; i < n; i++ {
-		id, randomNumber, err := fetchWorld(client, randomID())
-		if err != nil {
-			internalError(w, err)
-			return
-		}
+	ids := make([]int, n)
+	for i := range ids {
+		ids[i] = randomID()
+	}
+	worlds, err := fetchWorlds(client, ids)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	for i, row := range worlds {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString(worldJSON(id, randomNumber))
+		b.WriteString(worldJSON(row[0], row[1]))
 	}
 	b.WriteByte(']')
 	ok = true
@@ -541,22 +588,35 @@ func (s *server) updates(w http.ResponseWriter, r *http.Request) {
 
 	var b strings.Builder
 	b.WriteByte('[')
-	for i := 0; i < n; i++ {
-		id := randomID()
-		if _, _, err := fetchWorld(client, id); err != nil {
+	ids := make([]int, n)
+	for i := range ids {
+		ids[i] = randomID()
+	}
+	worlds, err := fetchWorlds(client, ids)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writes := make([]string, n)
+	for i := range worlds {
+		worlds[i][1] = rand.IntN(10000) + 1
+		writes[i] = fmt.Sprintf("UPDATE world SET randomnumber=%d WHERE id=%d", worlds[i][1], worlds[i][0])
+	}
+	if err := client.sendQueries(writes); err != nil {
+		internalError(w, err)
+		return
+	}
+	for range writes {
+		if _, err := client.readResult(); err != nil {
 			internalError(w, err)
 			return
 		}
-		newNumber := rand.IntN(10000) + 1
-		if _, err := client.query(fmt.Sprintf(
-			"UPDATE world SET randomnumber=%d WHERE id=%d", newNumber, id)); err != nil {
-			internalError(w, err)
-			return
-		}
+	}
+	for i, row := range worlds {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString(worldJSON(id, newNumber))
+		b.WriteString(worldJSON(row[0], row[1]))
 	}
 	b.WriteByte(']')
 	ok = true

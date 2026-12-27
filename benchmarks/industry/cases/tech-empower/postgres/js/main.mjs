@@ -9,7 +9,7 @@
  *
  * Pooling: PostgreSQL connections are pooled (promise-based pool, max worker count,
  * created lazily; one checkout per DB-backed HTTP request held across that
- * request's sequential queries, returned after use, discarded on error,
+ * request's pipelined queries, returned after use, discarded on error,
  * blocking when exhausted).
  *
  * Env (defaults):
@@ -28,7 +28,7 @@
  *   minimal wire-protocol client implemented directly on node:net. Only
  *   trust (AuthenticationOk) and cleartext-password authentication are
  *   supported - no TLS, MD5, or SCRAM. Connections are pooled (max worker count, see
- *   PgPool below) and queries on a checked-out connection are sequential.
+ *   PgPool below) and independent statements can share one socket write.
  *   SQL strings are static except for internally generated random integers.
  */
 
@@ -184,11 +184,14 @@ class PgClient {
           resolve();
         } else if (this.queryResolve) {
           const resolve = this.queryResolve;
-          const rows = this.rows;
+          this.results.push(this.rows);
+          this.rows = [];
+          if (--this.pending > 0) break;
+          const results = this.results;
+          this.results = [];
           this.queryResolve = null;
           this.queryReject = null;
-          this.rows = [];
-          resolve(rows);
+          resolve(results);
         }
         break;
       case 'S':
@@ -204,7 +207,13 @@ class PgClient {
     }
   }
 
-  query(sql) {
+  async query(sql) {
+    const [rows] = await this.queryMany([sql]);
+    return rows;
+  }
+
+  queryMany(statements) {
+    if (!statements.length) return Promise.resolve([]);
     return new Promise((resolve, reject) => {
       if (!this.socket || this.socket.destroyed) {
         reject(new Error('PostgreSQL connection is not open'));
@@ -213,9 +222,15 @@ class PgClient {
       this.rows = [];
       this.queryResolve = resolve;
       this.queryReject = reject;
-      const sqlBuffer = Buffer.from(`${sql}\0`, 'utf8');
-      const message = Buffer.concat([Buffer.from('Q'), int32BE(sqlBuffer.length + 4), sqlBuffer]);
-      this.socket.write(message);
+      this.results = [];
+      this.pending = statements.length;
+      // Separate simple-query frames preserve each ReadyForQuery boundary.
+      const frames = [];
+      for (const sql of statements) {
+        const payload = Buffer.from(sql + '\0', 'utf8');
+        frames.push(Buffer.from('Q'), int32BE(payload.length + 4), payload);
+      }
+      this.socket.write(Buffer.concat(frames));
     });
   }
 
@@ -393,12 +408,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/queries') {
       const n = clampQueries(url);
       const worlds = await withPg(async (client) => {
-        const out = [];
-        for (let i = 0; i < n; i++) {
-          const id = random1To10000();
-          const rows = await client.query(`SELECT id, randomnumber FROM world WHERE id=${id}`);
-          out.push(worldFromRow(rows[0]));
-        }
+        const statements = Array.from({ length: n }, () =>
+          `SELECT id, randomnumber FROM world WHERE id=${random1To10000()}`);
+        const results = await client.queryMany(statements);
+        const out = results.map(rows => worldFromRow(rows[0]));
         return out;
       });
       send(res, 200, 'application/json', JSON.stringify(worlds));
@@ -427,15 +440,15 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/updates') {
       const n = clampQueries(url);
       const worlds = await withPg(async (client) => {
-        const out = [];
-        for (let i = 0; i < n; i++) {
-          const id = random1To10000();
-          const rows = await client.query(`SELECT id, randomnumber FROM world WHERE id=${id}`);
-          worldFromRow(rows[0]);
-          const newRandomNumber = random1To10000();
-          await client.query(`UPDATE world SET randomnumber=${newRandomNumber} WHERE id=${id}`);
-          out.push({ id, randomNumber: newRandomNumber });
-        }
+        const statements = Array.from({ length: n }, () =>
+          `SELECT id, randomnumber FROM world WHERE id=${random1To10000()}`);
+        const results = await client.queryMany(statements);
+        const out = results.map(rows => worldFromRow(rows[0]));
+        const writes = out.map(world => {
+          world.randomNumber = random1To10000();
+          return `UPDATE world SET randomnumber=${world.randomNumber} WHERE id=${world.id}`;
+        });
+        await client.queryMany(writes);
         return out;
       });
       send(res, 200, 'application/json', JSON.stringify(worlds));

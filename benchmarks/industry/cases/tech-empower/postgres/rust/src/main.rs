@@ -1,4 +1,4 @@
-// TechEmpower FrameworkBenchmarks — Postgres — Rust (std only, zero external crates)
+// TechEmpower FrameworkBenchmarks â€” Postgres â€” Rust (std only, zero external crates)
 //
 // Routes (all GET, bind 127.0.0.1):
 //   GET /db                   -> 200 application/json {"id":<id>,"randomNumber":<n>}
@@ -239,10 +239,24 @@ impl PgClient {
     }
 
     fn query(&mut self, sql: &str) -> Result<Vec<Vec<Option<String>>>> {
-        let mut body = sql.as_bytes().to_vec();
-        body.push(0);
-        send_message(&mut self.stream, b'Q', &body)?;
+        self.send_queries(&[sql])?;
+        self.read_result()
+    }
 
+    // Preserve a distinct simple-query message and response boundary per SQL.
+    fn send_queries(&mut self, statements: &[&str]) -> Result<()> {
+        let mut buf = Vec::new();
+        for sql in statements {
+            buf.push(b'Q');
+            buf.extend_from_slice(&((sql.len() + 5) as u32).to_be_bytes());
+            buf.extend_from_slice(sql.as_bytes());
+            buf.push(0);
+        }
+        self.stream.write_all(&buf)?;
+        Ok(())
+    }
+
+    fn read_result(&mut self) -> Result<Vec<Vec<Option<String>>>> {
         let mut rows: Vec<Vec<Option<String>>> = Vec::new();
         let mut pending_error: Option<String> = None;
 
@@ -449,13 +463,23 @@ fn world_json(id: i64, random_number: i64) -> String {
 
 fn select_world(client: &mut PgClient, id: i64) -> Result<(i64, i64)> {
     let sql = format!("SELECT id, randomnumber FROM world WHERE id={}", id);
-    let rows = client.query(&sql)?;
+    client.send_queries(&[&sql])?;
+    read_world(client)
+}
+
+fn read_world(client: &mut PgClient) -> Result<(i64, i64)> {
+    let rows = client.read_result()?;
     let row = rows
         .first()
         .ok_or("postgres: world row not found")?;
     let rid = parse_row_i64(row, 0)?;
     let rn = parse_row_i64(row, 1)?;
     Ok((rid, rn))
+}
+
+fn send_worlds(client: &mut PgClient, ids: impl Iterator<Item = i64>) -> Result<()> {
+    let queries: Vec<_> = ids.map(|id| format!("SELECT id, randomnumber FROM world WHERE id={}", id)).collect();
+    client.send_queries(&queries.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 fn html_escape(input: &str) -> String {
@@ -493,8 +517,9 @@ fn route(
             }
             let parts = with_pg(pool, |client| {
                 let mut parts: Vec<String> = Vec::with_capacity(ids.len());
-                for &id in &ids {
-                    let (rid, rn) = select_world(client, id)?;
+                send_worlds(client, ids.iter().copied())?;
+                for _ in &ids {
+                    let (rid, rn) = read_world(client)?;
                     parts.push(world_json(rid, rn));
                 }
                 Ok(parts)
@@ -545,15 +570,19 @@ fn route(
             }
             let parts = with_pg(pool, |client| {
                 let mut parts: Vec<String> = Vec::with_capacity(jobs.len());
-                for &(id, new_number) in &jobs {
-                    let (rid, _old) = select_world(client, id)?;
+                send_worlds(client, jobs.iter().map(|job| job.0))?;
+                let mut writes = Vec::with_capacity(jobs.len());
+                for &(_, new_number) in &jobs {
+                    let (rid, _old) = read_world(client)?;
                     let sql = format!(
                         "UPDATE world SET randomnumber={} WHERE id={}",
                         new_number, rid
                     );
-                    client.query(&sql)?;
+                    writes.push(sql);
                     parts.push(world_json(rid, new_number));
                 }
+                client.send_queries(&writes.iter().map(String::as_str).collect::<Vec<_>>())?;
+                for _ in writes { client.read_result()?; }
                 Ok(parts)
             })?;
             let body = format!("[{}]", parts.join(","));

@@ -40,6 +40,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -170,17 +171,82 @@ func (s *server) db(c *gin.Context) {
 	c.JSON(200, w)
 }
 
+// One Sync per execution preserves autocommit and error boundaries.
+func pipelineWorlds(ctx context.Context, pool *pgxpool.Pool, worlds []world, update bool) (err error) {
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	pipe := conn.Conn().PgConn().StartPipeline(ctx)
+	defer func() {
+		if closeErr := pipe.Close(); err == nil {
+			err = closeErr
+		}
+	}()
+	for _, w := range worlds {
+		id := []byte(strconv.Itoa(w.ID))
+		if update {
+			pipe.SendQueryParams("UPDATE world SET randomnumber=$1 WHERE id=$2",
+				[][]byte{[]byte(strconv.Itoa(w.RandomNumber)), id}, nil, nil, nil)
+		} else {
+			pipe.SendQueryParams("SELECT id, randomnumber FROM world WHERE id=$1", [][]byte{id}, nil, nil, nil)
+		}
+		pipe.SendPipelineSync()
+	}
+	if err := pipe.Flush(); err != nil {
+		return err
+	}
+	for i := range worlds {
+		res, err := pipe.GetResults()
+		if err != nil {
+			return err
+		}
+		reader, ok := res.(*pgconn.ResultReader)
+		if !ok {
+			return fmt.Errorf("expected PostgreSQL result")
+		}
+		if !update {
+			if !reader.NextRow() {
+				return fmt.Errorf("missing World row")
+			}
+			fields := reader.Values()
+			if len(fields) != 2 {
+				return fmt.Errorf("invalid World row")
+			}
+			worlds[i].ID, err = strconv.Atoi(string(fields[0]))
+			if err != nil {
+				return err
+			}
+			worlds[i].RandomNumber, err = strconv.Atoi(string(fields[1]))
+			if err != nil {
+				return err
+			}
+		}
+		if _, err := reader.Close(); err != nil {
+			return err
+		}
+		sync, err := pipe.GetResults()
+		if err != nil {
+			return err
+		}
+		if _, ok := sync.(*pgconn.PipelineSync); !ok {
+			return fmt.Errorf("missing PostgreSQL Sync")
+		}
+	}
+	return nil
+}
+
 func (s *server) queries(c *gin.Context) {
 	n := clampQueries(c)
 
-	worlds := make([]world, 0, n)
-	for i := 0; i < n; i++ {
-		w, err := fetchWorld(c.Request.Context(), s.pool, randomID())
-		if err != nil {
-			internalError(c, err)
-			return
-		}
-		worlds = append(worlds, w)
+	worlds := make([]world, n)
+	for i := range worlds {
+		worlds[i].ID = randomID()
+	}
+	if err := pipelineWorlds(c.Request.Context(), s.pool, worlds, false); err != nil {
+		internalError(c, err)
+		return
 	}
 
 	c.Header("Content-Type", "application/json")
@@ -235,22 +301,20 @@ func (s *server) fortunes(c *gin.Context) {
 
 func (s *server) updates(c *gin.Context) {
 	n := clampQueries(c)
-	ctx := c.Request.Context()
-
-	worlds := make([]world, 0, n)
-	for i := 0; i < n; i++ {
-		id := randomID()
-		if _, err := fetchWorld(ctx, s.pool, id); err != nil {
-			internalError(c, err)
-			return
-		}
-		newNumber := rand.IntN(10000) + 1
-		if _, err := s.pool.Exec(ctx,
-			"UPDATE world SET randomnumber=$1 WHERE id=$2", newNumber, id); err != nil {
-			internalError(c, err)
-			return
-		}
-		worlds = append(worlds, world{ID: id, RandomNumber: newNumber})
+	worlds := make([]world, n)
+	for i := range worlds {
+		worlds[i].ID = randomID()
+	}
+	if err := pipelineWorlds(c.Request.Context(), s.pool, worlds, false); err != nil {
+		internalError(c, err)
+		return
+	}
+	for i := range worlds {
+		worlds[i].RandomNumber = rand.IntN(10000) + 1
+	}
+	if err := pipelineWorlds(c.Request.Context(), s.pool, worlds, true); err != nil {
+		internalError(c, err)
+		return
 	}
 
 	c.Header("Content-Type", "application/json")
