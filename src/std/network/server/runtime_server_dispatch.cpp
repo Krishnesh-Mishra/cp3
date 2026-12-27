@@ -33,13 +33,13 @@ namespace {
 ///     `/files/*` matches `/files/a/b` but not bare `/files` (webserver rule).
 ///   * `*` and `/*` as the whole pattern match any path; a `*` inside a
 ///     larger segment is NOT a wildcard (it compares literally).
-bool pathMatches(std::string_view pattern, std::string_view path,
+bool pathMatches(const std::string& pattern, const std::string& path,
                  std::vector<std::pair<std::string, std::string>>& params) {
     // Shared matcher (cp3/std/network.hpp detail::matchRoutePattern): keeps
     // trailing slashes significant (strict) and adds `:name?` optional
     // params, `*name` wildcards and `:name(regex)` segments. The plain
     // `*`/`/*` whole-pattern and trailing-`*` capture rules are unchanged.
-    return matchRoutePattern(std::string(pattern), std::string(path),
+    return matchRoutePattern(pattern, path,
                              /*strict=*/true, /*caseSensitive=*/true, params);
 }
 
@@ -188,18 +188,22 @@ void runChain(const std::shared_ptr<PendingRequest>& pending) {
         }
         // `next()` owns chain progress from here. The flag lives on the heap so
         // an async handler that stores its `next` and calls it later is safe.
-        auto advanced = std::make_shared<bool>(false);
-        Next next([pending, advanced] {
-            *advanced = true;
-            runChain(pending);
-        });
+        std::shared_ptr<bool> advanced;
+        Next next;
+        if (route.needsNext) {
+            advanced = std::make_shared<bool>(false);
+            next = Next([pending, advanced] {
+                *advanced = true;
+                runChain(pending);
+            });
+        }
         Promise<void> promise = route.handler(ctx.request, ctx.response, next);
         if (!promise.settled()) {
             observeHandler(pending, std::move(promise));
             return;
         }
         if (promise.rejected()) throw promise.reason();
-        if (*advanced) return;  // the nested next() call drives the chain
+        if (advanced && *advanced) return;  // the nested next() call drives the chain
     }
 }
 
@@ -212,7 +216,7 @@ void dispatch(const std::shared_ptr<PendingRequest>& pending) {
     // stored on the RequestContext so it outlives async continuations.
     RequestContext& ctx = pending->context;
     if (!ctx.scope && ctx.server != nullptr && !ctx.server->configuredApp) {
-        ctx.scope = std::make_shared<::cp3::runtime::webserver::RequestScope>(
+        ctx.scope.emplace(
             settingsAppFor(*ctx.server), ctx.request, ctx.response);
     }
     continueChain(pending);

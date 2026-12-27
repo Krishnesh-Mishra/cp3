@@ -21,6 +21,7 @@
 #include "cp3/std/network.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -90,34 +91,16 @@ bool asciiEqualIgnoreCase(std::string_view a, std::string_view b) {
 
 std::string ipv4Quad(unsigned a, unsigned b, unsigned c, unsigned d) {
     char buf[16];
-    std::snprintf(buf, sizeof buf, "%u.%u.%u.%u", a, b, c, d);
-    return std::string(buf);
-}
-
-bool parseHexGroup(std::string_view part, unsigned& value) {
-    if (part.empty() || part.size() > 4) return false;
-    value = 0;
-    for (char c : part) {
-        unsigned digit = 0;
-        if (c >= '0' && c <= '9') {
-            digit = static_cast<unsigned>(c - '0');
-        } else if (c >= 'a' && c <= 'f') {
-            digit = static_cast<unsigned>(c - 'a' + 10);
-        } else if (c >= 'A' && c <= 'F') {
-            digit = static_cast<unsigned>(c - 'A' + 10);
-        } else {
-            return false;
-        }
-        value = value * 16 + digit;
+    char* end = buf;
+    for (unsigned octet : {a, b, c, d}) {
+        if (end != buf) *end++ = '.';
+        end = std::to_chars(end, buf + sizeof buf, octet).ptr;
     }
-    return true;
+    return std::string(buf, end);
 }
 
-// uWS reports a peer address as the raw 4- or 16-byte socket form, and some
-// builds hand back its textual IPv6 form instead. `req.ip` is documented text,
-// so spell IPv4 (including IPv4-mapped IPv6, which is what a loopback IPv4
-// client arrives as) in dotted-quad form and other IPv6 addresses as eight
-// hexadecimal groups.
+// uWS supplies the peer address as four or sixteen network-order bytes.
+// Preserve its expanded IPv6 spelling and normalize mapped IPv4 addresses.
 std::string remoteAddressText(std::string_view raw) {
     const auto* bytes = reinterpret_cast<const unsigned char*>(raw.data());
     if (raw.size() == 4) {
@@ -135,46 +118,12 @@ std::string remoteAddressText(std::string_view raw) {
             return ipv4Quad(bytes[12], bytes[13], bytes[14], bytes[15]);
         }
         char text[48];
-        std::snprintf(text, sizeof text, "%x:%x:%x:%x:%x:%x:%x:%x",
-                      static_cast<unsigned>((bytes[0] << 8) | bytes[1]),
-                      static_cast<unsigned>((bytes[2] << 8) | bytes[3]),
-                      static_cast<unsigned>((bytes[4] << 8) | bytes[5]),
-                      static_cast<unsigned>((bytes[6] << 8) | bytes[7]),
-                      static_cast<unsigned>((bytes[8] << 8) | bytes[9]),
-                      static_cast<unsigned>((bytes[10] << 8) | bytes[11]),
-                      static_cast<unsigned>((bytes[12] << 8) | bytes[13]),
-                      static_cast<unsigned>((bytes[14] << 8) | bytes[15]));
+        std::snprintf(text, sizeof text,
+                      "%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x",
+                      bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5],
+                      bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11],
+                      bytes[12], bytes[13], bytes[14], bytes[15]);
         return text;
-    }
-    // The textual form: eight expanded hex groups. An IPv4-mapped address
-    // (`0000:0000:0000:0000:0000:ffff:7f00:0001`) becomes dotted quad.
-    unsigned groups[8] = {};
-    std::size_t pos = 0;
-    bool valid = true;
-    for (std::size_t i = 0; i < 8; ++i) {
-        const std::size_t colon = raw.find(':', pos);
-        const std::string_view part =
-            raw.substr(pos, colon == std::string_view::npos
-                                ? std::string_view::npos
-                                : colon - pos);
-        if (!parseHexGroup(part, groups[i])) {
-            valid = false;
-            break;
-        }
-        if (i == 7) {
-            valid = colon == std::string_view::npos;
-            break;
-        }
-        if (colon == std::string_view::npos) {
-            valid = false;
-            break;
-        }
-        pos = colon + 1;
-    }
-    if (valid && groups[0] == 0 && groups[1] == 0 && groups[2] == 0 &&
-        groups[3] == 0 && groups[4] == 0 && groups[5] == 0xffff) {
-        return ipv4Quad(groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8,
-                        groups[7] & 0xff);
     }
     return std::string(raw);
 }
@@ -343,16 +292,20 @@ void startHead(ResponseImpl& impl) {
         // to_string + concatenation allocated twice per response. A custom
         // statusMessage longer than the buffer keeps the allocating path.
         const long long code = static_cast<long long>(impl.status);
-        const std::string_view phrase =
-            impl.statusMessage.empty() ? reasonPhraseView(impl.status)
-                                       : std::string_view(impl.statusMessage);
-        char buf[128];
-        const int n = std::snprintf(buf, sizeof buf, "%lld %.*s", code,
-                                    static_cast<int>(phrase.size()), phrase.data());
-        if (n > 0 && static_cast<std::size_t>(n) < sizeof buf) {
-            res->writeStatus(std::string_view(buf, static_cast<std::size_t>(n)));
+        if (code == 200 && impl.statusMessage.empty()) {
+            res->writeStatus("200 OK");
         } else {
-            res->writeStatus(std::to_string(code) + " " + std::string(phrase));
+            const std::string_view phrase =
+                impl.statusMessage.empty() ? reasonPhraseView(impl.status)
+                                           : std::string_view(impl.statusMessage);
+            char buf[128];
+            const int n = std::snprintf(buf, sizeof buf, "%lld %.*s", code,
+                                        static_cast<int>(phrase.size()), phrase.data());
+            if (n > 0 && static_cast<std::size_t>(n) < sizeof buf) {
+                res->writeStatus(std::string_view(buf, static_cast<std::size_t>(n)));
+            } else {
+                res->writeStatus(std::to_string(code) + " " + std::string(phrase));
+            }
         }
         for (const auto& [name, value] : impl.headers) {
             if (asciiEqualIgnoreCase(name, "content-length")) continue;  // `end()` owns it
@@ -774,8 +727,7 @@ void completeCloseNow(const std::shared_ptr<ServerImpl>& impl) {
         impl->closeCompleted = true;
         callbacks = impl->closeCallbacks;
         impl->closeCallbacks.clear();
-        impl->idleSockets.clear();
-        impl->noDelaySockets.clear();
+        impl->pendingBySocket.clear();
     }
     impl->closed = true;
     if (impl->ssl && impl->sslApp != nullptr) {
@@ -841,14 +793,14 @@ void stopListenerOnly(const std::shared_ptr<ServerImpl>& impl) {
 
 namespace detail {
 
-void noteRequestStarted(const std::shared_ptr<ServerImpl>& server, void* socketKey) {
-    if (!server) return;
+bool noteRequestStarted(const std::shared_ptr<ServerImpl>& server, void* socketKey) {
+    if (!server) return true;
     std::lock_guard<std::mutex> lock(server->closeMutex);
     ++server->inflight;
-    if (socketKey != nullptr) {
-        ++server->pendingBySocket[socketKey];
-        server->idleSockets.erase(socketKey);
-    }
+    if (!socketKey) return false;
+    auto [it, inserted] = server->pendingBySocket.try_emplace(socketKey, 0);
+    ++it->second;
+    return inserted;
 }
 
 void noteRequestFinished(const std::shared_ptr<ServerImpl>& server, void* socketKey,
@@ -861,17 +813,9 @@ void noteRequestFinished(const std::shared_ptr<ServerImpl>& server, void* socket
         if (socketKey != nullptr) {
             auto it = server->pendingBySocket.find(socketKey);
             if (it != server->pendingBySocket.end()) {
-                if (--it->second <= 0) server->pendingBySocket.erase(it);
+                if (aborted) server->pendingBySocket.erase(it);
+                else if (it->second > 0) --it->second;
             }
-            // A finished response on a live socket leaves it idle (tracked
-            // for closeIdleConnections); an aborted socket is gone.
-            if (!aborted &&
-                server->pendingBySocket.find(socketKey) ==
-                    server->pendingBySocket.end()) {
-                server->idleSockets.insert(socketKey);
-            }
-            // The socket is gone: a recycled pointer must not skip NODELAY.
-            if (aborted) server->noDelaySockets.erase(socketKey);
         }
         due = server->drainingClose && server->inflight == 0 &&
               !server->closeCompleted && !server->closeScheduled;
@@ -922,8 +866,8 @@ void onRequestData(const std::shared_ptr<PendingRequest>& pending,
 /// runtime"). With Nagle on, a small header write followed by body chunks
 /// stalls behind the peer's delayed ACKs whenever the peer reads slowly —
 /// the large-response collapse (1 MiB bodies at a few hundred req/s under
-/// concurrent load instead of streaming freely). Re-assert NODELAY per
-/// request from the native handle (idempotent; one setsockopt).
+/// concurrent load instead of streaming freely). Set NODELAY from the
+/// native handle on the first request for a tracked socket.
 template <bool Ssl>
 void ensureNoDelay(NativeRes<Ssl>* res) {
     void* handle = us_socket_get_native_handle(
@@ -946,33 +890,9 @@ void ensureNoDelay(NativeRes<Ssl>* res) {
 #endif
 }
 
-/// ensureNoDelay once per socket pointer: TCP_NODELAY survives keep-alive
-/// requests on the socket, so the per-request setsockopt is redundant after
-/// the first. The seen-set rides the graceful-close accounting block
-/// (closeMutex, beside idleSockets - deliberately not idleSockets itself,
-/// whose started/finished erase/insert cycle and closeIdleConnections
-/// snapshot must not gain a first-sight entry for a not-yet-pending socket).
-template <bool Ssl>
-void ensureNoDelayOnce(const std::shared_ptr<ServerImpl>& server,
-                       NativeRes<Ssl>* res) {
-    if (!server) {
-        ensureNoDelay<Ssl>(res);
-        return;
-    }
-    void* key = static_cast<void*>(res);
-    {
-        std::lock_guard<std::mutex> lock(server->closeMutex);
-        if (!server->noDelaySockets.insert(key).second) return;
-    }
-    ensureNoDelay<Ssl>(res);
-}
-
-/// The request entry. Templated on the app flavor so the uWS response is the
-/// concrete `uWS::HttpResponse<false|true>` (no virtuals on the hot path).
 template <bool Ssl>
 void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
                NativeRequest* req) {
-    ensureNoDelayOnce(server, res);
     auto pending = std::make_shared<PendingRequest>();
     pending->server = server;
     pending->context.server = server.get();
@@ -981,11 +901,12 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
     // path and the raw query text separately (`getUrl` / `getQuery`).
     pending->context.request.path = std::string(req->getUrl());
     pending->context.request.queryString = std::string(req->getQuery());
-    pending->context.request.originalUrl =
-        pending->context.request.path +
-        (pending->context.request.queryString.empty()
-             ? std::string()
-             : "?" + pending->context.request.queryString);
+    auto& request = pending->context.request;
+    request.originalUrl = request.path;
+    if (!request.queryString.empty()) {
+        request.originalUrl += '?';
+        request.originalUrl += request.queryString;
+    }
     pending->context.request.setAppImpl(server.get(),
                                         std::shared_ptr<void>(pending->server));
     // Reuse the queryString copy above instead of copying getQuery() again.
@@ -993,7 +914,7 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
     pending->context.request.setHeaders(requestHeaders(req));
     pending->context.request.setCookies(parseCookies(req->getHeader("cookie")));
     pending->context.request.setRemoteAddress(
-        remoteAddressText(res->getRemoteAddressAsText()));
+        remoteAddressText(res->getRemoteAddress()));
     // `req.protocol`: the connection scheme ("http"/"https"; the SSL flavor
     // serves "https"). With trustProxy, the left-most `x-forwarded-proto` hop
     // decides instead.
@@ -1014,7 +935,9 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
     pending->context.response.bindNative(
         res, server && server->ssl, pending->context.request.method == "HEAD");
     pending->context.response.bindRequest(&pending->context.request);
-    detail::noteRequestStarted(server, pending->socketKey);
+    if (detail::noteRequestStarted(server, pending->socketKey)) {
+        ensureNoDelay<Ssl>(res);
+    }
     pending->context.response.setFinishedHook(
         [server, key = pending->socketKey](bool aborted) {
             detail::noteRequestFinished(server, key, aborted);
@@ -1370,11 +1293,12 @@ HttpServer::HttpServer(double threads) {
 }
 
 void HttpServer::addRouteImpl(const char* method, const std::string& path,
-                              detail::RouteFn handler) const {
+                              detail::RouteFn handler, bool needsNext) const {
     if (!impl_ || !handler) return;
     detail::ServerImpl::Route route;
     route.method = method;
     route.pattern = path;
+    route.needsNext = needsNext;
     route.handler = std::move(handler);
     impl_->routes.push_back(std::move(route));
 }
@@ -1765,14 +1689,15 @@ void HttpServer::closeIdleConnections() const {
     std::vector<void*> idle;
     {
         std::lock_guard<std::mutex> lock(impl_->closeMutex);
-        for (void* key : impl_->idleSockets) {
-            if (impl_->pendingBySocket.find(key) ==
-                impl_->pendingBySocket.end()) {
-                idle.push_back(key);
-                impl_->noDelaySockets.erase(key);
+        auto& sockets = impl_->pendingBySocket;
+        for (auto it = sockets.begin(); it != sockets.end();) {
+            if (it->second != 0) {
+                ++it;
+                continue;
             }
+            idle.push_back(it->first);
+            it = sockets.erase(it);
         }
-        impl_->idleSockets.clear();
     }
     const int ssl = impl_->ssl ? 1 : 0;
     for (void* key : idle) {

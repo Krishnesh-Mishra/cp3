@@ -1235,6 +1235,13 @@ inline bool matchRoutePattern(const std::string& pattern,
                               bool caseSensitive,
                               std::vector<std::pair<std::string, std::string>>& caps) {
     if (pattern == "*" || pattern == "/*") return true;
+    // Only segment-leading ':' and '*' introduce captures. Strict literal
+    // routes can compare the original strings, including trailing slashes.
+    if (strict && caseSensitive && !pattern.starts_with(':') &&
+        !pattern.starts_with('*') && pattern.find("/:") == std::string::npos &&
+        pattern.find("/*") == std::string::npos) {
+        return pattern == path;
+    }
     auto pSegs = splitPatternSegments(pattern);
     auto sSegs = splitPatternSegments(path);
     if (!strict && pSegs.size() > 2 && pSegs.back().empty()) pSegs.pop_back();
@@ -1372,15 +1379,15 @@ public:
     /// (`Promise<void>`); `detail::makeRoute` makes the return uniform.
     template <class F>
     void get(const std::string& path, F handler) const {
-        addRouteImpl("GET", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("GET", path, detail::makeRoute(std::move(handler)), false);
     }
     template <class F>
     void post(const std::string& path, F handler) const {
-        addRouteImpl("POST", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("POST", path, detail::makeRoute(std::move(handler)), false);
     }
     template <class F>
     void put(const std::string& path, F handler) const {
-        addRouteImpl("PUT", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("PUT", path, detail::makeRoute(std::move(handler)), false);
     }
     /// `app.delete(...)`; codegen maps the cp3 `delete` onto this `del` member
     /// (`delete` is a C++ keyword). The docs' beta-one list is the four verbs
@@ -1388,24 +1395,24 @@ public:
     /// already names them and a route that lowers must have a real member.
     template <class F>
     void del(const std::string& path, F handler) const {
-        addRouteImpl("DELETE", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("DELETE", path, detail::makeRoute(std::move(handler)), false);
     }
     template <class F>
     void patch(const std::string& path, F handler) const {
-        addRouteImpl("PATCH", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("PATCH", path, detail::makeRoute(std::move(handler)), false);
     }
     template <class F>
     void head(const std::string& path, F handler) const {
-        addRouteImpl("HEAD", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("HEAD", path, detail::makeRoute(std::move(handler)), false);
     }
     template <class F>
     void options(const std::string& path, F handler) const {
-        addRouteImpl("OPTIONS", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("OPTIONS", path, detail::makeRoute(std::move(handler)), false);
     }
     /// `app.any(path, handler)`: every method (the wildcard method row).
     template <class F>
     void any(const std::string& path, F handler) const {
-        addRouteImpl("*", path, detail::makeRoute(std::move(handler)));
+        addRouteImpl("*", path, detail::makeRoute(std::move(handler)), false);
     }
     /// webserver `app.all(path, handler)` (routing agent): alias of any().
     template <class F>
@@ -1579,7 +1586,7 @@ public:
 
 private:
     void addRouteImpl(const char* method, const std::string& path,
-                      detail::RouteFn handler) const;
+                      detail::RouteFn handler, bool needsNext = true) const;
     void addMiddlewareImpl(detail::RouteFn handler) const;
     void addParamImpl(const std::string& name, detail::ParamFn handler) const;
     void setErrorHandlerImpl(detail::ErrorFn handler) const;  // Ledger L
@@ -2176,7 +2183,7 @@ void setwebserverResponseViewRenderer(
 namespace cp3::runtime::network {
 template <class F>
 HttpRouteChain& HttpRouteChain::add(const char* method, F handler) {
-    if (server_) server_->addRouteImpl(method, path_, detail::makeRoute(std::move(handler)));
+    if (server_) server_->addRouteImpl(method, path_, detail::makeRoute(std::move(handler)), false);
     return *this;
 }
 inline HttpRouteChain& HttpRouteChain::addList(const char* method, detail::HandlerList hs) {

@@ -6,7 +6,13 @@ The reactor schedules requests and socket readiness on their owning loop. These 
 
 ## Route dispatch
 
-The base HTTP dispatcher skips mismatched methods before copying handlers. It compares plain literal route paths directly and scans parameter and wildcard paths as borrowed string segments. Captures are still owned by the request. Matched handlers are copied before callbacks run so route registration during dispatch cannot invalidate the active handler.
+The base HTTP dispatcher skips mismatched methods before matching paths. For strict, case-sensitive literal routes it compares the original strings directly, keeping trailing slashes significant. A segment starting with `:` or `*` uses the segment matcher, which stores captures on the request. The dispatcher copies the matched handler before callbacks run so route registration during dispatch cannot invalidate it.
+
+Single handlers registered as `(req, res)` skip allocation of the `next()` continuation and its progress flag. Middleware and handler lists retain the continuation. The request context holds the settings scope inline, keeping it alive across async continuations without a separate allocation.
+
+## HTTP request and response work
+
+The server builds `req.originalUrl` by appending the query to the path only when present. It formats the peer address directly from socket bytes, writing IPv4 and IPv4-mapped IPv6 as dotted quads and preserving expanded IPv6 text. The default `200 OK` status uses a literal. Custom status messages and other codes still use the status formatter.
 
 | Implemented | Scope |
 | --- | --- |
@@ -18,6 +24,8 @@ The base HTTP dispatcher skips mismatched methods before copying handlers. It co
 | Accepted-socket `TCP_NODELAY` | Sockets accepted by the uWS server run with `TCP_NODELAY`, matching cp3's own socket paths. With Nagle on, a small header write followed by body chunks stalls behind the peer's delayed ACKs whenever the peer reads slowly; on `large-response` (1 MiB bodies) this was the difference between 479 req/s at 14.5 ms p95 and 1871 req/s at 1.3 ms p95. |
 
 ## Connection reuse
+
+The HTTP server keeps one entry per tracked socket. Its count goes to zero when the last response finishes, so the next keep-alive request reuses the entry. The first request on a new entry enables `TCP_NODELAY`. Aborts remove the entry. `closeIdleConnections()` selects only zero-count entries and remains best effort because a peer can close an idle socket between requests.
 
 Plain HTTP fetch pools idle connections by origin. Explicit connection-close requests and streaming uploads bypass the pool. A stale connection can be retried once for an idempotent request.
 

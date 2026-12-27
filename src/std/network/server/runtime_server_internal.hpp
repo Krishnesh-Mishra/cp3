@@ -19,7 +19,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -58,6 +57,7 @@ struct ServerImpl {
         std::string method;   // "*" = app.use (any method)
         std::string pattern;  // "*" = any path; else literal, `:name` segments
         std::function<Promise<void>(HttpRequest&, HttpResponse&, Next&)> handler;
+        bool needsNext = true;
     };
 
     uWS::App* app = nullptr;        // loop 0, plain HTTP (the listener on Windows)
@@ -129,7 +129,7 @@ struct ServerImpl {
     // has not finished (or aborted) yet. `listenSocket` is the held
     // `us_listen_socket_t*` (single-loop servers) so a drain can close the
     // listener WITHOUT closing live connections (`us_listen_socket_close`).
-    // `pendingBySocket`/`idleSockets` key tracked native response/socket
+    // `pendingBySocket` keys track native response/socket
     // pointers for `closeIdleConnections()` (best effort: uWS exposes no
     // socket iteration, and an idle entry can outlive its socket — see
     // runtime_server.cpp).
@@ -144,14 +144,9 @@ struct ServerImpl {
 #if defined(_WIN32)
     std::function<void()> stopSharedListener;
 #endif
+    // A zero count marks an idle keep-alive socket. Keep the same entry
+    // across requests so an active/idle transition never reallocates a node.
     std::map<void*, int> pendingBySocket;
-    std::set<void*> idleSockets;
-    // Sockets already given TCP_NODELAY (ensureNoDelayOnce): guarded by
-    // closeMutex, erased on abort (noteRequestFinished) and cleared on close
-    // completion / closeIdleConnections(). Like idleSockets, an entry can
-    // outlive an idle-closed socket (peer closed it between requests), so a
-    // recycled pointer may skip the setsockopt - a scheduling hint only.
-    std::set<void*> noDelaySockets;
 };
 
 enum class ResponseWrite { Data, Flush, Finish };
@@ -221,7 +216,7 @@ struct RequestContext {
     // The settings RequestScope for this request (current app / trust
     // proxy / fresh res.locals), constructed by dispatch() and kept alive
     // in the PendingRequest across async continuations.
-    std::shared_ptr<::cp3::runtime::webserver::RequestScope> scope;
+    std::optional<::cp3::runtime::webserver::RequestScope> scope;
 };
 
 /// One request in flight. Dispatch happens at headers time now (the body
@@ -241,8 +236,9 @@ void dispatch(const std::shared_ptr<PendingRequest>& pending);
 
 /// Graceful-close accounting (runtime_server.cpp): inflight increment at
 /// dispatch, decrement (once) at response finish/abort, idle-socket tracking
-/// for closeIdleConnections, and drain completion.
-void noteRequestStarted(const std::shared_ptr<ServerImpl>& server, void* socketKey);
+/// for closeIdleConnections, and drain completion. A new socket entry
+/// signals that the caller should enable TCP_NODELAY.
+bool noteRequestStarted(const std::shared_ptr<ServerImpl>& server, void* socketKey);
 void noteRequestFinished(const std::shared_ptr<ServerImpl>& server, void* socketKey,
                          bool aborted);
 
