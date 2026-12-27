@@ -573,6 +573,7 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
 
     // The owner-thread call text over `cp3_sr_value`/`cp3_sr_a<N>`, and
     // whether the method itself is async (returns Promise<U> there).
+    const std::vector<std::string> plainArgs = emitPlainArgs(c);
     std::string callText;
     std::optional<Type> innerPromiseValue;
     bool valueParamsOnly = true;
@@ -602,9 +603,9 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
                 }
             }
             std::string args;
-            for (std::size_t i = 0; i < emitPlainArgs(c).size(); ++i) {
+            for (std::size_t i = 0; i < plainArgs.size(); ++i) {
                 if (i != 0) args += ", ";
-                args += "cp3_sr_a" + std::to_string(i);
+                args += "std::move(cp3_sr_a" + std::to_string(i) + ")";
             }
             callText = "(cp3_sr_value)->" + mapIdent(m.property) + "(" + args +
                        ")";
@@ -639,7 +640,7 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
             }
             std::string args;
             if (fnHandle != nullptr) args = "cp3_sr_value";
-            for (std::size_t i = 0; i < emitPlainArgs(c).size(); ++i) {
+            for (std::size_t i = 0; i < plainArgs.size(); ++i) {
                 if (!args.empty()) args += ", ";
                 args += "cp3_sr_a" + std::to_string(i);
             }
@@ -674,13 +675,12 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
     }
 
     // Caller-side argument evaluation into capture locals.
-    const std::vector<std::string> plainArgs = emitPlainArgs(c);
     std::string argDecls;
-    std::string captures = "cp3_sr_value";
+    std::string captures = "cp3_sr_value = std::move(cp3_sr_value)";
     for (std::size_t i = 0; i < plainArgs.size(); ++i) {
         const std::string name = "cp3_sr_a" + std::to_string(i);
         argDecls += "auto " + name + " = (" + plainArgs[i] + "); ";
-        captures += ", " + name;
+        captures += ", " + name + " = std::move(" + name + ")";
     }
 
     // The owner-thread task body: run the call, then post the settlement
@@ -703,32 +703,9 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
         "cp3_sr_p.rejectWith(cp3_sr_error); cp3_sr_loop->releaseExternal(); });";
     std::string taskBody;
     if (innerPromiseValue) {
-        const Type innerValue = *innerPromiseValue;
-        std::string handler;
-        if (innerValue.isVoid() || innerValue.isUndefined()) {
-            handler =
-                "cp3_sr_inner.then([cp3_sr_p, cp3_sr_loop, cp3_sr_pin]() mutable { " +
-                settleOk +
-                " }, [cp3_sr_p, cp3_sr_loop, cp3_sr_pin](::cp3::runtime::Thrown cp3_sr_error) mutable { " +
-                settleErr + " });";
-        } else {
-            const std::string innerCpp = classify(innerValue).cpp;
-            if (innerCpp.empty()) {
-                reportCodegenError(c, diagcode::kTypeMismatch,
-                                   "type mismatch: shared resource method '" +
-                                       m.property +
-                                       "' async value type has no C++ spelling");
-                return "0.0";
-            }
-            handler =
-                "cp3_sr_inner.then([cp3_sr_p, cp3_sr_loop, cp3_sr_pin](" + innerCpp +
-                " cp3_sr_result) mutable { " + settleOk +
-                " }, [cp3_sr_p, cp3_sr_loop, cp3_sr_pin](::cp3::runtime::Thrown cp3_sr_error) mutable { " +
-                settleErr + " });";
-        }
-        // Hold the operation through settlement on both promise paths.
-        taskBody = "auto cp3_sr_pin = std::make_shared<decltype(cp3_sr_guard)>("
-                   "std::move(cp3_sr_guard)); auto cp3_sr_inner = " + callText + "; " + handler;
+        taskBody = "auto cp3_sr_inner = " + callText + "; "
+                   "::cp3::runtime::detail::forwardSharedResourceResult("
+                   "std::move(cp3_sr_inner), cp3_sr_p, cp3_sr_loop, std::move(cp3_sr_guard));";
     } else if (voidResult) {
         taskBody = callText + "; " + settleOk;
     } else {
@@ -745,7 +722,7 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
            "::cp3::runtime::EventLoop* cp3_sr_loop = "
            "&::cp3::runtime::currentLoop(); "
            "try { "
-           "auto cp3_sr_rt = " +
+           "auto& cp3_sr_rt = " +
            rtExpr +
            "; "
            "auto cp3_sr_value = cp3_sr_rt.value(); "

@@ -592,6 +592,36 @@ private:
 
 namespace detail {
 
+// Observe the owner's promise exactly once. Keeping the operation guard in
+// the continuation pins the resource until either outcome has been posted.
+// Only the value or rejection crosses threads, never the owner's promise.
+template <class T, class U, class Guard>
+void forwardSharedResourceResult(Promise<T> source, Promise<U> reply,
+                                 EventLoop* caller, Guard guard) {
+    addSettledContinuation(source, [source, reply = std::move(reply), caller,
+                                    guard = std::move(guard)]() mutable {
+        if (source.rejected()) {
+            caller->postFromThread([reply = std::move(reply), caller,
+                                    reason = source.reason()]() mutable {
+                reply.rejectWith(std::move(reason));
+                caller->releaseExternal();
+            });
+        } else if constexpr (std::is_void_v<U> || std::is_same_v<U, Undefined>) {
+            caller->postFromThread([reply = std::move(reply), caller]() mutable {
+                if constexpr (std::is_void_v<U>) reply.fulfill();
+                else reply.fulfill(undefined);
+                caller->releaseExternal();
+            });
+        } else {
+            caller->postFromThread([reply = std::move(reply), caller,
+                                    value = source.value()]() mutable {
+                reply.fulfill(std::move(value));
+                caller->releaseExternal();
+            });
+        }
+    });
+}
+
 // Wrap a typed value + destroyer into the core publish call. The erased box
 // holds a shared_ptr<T> heap object; the destroy closure captures another
 // copy of that same shared_ptr<T>, so T's release happens on the owner
