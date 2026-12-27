@@ -213,7 +213,25 @@ Type Analyzer::inferArray(ArrayLiteral& al) {
     return withType(al, Type::array(elem));
 }
 
-Type Analyzer::inferObject(ObjectLiteral& ol) {
+Type Analyzer::inferForTarget(Expr& expr, const Type& target) {
+    if (expr.kind == NodeKind::ObjectLiteral) {
+        return inferObject(static_cast<ObjectLiteral&>(expr), &target);
+    }
+    if (expr.kind == NodeKind::ArrayLiteral &&
+        (target.kind == TypeKind::Array || isTupleType(target))) {
+        checkArrayLiteral(static_cast<ArrayLiteral&>(expr), target);
+        return target;
+    }
+    Type inferred = inferExpr(expr);
+    if ((expr.kind == NodeKind::NumberLiteral || expr.kind == NodeKind::UnaryExpr) &&
+        inferred.isLiteral() && inferred.literalBase == TypeKind::F64 &&
+        nativeCanRepresentLiteral(target, inferred)) {
+        return withType(expr, target);
+    }
+    return inferred;
+}
+
+Type Analyzer::inferObject(ObjectLiteral& ol, const Type* target) {
     std::vector<Field> fields;
     bool open = false;
     for (auto& p : ol.properties) {
@@ -246,7 +264,9 @@ Type Analyzer::inferObject(ObjectLiteral& ol) {
             open = true;
         }
         if (p->value) {
-            vt = keepLiterals_ ? inferExpr(*p->value) : widen(inferExpr(*p->value));
+            const Field* field = target && !name.empty() ? findField(shapeOf(*target), name) : nullptr;
+            vt = field ? inferForTarget(*p->value, field->type) : inferExpr(*p->value);
+            if (!keepLiterals_) vt = widen(vt);
         } else if (!name.empty()) {
             // D13: shorthand `{ a }` behaves as `{ a: a }`.
             Binding b;
@@ -821,7 +841,8 @@ Type Analyzer::inferArrowReturn(ArrowFunction& arrow,
                 static_cast<ArrayLiteral&>(*arrow.body.get()), annValue);
             ret = annValue;
         } else if (arrow.expressionBody) {
-            ret = widen(inferExpr(*static_cast<Expr*>(arrow.body.get())));
+            auto& body = *static_cast<Expr*>(arrow.body.get());
+            ret = widen(hasAnnRet ? inferForTarget(body, annValue) : inferExpr(body));
         } else {
             visitStmt(*static_cast<Stmt*>(arrow.body.get()));
         }

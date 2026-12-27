@@ -444,7 +444,8 @@ private:
     Type inferTemplate(TemplateLiteral& tl);
     Type inferIdentifier(Identifier& id);
     Type inferArray(ArrayLiteral& al);
-    Type inferObject(ObjectLiteral& ol);
+    Type inferForTarget(Expr& expr, const Type& target);
+    Type inferObject(ObjectLiteral& ol, const Type* target = nullptr);
     Type inferNew(NewExpr& n);
     Type inferAwait(AwaitExpr& a);
     Type inferRange(RangeExpr& r);

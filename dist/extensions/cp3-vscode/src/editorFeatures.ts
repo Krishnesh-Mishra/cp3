@@ -299,6 +299,39 @@ function identifierRangeAt(
     return new vscode.Range(start, end);
 }
 
+function numericPropertyFix(document: vscode.TextDocument, diagnostic: vscode.Diagnostic): FixSuggestion | undefined {
+    const property = /type mismatch: property '([A-Za-z_$][\w$]*)' has type '[^']+' but '([a-z0-9]+)' is required/.exec(diagnostic.message);
+    if (!property) return undefined;
+    const [, name, target] = property;
+    if (!diagnostic.message.includes(`parseTo<${target}>(value)`)) return undefined;
+
+    // CP3401 points at the declaration. Match the entire initializer so a
+    // nested field, spread or stale diagnostic cannot redirect the edit.
+    const line = document.lineAt(diagnostic.range.start.line);
+    const source = /^\s*(?:const|let|var)\s+[\w$]+\s*:\s*[\w$]+\s*=\s*(\{[^{}]*\})\s*;?\s*$/.exec(line.text)?.[1];
+    if (!source) return undefined;
+    const field = /\s*([A-Za-z_$][\w$]*)\s*:\s*(-?\d+(?:\.\d+)?|[A-Za-z_$][\w$]*|"[^"\\]*"|'[^'\\]*')\s*([,}])/y;
+    field.lastIndex = 1;
+    let fix: FixSuggestion | undefined;
+    while (field.lastIndex < source.length) {
+        const match = field.exec(source);
+        if (!match) return undefined;
+        const [, key, value] = match;
+        if (key !== name) continue;
+        if (fix || /^["']/.test(value)) return undefined;
+        const start = line.text.indexOf(source) + match.index + match[0].lastIndexOf(value);
+        const replacement = `parseTo<${target}>(${value})`;
+        fix = {
+            title: `Convert ${name} with ${replacement}`,
+            structuredEdit: {
+                range: new vscode.Range(line.lineNumber, start, line.lineNumber, start + value.length),
+                newText: replacement,
+            },
+        };
+    }
+    return fix;
+}
+
 function fixesForDiagnostic(
     document: vscode.TextDocument,
     diagnostic: vscode.Diagnostic,
@@ -321,6 +354,9 @@ function fixesForDiagnostic(
             title: isPerfCostAck ? perfCostAckTitle : `Insert ${firstLine}`,
             structuredEdit: structured,
         });
+    } else if (message.includes("parseTo<")) {
+        const fix = numericPropertyFix(document, diagnostic);
+        if (fix) suggestions.push(fix);
     } else if (isPerfCostAck) {
         const category = diagnostic.code === "CP3423" ? "heterogeneous-array" : "heterogeneous-union";
         const directive = `// @allowPerfCost("${category}")`;

@@ -1324,7 +1324,9 @@ void Analyzer::analyzeReturn(ReturnStatement& stmt) {
         hasArg = true;
         arrayChecked = true;
     } else if (stmt.argument) {
-        argType = inferExpr(*stmt.argument);
+        argType = !funcStack_.empty() && funcStack_.back().annotated
+            ? inferForTarget(*stmt.argument, funcStack_.back().ret)
+            : inferExpr(*stmt.argument);
         hasArg = true;
     }
     if (funcStack_.empty()) {

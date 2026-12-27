@@ -880,7 +880,7 @@ void Analyzer::checkArgs(const FuncSig& sig, CallExpr& call) {
             checkArrayLiteral(static_cast<ArrayLiteral&>(*a), pt);
             at = pt;
         } else {
-            at = inferExpr(*a);
+            at = inferForTarget(*a, pt);
         }
         if (contextualArrow) contextualArrowTypes_.erase(a->nodeId);
         if (contextualPromise) contextualArrowTypes_.erase(a->nodeId);

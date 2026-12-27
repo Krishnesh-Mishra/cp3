@@ -494,7 +494,7 @@ Type Analyzer::inferAssignment(AssignmentExpr& ae) {
             valType = inferExpr(*ae.value);
         }
     } else {
-        valType = ae.value ? inferExpr(*ae.value) : Type::unknown();
+        valType = ae.value ? inferForTarget(*ae.value, targetArrayType) : Type::unknown();
     }
     // Assignment invalidates member narrowing for that target (fail closed).
     // After the RHS has been read: `cur = cur.next` still sees the old

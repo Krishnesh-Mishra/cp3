@@ -108,7 +108,10 @@ void Analyzer::declareDeclarator(VariableDeclarator& d, VarKind kind) {
 
     bool hasInit = d.init != nullptr;
     Type initType = Type::unknown();
-    if (hasInit) initType = inferExpr(*d.init);
+    if (hasInit) {
+        initType = hasAnn && d.init->kind != NodeKind::ArrayLiteral
+            ? inferForTarget(*d.init, annType) : inferExpr(*d.init);
+    }
     // v0.2.6 `as const`: the assertion gives the initializer its exact
     // literal shape, so the binding is declared with it instead of the D51
     // default widening below. A direct mutation of such a binding's
@@ -314,7 +317,8 @@ void Analyzer::checkArrayLiteral(ArrayLiteral& lit, const Type& target) {
                 continue;
             }
         }
-        const Type inferred = inferExpr(*e);
+        const Type inferred = e->kind == NodeKind::ObjectLiteral
+            ? inferForTarget(*e, elemTarget) : inferExpr(*e);
         elems.push_back(keepLiteral ? inferred : widen(inferred));
         elemSpans.push_back(e->span);
     }

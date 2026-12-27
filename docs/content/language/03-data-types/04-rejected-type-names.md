@@ -18,9 +18,13 @@ function label(batch: Batch): string {
   return batch.name + ": " + String(batch.count);
 }
 
-const batch: Batch = { name: "samples", count: parseTo<i32>(12) };
+const batch: Batch = { name: "samples", count: 12 };
 const text = label(batch);
 ```
+
+The annotation gives `12` its expected type, `i32`. The same rule applies to a literal passed directly to an `i32` parameter or assigned to an `i32` field. The literal must fit the destination type.
+
+With `const n: f64 = 12`, the variable already has type `f64`. To use that variable in the object, write `count: parseTo<i32>(n)`. In VS Code, press **Ctrl+.** on the declaration and choose **Convert count with parseTo<i32>(n)**.
 
 `label` needs a `string` for the name and an integer for the count. An `object` annotation does not declare either field. Use it only where the implementation can work without reading named members.
 

@@ -1018,7 +1018,7 @@ void Analyzer::checkClassMemberBody(ClassMember& m) {
                 checkArrayLiteral(static_cast<ArrayLiteral&>(*p.initializer), ft);
                 it = ft;
             } else {
-                it = inferExpr(*p.initializer);
+                it = inferForTarget(*p.initializer, ft);
             }
             checkAssign(it, ft, p.initializer->span,
                         p.initializer->kind == NodeKind::ObjectLiteral);

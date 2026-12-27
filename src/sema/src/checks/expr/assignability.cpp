@@ -17,6 +17,12 @@
 
 namespace cp3 {
 
+static bool needsNumericConversion(const Type& from, const Type& to) {
+    const bool numericSource = isNativeType(from) || from.kind == TypeKind::F64 ||
+        (from.isLiteral() && from.literalBase == TypeKind::F64);
+    return numericSource && (isNativeType(to) || to.kind == TypeKind::F64);
+}
+
 bool Analyzer::wouldAccept(const Type& from, const Type& to, bool freshLiteral) {
     if (from.isError() || to.isError()) return true;
     // Ambient values (imports, builtins, `new`, out-of-scope constructs we
@@ -32,7 +38,7 @@ bool Analyzer::wouldAccept(const Type& from, const Type& to, bool freshLiteral) 
         to.kind == TypeKind::TypeParam) {
         return true;
     }
-    // v0.3.0 ยง3.3: native mode has no implicit numeric conversions. A native
+    // v0.3.0 ง3.3: native mode has no implicit numeric conversions. A native
     // value flows only into its own type; an integral literal still adopts the
     // declared native target by range. A native value never flows into `number`
     // (f64) or out of it - `parseTo<T>(x)` is the one explicit form. A
@@ -213,24 +219,19 @@ void Analyzer::checkAssign(const Type& from, const Type& to,
         return;
     }
     // A failed conversion between native numeric types is worth naming the
-    // exact rule (v0.3.0 ยง3.3): native mode has no implicit numeric
+    // exact rule (v0.3.0 ง3.3): native mode has no implicit numeric
     // conversions, so the fix is always an explicit `parseTo<T>(x)`. A
     // union/nullable target is handled by the union assignability above.
     if (!to.isUnion() && !to.isNullable() &&
         (isNativeType(from) || isNativeType(to))) {
-        const bool scalarFrom =
-            isNativeType(from) || from.kind == TypeKind::F64 ||
-            (from.isLiteral() && from.literalBase == TypeKind::F64);
-        const bool scalarTo = isNativeType(to) || to.kind == TypeKind::F64;
-        if (scalarFrom && scalarTo) {
+        if (needsNumericConversion(from, to)) {
             reportSuggestive(
                 diagcode::kMixedTypeArithmetic, span,
                 "type mismatch: no implicit numeric conversion "
                 "from '" +
                     pretty(from) + "' to '" + pretty(to) +
-                    "'; convert explicitly with parseTo<T>(x)",
-                {"convert the value explicitly with parseTo<T>(x), e.g. "
-                 "parseTo(x, i32) or parseTo(x, f64)"});
+                    "'; convert explicitly with parseTo<" + pretty(to) + ">(value)",
+                {"wrap the expression in parseTo<" + pretty(to) + ">(value)"});
             return;
         }
     }
@@ -254,10 +255,13 @@ bool Analyzer::emitObjectDiff(const Type& from, const Type& to,
             return true;
         }
         if (!wouldAccept(ff->type, tf.type, false)) {
-            report(diagcode::kTypeMismatch, span,
-                   "type mismatch: property '" + tf.name + "' has type '" +
-                       pretty(ff->type) + "' but '" + pretty(tf.type) +
-                       "' is required");
+            std::string message = "type mismatch: property '" + tf.name +
+                "' has type '" + pretty(ff->type) + "' but '" + pretty(tf.type) +
+                "' is required";
+            if (needsNumericConversion(ff->type, tf.type)) {
+                message += "; use parseTo<" + pretty(tf.type) + ">(value) for '" + tf.name + "'";
+            }
+            report(diagcode::kTypeMismatch, span, message);
             return true;
         }
     }
