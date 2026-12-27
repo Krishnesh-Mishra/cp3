@@ -12,6 +12,7 @@ import {
   rowCount,
   value
 } from "postgres";
+import { queryMany } from "./batch.cp3";
 import { getPgConninfo } from "./config.cp3";
 import { toInt } from "../helpers/httpHelpers.cp3";
 import { Fortune, World } from "../types.cp3";
@@ -29,12 +30,11 @@ export async function initDb(): Promise<undefined> {
   return undefined;
 }
 
+const selectWorld = "SELECT id, randomnumber FROM world WHERE id = $1";
+
 export async function fetchWorld(id: i32): Promise<World> {
   const client = clients.length > 0 ? clients[0] : await opening;
-  const res = await client.queryParams(
-    "SELECT id, randomnumber FROM world WHERE id = $1",
-    intParam(id as i64)
-  );
+  const res = await client.queryParams(selectWorld, intParam(id as i64));
   if (!resultOk(res)) {
     console.error(`world select failed: ${resultError(res)}`);
     clear(res);
@@ -52,19 +52,45 @@ export async function fetchWorld(id: i32): Promise<World> {
   return world;
 }
 
-export async function updateWorld(id: i32, newRandomNumber: i32): Promise<bool> {
+export async function fetchWorlds(ids: i32[]): Promise<World[]> {
   const client = clients.length > 0 ? clients[0] : await opening;
-  const res = await client.queryParams(
-    "UPDATE world SET randomnumber = $1 WHERE id = $2",
-    pack2(intParam(newRandomNumber as i64), intParam(id as i64))
-  );
-  if (!resultOk(res)) {
-    console.error(`world update failed: ${resultError(res)}`);
-    clear(res);
-    return false;
+  const params: string[] = [];
+  for (let i: i32 = 0; i < (ids.length as i32); i = i + 1) {
+    params.push(intParam(ids[i] as i64));
   }
-  clear(res);
-  return true;
+  const worlds: World[] = [];
+  try {
+    const results = await queryMany(client, selectWorld, params);
+    for (let i: i32 = 0; i < (results.length as i32); i = i + 1) {
+      const res = results[i];
+      if (rowCount(res) === 1) {
+        worlds.push({
+          id: toInt(value(res, 0, 0), 0),
+          randomNumber: toInt(value(res, 0, 1), 0)
+        });
+      }
+      clear(res);
+    }
+  } catch { return []; }
+  return worlds;
+}
+
+export async function updateWorlds(worlds: World[]): Promise<bool> {
+  const client = clients.length > 0 ? clients[0] : await opening;
+  const params: string[] = [];
+  for (let i: i32 = 0; i < (worlds.length as i32); i = i + 1) {
+    const world = worlds[i];
+    params.push(pack2(intParam(world.randomNumber as i64), intParam(world.id as i64)));
+  }
+  try {
+    const results = await queryMany(client, "UPDATE world SET randomnumber = $1 WHERE id = $2", params);
+    let ok = true;
+    for (let i: i32 = 0; i < (results.length as i32); i = i + 1) {
+      if (!resultOk(results[i])) ok = false;
+      clear(results[i]);
+    }
+    return ok;
+  } catch { return false; }
 }
 
 export async function fetchFortunes(): Promise<Fortune[]> {

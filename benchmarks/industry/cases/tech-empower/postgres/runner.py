@@ -292,12 +292,25 @@ def _build_cp3(row: dict, case_dir: Path):
     try:
         local = os.environ.get("CP3_BENCH_PACKAGE_DIR")
         if local:
+            # Keep the installed archive and its adapter out of the source
+            # project. The pinned release still uses the serial adapter.
+            source = entry
+            project = tempfile.TemporaryDirectory(prefix="cp3-te-postgres-")
+            entry = Path(project.name)
+            shutil.copytree(source / "src", entry / "src")
+            shutil.copyfile(source / "package.json", entry / "package.json")
             for name in ["postgres"]:
                 archive = Path(local).resolve() / f"{name}.cp3pak"
                 installed = benchlib.run_command(
                     [str(benchlib.CP3C), "install", str(archive)], cwd=entry, timeout=180)
                 if installed.returncode != 0:
                     raise ValueError(installed.stderr or installed.stdout)
+            lock = json.loads((entry / "lock.json").read_text(encoding="utf-8"))
+            package = lock["root"]["dependencies"]["postgres"]
+            client = entry / ".cp3" / "packages" / package / "src" / "createclient.cp3"
+            if "async queryMany(" in client.read_text(encoding="utf-8"):
+                shutil.copyfile(source / "pipeline.cp3", entry / "src/lib/batch.cp3")
+                row["postgres_pipeline"] = True
         else:
             benchlib.install_cp3_release_package(
                 entry, "postgres", "0.4.0",
@@ -312,7 +325,8 @@ def _build_cp3(row: dict, case_dir: Path):
         row["note"] = f"build failed: {detail}"
         return False, None
     row["binary_kb"] = benchlib.stripped_size_kb(Path(detail))
-    return True, lambda port, exe=str(detail): [exe, str(port)]
+    # Retain the isolated project and its native DLLs across all four trials.
+    return True, lambda port, exe=str(detail), keep=project if local else None: [exe, str(port)]
 
 
 def _gnu_rust_toolchain() -> str | None:

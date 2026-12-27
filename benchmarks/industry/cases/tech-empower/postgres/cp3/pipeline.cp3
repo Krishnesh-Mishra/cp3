@@ -1,0 +1,6 @@
+import { PostgresClient } from "postgres";
+
+export async function queryMany(client: PostgresClient, sql: string,
+                                params: string[]): Promise<i64[]> {
+  return await client.queryMany(sql, params);
+}

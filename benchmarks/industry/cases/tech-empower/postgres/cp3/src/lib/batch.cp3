@@ -1,0 +1,17 @@
+import { clear, PostgresClient } from "postgres";
+
+// The pinned 0.4.0 client supports individual calls. Keep the same
+// statements and result ownership when building against that release.
+export async function queryMany(client: PostgresClient, sql: string,
+                                params: string[]): Promise<i64[]> {
+  const results: i64[] = [];
+  try {
+    for (let i: i32 = 0; i < (params.length as i32); i = i + 1) {
+      results.push(await client.queryParams(sql, params[i]));
+    }
+  } catch (err) {
+    for (let i: i32 = 0; i < (results.length as i32); i = i + 1) clear(results[i]);
+    throw new Error(err.message);
+  }
+  return results;
+}

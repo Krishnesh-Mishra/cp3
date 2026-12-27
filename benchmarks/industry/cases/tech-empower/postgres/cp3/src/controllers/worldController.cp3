@@ -6,7 +6,8 @@
 // id 0 (see lib/db) or a failed update yields the same
 // 500 {"error":"database error"} JSON result as the original entry.
 
-import { fetchWorld, updateWorld } from "../lib/db.cp3";
+import { Map } from "std/collections";
+import { fetchWorld, fetchWorlds, updateWorlds } from "../lib/db.cp3";
 import { randomNumber, randomWorldId } from "../lib/random.cp3";
 import { clampQueries, worldJson } from "../helpers/httpHelpers.cp3";
 import { HttpResult, World } from "../types.cp3";
@@ -23,57 +24,53 @@ export async function handleDb(): Promise<HttpResult> {
   return { contentType: "application/json", body: worldJson(world), status: 200 as u16 };
 }
 
+function databaseError(): HttpResult {
+  return {
+    contentType: "application/json",
+    body: "{\"error\":\"database error\"}",
+    status: 500 as u16
+  };
+}
+
+function worldList(worlds: World[]): HttpResult {
+  let body = "[";
+  for (let i: i32 = 0; i < (worlds.length as i32); i = i + 1) {
+    if (i > 0) body += ",";
+    body += worldJson(worlds[i]);
+  }
+  return { contentType: "application/json", body: body + "]", status: 200 as u16 };
+}
+
 export async function handleQueries(queriesRaw: string): Promise<HttpResult> {
   const count = clampQueries(queriesRaw);
-  let body = "[";
-  let failures = 0;
-  for (let i: i32 = 0; i < count; i = i + 1) {
-    const world = await fetchWorld(randomWorldId());
-    if (world.id === 0) {
-      failures = failures + 1;
-      continue;
-    }
-    if (body.length > 1) body += ",";
-    body += worldJson(world);
-  }
-  body += "]";
-  if (failures > 0) {
-    return {
-      contentType: "application/json",
-      body: "{\"error\":\"database error\"}",
-      status: 500 as u16
-    };
-  }
-  return { contentType: "application/json", body: body, status: 200 as u16 };
+  const ids: i32[] = [];
+  for (let i: i32 = 0; i < count; i = i + 1) ids.push(randomWorldId());
+  const worlds = await fetchWorlds(ids);
+  if ((worlds.length as i32) !== count) return databaseError();
+  return worldList(worlds);
 }
 
 export async function handleUpdates(queriesRaw: string): Promise<HttpResult> {
   const count = clampQueries(queriesRaw);
-  let body = "[";
-  let failures = 0;
-  for (let i: i32 = 0; i < count; i = i + 1) {
+  const ids: i32[] = [];
+  const seen = new Map<i32, bool>();
+  while ((ids.length as i32) < count) {
     const id = randomWorldId();
-    const current = await fetchWorld(id);
-    if (current.id === 0) {
-      failures = failures + 1;
-      continue;
+    if (!seen.has(id)) {
+      seen.set(id, true);
+      ids.push(id);
     }
-    const updated: World = { id: id, randomNumber: randomNumber() };
-    const ok = await updateWorld(id, updated.randomNumber);
-    if (!ok) {
-      failures = failures + 1;
-      continue;
-    }
-    if (body.length > 1) body += ",";
-    body += worldJson(updated);
   }
-  body += "]";
-  if (failures > 0) {
-    return {
-      contentType: "application/json",
-      body: "{\"error\":\"database error\"}",
-      status: 500 as u16
-    };
+  const worlds = await fetchWorlds(ids);
+  if ((worlds.length as i32) !== count) return databaseError();
+  const numbers = new Map<i32, bool>();
+  const updated: World[] = [];
+  for (let i: i32 = 0; i < count; i = i + 1) {
+    let next = randomNumber();
+    while (next === worlds[i].randomNumber || numbers.has(next)) next = randomNumber();
+    numbers.set(next, true);
+    updated.push({ id: worlds[i].id, randomNumber: next });
   }
-  return { contentType: "application/json", body: body, status: 200 as u16 };
+  if (!(await updateWorlds(updated))) return databaseError();
+  return worldList(updated);
 }
