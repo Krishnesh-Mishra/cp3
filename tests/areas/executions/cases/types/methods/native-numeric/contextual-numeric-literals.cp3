@@ -1,0 +1,43 @@
+import console from "std/console";
+
+interface Profile {
+  age: i32;
+}
+
+class Member {
+  profile: Profile = { age: 10 };
+
+  constructor(profile: Profile) {
+    this.profile = profile;
+  }
+
+  read(profile: Profile): i32 {
+    return profile.age;
+  }
+}
+
+class Guest extends Member {
+  constructor() {
+    super({ age: 13 });
+  }
+}
+
+function createProfile(): Profile {
+  return { age: -3 };
+}
+
+function readAge(profile: Profile): i32 {
+  return profile.age;
+}
+
+export function checkContextualNumericLiterals(): undefined {
+  let profile: Profile = { age: 30 };
+  console.log(profile.age);
+  profile.age = 31;
+  const profiles: Profile[] = [{ age: 10 }];
+  const member = new Member({ age: 11 });
+  const guest = new Guest();
+  console.log(profile.age, readAge({ age: 42 }), createProfile().age, profiles[0].age);
+  console.log(member.profile.age, member.read({ age: 12 }), guest.profile.age);
+  return undefined;
+}

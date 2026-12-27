@@ -28,6 +28,7 @@ import { checkNativeNumericUnions } from "./methods/native-numeric/native-numeri
 import { checkNativeNumericWidening } from "./methods/native-numeric/native-numeric-widening.cp3";
 import { checkNativeNumericWidths } from "./methods/native-numeric/native-numeric-widths.cp3";
 import { checkNativeProjectLiteralDefaults } from "./methods/native-numeric/native-project-literal-defaults.cp3";
+import { checkContextualNumericLiterals } from "./methods/native-numeric/contextual-numeric-literals.cp3";
 import { checkNativeProjectNumericTypes } from "./methods/native-numeric/native-project-numeric-types.cp3";
 import { checkNativeUnaryUpdates } from "./methods/native-numeric/native-unary-updates.cp3";
 import { checkNullishHeterogeneousValues } from "./methods/heterogeneous/nullish-heterogeneous-values.cp3";
@@ -90,6 +91,8 @@ console.log("types.native-numeric-widths");
 checkNativeNumericWidths();
 console.log("types.native-project-literal-defaults");
 checkNativeProjectLiteralDefaults();
+console.log("types.contextual-numeric-literals");
+checkContextualNumericLiterals();
 console.log("types.native-project-numeric-types");
 checkNativeProjectNumericTypes();
 console.log("types.native-unary-updates");

@@ -60,7 +60,8 @@ void Analyzer::checkAbstractConformance(const ClassDeclaration& c,
 // business (the spread's elements are checked against the constructor's
 // parameters there).
 void Analyzer::inferNewArgs(const ExprList& args, std::vector<Type>& types,
-                            std::vector<bool>& spread) {
+                            std::vector<bool>& spread, const std::vector<Type>& targets) {
+    bool afterSpread = false;
     for (const ExprPtr& a : args) {
         if (!a) {
             types.push_back(Type::undefined());
@@ -72,9 +73,12 @@ void Analyzer::inferNewArgs(const ExprList& args, std::vector<Type>& types,
             if (sp.argument) inferExpr(*sp.argument);
             types.push_back(Type::unknown());
             spread.push_back(true);
+            afterSpread = true;
             continue;
         }
-        types.push_back(inferExpr(*a));
+        const auto index = types.size();
+        types.push_back(!afterSpread && index < targets.size()
+                            ? inferForTarget(*a, targets[index]) : inferExpr(*a));
         spread.push_back(false);
     }
 }
@@ -129,11 +133,6 @@ Type Analyzer::inferSuperCall(CallExpr& call, Identifier& id) {
     setType(id, Type::voidType());
     std::vector<Type> argTypes;
     std::vector<bool> spreadArg;
-    inferNewArgs(call.arguments, argTypes, spreadArg);
-    bool hasSpread = false;
-    for (bool isSpread : spreadArg) {
-        if (isSpread) hasSpread = true;
-    }
     if (funcStack_.empty() || !funcStack_.back().isCtor) {
         report(diagcode::kNotCallable, call.span,
                "super(...) is only valid inside a class constructor");
@@ -166,6 +165,11 @@ Type Analyzer::inferSuperCall(CallExpr& call, Identifier& id) {
         return withType(call, Type::voidType());
     }
     const ClassInfo* owner = constructorOwner(*base);
+    inferNewArgs(call.arguments, argTypes, spreadArg, owner ? owner->ctorSig.params : std::vector<Type>{});
+    bool hasSpread = false;
+    for (bool isSpread : spreadArg) {
+        if (isSpread) hasSpread = true;
+    }
     if (owner == nullptr) {
         // The base chain has only implicit default constructors.
         if (!argTypes.empty() && !hasSpread) {
@@ -209,12 +213,10 @@ Type Analyzer::inferUserConstruct(Identifier& id, Binding& b, NewExpr& n) {
     setType(id, b.type);
     std::vector<Type> argTypes;
     std::vector<bool> spreadArg;
-    inferNewArgs(n.arguments, argTypes, spreadArg);
-    bool hasSpread = false;
-    for (bool isSpread : spreadArg) {
-        if (isSpread) hasSpread = true;
+    if (!ci) {
+        inferNewArgs(n.arguments, argTypes, spreadArg);
+        return withType(n, ambient());
     }
-    if (!ci) return withType(n, ambient());
     // `new Box<number>()`: resolve the instantiation arguments once. A
     // missing argument whose parameter declares `= Y` fills from that default
     // (mirroring the use-site default-fill in resolveNamedType); a missing
@@ -279,6 +281,16 @@ Type Analyzer::inferUserConstruct(Identifier& id, Binding& b, NewExpr& n) {
         if (ci->typeParamNames.empty() || instArgs.empty()) return t;
         return substituteClassTypeParams(t, *ci, instArgs);
     };
+    const ClassInfo* ctorOwner = constructorOwner(*ci);
+    std::vector<Type> targets;
+    if (ctorOwner) {
+        for (const Type& param : ctorOwner->ctorSig.params) {
+            targets.push_back(instantiated(param));
+        }
+    }
+    inferNewArgs(n.arguments, argTypes, spreadArg, targets);
+    const bool hasSpread = std::any_of(spreadArg.begin(), spreadArg.end(),
+                                       [](bool spread) { return spread; });
     if (ci->isAbstract) {
         report(diagcode::kCannotInstantiateAbstract, n.span,
                "cannot instantiate abstract class '" + id.name + "'");
@@ -298,7 +310,7 @@ Type Analyzer::inferUserConstruct(Identifier& id, Binding& b, NewExpr& n) {
                    std::to_string(ci->typeParamNames.size()) +
                    " type argument(s), got " + std::to_string(instArgs.size()));
     }
-    if (const ClassInfo* ctorOwner = constructorOwner(*ci)) {
+    if (ctorOwner) {
         const FuncSig& sig = ctorOwner->ctorSig;
         std::size_t required = 0;
         for (bool opt : sig.optional) {
@@ -318,7 +330,7 @@ Type Analyzer::inferUserConstruct(Identifier& id, Binding& b, NewExpr& n) {
                 if (spreadArg[i]) continue;  // the spread's type is unknown
                 const SourceSpan& as =
                     n.arguments[i] ? n.arguments[i]->span : n.span;
-                checkAssign(argTypes[i], instantiated(sig.params[i]), as, false);
+                checkAssign(argTypes[i], targets[i], as, false);
             }
         }
     } else if (!argTypes.empty() && !hasSpread) {

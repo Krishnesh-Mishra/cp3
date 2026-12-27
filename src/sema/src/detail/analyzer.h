@@ -421,7 +421,7 @@ private:
     std::string classMemberName(Expr* key, bool computed);
     // The argument types of a `new` call; a spread argument's type is unknown.
     void inferNewArgs(const ExprList& args, std::vector<Type>& types,
-                      std::vector<bool>& spread);
+                      std::vector<bool>& spread, const std::vector<Type>& targets = {});
     void resolveParamSig(Parameter& p, std::vector<Type>& out);
     Type nullableIf(bool cond, const Type& t);
     Type withoutMember(const Type& t, const Type& remove);

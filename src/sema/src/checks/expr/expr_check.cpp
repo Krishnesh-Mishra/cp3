@@ -223,9 +223,10 @@ Type Analyzer::inferForTarget(Expr& expr, const Type& target) {
         return target;
     }
     Type inferred = inferExpr(expr);
-    if ((expr.kind == NodeKind::NumberLiteral || expr.kind == NodeKind::UnaryExpr) &&
-        inferred.isLiteral() && inferred.literalBase == TypeKind::F64 &&
-        nativeCanRepresentLiteral(target, inferred)) {
+    // Use the same range and precision rules as assignment checking, before
+    // an enclosing expression widens the literal and loses its exact spelling.
+    if (isNativeType(target) && inferred.isLiteral() &&
+        inferred.literalBase == TypeKind::F64 && wouldAccept(inferred, target, false)) {
         return withType(expr, target);
     }
     return inferred;
