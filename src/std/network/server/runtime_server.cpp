@@ -216,7 +216,8 @@ StringMap parseQuery(const std::string& text) {
 StringMap requestHeaders(NativeRequest* req) {
     StringMap map = collections::makeMap<std::string, std::string>();
     for (const auto& [key, value] : *req) {
-        auto name = lowerAsciiView(key);
+        // uWS lowercases field names in place while parsing the header block.
+        std::string name(key);
         if (name == "accept-encoding") {
             if (auto previous = map->get(name)) {
                 previous->append(", ").append(value);

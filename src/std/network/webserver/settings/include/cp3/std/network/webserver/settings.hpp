@@ -1009,23 +1009,24 @@ inline void applyTrustProxy(network::HttpRequest& req,
                             const Settings& settings) {
     const TrustProxyConfig config =
         parseTrustProxy(settings.getOr("trust proxy"));
-    const std::string forwardedFor =
-        detail::headerValue(req.headers, "x-forwarded-for");
-    const std::string forwardedProto =
-        detail::headerValue(req.headers, "x-forwarded-proto");
-    const std::string socketPeer = req.ip;
-    req.proxyAddresses = resolveClientIpChain(socketPeer, forwardedFor, config);
-    req.setRemoteAddress(resolveClientIp(socketPeer, forwardedFor, config));
-    // Keep the plain `protocol` field authoritative as well: readers that do
-    // not go through the slot (`req.protocol` on a plain HttpServer) see the
-    // resolved value.
-    req.setProtocol(resolveProtocol("http", forwardedProto, config));
+    // With no trusted proxy, forwarded headers cannot influence any field.
+    // In particular, avoid copying the entire header map on a lookup miss.
+    if (config.mode == TrustProxyConfig::Mode::None) {
+        req.proxyAddresses.assign(1, req.ip);
+        req.setProtocol("http");
+    } else {
+        const std::string forwardedFor =
+            detail::headerValue(req.headers, "x-forwarded-for");
+        const std::string forwardedProto =
+            detail::headerValue(req.headers, "x-forwarded-proto");
+        req.proxyAddresses = resolveClientIpChain(req.ip, forwardedFor, config);
+        req.setRemoteAddress(resolveClientIp(req.ip, forwardedFor, config));
+        req.setProtocol(resolveProtocol("http", forwardedProto, config));
+    }
     if (!req.headers) {
         req.headers = collections::makeMap<std::string, std::string>();
     }
-    req.headers->set(
-        kProtocolHeaderSlot,
-        resolveProtocol("http", forwardedProto, config));
+    req.headers->set(kProtocolHeaderSlot, req.protocol);
 }
 
 /// `req.protocol` ("http" | "https"): the slot `applyTrustProxy` filled,

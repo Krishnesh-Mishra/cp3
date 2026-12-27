@@ -12,6 +12,10 @@ Single handlers registered as `(req, res)` skip allocation of the `next()` conti
 
 ## HTTP request and response work
 
+uWebSockets lowercases field names in place while parsing the request. The server copies those names into `req.headers` without a second lowercase pass. Repeated `Accept-Encoding` values still combine in arrival order.
+
+With `trust proxy` set to `None`, the settings layer skips forwarded header lookups and uses the socket peer as the sole address in the chain. This avoids copying the header map on a lookup miss. Trusted proxy modes still resolve the address chain and protocol from the forwarded headers. The settings layer stores the resolved protocol once and reuses it for the internal header slot.
+
 For requests with neither `Content-Length` nor `Transfer-Encoding`, the server tracks the empty body inline. It allocates the shared stream state and completion promise only when a reader needs them or the request is copied. Copies share the reader claim and end event. A reader started during dispatch waits for the parser's final empty chunk. A later reader sees the recorded completion or abort.
 
 Either framing header, including `Content-Length: 0`, selects the streaming path. The server creates the body state at headers time so chunks can arrive while the handler runs.
