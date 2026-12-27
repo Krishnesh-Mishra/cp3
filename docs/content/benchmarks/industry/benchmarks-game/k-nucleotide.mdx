@@ -15,10 +15,13 @@ Each language implements the workload in its own source folder. The runner compi
 
 ## Small K Nucleotide
 
-<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":16.4,"medianMs":13.713,"bestMs":12.309,"p95Ms":185.434,"rss":7.34},{"lang":"cpp","status":"pass","kind":"faster","x":12.99,"medianMs":17.307,"bestMs":14.995,"p95Ms":53.9,"rss":5.4},{"lang":"python","status":"pass","kind":"faster","x":2.47,"medianMs":90.944,"bestMs":82.148,"p95Ms":100.573,"rss":12.61},{"lang":"js","status":"pass","kind":"faster","x":2.36,"medianMs":95.484,"bestMs":91.62,"p95Ms":97.847,"rss":44.99},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":224.871,"bestMs":30.906,"p95Ms":516.605,"rss":12.18}]} />
+<CaseResults data={[{"lang":"rust","status":"pass","kind":"faster","x":2.61,"medianMs":32.324,"bestMs":30.028,"p95Ms":375.727,"rss":5.56},{"lang":"go","status":"pass","kind":"faster","x":2.27,"medianMs":37.109,"bestMs":35.171,"p95Ms":415.569,"rss":7.05},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":84.285,"bestMs":83.271,"p95Ms":518.001,"rss":12.24},{"lang":"cpp","status":"pass","kind":"slower","x":1.01,"medianMs":85.549,"bestMs":67.833,"p95Ms":173.028,"rss":5.43},{"lang":"python","status":"pass","kind":"slower","x":2.85,"medianMs":239.875,"bestMs":191.339,"p95Ms":249.265,"rss":12.61},{"lang":"js","status":"pass","kind":"slower","x":3.17,"medianMs":267.182,"bestMs":228.288,"p95Ms":278.316,"rss":66.82}]} />
+
+<details>
+<summary>Raw measurements and run details</summary>
 
 
-_Updated 2026-12-19T12:22:57._
+_Updated 2026-12-27T15:18:38._
 
 Host: win32; profile: small; repetitions: 3; arguments: `[]`
 
@@ -29,9 +32,12 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 224.871 | 30.906 | 516.605 | 12.18 | 3 |  |
-| cpp | pass | 17.307 | 14.995 | 53.9 | 5.4 | 3 |  |
-| go | pass | 13.713 | 12.309 | 185.434 | 7.34 | 3 |  |
-| js | pass | 95.484 | 91.62 | 97.847 | 44.99 | 3 |  |
-| python | pass | 90.944 | 82.148 | 100.573 | 12.61 | 3 |  |
+| cp3 | pass | 84.285 | 83.271 | 518.001 | 12.240 | 3 |  |
+| cpp | pass | 85.549 | 67.833 | 173.028 | 5.430 | 3 |  |
+| go | pass | 37.109 | 35.171 | 415.569 | 7.050 | 3 |  |
+| rust | pass | 32.324 | 30.028 | 375.727 | 5.560 | 3 |  |
+| js | pass | 267.182 | 228.288 | 278.316 | 66.820 | 3 |  |
+| python | pass | 239.875 | 191.339 | 249.265 | 12.610 | 3 |  |
+
+</details>
 

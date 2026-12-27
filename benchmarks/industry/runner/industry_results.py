@@ -10,7 +10,7 @@ import tempfile
 RESULTS = Path(__file__).resolve().parents[1] / "results.md"
 FIELDS = ("language", "variant", "route", "path", "status", "rps", "requests", "errors",
           "p50_ms", "p95_ms", "boot_ms", "peak_rss_mb", "binary_kb", "build_ms",
-          "attempts", "successful_runs")
+          "attempts", "successful_runs", "best_rps", "worst_rps")
 
 
 def record_section(name, body, *, destination=RESULTS, stamp=None):
@@ -88,7 +88,11 @@ def record_tech_empower(name, result, seconds, concurrency, *, destination=RESUL
             methods.add("k6" if "load=k6" in row.get("note", "") else "Python")
         # The Express primary's working set excludes its worker processes.
         rss = None if row["language"] == "js-express" else row.get("peak_rss_mb")
-        rows.append({**row, "peak_rss_mb": rss if ok else None, "route": route, "path": path, "status": "ok" if ok else "failed",
+        rates = []
+        if ok and (reps is not None or verified_trials(row, row.get("attempts"))):
+            rates = [t["rps"] for t in row["trials"]]
+        rows.append({**row, "best_rps": max(rates, default=None), "worst_rps": min(rates, default=None),
+                     "peak_rss_mb": rss if ok else None, "route": route, "path": path, "status": "ok" if ok else "failed",
                      "rps": row["rps"] if ok else None,
                      "p50_ms": row.get("p50") if ok else None, "p95_ms": row.get("p95") if ok else None})
     if not rows:

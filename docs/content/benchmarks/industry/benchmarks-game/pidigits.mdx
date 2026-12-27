@@ -19,10 +19,13 @@ Each language implements the workload in its own source folder. The runner compi
 
 ## Small Pidigits
 
-<CaseResults data={[{"lang":"go","status":"pass","kind":"faster","x":20.98,"medianMs":7.497,"bestMs":6.865,"p95Ms":243.432,"rss":6.28},{"lang":"cpp","status":"pass","kind":"faster","x":14.31,"medianMs":10.991,"bestMs":10.633,"p95Ms":63.075,"rss":5.89},{"lang":"python","status":"pass","kind":"faster","x":5.24,"medianMs":30.013,"bestMs":27.908,"p95Ms":39.255,"rss":11.58},{"lang":"js","status":"pass","kind":"faster","x":3.56,"medianMs":44.193,"bestMs":42.033,"p95Ms":56.05,"rss":35.18},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":157.283,"bestMs":15.397,"p95Ms":532.555,"rss":11.07}]} />
+<CaseResults data={[{"lang":"rust","status":"pass","kind":"faster","x":2.74,"medianMs":29.05,"bestMs":28.868,"p95Ms":226.726,"rss":5.42},{"lang":"go","status":"pass","kind":"faster","x":2.36,"medianMs":33.714,"bestMs":29.855,"p95Ms":386.195,"rss":6.36},{"lang":"cpp","status":"pass","kind":"faster","x":1.1,"medianMs":72.666,"bestMs":68.397,"p95Ms":201.085,"rss":5.95},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":79.7,"bestMs":76.542,"p95Ms":479.34,"rss":11.05},{"lang":"python","status":"pass","kind":"slower","x":1.62,"medianMs":128.99,"bestMs":120.924,"p95Ms":153.12,"rss":11.55},{"lang":"js","status":"pass","kind":"slower","x":2.51,"medianMs":200.354,"bestMs":194.319,"p95Ms":204.964,"rss":60.58}]} />
+
+<details>
+<summary>Raw measurements and run details</summary>
 
 
-_Updated 2026-12-19T12:24:34._
+_Updated 2026-12-27T15:17:02._
 
 Host: win32; profile: small; repetitions: 3; arguments: `["30"]`
 
@@ -33,18 +36,24 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 157.283 | 15.397 | 532.555 | 11.07 | 3 |  |
-| cpp | pass | 10.991 | 10.633 | 63.075 | 5.89 | 3 |  |
-| go | pass | 7.497 | 6.865 | 243.432 | 6.28 | 3 |  |
-| js | pass | 44.193 | 42.033 | 56.05 | 35.18 | 3 |  |
-| python | pass | 30.013 | 27.908 | 39.255 | 11.58 | 3 |  |
+| cp3 | pass | 79.700 | 76.542 | 479.340 | 11.050 | 3 |  |
+| cpp | pass | 72.666 | 68.397 | 201.085 | 5.950 | 3 |  |
+| go | pass | 33.714 | 29.855 | 386.195 | 6.360 | 3 |  |
+| rust | pass | 29.050 | 28.868 | 226.726 | 5.420 | 3 |  |
+| js | pass | 200.354 | 194.319 | 204.964 | 60.580 | 3 |  |
+| python | pass | 128.990 | 120.924 | 153.120 | 11.550 | 3 |  |
+
+</details>
 
 ## Performance Pidigits
 
-<CaseResults data={[{"lang":"cpp","status":"pass","kind":"faster","x":1.57,"medianMs":1026.995,"bestMs":986.589,"p95Ms":1125.271,"rss":6.37},{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":1609.527,"bestMs":1036.827,"p95Ms":1941.518,"rss":12.45},{"lang":"go","status":"pass","kind":"slower","x":1.32,"medianMs":2123.419,"bestMs":1875.69,"p95Ms":2800.632,"rss":21.48},{"lang":"python","status":"pass","kind":"slower","x":2.74,"medianMs":4417.221,"bestMs":4081.377,"p95Ms":4664.208,"rss":13.57},{"lang":"js","status":"pass","kind":"slower","x":7.47,"medianMs":12015.138,"bestMs":11275.063,"p95Ms":15851.118,"rss":173.83}]} />
+<CaseResults data={[{"lang":"cp3","status":"pass","kind":"baseline","x":1,"medianMs":1010.896,"bestMs":1000.594,"p95Ms":1388.212,"rss":12.44},{"lang":"cpp","status":"pass","kind":"slower","x":1.02,"medianMs":1035.01,"bestMs":987.303,"p95Ms":1114.089,"rss":6.31},{"lang":"go","status":"pass","kind":"slower","x":1.83,"medianMs":1848.657,"bestMs":1821.333,"p95Ms":2037.292,"rss":18.4},{"lang":"python","status":"pass","kind":"slower","x":3.86,"medianMs":3903.607,"bestMs":3891.9,"p95Ms":4011.175,"rss":13.25},{"lang":"rust","status":"pass","kind":"slower","x":9.88,"medianMs":9990.081,"bestMs":9736.423,"p95Ms":11393.638,"rss":10.64},{"lang":"js","status":"pass","kind":"slower","x":10.98,"medianMs":11096.921,"bestMs":11082.613,"p95Ms":11392.88,"rss":195.37}]} />
+
+<details>
+<summary>Raw measurements and run details</summary>
 
 
-_Updated 2026-12-19T12:25:55._
+_Updated 2026-12-27T15:22:52._
 
 Host: win32; profile: performance; repetitions: 3; arguments: `["10000"]`
 
@@ -55,9 +64,12 @@ Wall time includes process startup and output. Build time is excluded. Every sam
 
 | language | status | median_ms | best_ms | p95_ms | peak_rss_mb | runs | note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| cp3 | pass | 1609.527 | 1036.827 | 1941.518 | 12.45 | 3 |  |
-| cpp | pass | 1026.995 | 986.589 | 1125.271 | 6.37 | 3 |  |
-| go | pass | 2123.419 | 1875.69 | 2800.632 | 21.48 | 3 |  |
-| js | pass | 12015.138 | 11275.063 | 15851.118 | 173.83 | 3 |  |
-| python | pass | 4417.221 | 4081.377 | 4664.208 | 13.57 | 3 |  |
+| cp3 | pass | 1010.896 | 1000.594 | 1388.212 | 12.440 | 3 |  |
+| cpp | pass | 1035.010 | 987.303 | 1114.089 | 6.310 | 3 |  |
+| go | pass | 1848.657 | 1821.333 | 2037.292 | 18.400 | 3 |  |
+| rust | pass | 9990.081 | 9736.423 | 11393.638 | 10.640 | 3 |  |
+| js | pass | 11096.921 | 11082.613 | 11392.880 | 195.370 | 3 |  |
+| python | pass | 3903.607 | 3891.900 | 4011.175 | 13.250 | 3 |  |
+
+</details>
 

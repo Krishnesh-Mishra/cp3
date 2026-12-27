@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import styles from './benchmark-case-results.module.css';
 
 interface Metric {
   key: string;
   label: string;
   unit?: string;
+  group?: string;
   lowerIsBetter?: boolean;
 }
 interface MetricRow {
@@ -26,35 +27,63 @@ const format = (value?: number | null) => value == null ? '—' : value.toLocale
 export function IndustryMetricResults({ title, metrics, rows, showTable = true }: {
   title: string; metrics: Metric[]; rows: MetricRow[]; showTable?: boolean;
 }) {
-  const [key, setKey] = useState(metrics[0]?.key);
-  const metric = metrics.find(item => item.key === key);
-  if (!metric || !rows.length) return null;
-  const successful = rows.filter(row => row.status !== 'failed' && Number.isFinite(row.values[metric.key]));
-  const ordered = [...successful].sort((a, b) => {
-    const difference = Number(a.values[metric.key]) - Number(b.values[metric.key]);
-    return metric.lowerIsBetter ? difference : -difference;
-  });
-  const maximum = Math.max(1, ...ordered.map(row => Number(row.values[metric.key])));
+  const groups = new Map<string, Metric[]>();
+  for (const metric of metrics) {
+    if (!rows.some(row => Number.isFinite(row.values[metric.key]))) continue;
+    const group = metric.group ?? (metric.unit ? metric.label : title);
+    groups.set(group, [...(groups.get(group) ?? []), metric]);
+  }
+  const colors = ['var(--case-mid)', 'var(--case-light)', 'var(--case-p95)', 'var(--color-fd-muted-foreground)'];
   return (
     <section className={`${styles.root} not-prose`} aria-label={title}>
-      <figure className={styles.card}>
-        <div className={styles.headRow}>
-          <figcaption><span className={styles.title}>{title}</span><span className={styles.sub}>{metric.label}{metric.unit ? ` · ${metric.unit}` : ''}</span></figcaption>
-        </div>
-        <div className={styles.legend} role="group" aria-label="Measurement">
-          {metrics.map(item => <button key={item.key} type="button" className={styles.chip} aria-pressed={key === item.key} onClick={() => setKey(item.key)}>{item.label}</button>)}
-        </div>
-        <div className="space-y-3" aria-live="polite">
-          {ordered.map(row => <div key={row.language} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm sm:grid-cols-[6rem_1fr_auto] sm:gap-3">
-            <span>{labelOf(row)}</span>
-            <div className="h-4 overflow-hidden rounded-sm max-sm:col-span-full max-sm:row-start-2" style={{ background: 'var(--case-track)' }}>
-              <div className="h-full transition-all duration-300" style={{ width: `${100 * Number(row.values[metric.key]) / maximum}%`, background: row.language === 'cp3' ? 'var(--case-accent)' : 'var(--case-bar)' }} />
-            </div>
-            <span className="font-mono tabular-nums">{format(row.values[metric.key])}</span>
-          </div>)}
-          {!ordered.length && <p className="text-fd-muted-foreground text-sm">No measured values for this metric.</p>}
-        </div>
-      </figure>
+      {[...groups].map(([name, series]) => {
+        const primary = series[0];
+        const data = rows.filter(row => row.status !== 'failed' &&
+          series.some(metric => Number.isFinite(row.values[metric.key])))
+          .map(row => ({ values: row.values, language: row.language, label: labelOf(row) }));
+        if (!data.length) return null;
+        if (primary.lowerIsBetter != null) {
+          const direction = primary.lowerIsBetter ? 1 : -1;
+          data.sort((a, b) => direction * ((a.values[primary.key] ?? direction * Infinity) - (b.values[primary.key] ?? direction * Infinity)));
+        }
+        const subtitle = [primary.unit, primary.lowerIsBetter == null ? null :
+          primary.lowerIsBetter ? 'lower is better' : 'higher is better'].filter(Boolean).join(' \u00b7 ');
+        return (
+          <figure key={name} className={styles.card}>
+            <figcaption className={styles.headRow}>
+              <span><span className={styles.title}>{name}</span><span className={styles.sub}>{subtitle}</span></span>
+            </figcaption>
+            {series.length > 1 && <div className={styles.legend}>
+              {series.map((metric, i) => (
+                <span key={metric.key} className={styles.legendItem}>
+                  <span className={styles.dot} style={{ background: colors[i] }} />{metric.label}
+                </span>
+              ))}
+              {data.some(row => row.language === 'cp3') && <span className={styles.legendItem}>
+                <span className={`${styles.dot} ${styles.cp3dot}`} />CP3 row
+              </span>}
+            </div>}
+            <ResponsiveContainer width="100%" height={Math.max(140, data.length * (series.length * 14 + 24))}>
+              <BarChart data={data} layout="vertical" barGap={3} margin={{ right: 12 }}>
+                <XAxis type="number" hide />
+                <YAxis type="category" dataKey="label" width={112} interval={0} tickLine={false}
+                  axisLine={false} tick={{ fontSize: 12, fill: 'var(--color-fd-muted-foreground)' }} />
+                <Tooltip cursor={{ fill: 'var(--case-track)' }} contentStyle={{ background: 'var(--color-fd-background)' }}
+                  itemStyle={{ color: 'var(--color-fd-foreground)' }}
+                  formatter={value => `${format(Number(value))} ${primary.unit ?? ''}`} />
+                {series.map((metric, i) => (
+                  <Bar key={metric.key} dataKey={`values.${metric.key}`} name={metric.label} barSize={series.length > 1 ? 11 : 15}
+                    fill={colors[i]} background={{ fill: 'var(--case-track)' }} animationDuration={500}>
+                    {data.map(row => <Cell key={row.language}
+                      fill={row.language === 'cp3' ? 'var(--case-accent)' : colors[i]}
+                      fillOpacity={row.language === 'cp3' ? [1, 0.45, 0.7, 0.85][i] : 1} />)}
+                  </Bar>
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </figure>
+        );
+      })}
       {showTable && <figure className={styles.card}>
         <figcaption className={styles.title}>Recorded metrics</figcaption>
         <div className={styles.tblWrap}>

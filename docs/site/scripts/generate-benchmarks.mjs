@@ -251,7 +251,7 @@ function median(nums) {
 function uniqueMemoryCases(cases) {
   const seen = new Set();
   return cases.filter(c => {
-    if (!c.url.includes('/tech-empower/postgres/')) return true;
+    if (!c.url.includes('/tech-empower/')) return true;
     if (seen.has(c.url)) return false;
     seen.add(c.url); return true;
   });
@@ -339,7 +339,7 @@ function industryLangLabel(lang) {
 function parseIndustryResults() {
   const sections = parseResults(INDUSTRY_RESULTS_FILE);
   const cases = {};
-  const numeric = new Set(['rps', 'requests', 'errors', 'p50_ms', 'p95_ms', 'boot_ms',
+  const numeric = new Set(['rps', 'best_rps', 'worst_rps', 'requests', 'errors', 'p50_ms', 'p95_ms', 'boot_ms',
     'peak_rss_mb', 'binary_kb', 'build_ms', 'attempts', 'successful_runs']);
   for (const name of ['plain', 'postgres', 'cache']) {
     const body = sections.get(`tech-empower-${name}`);
@@ -353,6 +353,12 @@ function parseIndustryResults() {
       const field = headers[index];
       return [field, cell === '-' ? null : numeric.has(field) ? Number(cell) : cell];
     })));
+    const seen = new Set();
+    for (const row of rows) {
+      const id = JSON.stringify([row.path ?? row.route, row.language]);
+      if (seen.has(id)) throw new Error(`Duplicate TechEmpower entry in ${name}: ${id}`);
+      seen.add(id);
+    }
     cases[name] = { task: `tech-empower/${name}`, rows,
       load: { method: meta[1], duration_seconds: Number(meta[2]), concurrency: Number(meta[3]) } };
   }
@@ -417,6 +423,13 @@ function receiptMetrics(section) {
   return Object.fromEntries(markdownTable(section).filter(row => row.metric).map(row => [row.metric, row.value]));
 }
 function matchingHttpReceipts(keys, sections) {
+  const current = keys.find(key => key === 'wrk2-portable-plain');
+  if (current) return markdownTable(sections.get(current)).map(row => ({
+    server: row.server, status: row.status === 'pass' ? 'complete' : row.status,
+    'measured / p50_ms': row.p50_ms, 'measured / p95_ms': row.p95_ms,
+    'measured / p99_ms': row.p99_ms, 'measured / p99_9_ms': row.p99_9_ms,
+    'measured / achieved_rps': row.achieved_rps,
+  }));
   const receipts = keys.filter(key => key.startsWith('wrk2-portable-')).map(key => {
     const section = sections.get(key);
     return { ...receiptMetrics(section), updated: section?.match(/_Updated ([^.]+)\._/)?.[1] ?? '' };
@@ -502,6 +515,8 @@ function industryComparisons(catalog, sections, industry) {
 
 function industryRowForPage(r) {
   const o = { language: r.language, status: r.status ?? 'ok', rps: r.rps ?? null };
+  if (r.best_rps != null) o.bestRps = r.best_rps;
+  if (r.worst_rps != null) o.worstRps = r.worst_rps;
   if (r.route != null) o.route = r.route;
   if (r.path != null) o.path = r.path;
   if (r.requests != null) o.requests = r.requests;
@@ -539,7 +554,10 @@ function industryCaseSummary(rows) {
 
 function industrySummary(ind) {
   if (!ind?.cases) return null;
-  const plainRows = ind.cases.plain?.rows ?? [];
+  const plainRoute = route => {
+    const rows = (ind.cases.plain?.rows ?? []).filter(r => r.route === route);
+    return { route, path: rows[0]?.path ?? null, ...industryCaseSummary(rows) };
+  };
   const pgRows = ind.cases.postgres?.rows ?? [];
   const cacheRows = ind.cases.cache?.rows ?? [];
   const pgRoutes = ['db', 'queries', 'fortunes', 'updates'].map((route) => {
@@ -563,7 +581,8 @@ function industrySummary(ind) {
   }
   return {
     load: ind.load ?? null,
-    plain: { route: 'plaintext', path: plainRows[0]?.path ?? null, ...industryCaseSummary(plainRows) },
+    plain: plainRoute('plaintext'),
+    json: plainRoute('json'),
     postgres: {
       charted: pgRoutes.reduce((n, r) => n + r.charted, 0),
       failed: pgRoutes.reduce((n, r) => n + r.failed, 0),
@@ -763,80 +782,26 @@ export function generateBenchmarks() {
   // the same recorded Markdown rows.
   if (industry?.cases) {
     const pageRows = (rows) => JSON.stringify(rows.map(industryRowForPage));
-    const plainRows = industry.cases.plain?.rows ?? [];
-    const pgRows = industry.cases.postgres?.rows ?? [];
-    const cacheRows = industry.cases.cache?.rows ?? [];
-    const pgRouteRows = (route) => pgRows.filter((r) => r.route === route);
-    const pgRoutePath = (route) => pgRouteRows(route)[0]?.path ?? `/${route}`;
-    const load = industry.load ?? {};
-    const loadMethod = load.method ?? 'recorded';
-    const loadDuration = load.duration_seconds ?? '';
-    const loadConcurrency = load.concurrency ?? '';
-    const failedPg = pgRows.filter((r) => r.status === 'failed');
-    const failedLangs = [...new Set(failedPg.map((r) => industryLangLabel(r.language)))];
-    const settings = industry.load ? `${loadMethod}, ${loadDuration}s, ${loadConcurrency} concurrent clients` : Object.entries(industry.cases).map(([name, c]) => `${name}: ${c.load.method}, ${c.load.duration_seconds}s, ${c.load.concurrency} concurrent clients`).join('; ');
-    const methodNote = `All rps values are the runners' computed requests per second (${settings}, as recorded in \`results.md\`). Plain throughput uses \`/plaintext\`; PostgreSQL throughput is per route (\`${pgRoutePath('db')}\`, \`${pgRoutePath('queries')}\`, \`${pgRoutePath('fortunes')}\`, \`${pgRoutePath('updates')}\`); cache throughput uses \`${cacheRows[0]?.path ?? '/cached-queries'}\`. Only error-free rows are charted. RAM is the recorded \`peak_rss_mb\`; \`binary_kb\` and \`build_ms\` are shown as recorded and render as not recorded where the run did not capture them.`;
-    const failedPgNote = failedPg.length
-      ? `Note: ${failedLangs.join(', ')} PostgreSQL rows are excluded from the throughput charts in this run — those routes failed (see the tables above, where they are shown as failed with their recorded requests and errors), so no throughput is charted for them rather than presenting failed requests as results.\n\n`
-      : '';
-
-    // TechEmpower chapter page: the combined page (basic charts/tables).
-    let teBody = frontmatter('TechEmpower', 'TechEmpower industry-standard benchmark results (plain, PostgreSQL, and cache cases).')
-      + 'import { IndustryResults } from "@/components/benchmark-industry";\n\n'
-      + 'These pages publish TechEmpower FrameworkBenchmarks-style results recorded in this repository, split by backing store into three cases. Each case below reproduces a short summary of its case README (see `benchmarks/industry/cases/tech-empower/` in the repository), followed by the chart and table for the latest recorded results in `benchmarks/industry/results.md`. Detailed per-case pages with the full recorded metrics are available for [Plain](./plain.mdx), [PostgreSQL](./postgres.mdx), and [Cache](./cache.mdx).\n\n'
-      + '## Plain — no database\n\n'
-      + 'The plain case serves only the two database-free routes: `GET /plaintext` returns exactly `Hello, World!` and `GET /json` returns the JSON greeting object. There is no database in this case. Throughput is measured on `/plaintext`.\n\n'
-      + `<IndustryResults data={${pageRows(plainRows)}} />\n\n`
-      + '## PostgreSQL\n\n'
-      + 'The PostgreSQL case serves the database-backed routes from a seeded PostgreSQL database: `/db` returns one random world, `/queries` returns N random worlds, `/fortunes` returns the sorted fortune table, and `/updates` persists new random values before returning them. Each route is measured separately.\n\n';
-    for (const route of ['db', 'queries', 'fortunes', 'updates']) {
-      teBody += `### ${pgRoutePath(route)}\n\n`;
-      teBody += `<IndustryResults data={${pageRows(pgRouteRows(route))}} />\n\n`;
+    let overview = frontmatter('TechEmpower', 'Compare HTTP servers by endpoint. Each link opens the full results for that workload.')
+      + '| Case | Endpoint | Fastest entry | Req/s | CP3 req/s |\n| --- | --- | --- | ---: | ---: |\n';
+    const rate = value => value == null ? '-' : value.toLocaleString('en-US', { maximumFractionDigits: 1 });
+    for (const [name, title, description] of [
+      ['plain', 'Plain', 'Compare the same greeting served as plain text or JSON without a database.'],
+      ['postgres', 'PostgreSQL', 'Compare single queries, multiple queries, rendered fortunes and database updates.'],
+      ['cache', 'Cache', 'Compare Redis lookups with a PostgreSQL fallback on cache misses.'],
+    ]) {
+      const { rows = [], load } = industry.cases[name] ?? {};
+      for (const endpoint of new Set(rows.map(r => r.path))) {
+        const result = industryCaseSummary(rows.filter(r => r.path === endpoint));
+        overview += `| [${title}](./${name}.mdx) | \`${endpoint}\` | ${result.winner?.label ?? '-'} | ${rate(result.winner?.rps)} | ${rate(result.cp3Rps)} |\n`;
+      }
+      const trials = [...new Set(rows.map(r => r.attempts).filter(Boolean))];
+      const method = load ? `## Method\n\n${load.method} ran ${trials.length === 1 ? trials[0] + ' trials of ' : ''}${load.duration_seconds} seconds with ${load.concurrency} concurrent clients per endpoint. Throughput compares requests per second across trials. Latency shows the median of each trial's P50 and P95. A recorded zero can reflect the timer's resolution. Only error-free entries appear in the chart. A dash means the metric was unavailable.\n` : '';
+      put(path.join('industry', 'tech-empower', name + '.mdx'), frontmatter(title, description)
+        + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
+        + `<IndustryDetailResults data={${pageRows(rows)}} />\n\n` + method);
     }
-    teBody += failedPgNote;
-    teBody += '## Cache — Redis with PostgreSQL fallback\n\n'
-      + 'The cache case serves `GET /cached-queries` from Redis, falling back to PostgreSQL on a cache miss and populating Redis with the fetched row. Throughput is measured on the cached-queries route at the query count recorded in the table path.\n\n'
-      + `<IndustryResults data={${pageRows(cacheRows)}} />\n\n`
-      + '## Method\n\n'
-      + `${methodNote}\n\n`
-      + 'Detailed per-case results: [Plain](./plain.mdx), [PostgreSQL](./postgres.mdx), and [Cache](./cache.mdx).\n\n'
-      + 'Custom benchmark cases are available under [Custom Benchmarks](../../custom/index.md).\n';
-    put(path.join('industry', 'tech-empower', 'index.mdx'), teBody);
-    // Plain detail page: full metrics for every recorded plain entry.
-    const plainBody = frontmatter('Plain', 'TechEmpower Plain case: full recorded metrics per entry.')
-      + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
-      + 'The plain case serves only the two database-free routes: `GET /plaintext` returns exactly `Hello, World!` and `GET /json` returns the JSON greeting object. There is no database in this case. Throughput is measured on `/plaintext`.\n\n'
-      + `The detailed table below lists all ${plainRows.length} recorded entries with every recorded metric: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded results in \`benchmarks/industry/results.md\`.\n\n`
-      + `<IndustryDetailResults data={${pageRows(plainRows)}} />\n\n`
-      + '## Method\n\n'
-      + `${methodNote}\n\n`
-      + 'Back to [TechEmpower](./index.mdx). Custom benchmark cases are available under [Custom Benchmarks](../../custom/index.md).\n';
-    put(path.join('industry', 'tech-empower', 'plain.mdx'), plainBody);
-
-    // PostgreSQL detail page: full metrics per route.
-    let pgBody = frontmatter('PostgreSQL', 'TechEmpower PostgreSQL case: full recorded metrics per route.')
-      + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
-      + 'The PostgreSQL case serves the database-backed routes from a seeded PostgreSQL database: `/db` returns one random world, `/queries` returns N random worlds, `/fortunes` returns the sorted fortune table, and `/updates` persists new random values before returning them. Each route is measured separately, and the detailed tables below list every recorded entry per route with all recorded metrics: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded results in `benchmarks/industry/results.md`.\n\n';
-    for (const route of ['db', 'queries', 'fortunes', 'updates']) {
-      pgBody += `## ${pgRoutePath(route)}\n\n`;
-      pgBody += `<IndustryDetailResults data={${pageRows(pgRouteRows(route))}} />\n\n`;
-    }
-    pgBody += failedPgNote
-      + '## Method\n\n'
-      + `${methodNote}\n\n`
-      + 'Back to [TechEmpower](./index.mdx). Custom benchmark cases are available under [Custom Benchmarks](../../custom/index.md).\n';
-    put(path.join('industry', 'tech-empower', 'postgres.mdx'), pgBody);
-
-    // Cache detail page: full metrics for the cached-queries entries.
-    const cacheBody = frontmatter('Cache', 'TechEmpower Cache case: full recorded metrics per entry.')
-      + 'import { IndustryDetailResults } from "@/components/benchmark-industry";\n\n'
-      + 'The cache case serves `GET /cached-queries` from Redis, falling back to PostgreSQL on a cache miss and populating Redis with the fetched row. Throughput is measured on the cached-queries route at the query count recorded in the table path.\n\n'
-      + `The detailed table below lists all ${cacheRows.length} recorded entries with every recorded metric: rps, requests, errors, boot time, p50 and p95 latency, RAM (peak RSS), binary size, and build time, together with the entry status. Numbers are from the latest recorded results in \`benchmarks/industry/results.md\`.\n\n`
-      + `<IndustryDetailResults data={${pageRows(cacheRows)}} />\n\n`
-      + '## Method\n\n'
-      + `${methodNote}\n\n`
-      + 'Back to [TechEmpower](./index.mdx). Custom benchmark cases are available under [Custom Benchmarks](../../custom/index.md).\n';
-    put(path.join('industry', 'tech-empower', 'cache.mdx'), cacheBody);
+    put(path.join('industry', 'tech-empower', 'index.mdx'), overview);
 
     put(path.join('industry', 'tech-empower', 'meta.json'), JSON.stringify({
       title: 'TechEmpower', defaultOpen: false,
@@ -860,7 +825,8 @@ export function generateBenchmarks() {
     const entries=[];
     for (const workload of suite.workloads) {
       let result='';
-      for (const key of workload.keys) {
+      const keys = workload.keys.includes('wrk2-portable-plain') ? ['wrk2-portable-plain'] : workload.keys;
+      for (const key of keys) {
         const section=industrySections.get(key);
         const rows=timingRows(section);
         result+=`## ${workloadTitle(key.replace(suite.name+'-',''))}\n\n`;
@@ -876,14 +842,19 @@ export function generateBenchmarks() {
           result+=metricComponent('Conformance cases passed',groups.map((group,i)=>({key:String(i),label:group.replace(/^\d+\. /,'')})),
             groups.length?['cp3','rapidjson'].map(language=>({language,values:Object.fromEntries(groups.map((group,i)=>[String(i),numberCell(fields[`${language==='cp3'?'conformance':'reference_conformance'} / ${group} / passed`])]))})):[]);
         }
-        // Every chart is paired with the actual recorded table and provenance.
+        // Keep exact raw results available without repeating the chart's table by default.
+        if (rows.length || suite.name === 'wrk2' || suite.name === 'memtier' || workload.id === 'dom') {
+          result += '<details>\n<summary>Raw measurements and run details</summary>\n\n'
+            + sanitize(section.trim().replace(/^### .*$/m,'')) + '\n\n</details>\n\n';
+          continue;
+        }
         result+=sanitize(section.trim().replace(/^### .*$/m,''))+'\n\n';
       }
       if(suite.name==='wrk2') {
         const rows=matchingHttpReceipts(workload.keys, industrySections);
         if(rows.length) {
-          result=metricComponent('Fixed-rate HTTP loopback',[{key:'p99',label:'P99',unit:'ms',lowerIsBetter:true},{key:'p999',label:'P99.9',unit:'ms',lowerIsBetter:true},{key:'rps',label:'Achieved throughput',unit:'req/s'},{key:'rss',label:'Peak memory',unit:'MiB',lowerIsBetter:true}],
-            rows.map(row=>({language:row.server,status:row.status==='complete'?'pass':'failed',values:{p99:numberCell(row['measured / p99_ms']),p999:numberCell(row['measured / p99_9_ms']),rps:numberCell(row['measured / achieved_rps']),rss:numberCell(row.peak_rss_mb)}})))+result;
+          result=metricComponent('Fixed-rate HTTP loopback',[{key:'p50',group:'Request latency',label:'P50',unit:'ms',lowerIsBetter:true},{key:'p95',group:'Request latency',label:'P95',unit:'ms',lowerIsBetter:true},{key:'p99',group:'Request latency',label:'P99',unit:'ms',lowerIsBetter:true},{key:'p999',group:'Request latency',label:'P99.9',unit:'ms',lowerIsBetter:true},{key:'rps',label:'Achieved throughput',unit:'req/s'},{key:'rss',label:'Peak memory',unit:'MiB',lowerIsBetter:true}],
+            rows.map(row=>({language:row.server,status:row.status==='complete'?'pass':'failed',values:{p50:numberCell(row['measured / p50_ms']),p95:numberCell(row['measured / p95_ms']),p99:numberCell(row['measured / p99_ms']),p999:numberCell(row['measured / p99_9_ms']),rps:numberCell(row['measured / achieved_rps']),rss:numberCell(row.peak_rss_mb)}})))+result;
         }
       }
       const imports='import { CaseResults } from "@/components/benchmark-case-results";\nimport { IndustryMetricResults } from "@/components/benchmark-industry-metrics";\n\n';

@@ -258,3 +258,26 @@
 @media (prefers-reduced-motion: reduce) {
   .root *, .root *::after { animation: none !important; transition: none !important; }
 }
+
+.routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+.routes button {
+  padding: .6rem .75rem;
+  color: var(--color-fd-muted-foreground);
+  font: 500 .825rem var(--font-mono);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.routes button[aria-pressed="true"] {
+  color: var(--case-accent);
+  border-color: currentColor;
+}
+.chip[aria-pressed="true"] {
+  color: var(--case-accent);
+  border-color: color-mix(in srgb, var(--case-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--case-accent) 8%, transparent);
+}
