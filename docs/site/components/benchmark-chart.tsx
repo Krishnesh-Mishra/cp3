@@ -41,10 +41,7 @@ function ChartTooltip({ row, series, unit }: { row: BenchmarkRow; series: Benchm
   }
   return (
     <div className={styles.tooltip}>
-      <div className={styles.tooltipTitle}>
-        {row.label}
-        {row.id === 'cp3' && <span className={styles.badge}>CP3</span>}
-      </div>
+      <div className={styles.tooltipTitle}>{row.label}</div>
       {[...groups].map(([value, items]) => (
         <div key={value} className={styles.tooltipRow}>
           <span>
@@ -69,7 +66,7 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
       dy="0.35em"
       textAnchor="end"
       fill={isCp3 ? 'var(--case-accent)' : 'var(--color-fd-muted-foreground)'}
-      fontSize={12.5}
+      fontSize={11}
       fontWeight={isCp3 ? 650 : 450}
     >
       {rows.find(row => row.id === lang)?.label}
@@ -126,7 +123,7 @@ function InsideDelta(props: Record<string, unknown>) {
       y={y + height / 2}
       dy="0.35em"
       textAnchor={wide ? 'end' : 'start'}
-      fontSize={12}
+      fontSize={10}
       fontWeight={600}
       fill={wide ? (darkText ? 'var(--color-fd-foreground)' : 'var(--color-fd-background)') : 'var(--color-fd-muted-foreground)'}
     >
@@ -160,8 +157,11 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
   }
   const cp3 = data.find(row => row.id === 'cp3');
   const grouped = drawn.length > 1;
-  const height = grouped ? Math.max(210, data.length * (drawn.length * 12 + 26)) : Math.max(180, data.length * 40 + 24);
-  const axisWidth = Math.max(72, ...data.map(row => row.label.length * 7 + 12));
+  const barSize = grouped ? 8 : 10;
+  const barGap = 2;
+  const rowHeight = drawn.length * barSize + (drawn.length - 1) * barGap + 14;
+  const height = data.length * rowHeight;
+  const axisWidth = Math.max(52, ...data.map(row => row.label.length * 6.2 + 10));
   const direction = lowerIsBetter == null ? '' : lowerIsBetter ? 'lower is better' : 'higher is better';
   return (
     <BenchmarkCard title={title} subtitle={[subtitle, direction].filter(Boolean).join(' · ')}
@@ -178,25 +178,25 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
         </span>}
       </div>}
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} layout="vertical" margin={{ top: 2, right: 64, bottom: 0, left: 4 }}
-          barCategoryGap={grouped ? '36%' : '34%'} barGap={3}
+        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, bottom: 0, left: 0 }}
+          barGap={barGap}
           onMouseMove={state => setActive(state?.activeLabel != null ? String(state.activeLabel) : null)}
           onMouseLeave={() => setActive(null)}>
           <XAxis type="number" hide />
           <YAxis type="category" dataKey="id" width={axisWidth} tick={<LangTick rows={data} />} tickLine={false} axisLine={false} />
-          <Tooltip cursor={{ fill: 'var(--color-fd-border)', opacity: 0.18 }}
+          <Tooltip cursor={false} offset={8} animationDuration={150} animationEasing="ease-out"
             content={({ active, payload }) => active && payload[0] &&
               <ChartTooltip row={payload[0].payload} series={styled} unit={unit} />} />
           {drawn.map((item, index) => (
             <Bar key={item.key} dataKey={`bars.${item.key}`} name={item.label} fill={item.color}
-              barSize={grouped ? 12 : 15} background={{ fill: 'var(--case-track)' }}
+              barSize={barSize} background={{ fill: 'var(--case-track)' }}
               animationDuration={900} animationBegin={index * 80} animationEasing="ease-out">
               {data.map(row => (
                 <Cell key={row.id} fill={row.id === 'cp3' ? 'var(--case-accent)' : item.color}
-                  fillOpacity={active && row.id !== active ? (grouped ? 0.22 : 0.3) : 1} />
+                  fillOpacity={active && row.id !== active ? 0.4 : 1} />
               ))}
               {showValues ? (
-                <LabelList position="right" fontSize={12} fill="var(--color-fd-foreground)" />
+                <LabelList position="right" fontSize={11} fill="var(--color-fd-foreground)" />
               ) : cp3 && (
                 <LabelList dataKey={`bars.${item.key}`} content={props => (
                   <InsideDelta {...props} cp3Val={cp3.values[item.key]} darkText={item.color === 'var(--case-light)' || item.color === 'var(--case-bar)'} />
