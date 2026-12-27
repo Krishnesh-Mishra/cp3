@@ -71,13 +71,14 @@ export function IndustryDetailResults({ data }: { data: IndustryRow[] }) {
       <IndustryMetricResults
         title={`GET ${route}`}
         showTable={false}
+        animateWidths={routes.length > 1}
         metrics={metrics.filter(m => passed.some(row => row[m.key] != null))}
         rows={passed.map(row => ({
           language: row.language, label: langLabel(row.language),
           values: Object.fromEntries(metrics.map(m => [m.key, row[m.key]])),
         }))}
       />
-      <BenchmarkCard title="Results" subtitle={route ?? undefined}>
+      <BenchmarkCard title="Results">
         <DocsTable label={`Results for ${route}`} singleLine
           columns={[
             { key: 'entry', label: 'Entry' },

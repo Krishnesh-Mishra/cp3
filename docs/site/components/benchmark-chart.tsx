@@ -4,7 +4,8 @@ import { useId, type ReactNode } from 'react';
 import { Card } from '@heroui/react/card';
 import {
   Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
-  useActiveTooltipLabel, type BarShapeProps,
+  matchByDataKey, useActiveTooltipLabel, type AnimationInterpolateFn, type BarRectangleItem, type BarShapeProps,
+  type CartesianLayout,
 } from 'recharts';
 import styles from './benchmark-case-results.module.css';
 
@@ -29,7 +30,20 @@ interface ChartProps {
   subtitle?: string;
   lowerIsBetter?: boolean;
   showValues?: boolean;
+  animateWidths?: boolean;
 }
+
+const matchImplementation = matchByDataKey('id');
+
+// A new endpoint can change the ranking. Keep each bar beside its new label
+// while its width moves from the previous measurement to the new one.
+const interpolateWidths: AnimationInterpolateFn<BarRectangleItem, CartesianLayout> = (items, progress) =>
+  (items ?? []).flatMap(item => {
+    if (item.status === 'removed') return [];
+    if (item.status === 'added' || progress === 1) return [item.next];
+    const width = item.prev.width + (item.next.width - item.prev.width) * progress;
+    return [{ ...item.next, width }];
+  });
 
 const colors = ['var(--case-strong)', 'var(--case-medium)', 'var(--case-light)', 'var(--case-faint)'];
 
@@ -123,7 +137,7 @@ function MeasurementBar({ x, y, width, height, payload }: BarShapeProps) {
   );
 }
 
-export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit, lowerIsBetter, showValues }: ChartProps) {
+export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit, lowerIsBetter, showValues, animateWidths }: ChartProps) {
   const styled = series.map((item, index) => ({
     ...item,
     color: item.color ?? (series.length === 1 ? 'var(--case-medium)' : colors[index % colors.length]),
@@ -174,7 +188,9 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
           <Tooltip cursor={false} offset={8} animationDuration={150} animationEasing="ease-out"
             content={({ active, payload }) => active && payload[0] &&
               <ChartTooltip row={payload[0].payload} unit={unit} />} />
-          <Bar dataKey="extent" barSize={barSize} isAnimationActive={false} shape={MeasurementBar}>
+          <Bar dataKey="extent" barSize={barSize} shape={MeasurementBar}
+            isAnimationActive={animateWidths ? 'auto' : false} animationDuration={360} animationEasing="ease-out"
+            animationMatchBy={matchImplementation} animationInterpolateFn={interpolateWidths}>
             {labelValues && <LabelList position="right" offset={8} fontSize={11} fill="var(--color-fd-foreground)"
               formatter={value => format(Number(value))} />}
           </Bar>

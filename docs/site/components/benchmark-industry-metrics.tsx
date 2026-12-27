@@ -20,8 +20,8 @@ interface MetricRow {
 const labelOf = (row: MetricRow) => row.label ?? langLabel(row.language);
 const format = (value?: number | null) => value == null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 3 });
 
-export function IndustryMetricResults({ title, metrics, rows, showTable = true }: {
-  title: string; metrics: Metric[]; rows: MetricRow[]; showTable?: boolean;
+export function IndustryMetricResults({ title, metrics, rows, showTable = true, animateWidths }: {
+  title: string; metrics: Metric[]; rows: MetricRow[]; showTable?: boolean; animateWidths?: boolean;
 }) {
   const groups = new Map<string, Metric[]>();
   for (const metric of metrics) {
@@ -35,7 +35,7 @@ export function IndustryMetricResults({ title, metrics, rows, showTable = true }
   return (
     <section className={styles.results} aria-label={title}>
       {[...groups].map(([name, series]) => (
-        <BenchmarkChart key={name} title={name} rows={data} series={series}
+        <BenchmarkChart key={name} title={name} rows={data} series={series} animateWidths={animateWidths}
           unit={series[0].unit} lowerIsBetter={series[0].lowerIsBetter} />
       ))}
       {showTable && <BenchmarkCard title="Recorded metrics">
