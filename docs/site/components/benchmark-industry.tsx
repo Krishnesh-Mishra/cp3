@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { langLabel } from './benchmark-labels';
 import styles from './benchmark-case-results.module.css';
 import { IndustryMetricResults } from './benchmark-industry-metrics';
 
@@ -21,23 +22,6 @@ export interface IndustryRow {
   binaryKb?: number | null;
   buildMs?: number | null;
 }
-
-// results.json language ids; display names are proper nouns
-const LANG_LABELS: Record<string, string> = {
-  cp3: 'CP3',
-  cpp: 'C++',
-  rust: 'Rust',
-  go: 'Go',
-  js: 'JS',
-  java: 'Java',
-  'cpp-drogon': 'C++ · Drogon',
-  'rust-axum': 'Rust · Axum',
-  'go-gin': 'Go · Gin',
-  'js-express': 'JS · Express',
-};
-
-const langLabel = (lang: string): string =>
-  LANG_LABELS[lang] ?? (lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : lang);
 
 const metrics = [
   { key: 'rps', label: 'Median', group: 'Throughput', unit: 'req/s', lowerIsBetter: false },

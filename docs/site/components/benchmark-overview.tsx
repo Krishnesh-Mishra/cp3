@@ -1,6 +1,7 @@
 import Link from '@/components/latest-link';
 import benchData from './benchmark-data.json';
-import { XkcdBar, XkcdPie } from './benchmark-charts';
+import { BenchmarkChart } from './benchmark-chart';
+import { langLabel } from './benchmark-labels';
 
 // Hand-written Overview pages (docs/content/benchmarks/overview/**) render
 // these components; every number comes from benchmark-data.json, regenerated
@@ -61,7 +62,6 @@ function StatTiles({ agg, memory, showMemory }: { agg: Agg; memory: boolean; sho
   );
 }
 
-const RANK_COLORS = ['#3aa981', '#5b8def', '#c9a13b', '#8a8f98'];
 const RANK_LABELS = ['Rank 1', 'Rank 2', 'Rank 3', 'Rank 4 or lower'];
 
 function RankBar({ agg }: { agg: Agg }) {
@@ -69,47 +69,25 @@ function RankBar({ agg }: { agg: Agg }) {
     return <p className="text-sm text-fd-muted-foreground">No recorded case results are available yet.</p>;
   }
   return (
-    <div className="my-4">
-      <div className="py-2">
-        <XkcdPie labels={RANK_LABELS} data={agg.rankDist} colors={RANK_COLORS} />
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fd-muted-foreground">
-        {RANK_LABELS.map((label, i) => (
-          <span key={label} className="inline-flex items-center gap-1.5">
-            <span className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: RANK_COLORS[i] }} />
-            {label}: {agg.rankDist[i]}
-          </span>
-        ))}
-      </div>
-    </div>
+    <BenchmarkChart title="Workloads by rank" showValues
+      series={[{ key: 'count', label: 'Workloads' }]}
+      rows={RANK_LABELS.map((label, i) => ({ id: label, label, values: { count: agg.rankDist[i] } }))} />
   );
 }
 
 function CoverageBars({ agg }: { agg: Agg }) {
-  const top = agg.coverage.slice(0, 8);
-  if (!top.length) return null;
   return (
-    <div className="my-4">
-      <div className="py-2">
-        <XkcdBar labels={top.map((t) => t.lang)} data={top.map((t) => t.count)} colors={['#5b8def']} />
-      </div>
-    </div>
+    <BenchmarkChart title="Workloads by language" showValues
+      series={[{ key: 'count', label: 'Workloads' }]}
+      rows={agg.coverage.slice(0, 8).map(({ lang, count }) => ({ id: lang, label: langLabel(lang), values: { count } }))} />
   );
 }
 
 function RamSection({ agg }: { agg: Agg }) {
-  if (!agg.medianRssByLang.length) return null;
   return (
-    <div className="my-4">
-      <XkcdBar
-        labels={agg.medianRssByLang.map(row => row.lang)}
-        data={agg.medianRssByLang.map(row => row.medianRss)}
-        colors={['#3aa981']}
-      />
-      <p className="mt-2 text-xs text-fd-muted-foreground">
-        Median peak resident memory in MiB across each language’s measured workloads.
-      </p>
-    </div>
+    <BenchmarkChart title="Median peak memory" unit="MiB" subtitle="peak RSS · MiB" lowerIsBetter showValues
+      series={[{ key: 'rss', label: 'Median peak memory', color: 'var(--case-bar)' }]}
+      rows={agg.medianRssByLang.map(({ lang, medianRss }) => ({ id: lang, label: langLabel(lang), values: { rss: medianRss } }))} />
   );
 }
 
