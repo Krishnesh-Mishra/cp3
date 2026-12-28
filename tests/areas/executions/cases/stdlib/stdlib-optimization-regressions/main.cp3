@@ -41,6 +41,15 @@ console.log(a.join(","));
 console.log(Buffer.from("hello").toString());
 }
 {
+const input = "a&b&c".repeat(100);
+const escaped = input.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+if (escaped !== "a&amp;b&amp;c".repeat(100) || input !== "a&b&c".repeat(100) ||
+    "aaaaa".replaceAll("aa", "b").replaceAll("b", "bb") !== "bbbba" ||
+    "a".replaceAll("a", "xy").replaceAll("xy", "z") !== "z") {
+  throw new Error("chained replacement changed input or match order");
+}
+}
+{
 console.log(Buffer.from("68656c6c6f", "hex").toString());
 }
 {

@@ -1587,35 +1587,45 @@ inline std::string expandByte(const std::string& s, char from, const std::string
 }  // namespace detail
 #endif
 
-inline std::string replaceAll(const std::string& s, const std::string& from,
-                              const std::string& to) {
-    if (from.empty()) return s;
-#if defined(__AVX2__) && defined(__cpp_lib_string_resize_and_overwrite)
-    if (from.size() == 1 && to.size() > 1) {
-        const auto first = s.find(from[0]);
-        if (first == s.npos) return s;
-        if (s.size() >= 256 && s.size() <= s.max_size() / to.size())
-            return detail::expandByte(s, from[0], to, first);
-    }
-#endif
+namespace detail {
+template <class S>
+inline std::string replaceAllImpl(S&& s, const std::string& from,
+                                  const std::string& to) {
+    // A miss in a chain can transfer the previous temporary unchanged.
+    // Lvalues still copy, and a hit reads the original for the whole scan.
+    if (from.empty()) return std::forward<S>(s);
     const std::string_view hay(s);
-    const detail::ByteSearcher searcher(hay, std::string_view(from));
+    const ByteSearcher searcher(hay, std::string_view(from));
+    std::size_t pos = searcher.find(hay);
+    if (pos == std::string::npos) return std::forward<S>(s);
+#if defined(__AVX2__) && defined(__cpp_lib_string_resize_and_overwrite)
+    if (from.size() == 1 && to.size() > 1 && s.size() >= 256 &&
+        s.size() <= s.max_size() / to.size())
+        return expandByte(s, from[0], to, pos);
+#endif
     std::string out;
-    // When replacements cannot shrink the result, s.size() is a lower
-    // bound on its size: reserving it removes the reallocation trail
-    // that recopies the built prefix. (With no match the append below
-    // allocates exactly this much anyway.)
-    if (to.size() >= from.size()) out.reserve(s.size());
+    // At least one match is known, so reserve its expansion too.
+    if (to.size() >= from.size()) out.reserve(s.size() - from.size() + to.size());
     std::size_t at = 0;
-    while (true) {
-        const std::size_t pos = searcher.find(hay, at);
-        if (pos == std::string::npos) break;
+    do {
         out.append(s, at, pos - at);
         out += to;
         at = pos + from.size();
-    }
+        pos = searcher.find(hay, at);
+    } while (pos != std::string::npos);
     out.append(s, at, std::string::npos);
     return out;
+}
+}  // namespace detail
+
+inline std::string replaceAll(const std::string& s, const std::string& from,
+                              const std::string& to) {
+    return detail::replaceAllImpl(s, from, to);
+}
+
+inline std::string replaceAll(std::string&& s, const std::string& from,
+                              const std::string& to) {
+    return detail::replaceAllImpl(std::move(s), from, to);
 }
 
 // --- extraction ----------------------------------------------------------------
