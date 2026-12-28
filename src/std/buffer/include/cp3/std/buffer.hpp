@@ -970,8 +970,13 @@ public:
         if (std::isnan(index) || std::isnan(value)) return;
         const double i = std::trunc(index);
         if (i < 0.0 || i >= static_cast<double>(length_) || !owner_) return;
+        // Every finite double outside the signed 64-bit range is already
+        // a multiple of 256. Infinity also stores zero. Never cast either
+        // to an integer outside the conversion's defined domain.
+        const auto integer = value >= -0x1p63 && value < 0x1p63
+            ? static_cast<std::int64_t>(value) : std::int64_t{0};
         mutableData()[static_cast<std::size_t>(i)] =
-            static_cast<char>(static_cast<std::uint8_t>(static_cast<std::int64_t>(std::trunc(value))));
+            static_cast<char>(static_cast<std::uint8_t>(integer));
     }
 
     // ---- views and comparisons ---------------------------------------------
