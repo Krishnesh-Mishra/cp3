@@ -12,4 +12,6 @@ The generated program selects runtime and standard-library components according 
 
 The compiler tracks `process.argv` and synchronous output separately across module fragments. An argument read selects `main(argc, argv)` and initializes the argument snapshot. Standard output, standard error and `process.exit(code)` select the output runtime. When these are the only process features used, the generated program includes `process_sync.hpp`. These operations alone require no event-loop drain. A mixed program using `process.nextTick` still runs queued callbacks after synchronous output.
 
-See [Build cache and reuse](/internal-engineering/11-build-cache) for cache keys and invalidation. Source: `src/codegen/src/detail/generator/fragment_cache.cpp`, `src/cli/src/commands/build/build.cpp`, `src/std/console/native.hpp` and `src/std/process/codegen.cpp`.
+The native build selects `runtime_info.cpp` when generated code calls the process helpers for `cwd`, `chdir`, `pid`, `ppid`, `uptime`, `hrtime` or `memoryUsage`. These probes call libuv directly. The separate `uv_loop.cpp` bridge is selected by the network, I/O or file-system headers. Process stdin and child readers post directly to the CP3 event loop.
+
+See [Build cache and reuse](/internal-engineering/11-build-cache) for cache keys and invalidation. Source: `src/codegen/src/detail/generator/fragment_cache.cpp`, `src/cli/src/commands/build/build.cpp`, `src/std/console/native.hpp`, `src/std/process/codegen.cpp`, `src/std/process/native.hpp` and `src/cli/src/toolchain/runtime/util.cpp`.
