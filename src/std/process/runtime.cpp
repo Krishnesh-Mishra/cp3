@@ -730,6 +730,34 @@ bool emitUnhandledRejection(const std::string& reason) {
 // ---------------------------------------------------------------------------
 namespace {
 
+// One cursor per independent consumer. Search only the newly appended
+// suffix of an unfinished line. Keep offsets, never views across appends.
+struct LineCursor {
+    std::size_t start = 0;
+    std::size_t scanned = 0;
+
+    bool next(const std::string& bytes, bool eof, std::string& line) {
+        const auto nl = bytes.find('\n', scanned);
+        if (nl == std::string::npos) {
+            scanned = bytes.size();
+            if (!eof || start == bytes.size()) return false;
+        }
+        const auto end = nl == std::string::npos ? bytes.size() : nl;
+        const auto cr = end > start && bytes[end - 1] == '\r';
+        line.assign(bytes, start, end - start - (cr ? 1 : 0));
+        start = scanned = end + (nl != std::string::npos ? 1 : 0);
+        return true;
+    }
+};
+
+std::vector<std::string> stdinLines(const std::string& bytes) {
+    LineCursor cursor;
+    std::vector<std::string> lines;
+    std::string line;
+    while (cursor.next(bytes, true, line)) lines.push_back(std::move(line));
+    return lines;
+}
+
 struct StdinState {
     std::mutex mutex;
     EventLoop* loop = nullptr;
@@ -738,15 +766,15 @@ struct StdinState {
     bool eof = false;
     bool closed = false;
     std::string raw;                       // every byte read, for readAll
-    std::deque<std::string> lines;         // complete lines not yet consumed
-    std::string partial;                   // bytes after the last '\n'
-    bool hasPartial = false;               // partial holds a final unterminated line
+    LineCursor lines;
+    LineCursor observed;
+    bool drainScheduled = false;
     std::deque<Promise<std::string>> pendingLines;
     std::deque<Promise<std::string>> pendingAll;
     std::deque<Promise<Array<std::string>>> pendingLinesAll;
     // Raw reads (`read`/`readInto`): a SEPARATE cursor (`rawCursor`) over the
     // same accumulated `raw` bytes, fed by the same reader thread. It never
-    // touches the line queue/partial, and the line consumers never touch it,
+    // touches the line cursors, and the line consumers never touch it,
     // so the two families cannot steal each other's bytes - mixing them in
     // one program is unsupported (documented in cp3/std/process.hpp).
     // `raw` itself is retained whole (readAll's contract), so the cursor is
@@ -782,7 +810,7 @@ void drainRawReads() {
         bool into = false;
         Promise<::cp3::runtime::buffer::Buffer> readPromise;
         Promise<double> intoPromise;
-        std::string bytes;
+        ::cp3::runtime::buffer::Buffer bytes;
         std::size_t count = 0;
     };
     std::vector<Done> done;
@@ -808,7 +836,8 @@ void drainRawReads() {
                 }
                 entry.count = take;
             } else {
-                entry.bytes.assign(st.raw.data() + st.rawCursor, available);
+                entry.bytes = ::cp3::runtime::buffer::Buffer::copyNative(
+                    st.raw.data() + st.rawCursor, available);
                 st.rawCursor += available;
             }
             done.push_back(std::move(entry));
@@ -818,16 +847,15 @@ void drainRawReads() {
         if (entry.into) {
             entry.intoPromise.fulfill(static_cast<double>(entry.count));
         } else {
-            entry.readPromise.fulfill(::cp3::runtime::buffer::Buffer::copyNative(
-                entry.bytes.data(), entry.bytes.size()));
+            entry.readPromise.fulfill(std::move(entry.bytes));
         }
     }
 }
 
 void drainStdin() {
     StdinState& st = stdinState();
-    std::vector<std::string> newLines;
-    std::vector<Promise<std::string>> linePromises;
+    std::vector<std::string> observed;
+    std::vector<std::pair<Promise<std::string>, std::string>> ready;
     std::vector<Promise<std::string>> allPromises;
     std::vector<Promise<Array<std::string>>> linesAllPromises;
     std::vector<std::function<void(std::string)>> lineListeners;
@@ -838,30 +866,24 @@ void drainStdin() {
     bool release = false;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        newLines.assign(st.lines.begin(), st.lines.end());
-        st.lines.clear();
+        st.drainScheduled = false;
         eof = st.eof;
-        lineListeners = st.lineListeners;
-        while (!st.pendingLines.empty() && !newLines.empty()) {
-            linePromises.push_back(std::move(st.pendingLines.front()));
+        while (!st.pendingLines.empty()) {
+            std::string line;
+            if (!st.lines.next(st.raw, eof, line) && !eof) break;
+            ready.emplace_back(std::move(st.pendingLines.front()), std::move(line));
             st.pendingLines.pop_front();
         }
+        if (!st.lineListeners.empty()) {
+            lineListeners = st.lineListeners;
+            std::string line;
+            while (st.observed.next(st.raw, eof, line)) {
+                observed.push_back(std::move(line));
+            }
+        }
         if (eof) {
-            allText = st.raw;
-            std::string cur;
-            for (char ch : st.raw) {
-                if (ch == '\n') {
-                    if (!cur.empty() && cur.back() == '\r') cur.pop_back();
-                    allLines.push_back(cur);
-                    cur.clear();
-                } else {
-                    cur.push_back(ch);
-                }
-            }
-            if (!cur.empty()) {
-                if (!cur.empty() && cur.back() == '\r') cur.pop_back();
-                allLines.push_back(cur);
-            }
+            if (!st.pendingAll.empty()) allText = st.raw;
+            if (!st.pendingLinesAll.empty()) allLines = stdinLines(st.raw);
             while (!st.pendingAll.empty()) {
                 allPromises.push_back(std::move(st.pendingAll.front()));
                 st.pendingAll.pop_front();
@@ -870,10 +892,6 @@ void drainStdin() {
                 linesAllPromises.push_back(std::move(st.pendingLinesAll.front()));
                 st.pendingLinesAll.pop_front();
             }
-            while (!st.pendingLines.empty()) {
-                linePromises.push_back(std::move(st.pendingLines.front()));
-                st.pendingLines.pop_front();
-            }
             closeListeners = st.closeListeners;
             if (st.retained) {
                 st.retained = false;
@@ -881,28 +899,13 @@ void drainStdin() {
             }
         }
     }
-    // Pending readLine promises consume the drained lines in order.
-    std::size_t consumed = 0;
-    for (auto& promise : linePromises) {
-        if (consumed < newLines.size()) {
-            promise.fulfill(newLines[consumed++]);
-        } else {
-            promise.fulfill(std::string());
-        }
-    }
-    // Unconsumed lines stay queued for later readLine calls.
-    if (consumed < newLines.size()) {
-        std::lock_guard<std::mutex> lock(st.mutex);
-        for (std::size_t i = consumed; i < newLines.size(); ++i) {
-            st.lines.push_back(newLines[i]);
-        }
-    }
+    for (auto& [promise, line] : ready) promise.fulfill(std::move(line));
     for (auto& promise : allPromises) promise.fulfill(allText);
     for (auto& promise : linesAllPromises) {
         promise.fulfill(makeArray<std::string>(allLines));
     }
     // Line listeners are an observation tap over every drained line.
-    for (auto& line : newLines) {
+    for (auto& line : observed) {
         for (auto& listener : lineListeners) {
             try { listener(line); } catch (...) {}
         }
@@ -923,36 +926,17 @@ void stdinReaderMain() {
     char buffer[4096];
     for (;;) {
         std::size_t got = std::fread(buffer, 1, sizeof(buffer), stdin);
-        bool done = got == 0;
+        const bool done = got == 0;
+        bool schedule = false;
         {
             std::lock_guard<std::mutex> lock(st.mutex);
-            if (got > 0) {
-                st.raw.append(buffer, got);
-                st.partial.append(buffer, got);
-                std::string::size_type pos = 0;
-                for (;;) {
-                    std::string::size_type nl = st.partial.find('\n', pos);
-                    if (nl == std::string::npos) break;
-                    std::string line = st.partial.substr(pos, nl - pos);
-                    if (!line.empty() && line.back() == '\r') line.pop_back();
-                    st.lines.push_back(line);
-                    pos = nl + 1;
-                }
-                st.partial.erase(0, pos);
-                st.hasPartial = !st.partial.empty();
-            }
-            if (done) {
-                st.eof = true;
-                if (st.hasPartial) {
-                    std::string tail = st.partial;
-                    if (!tail.empty() && tail.back() == '\r') tail.pop_back();
-                    st.lines.push_back(tail);
-                    st.partial.clear();
-                    st.hasPartial = false;
-                }
-            }
+            if (got > 0) st.raw.append(buffer, got);
+            if (done) st.eof = true;
+            // One posted task covers every byte appended before it takes
+            // the lock, including EOF. Later arrivals schedule a new drain.
+            schedule = !std::exchange(st.drainScheduled, true);
         }
-        if (st.loop != nullptr) {
+        if (schedule && st.loop != nullptr) {
             st.loop->postFromThread([]() { drainStdin(); });
         }
         if (done) return;
@@ -1074,20 +1058,7 @@ Promise<Array<std::string>> stdinReadLines() {
         std::lock_guard<std::mutex> lock(st.mutex);
         if (st.closed || st.eof) {
             done = true;
-            std::string cur;
-            for (char ch : st.raw) {
-                if (ch == '\n') {
-                    if (!cur.empty() && cur.back() == '\r') cur.pop_back();
-                    lines.push_back(cur);
-                    cur.clear();
-                } else {
-                    cur.push_back(ch);
-                }
-            }
-            if (!cur.empty()) {
-                if (!cur.empty() && cur.back() == '\r') cur.pop_back();
-                lines.push_back(cur);
-            }
+            lines = stdinLines(st.raw);
         } else {
             st.pendingLinesAll.push_back(promise);
         }
@@ -1104,11 +1075,9 @@ Promise<std::string> stdinReadLine() {
     std::string line;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
-        if (!st.lines.empty()) {
+        if (st.pendingLines.empty() && st.lines.next(st.raw, st.eof, line)) {
             done = true;
-            line = st.lines.front();
-            st.lines.pop_front();
-        } else if (st.closed || st.eof) {
+        } else if (st.closed || (st.eof && st.pendingLines.empty())) {
             done = true;
         } else {
             st.pendingLines.push_back(promise);
@@ -1177,9 +1146,13 @@ Promise<double> stdinReadInto(const ::cp3::runtime::buffer::Buffer& buffer) {
 
 void stdinAddLineListener(std::function<void(std::string)> listener) {
     startStdinReader();
-    std::lock_guard<std::mutex> lock(stdinState().mutex);
-    if (stdinState().closed) return;
-    stdinState().lineListeners.push_back(std::move(listener));
+    auto& st = stdinState();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    if (st.closed) return;
+    // A first listener can observe queued lines but cannot replay lines
+    // already handed to readLine before the listener was registered.
+    if (st.lineListeners.empty()) st.observed = st.lines;
+    st.lineListeners.push_back(std::move(listener));
 }
 
 void stdinAddCloseListener(std::function<void(std::string)> listener) {

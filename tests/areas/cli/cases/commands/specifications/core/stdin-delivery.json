@@ -1,0 +1,49 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "stdin-independent-line-cursors-and-single-eof",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nimport console from \"std/console\";\nlet seen = \"\";\nlet closed = 0;\nprocess.stdin.on(\"line\", (line: string) => { seen = seen + \"[\" + line + \"]\"; });\nprocess.stdin.on(\"close\", () => { closed = closed + 1; });\nconst a = process.stdin.readLine();\nconst b = process.stdin.readLine();\nconst c = process.stdin.readLine();\nconst d = process.stdin.readLine();\nconst e = process.stdin.readLine();\nconst all = await process.stdin.readLines();\nconsole.log((await a) + \"|\" + (await b) + \"|\" + (await c) + \"|\" + (await d) + \"|\" + (await e));\nconsole.log(all.join(\"|\"));\nconsole.log(seen, closed);\nconsole.log((await process.stdin.readAll()).length);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "abc||x|last|\nabc||x|last\n[abc][][x][last] 1\n11\n"
+        }
+      },
+      "stdin": "abc\n\nx\nlast"
+    },
+    {
+      "name": "stdin-raw-short-buffer-and-eof",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nimport console from \"std/console\";\nconst data = Buffer.alloc(3);\nlet text = \"\";\nlet n = await process.stdin.readInto(data);\nwhile (n > 0) {\n  text = text + data.toString().slice(0, n);\n  n = await process.stdin.readInto(data);\n}\nconsole.log(text);\nconsole.log((await process.stdin.read()).length);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "a\nbcde\nend\n0\n"
+        }
+      },
+      "stdin": "a\nbcde\nend"
+    }
+  ]
+}
