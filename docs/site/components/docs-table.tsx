@@ -34,7 +34,7 @@ interface DocsTableProps {
 
 export function DocsTable({ label, columns, rows, singleLine = false }: DocsTableProps) {
   return (
-    <Table>
+    <Table className="not-prose">
       <Table.ScrollContainer>
         <Table.Content aria-label={label} className={singleLine ? 'whitespace-nowrap' : undefined}>
           <Table.Header>
