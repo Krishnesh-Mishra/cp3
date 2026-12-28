@@ -1,0 +1,27 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "numeric-record-borrow-keeps-snapshots-across-mutations-and-calls",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"record-borrow\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport Math from \"std/math\";\nclass Point { x: f64; constructor(x: f64) { this.x = x; } }\nfunction scale(points: Point[]): undefined {\n  let i: i64 = 0;\n  while (i < 2) {\n    const item = points[i];\n    item.x = Math.sqrt(item.x);\n    i = i + 1;\n  }\n  return undefined;\n}\nfunction replace(points: Point[]): undefined { points[0] = points[1]; return undefined; }\nfunction snapshots(points: Point[], alias: Point[]): undefined {\n  let i: i64 = 0;\n  while (i < 1) {\n    const saved = points[i];\n    alias[i] = points[1];\n    saved.x = saved.x + 10.0;\n    i = i + 1;\n  }\n  i = 0;\n  while (i < 1) {\n    const original = points[i];\n    replace(alias);\n    original.x = original.x + 1.0;\n    i = i + 1;\n  }\n  return undefined;\n}\nconst a = new Point(4.0);\nconst b = new Point(9.0);\nconst data: Point[] = [a, b];\nscale(data);\nsnapshots(data, data);\nconsole.log(a.x, b.x);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["12 4\n"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["& item = ::cp3::runtime::arrayAtRef<"],
+            "not_contains": ["& saved =", "& original ="]
+          }
+        }
+      }
+    }
+  ]
+}

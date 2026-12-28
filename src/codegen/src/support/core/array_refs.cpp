@@ -229,6 +229,7 @@
 
 #include "detail/class/structural_walk.h"
 #include "detail/generator/family.h"
+#include "cp3/host/native_types.hpp"
 
 namespace cp3 {
 
@@ -2760,6 +2761,70 @@ private:
     std::unordered_set<std::uint32_t> seek_;
 };
 
+// A by-value array parameter owns its storage for the call. In a numeric
+// loop, borrowing a class handle slot is safe when the remaining statements
+// cannot replace any array element or invoke user code. In particular a
+// direct numeric field assignment changes the same object under either
+// spelling. Reject everything outside this small arithmetic grammar.
+class NumericRecordScan final : public detail::StructuralWalk {
+public:
+    using Predicate = std::function<bool(const Expr&)>;
+    NumericRecordScan(Predicate numeric, Predicate record, Predicate math)
+        : numeric_(std::move(numeric)), record_(std::move(record)),
+          math_(std::move(math)) {}
+
+    bool safe() const { return !stopped(); }
+
+private:
+    Predicate numeric_, record_, math_;
+
+    bool onNode(const Node& node) override {
+        switch (node.kind) {
+            case NodeKind::BlockStatement:
+            case NodeKind::WhileStatement:
+            case NodeKind::expressionstatement:
+            case NodeKind::Identifier:
+            case NodeKind::NumberLiteral:
+            case NodeKind::BinaryExpr:
+                return false;
+            case NodeKind::VariableDeclaration: {
+                const auto& decl = static_cast<const VariableDeclaration&>(node);
+                for (const auto& d : decl.declarations) {
+                    if (!d || !d->id || d->id->kind != NodeKind::Identifier ||
+                        !d->init) return true;
+                }
+                return false;
+            }
+            case NodeKind::IndexExpr: {
+                const auto& ix = static_cast<const IndexExpr&>(node);
+                return ix.optional || !ix.object || !ix.index ||
+                       ix.object->kind != NodeKind::Identifier ||
+                       !record_(ix) || !numeric_(*ix.index);
+            }
+            case NodeKind::MemberExpr: {
+                const auto& m = static_cast<const MemberExpr&>(node);
+                if (m.optional || !m.object ||
+                    m.object->kind != NodeKind::Identifier) return true;
+                return !math_(*m.object) && (!record_(*m.object) || !numeric_(m));
+            }
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(node);
+                if (call.optional || !call.callee ||
+                    call.callee->kind != NodeKind::MemberExpr) return true;
+                const auto& m = static_cast<const MemberExpr&>(*call.callee);
+                return !m.object || !math_(*m.object);
+            }
+            case NodeKind::AssignmentExpr: {
+                const auto& a = static_cast<const AssignmentExpr&>(node);
+                return !a.target || (a.target->kind != NodeKind::Identifier &&
+                       a.target->kind != NodeKind::MemberExpr) || !numeric_(*a.target);
+            }
+            default:
+                return true;
+        }
+    }
+};
+
 }  // namespace
 
 void Generator::analyzeArrayRefs(const Program& program) {
@@ -2768,9 +2833,10 @@ void Generator::analyzeArrayRefs(const Program& program) {
     for (const auto& stmt : program.body) {
         if (stmt) scanStmt(*stmt, facts);
     }
-    // Complete-or-nothing for the array lanes: a construct the walk does
+    // Complete-or-nothing for the general array lanes: a construct the walk does
     // not model may mutate or alias any array, so no array candidate is
-    // safe. The field-read and identifier-alias lanes below are
+    // safe under the name-based proof. The numeric parameter, field-read
+    // and identifier-alias lanes below are
     // region-local and keyed by binding identity (their own scans walk
     // the whole program), so they run regardless; blocks the walk never
     // reached (class bodies) simply yield no candidates there.
@@ -3101,10 +3167,67 @@ void Generator::analyzeArrayRefs(const Program& program) {
                !rootIsCell(root);
     };
 
+    std::optional<std::uint32_t> mathImport;
+    for (const auto& stmt : program.body) {
+        if (!stmt || stmt->kind != NodeKind::ImportDeclaration) continue;
+        const auto& imp = static_cast<const ImportDeclaration&>(*stmt);
+        if (imp.source == "std/math" && imp.defaultBinding == "Math")
+            mathImport = imp.nodeId;
+    }
+    auto numericRecordBorrow = [&](const Candidate& c, const BlockStatement& block,
+                                   std::size_t index) {
+        const auto binding = sema_.resolvedBindings.find(c.ix->object->nodeId);
+        if (binding == sema_.resolvedBindings.end()) return false;
+        const auto owner = binding->second;
+        const auto frame = useScan.declFrame.find(owner);
+        if (!declaredScan.parameters.count(owner) || frame == useScan.declFrame.end() ||
+            frame->second != c.depth || useScan.refParams.count(owner) ||
+            useScan.sawAsOrNonNull || useScan.writtenPlain.count(owner) ||
+            useScan.writtenPlain.count(c.d->nodeId) || !rootOwning(owner)) return false;
+        const auto reads = useScan.reads.find(c.d->nodeId);
+        if (reads == useScan.reads.end() || reads->second.min != c.depth ||
+            reads->second.max != c.depth) return false;
+        const Type arr = effectiveType(*c.ix->object);
+        if (arr.kind != TypeKind::Array) return false;
+        const Type elem = arrayElemOf(arr);
+        // Same-unit class models are registered after this analysis.
+        // arrayRefDeclText rechecks the counted handle spelling at emission.
+        if (elem.kind != TypeKind::Class || !declaredTypeExact(c, elem) ||
+            (c.ix->index->kind != NodeKind::Identifier &&
+             c.ix->index->kind != NodeKind::NumberLiteral)) return false;
+        const auto accessors = declaredScan.classAccessors.find(elem.name);
+        if (accessors == declaredScan.classAccessors.end() ||
+            !accessors->second.empty() || !declaredScan.classBase.at(elem.name).empty())
+            return false;
+        NumericRecordScan scan(
+            [this](const Expr& e) {
+                const Type t = effectiveType(e);
+                return t.isNumber() || isNativeInteger(t) || isNativeFloat(t);
+            },
+            [&](const Expr& e) { return effectiveType(e) == elem; },
+            [&](const Expr& e) {
+                if (!mathImport || e.kind != NodeKind::Identifier ||
+                    static_cast<const Identifier&>(e).name != "Math") return false;
+                const auto it = sema_.resolvedBindings.find(e.nodeId);
+                return it != sema_.resolvedBindings.end() && it->second == *mathImport;
+            });
+        for (std::size_t j = index + 1; j < block.body.size() && scan.safe(); ++j) {
+            if (block.body[j]) scan.walk(*block.body[j]);
+        }
+        return scan.safe();
+    };
+
     // Every block the walk saw, with the frame it sits in.
     for (std::size_t b = 0; b < facts.blocks.size(); ++b) {
         const BlockStatement* block = facts.blocks[b];
         for (std::size_t i = 0; i < block->body.size(); ++i) {
+            if (facts.blockLoopBody[b]) {
+                if (const auto c = findRegionCandidate(*block, i, sema_, facts.blockFrames[b]);
+                    c && numericRecordBorrow(*c, *block, i)) {
+                    arrayRefDecls_.insert(c->d->nodeId);
+                    continue;
+                }
+            }
             if (complete) {
                 if (const auto cand =
                         findCandidate(*block, i, facts, facts.blockFrames[b]);
