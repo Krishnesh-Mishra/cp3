@@ -263,26 +263,12 @@ def _build_java(row: dict, case_dir: Path):
 
 
 def _build_cp3(row: dict, case_dir: Path):
-    entry = case_dir / "cp3"
     if benchlib.CP3C is None:
         row["note"] = "build failed: cp3c not available"
         return False, None
     try:
         local = os.environ.get("CP3_BENCH_PACKAGE_DIR")
-        if local:
-            for name in ["postgres", "redis"]:
-                archive = Path(local).resolve() / f"{name}.cp3pak"
-                installed = benchlib.run_command(
-                    [str(benchlib.CP3C), "install", str(archive)], cwd=entry, timeout=180)
-                if installed.returncode != 0:
-                    raise ValueError(installed.stderr or installed.stdout)
-        else:
-            benchlib.install_cp3_release_package(
-                entry, "postgres", "0.4.0",
-                "e9a6617e1483a37c573ede1b69cab3ec5615454e17f8aee46a49fab6a0fbce93")
-            benchlib.install_cp3_release_package(
-                entry, "redis", "0.3.0",
-                "7d08815503aab2d54f02a0e11d770a1021876a7cd16e4dad62879bddb98c3e92")
+        entry = benchlib.prepare_cp3_project(case_dir / "cp3", local)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         row["note"] = f"database package install failed: {exc}"
         return False, None

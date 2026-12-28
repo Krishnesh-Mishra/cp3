@@ -68,7 +68,7 @@ def jobs(args, selected, out, compiler):
                           "--duration", args.duration, "--warmup", args.wrk_warmup]
         elif suite == "memtier":
             yield suite, [path / "run.py", "--portable", *common, "--out", out / suite,
-                          "--redis-package", args.redis_package,
+                          *(["--redis-package", args.redis_package] if args.redis_package else []),
                           *(["--redis-server-bin", args.redis_server_bin] if args.redis_server_bin else [])]
         else:
             yield suite, [HERE / "run_benchmark.py", suite, "--only", ",".join(names),
@@ -118,7 +118,7 @@ def run(argv):
     p.add_argument("--fetch-small", action="store_true")
     p.add_argument("--nativejson", type=Path, default=ROOT / "build/nativejson-windows")
     p.add_argument("--cxx", default=os.getenv("CXX") or ("g++" if os.name == "nt" else "clang++"))
-    p.add_argument("--redis-package", type=Path, default=ROOT.parent / "OSS/redis-cp3")
+    p.add_argument("--redis-package", type=Path, help="Override the locked Redis dependency with a local checkout or .cp3pak")
     p.add_argument("--redis-server-bin", type=Path)
     p.add_argument("--duration", type=int, default=35, help="Portable HTTP measurement seconds")
     p.add_argument("--wrk-warmup", type=int, default=15, help="Portable HTTP warmup seconds")

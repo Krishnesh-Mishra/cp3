@@ -13,7 +13,8 @@ The default profiles use official small Benchmarks Game inputs, Kostya smoke inp
 NativeJSON DOM checks plus the public Canada projection, portable fixed-rate HTTP
 and portable sequential RESP2, and the three local TechEmpower-style servers.
 Supply `--fixtures` or explicitly use `--fetch-small`, `--nativejson` for the pinned
-checkout including RapidJSON, and `--redis-package` for the Redis package checkout.
+checkout including RapidJSON. Memtier restores the Redis version in its CP3
+project lock. Use `--redis-package` to test a local checkout or archive.
 Use a matching `--cp3c` and this checkout's runtime. GMP is needed for pidigits.
 The portable RESP2 profile accepts `--redis-server-bin` or uses Docker. Database
 HTTP profiles require Docker. See `--help` for driver settings. The positional

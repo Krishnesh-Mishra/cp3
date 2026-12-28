@@ -83,10 +83,15 @@ applicable). Equivalent manual commands, from this folder:
 
   ```sh
   cd cp3
-  cp3 install https://github.com/Krishnesh-Mishra/postgres-cp3 --auto
+  cp3c install
   cp3c build src/index.cp3
   <built-exe> <port>
   ```
+
+  The runner restores `cp3/lock.json` and builds in `cp3/.cp3/`. When
+  `CP3_BENCH_PACKAGE_DIR` is set, the runner prints the isolated project
+  path under the case build directory. Inspect that project's `lock.json`
+  and `.cp3/` to see the local dependencies and generated files.
 
 - **cpp**:
 

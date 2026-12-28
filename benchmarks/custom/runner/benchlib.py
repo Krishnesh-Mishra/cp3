@@ -81,7 +81,6 @@ import tempfile
 import textwrap
 import threading
 import time
-import urllib.request
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -958,36 +957,46 @@ def prepare_server_entry(language: str, task: str, port: int,
     raise ValueError(language)
 
 
-def install_cp3_release_package(entry: Path, name: str, version: str,
-                                sha256: str) -> None:
-    """Ensure a benchmark project uses the intended published package."""
-    state = entry / ".cp3"
-    manifest = state / "packages" / name / "package.json"
-    lock = state / "lock.json"
-    if manifest.is_file() and lock.is_file():
-        packages = json.loads(lock.read_text(encoding="utf-8")).get("packages", {})
-        installed = packages.get(name, {})
-        if (installed.get("version") == version
-                and installed.get("integrity") == f"sha256:{sha256}"):
-            return
+def prepare_cp3_project(source: Path, local: str | None = None) -> Path:
+    """Restore the committed graph, or build an isolated local-archive project."""
+    def install(project: Path, *args: str) -> None:
+        result = run_command([str(CP3C), "install", *args, "--json"],
+                             cwd=project, timeout=180)
+        if result.returncode:
+            raise ValueError(first_diagnostic(result.stderr or result.stdout))
 
-    filename = f"{name}.cp3pak"
-    url = (f"https://github.com/Krishnesh-Mishra/{name}-cp3/"
-           f"releases/download/v{version}/{filename}")
-    downloads = state / "benchmark-packages" / f"{name}-{version}"
-    downloads.mkdir(parents=True, exist_ok=True)
-    archive = downloads / filename
-    with tempfile.TemporaryDirectory(dir=downloads) as directory:
-        downloaded = Path(directory) / filename
-        with urllib.request.urlopen(url, timeout=60) as response, downloaded.open("wb") as handle:
-            shutil.copyfileobj(response, handle)
-        if hashlib.sha256(downloaded.read_bytes()).hexdigest() != sha256:
-            raise ValueError(f"{filename} v{version}: checksum mismatch")
-        downloaded.replace(archive)
-    result = run_command([str(CP3C), "install", str(archive), "--json"],
-                         cwd=entry, timeout=180)
-    if result.returncode:
-        raise ValueError(first_diagnostic(result.stderr or result.stdout))
+    if not local:
+        # The root lock pins release identities and archive/snapshot hashes.
+        # .cp3/lock.json belongs to development links and legacy installs.
+        if not (source / "lock.json").is_file():
+            raise ValueError(f"missing benchmark lockfile: {source / 'lock.json'}")
+        install(source)
+        return source
+
+    manifest = json.loads((source / "package.json").read_text(encoding="utf-8"))
+    archives = [Path(local).resolve() / f"{name}.cp3pak"
+                for name in manifest.pop("dependencies")]
+    # Keep local output inspectable and reusable without mixing two builds
+    # of the same package version, or inheriting removed source modules.
+    key = hashlib.sha256()
+    inputs = [source / "package.json", *sorted((source / "src").rglob("*"))]
+    if (source / "pipeline.cp3").is_file():
+        inputs.append(source / "pipeline.cp3")
+    for path in inputs:
+        if path.is_file():
+            key.update(path.relative_to(source).as_posix().encode() + b"\0")
+            key.update(hashlib.sha256(path.read_bytes()).digest())
+    for archive in archives:
+        key.update(hashlib.sha256(archive.read_bytes()).digest())
+    entry = BUILD / ("cp3-local-" + key.hexdigest()[:16])
+    entry.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source / "src", entry / "src", dirs_exist_ok=True)
+    if not (entry / "package.json").exists():
+        (entry / "package.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    for archive in archives:
+        install(entry, str(archive))
+    print(f"CP3 local benchmark project: {entry}", flush=True)
+    return entry
 
 
 def try_cp3_build(entry: Path) -> tuple[bool, str]:

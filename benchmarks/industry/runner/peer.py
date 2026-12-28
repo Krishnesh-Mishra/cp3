@@ -110,7 +110,11 @@ def build_portable(case, languages, work, compiler, env, redis_package=None):
                 if language == "cp3":
                     shutil.copytree(case / language, project, ignore=shutil.ignore_patterns(".cp3"))
                     if redis_package is not None:
-                        invoke([str(compiler.resolve()), "link", str(redis_package.resolve())])
+                        # The explicit override replaces the reference in this
+                        # disposable copy only. Keep the source lock intact.
+                        invoke([str(compiler.resolve()), "install", str(redis_package.resolve()), "--force"])
+                    elif (project / "lock.json").is_file():
+                        invoke([str(compiler.resolve()), "install"])
                     invoke([str(compiler.resolve()), "build", "src/index.cp3", "--release"])
                     exe = "index.exe" if os.name == "nt" else "index"
                     commands[language] = [str(project / ".cp3/out" / exe)]

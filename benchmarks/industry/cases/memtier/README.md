@@ -9,10 +9,10 @@ vendor or distribute its source or binary.
 
 ## Portable RESP2 comparison
 
-Run the same sequential workload on Windows or Linux with a local Redis executable. Use an existing CP3 Redis package artifact built for the compiler under test.
+Run the same sequential workload on Windows or Linux with a local Redis executable. The runner restores the Redis release in `resp2/cp3/lock.json` in a copy under the output directory. To test a local package, supply `--redis-package` with a checkout or a `.cp3pak` file.
 
 ```sh
-python benchmarks/industry/cases/memtier/run.py --portable --cp3c path/to/cp3c --cp3-root . --redis-package path/to/redis.cp3pak --redis-server-bin path/to/redis-server --out build/redis-portable
+python benchmarks/industry/cases/memtier/run.py --portable --cp3c path/to/cp3c --cp3-root . --redis-server-bin path/to/redis-server --out build/redis-portable
 ```
 
 The implementations in `resp2/` run with a fresh loopback fixture for every sample. The results record process elapsed time and, when available, peak resident memory. The upstream CLI profiles below have their own result sections.
@@ -64,12 +64,12 @@ helper is opt-in and not included in default CP3 benchmark suite runs.
 
 The CP3 application uses the actual [redis-cp3 v0.3.0](https://github.com/Krishnesh-Mishra/redis-cp3/tree/v0.3.0)
 client (commit `27425c0c2b2a7a95113737bfde461275059ab17b`), with one
-connection and sequential commands. It checks every GET result. Clone
-the dependency separately at that exact tag, then build the client:
+connection and sequential commands. It checks every GET result. Restore
+the locked dependency and build the client from the repository root.
 
 ```sh
-cd benchmarks/industry/cases/memtier/cp3
-cp3c link /path/to/redis-cp3
+cd benchmarks/industry/cases/memtier/resp2/cp3
+cp3c install
 cp3c build src/index.cp3 --release
 ```
 

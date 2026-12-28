@@ -2,5 +2,8 @@
   "name": "memtier-loopback-control",
   "version": "1.0.0",
   "type": "application",
-  "main": "src/index.cp3"
+  "main": "src/index.cp3",
+  "dependencies": {
+    "redis": "0.3.0"
+  }
 }

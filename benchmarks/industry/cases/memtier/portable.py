@@ -59,7 +59,7 @@ def main(argv):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cp3c",type=Path,required=True)
     parser.add_argument("--cp3-root",type=Path,required=True)
-    parser.add_argument("--redis-package",type=Path,required=True,help="pinned redis-cp3 checkout")
+    parser.add_argument("--redis-package",type=Path,help="local redis-cp3 checkout or .cp3pak override")
     parser.add_argument("--redis-server-bin",type=Path,help="native Redis executable; otherwise use an isolated Docker fixture")
     parser.add_argument("--docker-image",default="redis:7-alpine")
     parser.add_argument("--out",type=Path,required=True)
