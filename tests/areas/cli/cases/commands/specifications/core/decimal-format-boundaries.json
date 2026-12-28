@@ -1,0 +1,28 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "decimal-format-boundaries",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "src/index.cp3": "import console from \"std/console\";\nconst a: f64 = 1234.5;\nconst b: f64 = 0.000000125;\nconst zero: f64 = -0.0;\nconst huge: f64 = 1.0e21;\nconsole.log(a.toFixed(2), a.toExponential(2), a.toPrecision(4));\nconsole.log(b.toExponential(2), zero.toFixed(3), huge.toFixed(3));\nconsole.log(a.toFixed(101).length, a.toPrecision(0));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "1234.50 1.23e+3 1234\n1.25e-7 -0.000 1e+21\n105 0\n"
+        },
+        "stderr": {
+          "equals": ""
+        }
+      }
+    }
+  ]
+}

@@ -5,8 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <sstream>
+#include <charconv>
+#include <limits>
 #include <string>
 
 namespace cp3::runtime::numbers {
@@ -36,6 +36,15 @@ inline std::string nonFinite(double value) {
     return value < 0.0 ? "-Infinity" : "Infinity";
 }
 
+// All callers clamp precision to 100 digits (105 for small fixed
+// fractions in toPrecision). Even max double in fixed notation fits
+// with the sign, 309 integer digits, decimal point and that fraction.
+inline std::string decimal(double value, std::chars_format style, int precision) {
+    char buf[std::numeric_limits<double>::max_exponent10 + 112];
+    const auto result = std::to_chars(buf, buf + sizeof(buf), value, style, precision);
+    return std::string(buf, result.ptr);
+}
+
 }  // namespace detail
 
 // `(1.2345).toFixed(2)` -> "1.23". JavaScript returns the plain decimal
@@ -44,13 +53,9 @@ inline std::string toFixed(double value, double digits = 0.0) {
     if (!std::isfinite(value)) return detail::nonFinite(value);
     const int precision = detail::digitCount(digits, 0.0, 100.0);
     if (std::abs(value) >= 1e21) {
-        std::ostringstream out;
-        out << value;
-        return out.str();
+        return detail::decimal(value, std::chars_format::general, 6);
     }
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(precision) << value;
-    return out.str();
+    return detail::decimal(value, std::chars_format::fixed, precision);
 }
 
 // `(1234.5).toExponential(2)` -> "1.23e+3". The exponent is normalized to
@@ -58,9 +63,8 @@ inline std::string toFixed(double value, double digits = 0.0) {
 inline std::string toExponential(double value, double digits = 6.0) {
     if (!std::isfinite(value)) return detail::nonFinite(value);
     const int precision = detail::digitCount(digits, 6.0, 100.0);
-    std::ostringstream out;
-    out << std::scientific << std::setprecision(precision) << value;
-    return detail::cleanupExponent(out.str());
+    return detail::cleanupExponent(
+        detail::decimal(value, std::chars_format::scientific, precision));
 }
 
 // `(1234.5).toPrecision(3)` -> "1.23e+3"; `(12.34).toPrecision(3)` -> "12.3".
@@ -70,20 +74,15 @@ inline std::string toPrecision(double value, double precision) {
     const int p = detail::digitCount(precision, 6.0, 100.0);
     if (p == 0) return "0";
     if (value == 0.0) {
-        std::ostringstream out;
-        out << std::fixed << std::setprecision(p - 1) << value;
-        return out.str();
+        return detail::decimal(value, std::chars_format::fixed, p - 1);
     }
     const int exponent =
         static_cast<int>(std::floor(std::log10(std::abs(value))));
     if (exponent < -6 || exponent >= p) {
-        std::ostringstream out;
-        out << std::scientific << std::setprecision(p - 1) << value;
-        return detail::cleanupExponent(out.str());
+        return detail::cleanupExponent(
+            detail::decimal(value, std::chars_format::scientific, p - 1));
     }
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(p - 1 - exponent) << value;
-    return out.str();
+    return detail::decimal(value, std::chars_format::fixed, p - 1 - exponent);
 }
 
 // `(255).toString(16)` -> "ff". Only radixes 2-36 are legal; anything else
@@ -96,9 +95,7 @@ inline std::string toString(double value, double radix = 10.0) {
         return "";
     }
     if (base == 10) {
-        std::ostringstream out;
-        out << value;
-        return out.str();
+        return detail::decimal(value, std::chars_format::general, 6);
     }
     // Non-decimal radix: only integers have a spelling; fractions truncate.
     double intPart;
