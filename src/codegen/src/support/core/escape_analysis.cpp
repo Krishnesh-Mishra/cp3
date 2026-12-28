@@ -2298,6 +2298,45 @@ std::string proveInterfaceValueArray(const EscapeScan& scan, const SemaResult& s
     return cpp + ">";
 }
 
+// Only after isPrivateConstructionDag: all edges are immutable and there
+// are no callbacks, captures, ref parameters, accessors or suspension.
+// A recursive reader that performs no writes and invokes only itself
+// cannot rebind the caller's last owner while it borrows a child slot.
+void borrowDagChildren(const Program& program, const SemaResult& sema,
+                       std::unordered_set<std::uint32_t>& borrows) {
+    for (const auto& stmt : program.body) {
+        if (!stmt || stmt->kind != NodeKind::FunctionDeclaration) continue;
+        const auto& fn = static_cast<const FunctionDeclaration&>(*stmt);
+        if (!fn.body || fn.body->kind != NodeKind::BlockStatement) continue;
+        WriteNameScan writes;
+        writes.walk(*fn.body);
+        if (!writes.names.empty()) continue;
+        CallSiteScan calls;
+        calls.walk(*fn.body);
+        if (!std::all_of(calls.calls.begin(), calls.calls.end(), [&](const CallExpr* call) {
+                if (!call->callee || call->callee->kind != NodeKind::Identifier) return false;
+                const auto it = sema.resolvedBindings.find(call->callee->nodeId);
+                return it != sema.resolvedBindings.end() && it->second == fn.nodeId;
+            })) continue;
+
+        for (const auto& st : static_cast<const BlockStatement&>(*fn.body).body) {
+            if (!st || st->kind != NodeKind::VariableDeclaration) continue;
+            const auto& decl = static_cast<const VariableDeclaration&>(*st);
+            if (decl.kind != VarKind::Const || decl.declarations.size() != 1) continue;
+            const auto& d = decl.declarations.front();
+            if (!d || !d->init || d->init->kind != NodeKind::MemberExpr) continue;
+            const auto& field = static_cast<const MemberExpr&>(*d->init);
+            if (!field.object || field.object->kind != NodeKind::Identifier) continue;
+            const auto root = sema.resolvedBindings.find(field.object->nodeId);
+            if (root == sema.resolvedBindings.end()) continue;
+            for (const auto& param : fn.params) {
+                // arrayRefDeclText checks the exact field and handle types.
+                if (param && param->nodeId == root->second) borrows.insert(d->nodeId);
+            }
+        }
+    }
+}
+
 }  // namespace
 
 void Generator::analyzeEscapeAllocations(const Program& program) {
@@ -2407,6 +2446,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     !functions_.contains("parseTo") && !importBindings_.contains("parseTo");
                 if (!detail::isPrivateConstructionDag(program, sema_, *model, intrinsicParse))
                     continue;
+                borrowDagChildren(program, sema_, arrayRefDecls_);
                 model->cycleCollector = false;
             }
             model->localRef = true;
