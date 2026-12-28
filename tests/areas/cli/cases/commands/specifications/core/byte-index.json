@@ -1,0 +1,25 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "buffer-integer-index-number-value",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "src/index.cp3": "import console from \"std/console\";\nconst all = Buffer.from(\"abcdef\");\nconst bytes = all.subarray(1, 5);\nfunction store(pos: i64, value: f64): f64 {\n  return bytes[pos] = value;\n}\nconsole.log(store(0, 255.75), store(1, 256.25), store(2, -2.5));\nstore(3, NaN);\nstore(-1, 5.0);\nstore(4, 5.0);\nconsole.log(all.toString(\"hex\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "255.75 256.25 -2.5\n61ff00fe6566\n"
+        }
+      }
+    }
+  ]
+}

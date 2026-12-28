@@ -1996,6 +1996,25 @@ inline double bufferIndexWrite(const Buffer& value, double index, double assigne
     return assigned;
 }
 
+// A byte read is a number, even when its subscript is a native integer.
+// Keep the integer bounds check and let the ordinary number store handle
+// values outside the byte range, including non-finite values.
+template <class I>
+    requires (std::is_integral_v<I> && !std::is_same_v<I, bool>)
+inline double bufferIndexWrite(const Buffer& v, I index, double assigned) {
+    if constexpr (std::is_signed_v<I>) {
+        if (index < 0) return assigned;
+    }
+    if (static_cast<std::make_unsigned_t<I>>(index) >= v.view().size()) return assigned;
+    if (assigned >= 0.0 && assigned < 256.0) {
+        v.nativeWritableData()[static_cast<std::size_t>(index)] =
+            static_cast<char>(static_cast<std::uint8_t>(assigned));
+    } else {
+        v.setByte(static_cast<double>(index), assigned);
+    }
+    return assigned;
+}
+
 // Both-integral form: stores the low byte in range (ignored out of range,
 // as `Buffer::setByte`) and returns the assigned value verbatim, not the
 // stored byte -- matching the double form above.
