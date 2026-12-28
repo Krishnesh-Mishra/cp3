@@ -20,7 +20,9 @@ title: "Buffers and codecs"
 
 ## Direct byte movement
 
-For `bytes[i] = value` with a native integer index and a floating-point value, `bufferIndexWrite` checks the integer against the current view length. Negative and out-of-range indices leave storage unchanged. A value in `[0, 256)` converts directly through `uint8_t`. Other values go through `setByte`. The assignment returns the original value, so storing `255.75` writes byte `255` and evaluates to `255.75`. The CLI case `byte-index.json` checks fractional values, wrapping, `NaN` and both ends of a shared subarray.
+For `bytes[i] = value` with a native integer index and a floating-point value, `bufferIndexWrite` checks the integer against the current view length. Negative and out-of-range indices leave storage unchanged. A value in `[0, 256)` converts directly through `uint8_t`. Other values go through `setByte`. The assignment returns the original value, so storing `255.75` writes byte `255` and evaluates to `255.75`.
+
+`setByte` leaves the byte unchanged for `NaN` and stores zero for either infinity or finite values outside the signed 64-bit range, avoiding an out-of-range integer conversion. The CLI case `byte-index.json` checks fractional values, wrapping, `NaN`, both signs of infinity and `1.0e30`, and both ends of a shared subarray.
 
 `Buffer.copy` clamps ranges before an overlap-safe move, including between slices of one backing store. Buffer construction from strings, blobs or buffers copies directly into independently owned storage. Numeric CP3 arrays convert element by element without staging a native vector.
 
