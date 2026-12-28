@@ -20,6 +20,8 @@ title: "Buffers and codecs"
 
 ## Direct byte movement
 
+For `bytes[i] = value` with a native integer index and a floating-point value, `bufferIndexWrite` checks the integer against the current view length. Negative and out-of-range indices leave storage unchanged. A value in `[0, 256)` converts directly through `uint8_t`. Other values go through `setByte`. The assignment returns the original value, so storing `255.75` writes byte `255` and evaluates to `255.75`. The CLI case `byte-index.json` checks fractional values, wrapping, `NaN` and both ends of a shared subarray.
+
 `Buffer.copy` clamps ranges before an overlap-safe move, including between slices of one backing store. Buffer construction from strings, blobs or buffers copies directly into independently owned storage. Numeric CP3 arrays convert element by element without staging a native vector.
 
 Valid UTF-8 decoding allocates once and copies once. The malformed-input path copies the valid prefix reported by the SIMD validator and continues with the scalar decoder and periodic revalidation. TextEncoder can allocate uninitialized output storage when every byte will be overwritten before exposure.

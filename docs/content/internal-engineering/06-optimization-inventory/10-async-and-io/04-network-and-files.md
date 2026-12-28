@@ -53,14 +53,22 @@ Plain HTTP request heads and bodies can be submitted as a two-buffer write, avoi
 
 ## Standard input delivery
 
-The `process.stdin` reader appends bytes to one string. A pending event-loop task covers all bytes and EOF recorded before the task takes the lock. It clears the pending flag under that lock so later arrivals can schedule another delivery. Promises settle and listeners run after the lock is released.
+The ordinary `process.stdin` reader appends bytes to one string. A pending event-loop task covers all bytes and EOF recorded before the task takes the lock. It clears the pending flag under that lock so later arrivals can schedule another delivery. Promises settle and listeners run after the lock is released.
 
 `readLine()` requests consume lines in order. Line listeners share a separate cursor, starting at the next unread line when the first listener registers. Each `LineCursor` records the line start and the offset already searched. An unfinished line needs only its new bytes scanned on the next pass. The cursor strips a trailing carriage return, preserves blank lines and delivers a final unterminated line at EOF.
 
-The runtime retains the full input for `readAll()`. It splits the whole input into an array only for `readLines()`. This saves the eager queue of line strings while memory for the original bytes still grows with input size.
+The ordinary reader retains the full input for `readAll()`. It splits the whole input into an array only for `readLines()`. This saves the eager queue of line strings while memory for the original bytes still grows with input size.
 
 Raw `read()` and `readInto(buffer)` share a separate byte cursor. The former copies available bytes directly into the result `Buffer`. The latter fills up to the destination length and leaves the remainder for the next read. Once the bytes run out at EOF, the results are an empty buffer and zero respectively. Mixing raw and line reads remains unsupported.
 
-`tests/areas/cli/cases/commands/specifications/core/stdin-delivery.json` checks concurrent line requests, listener order, one close notification, whole-input reads and raw reads through a three-byte buffer followed by EOF.
+### Raw reads from regular files
+
+When the only stdin operations across all units are `read()` and `readInto()`, the generated entry point can call `enableRawFileInput()`. A line or whole-input read, listener, `close()` or `setRawMode()` selects the ordinary reader. The compiler also excludes programs using readline, workers, parallel execution, networking or native headers. The single-module emitter excludes scale mode. The runtime checks the input descriptor before the first read. Pipes, terminals and failed checks keep the ordinary reader.
+
+The file reader keeps one current block and at most one prefetched block of 64 KiB each. It recycles storage once the byte cursor reaches the end of a block. This bound covers reader storage. The caller can still retain returned buffers. The loop thread fills user buffers and settles requests in order. Only a request waiting for input keeps the loop alive.
+
+If the prefetched block stays unread for a second, the reader thread exits and leaves the block available. A later read can consume it and restart the thread when more bytes are needed. Retirement and startup hold the same lock.
+
+`tests/areas/cli/cases/commands/specifications/core/stdin-delivery.json` checks concurrent line requests, listener order, one close notification, whole-input reads, queued raw reads and short buffers at EOF. It also checks the generated entry point with raw reads alone and with `readAll()` in an imported unit.
 
 Source: `src/std/network`, `src/std/fs` and `src/std/process/runtime.cpp`.

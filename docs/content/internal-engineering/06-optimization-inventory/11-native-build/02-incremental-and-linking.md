@@ -14,4 +14,6 @@ The compiler tracks `process.argv` and synchronous output separately across modu
 
 The native build selects `runtime_info.cpp` when generated code calls the process helpers for `cwd`, `chdir`, `pid`, `ppid`, `uptime`, `hrtime` or `memoryUsage`. These probes call libuv directly. The separate `uv_loop.cpp` bridge is selected by the network, I/O or file-system headers. Process stdin and child readers post directly to the CP3 event loop.
 
+Each unit records `readsRawStdin` and `stdinHistory` in bits 43 and 44 of its fragment mask. Program assembly combines both flags across cached and newly generated units. A cached import using `readAll()` therefore blocks [bounded stdin buffering](../10-async-and-io/04-network-and-files.md#raw-reads-from-regular-files) even if the entry unit reads only raw bytes. Incremental semantics epoch 16 invalidated records that lacked these flags.
+
 See [Build cache and reuse](/internal-engineering/11-build-cache) for cache keys and invalidation. Source: `src/codegen/src/detail/generator/fragment_cache.cpp`, `src/cli/src/commands/build/build.cpp`, `src/std/console/native.hpp`, `src/std/process/codegen.cpp`, `src/std/process/native.hpp` and `src/cli/src/toolchain/runtime/util.cpp`.
