@@ -33,6 +33,8 @@ struct ProgramNeeds {
     bool process = false;
     bool processArgs = false;
     bool processOutput = false;
+    bool readsRawStdin = false;
+    bool stdinHistory = false;
     bool env = false;
     bool crypto = false;
     bool date = false;

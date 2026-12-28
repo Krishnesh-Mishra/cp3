@@ -19,6 +19,13 @@
         "exit": 0,
         "stdout": {
           "equals": "abc||x|last|\nabc||x|last\n[abc][][x][last] 1\n11\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "::cp3::runtime::process::enableRawFileInput();"
+            ]
+          }
         }
       },
       "stdin": "abc\n\nx\nlast"
@@ -41,9 +48,75 @@
         "exit": 0,
         "stdout": {
           "equals": "a\nbcde\nend\n0\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "::cp3::runtime::process::enableRawFileInput();"
+            ]
+          }
         }
       },
       "stdin": "a\nbcde\nend"
+    },
+    {
+      "name": "stdin-raw-queued-requests",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "stdin": "abcde",
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"stream-test\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nimport console from \"std/console\";\nconst first = Buffer.alloc(2);\nconst second = Buffer.alloc(4);\nconst a = process.stdin.readInto(first);\nconst b = process.stdin.readInto(second);\nconst tail = process.stdin.read();\nconsole.log(await a, await b, (await tail).length);\nconsole.log(first.toString(), second.toString().slice(0, 3));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "2 3 0\nab cde\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "::cp3::runtime::process::enableRawFileInput();"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "stdin-history-in-imported-unit",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "stdin": "abcde",
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"stream-test\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nimport console from \"std/console\";\nimport { history } from \"./input.cp3\";\nconst block = await process.stdin.read();\nconsole.log(block.toString(), await history());\n",
+          "src/input.cp3": "import process from \"std/process\";\nexport async function history(): Promise<string> {\n  return await process.stdin.readAll();\n}\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "abcde abcde\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "::cp3::runtime::process::enableRawFileInput();"
+            ]
+          }
+        }
+      }
     }
   ]
 }

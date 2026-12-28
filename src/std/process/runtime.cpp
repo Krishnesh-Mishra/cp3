@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -44,7 +45,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <io.h>
 #else
+#include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
@@ -769,6 +772,15 @@ struct StdinState {
     LineCursor lines;
     LineCursor observed;
     bool drainScheduled = false;
+    // Only a closed program with raw reads alone can discard consumed
+    // bytes. The file reader parks between requests without retaining
+    // the event loop. Pipes and terminals keep the ordinary pump.
+    bool rawFile = false;
+    bool fileReaderRunning = false;
+    std::string nextBlock;
+    bool nextReady = false;
+    bool nextEof = false;
+    std::condition_variable fileReady;
     std::deque<Promise<std::string>> pendingLines;
     std::deque<Promise<std::string>> pendingAll;
     std::deque<Promise<Array<std::string>>> pendingLinesAll;
@@ -777,8 +789,8 @@ struct StdinState {
     // touches the line cursors, and the line consumers never touch it,
     // so the two families cannot steal each other's bytes - mixing them in
     // one program is unsupported (documented in cp3/std/process.hpp).
-    // `raw` itself is retained whole (readAll's contract), so the cursor is
-    // just an offset, never an erase.
+    // The ordinary pump retains all bytes for readAll. A proven raw-only
+    // regular file instead recycles a block once the cursor reaches its end.
     struct PendingRawRead {
         bool into = false;
         Promise<::cp3::runtime::buffer::Buffer> readPromise;
@@ -795,6 +807,8 @@ StdinState& stdinState() {
     static StdinState* state = new StdinState();
     return *state;
 }
+
+void rawFileReader(StdinState& st);
 
 /// Serves queued raw reads from the `rawCursor` position (loop thread only:
 /// called at the end of `drainStdin` and directly by the read entry points,
@@ -817,8 +831,27 @@ void drainRawReads() {
     {
         std::lock_guard<std::mutex> lock(st.mutex);
         while (!st.pendingRawReads.empty()) {
+            if (st.nextReady && st.rawCursor == st.raw.size()) {
+                st.raw.swap(st.nextBlock);
+                st.rawCursor = 0;
+                st.eof = st.nextEof;
+                st.nextReady = false;
+                st.fileReady.notify_one();
+            }
             const std::size_t available = st.raw.size() - st.rawCursor;
-            if (available == 0 && !st.eof) break;
+            if (available == 0 && !st.eof) {
+                if (st.rawFile && !st.fileReaderRunning) {
+                    // Creation and idle retirement share the same lock.
+                    // A request cannot be posted to a retired reader.
+                    try {
+                        std::thread(rawFileReader, std::ref(st)).detach();
+                        st.fileReaderRunning = true;
+                    } catch (...) {
+                        st.eof = true;
+                    }
+                }
+                if (!st.eof) break;
+            }
             StdinState::PendingRawRead pending =
                 std::move(st.pendingRawReads.front());
             st.pendingRawReads.pop_front();
@@ -842,6 +875,11 @@ void drainRawReads() {
             }
             done.push_back(std::move(entry));
         }
+        if (st.rawFile && !st.retained && !st.eof && !st.pendingRawReads.empty()) {
+            // The queue still has demand and the previous block is empty.
+            st.loop->retainExternal();
+            st.retained = true;
+        }
     }
     for (auto& entry : done) {
         if (entry.into) {
@@ -849,6 +887,48 @@ void drainRawReads() {
         } else {
             entry.readPromise.fulfill(std::move(entry.bytes));
         }
+    }
+}
+
+// Keep at most one block ahead of the loop. The reader never touches
+// a user Buffer or promise. Only post to a retained loop with demand.
+void rawFileReader(StdinState& st) {
+    for (;;) {
+        std::string block;
+        {
+            std::unique_lock lock(st.mutex);
+            // A consumer can stop before EOF. Leave any prefetched block
+            // available and retire this thread when it has been idle.
+            if (!st.fileReady.wait_for(lock, std::chrono::seconds(1),
+                                       [&] { return !st.nextReady; })) {
+                st.fileReaderRunning = false;
+                return;
+            }
+            block.swap(st.nextBlock);
+        }
+        block.resize(64 * 1024);
+        const auto count = std::fread(block.data(), 1, block.size(), stdin);
+        const bool eof = count == 0 || std::feof(stdin);
+        block.resize(count);
+        bool wake = false;
+        {
+            std::lock_guard lock(st.mutex);
+            block.swap(st.nextBlock);
+            st.nextReady = true;
+            st.nextEof = eof;
+            if (eof) st.fileReaderRunning = false;
+            // Hand off the outstanding retain to the posted task. A read
+            // before that task executes can consume this block inline and
+            // independently retain the loop if it needs another block.
+            wake = std::exchange(st.retained, false);
+        }
+        if (wake) {
+            st.loop->postFromThread([&st] {
+                drainRawReads();
+                st.loop->releaseExternal();
+            });
+        }
+        if (eof) return;
     }
 }
 
@@ -949,6 +1029,7 @@ void startStdinReader() {
     if (st.started) return;
     st.started = true;
     st.loop = &currentLoop();
+    if (st.rawFile) return;
     st.loop->retainExternal();
     st.retained = true;
     try {
@@ -1028,6 +1109,22 @@ void stdinSetRawMode(bool enabled) {
 }
 
 }  // namespace
+
+void enableRawFileInput() {
+#if defined(_WIN32)
+    const int fd = _fileno(stdin);
+    if (fd < 0) return;
+    const auto handle = _get_osfhandle(fd);
+    if (handle == -1 || GetFileType(reinterpret_cast<HANDLE>(handle)) != FILE_TYPE_DISK)
+        return;
+#else
+    struct stat info{};
+    if (fstat(fileno(stdin), &info) != 0 || !S_ISREG(info.st_mode)) return;
+#endif
+    auto& st = stdinState();
+    std::lock_guard lock(st.mutex);
+    if (!st.started) st.rawFile = true;
+}
 
 Promise<std::string> stdinReadAll() {
     startStdinReader();

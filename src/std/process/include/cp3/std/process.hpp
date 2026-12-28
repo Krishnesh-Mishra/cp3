@@ -546,6 +546,8 @@ void onShutdown(F&& listener) {
 // input and echo off); it is a no-op when stdin is not a TTY.
 // -----------------------------------------------------------------------------
 
+// Compiler-only opt-in when no unit observes stdin history or events.
+void enableRawFileInput();
 Promise<std::string> stdinReadAll();
 Promise<Array<std::string>> stdinReadLines();
 Promise<std::string> stdinReadLine();

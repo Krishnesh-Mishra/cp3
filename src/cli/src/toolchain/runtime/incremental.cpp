@@ -52,7 +52,8 @@ namespace {
 // 13: Array literals initialize their backing storage directly.
 // 15: Slice A heterogeneous unions/arrays (CP3422-CP3424, exact typeof
 // narrowing, assignment/loop/call narrowing changes).
-constexpr unsigned kIncrementalSemanticsEpoch = 15;
+// 16: raw stdin and history requirements must be known for every unit.
+constexpr unsigned kIncrementalSemanticsEpoch = 16;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {

@@ -76,6 +76,8 @@ void applyNeedsMask(ProgramNeeds& needs, std::uint64_t mask) {
     needs.process |= (mask & (std::uint64_t{1} << 11)) != 0;
     needs.processArgs |= (mask & (std::uint64_t{1} << 41)) != 0;
     needs.processOutput |= (mask & (std::uint64_t{1} << 42)) != 0;
+    needs.readsRawStdin |= (mask & (std::uint64_t{1} << 43)) != 0;
+    needs.stdinHistory |= (mask & (std::uint64_t{1} << 44)) != 0;
     needs.env |= (mask & (std::uint64_t{1} << 12)) != 0;
     needs.crypto |= (mask & (std::uint64_t{1} << 13)) != 0;
     needs.date |= (mask & (std::uint64_t{1} << 14)) != 0;
@@ -228,6 +230,11 @@ void appendProgramMain(std::string& out, const ProgramAssembly& assembly) {
     if (assembly.needs.process || assembly.needs.processArgs) {
         out += "int main(int cp3_argc, char** cp3_argv) {\n";
         out += "    ::cp3::runtime::process::initArgv(cp3_argc, cp3_argv);\n";
+        const auto& n = assembly.needs;
+        if (n.readsRawStdin && !n.stdinHistory && !n.readline && !n.worker &&
+            !n.parallel && !n.network && n.nativeHeaders.empty()) {
+            out += "    ::cp3::runtime::process::enableRawFileInput();\n";
+        }
     } else {
         out += "int main() {\n";
     }
@@ -1132,6 +1139,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     needsMask |= inner.needsProcess_ ? (std::uint64_t{1} << 11) : 0;
     needsMask |= inner.needsProcessArgs_ ? (std::uint64_t{1} << 41) : 0;
     needsMask |= inner.needsProcessOutput_ ? (std::uint64_t{1} << 42) : 0;
+    needsMask |= inner.readsRawStdin_ ? (std::uint64_t{1} << 43) : 0;
+    needsMask |= inner.needsStdinHistory_ ? (std::uint64_t{1} << 44) : 0;
     needsMask |= inner.needsEnv_ ? (std::uint64_t{1} << 12) : 0;
     needsMask |= inner.needsCrypto_ ? (std::uint64_t{1} << 13) : 0;
     needsMask |= inner.needsDate_ ? (std::uint64_t{1} << 14) : 0;
@@ -1177,6 +1186,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     n.process |= inner.needsProcess_;
     n.processArgs |= inner.needsProcessArgs_;
     n.processOutput |= inner.needsProcessOutput_;
+    n.readsRawStdin |= inner.readsRawStdin_;
+    n.stdinHistory |= inner.needsStdinHistory_;
     n.env |= inner.needsEnv_;
     n.crypto |= inner.needsCrypto_;
     n.date |= inner.needsDate_;

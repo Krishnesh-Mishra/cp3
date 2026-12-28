@@ -427,7 +427,12 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
             c.arguments.empty()) {
             needsProcess_ = true;
             needsEventLoop_ = true;
-            if (m.property == "read") needsBuffer_ = true;
+            if (m.property == "read") {
+                readsRawStdin_ = true;
+                needsBuffer_ = true;
+            } else {
+                needsStdinHistory_ = true;
+            }
             return "(" + expr(*m.object) + ")." + m.property + "()";
         }
         if ((m.property == "readInto" || m.property == "setRawMode") &&
@@ -438,11 +443,17 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
             }
             needsProcess_ = true;
             needsEventLoop_ = true;
-            if (m.property == "readInto") needsBuffer_ = true;
+            if (m.property == "readInto") {
+                readsRawStdin_ = true;
+                needsBuffer_ = true;
+            } else {
+                needsStdinHistory_ = true;
+            }
             return "(" + expr(*m.object) + ")." + m.property + "(" +
                    expr(*arg) + ")";
         }
         if (m.property != "on" || c.arguments.size() != 2) return std::string();
+        needsStdinHistory_ = true;
         const Expr* event = c.arguments[0].get();
         const Expr* listener = c.arguments[1].get();
         if (!event || !listener || event->kind == NodeKind::SpreadElement ||

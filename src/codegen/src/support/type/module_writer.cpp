@@ -286,6 +286,11 @@ void Generator::emitMain(std::string& out, const std::string& mainBody) const {
         // process_argv_is_array).
         out += "int main(int cp3_argc, char** cp3_argv) {\n";
         out += "    ::cp3::runtime::process::initArgv(cp3_argc, cp3_argv);\n";
+        if (readsRawStdin_ && !needsStdinHistory_ && !needsReadline_ &&
+            !needsWorker_ && !needsParallel_ && !needsNetwork_ &&
+            !scaleMode_ && nativeHeaders_.empty()) {
+            out += "    ::cp3::runtime::process::enableRawFileInput();\n";
+        }
     } else {
         out += "int main() {\n";
     }
