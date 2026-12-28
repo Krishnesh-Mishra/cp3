@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -442,6 +443,44 @@ void appendProgramClassForwards(std::string& out, const ProgramAssembly& assembl
     }
 }
 
+// Unit fragments are independently reusable, so each carries its own set
+// of guarded shapes. Only deduplicate at assembly, where the full ordered
+// list is known. Compare complete generated blocks, not just guard names.
+// Forward declarations and any unfamiliar text stay in their original order.
+void appendProgramGlobals(std::string& out, const ProgramAssembly& assembly) {
+    std::unordered_set<std::string_view> emitted;
+    constexpr std::string_view open = "#ifndef CP3_";
+    constexpr std::string_view define = "\n#define CP3_";
+    constexpr std::string_view close = "\n#endif  // CP3_";
+    for (const auto& unit : assembly.units) {
+        if (unit.globals.empty()) continue;
+        std::string_view rest(unit.globals);
+        while (!rest.empty()) {
+            const auto start = rest.find(open);
+            if (start == rest.npos || (start && rest[start - 1] != '\n')) break;
+            out.append(rest.substr(0, start));
+            rest.remove_prefix(start);
+            const auto lineEnd = rest.find('\n');
+            const auto end = rest.find(close);
+            if (lineEnd == rest.npos || end == rest.npos) break;
+            const auto name = rest.substr(open.size(), lineEnd - open.size());
+            const auto second = rest.substr(lineEnd);
+            const auto tail = rest.substr(end + close.size());
+            if ((!name.starts_with("OBJ_") && !name.starts_with("IFACE_")) ||
+                !name.ends_with("_DEFINED") || !second.starts_with(define) ||
+                !second.substr(define.size()).starts_with(name) ||
+                !second.substr(define.size() + name.size()).starts_with('\n') ||
+                !tail.starts_with(name) ||
+                !tail.substr(name.size()).starts_with("\n\n")) break;
+            const auto block = rest.substr(0, end + close.size() + name.size() + 2);
+            if (emitted.insert(block).second) out.append(block);
+            rest.remove_prefix(block.size());
+        }
+        out.append(rest);
+        out += '\n';
+    }
+}
+
 std::string programSource(const ProgramAssembly& assembly,
                           const std::string& moduleName) {
     const ProgramNeeds& n = assembly.needs;
@@ -452,12 +491,7 @@ std::string programSource(const ProgramAssembly& assembly,
     appendProgramClassForwards(out, assembly);
     // The generated `$o{...}` value structs are global (guarded), so every
     // unit spells the same nominal type and a worker TU can share it.
-    for (const ProgramUnitText& unit : assembly.units) {
-        if (!unit.globals.empty()) {
-            out += unit.globals;
-            out += "\n";
-        }
-    }
+    appendProgramGlobals(out, assembly);
     out += workerHeaderIncludes(n);
     // Phase 1: every unit's declaration section (forward declarations and
     // module-scope bindings), so phase 2 can reference any unit.
@@ -498,12 +532,7 @@ std::string sharedProgramHeader(const ProgramAssembly& assembly,
     appendProgramClassForwards(out, assembly);
     // The generated `$o{...}` value structs are global (guarded), so every
     // TU names the same nominal type.
-    for (const ProgramUnitText& unit : assembly.units) {
-        if (!unit.globals.empty()) {
-            out += unit.globals;
-            out += "\n";
-        }
-    }
+    appendProgramGlobals(out, assembly);
     out += workerHeaderIncludes(n);
     // Phase 1: every unit's declaration section (forward declarations and
     // module-scope bindings), so per-unit TUs can reference one another in
