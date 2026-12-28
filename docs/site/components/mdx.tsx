@@ -21,11 +21,11 @@ function MarkdownTable({ children, 'aria-label': label }: ComponentProps<'table'
     id: String(index),
     cells: elements(row.children, 'td').map(cell => cell.children),
   }));
-  return (
-    <DocsCard title={label}>
-      <DocsTable label={label ?? 'Documentation table'} columns={columns} rows={rows} singleLine />
-    </DocsCard>
+  const title = label?.trim();
+  const table = (
+    <DocsTable label={title || 'Documentation table'} columns={columns} rows={rows} singleLine />
   );
+  return title ? <DocsCard title={title}>{table}</DocsCard> : table;
 }
 
 export function getMDXComponents(components?: MDXComponents) {
