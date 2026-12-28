@@ -28,7 +28,11 @@ Descriptor waits and `waitUntil()` reuse the pending promise constructed with ea
 
 The main-loop poster publishes its ready flag once, after installing the async handle and transferring pending callbacks to the queue. Later initialization checks read the flag with acquire ordering and skip the mutex. Posting still locks the queue. Failed initialization leaves the poster available for retry.
 
-Source: `src/std/io/runtime.cpp` and `src/runtime/src/async/eventloop.cpp`.
+The two-argument `pollUntilDone(getSocket, checkProgress)` checks progress once before creating a coroutine. A buffered `POLL_DONE` result returns a fulfilled promise without reading the socket. Named numeric callbacks keep their result types for this check. A read or write wait continues from the observed state. Exceptions still reject the promise and `await` still resumes through the microtask queue.
+
+In 10 alternating Windows x64 runs of one million already-ready polls with `await` per run, median time per poll fell from 233.57 to 40.52 ns with typed callbacks and from 174.77 to 38.81 ns with the default overload.
+
+Source: `src/std/io/include/cp3/std/io.hpp`, `src/std/io/runtime.cpp` and `src/runtime/src/async/eventloop.cpp`.
 
 ## Timers and the heap
 

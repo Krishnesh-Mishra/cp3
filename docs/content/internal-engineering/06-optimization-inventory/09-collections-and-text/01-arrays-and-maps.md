@@ -4,6 +4,7 @@ title: "Arrays, maps and sets"
 
 | Implemented | Eligibility and behavior |
 | --- | --- |
+| Counted array transforms | A zero-based `for` loop with a unit increment, `i < input.length` and one unconditional final `push` can reserve output capacity from the input length. Simple local declarations may precede the push. Both arrays must be plain identifiers. Native integer indices and optional length casts must be at least 32 bits wide. The checked cast stays in the condition. Filters, early exits and multiple pushes skip this hint. In 12 alternating Windows x64 runs with 20 integers per input, median elapsed time fell from 55.87 to 38.87 ms for 200,000 transforms producing strings and from 29.27 to 28.22 ms for 500,000 producing integers. |
 | Inline numeric array storage | The first four elements of eligible arrays fit in the managed storage object. Larger arrays spill into a growable contiguous buffer. |
 | Scalar Array.copyWithin | Ordinary arithmetic and enum arrays move contiguous live elements overlap-safely without a temporary snapshot. Boolean and nontrivial elements retain their existing path. |
 | Raw backing for typed arrays | `Uint8Array`, `Float64Array`, and other typed views use a contiguous `ArrayBuffer`. Element loads and stores use fixed-width copies, including views whose byte offset requires unaligned access. |
