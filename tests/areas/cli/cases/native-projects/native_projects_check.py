@@ -29,6 +29,32 @@ def main():
     scratch.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ns-", dir=scratch) as temp:
         work = Path(temp)
+        if sys.platform == "win32" and shutil.which("dlltool") and shutil.which("gcc"):
+            # The import archive, not directory order, determines the ABI.
+            probe = work / "versioned SDK"
+            (probe / "lib").mkdir(parents=True)
+            (probe / "bin").mkdir()
+            (probe / "package.json").write_text('{"name":"probe"}', encoding="utf-8")
+            (probe / "sample.h").write_text("int sample(void);\n", encoding="utf-8")
+            (probe / "sample.c").write_text("int sample(void) { return 7; }\n", encoding="ascii")
+            subprocess.run(["gcc", "-shared", "sample.c", "-o", str(work / "libsample-7.dll"),
+                            "-Wl,--out-implib,lib/libsample.dll.a"], cwd=probe, check=True)
+            actual = (work / "libsample-7.dll").read_bytes()
+            (probe / "bin/libsample-1.dll").write_bytes(b"wrong version")
+            for module in ("missing", "available"):
+                if module == "available":
+                    (probe / "bin/libsample-7.dll").write_bytes(actual)
+                run(probe, "native-install", str(probe / "sample.h"), "--name", module,
+                    "--lib-dir", str(probe / "lib"), "--link", "sample")
+                installed = probe / ".cp3/native" / module
+                binding = next(installed.glob("targets/*/bindings.json"))
+                dlls = json.loads(binding.read_text(encoding="utf-8"))["runtimeDlls"]
+                if module == "missing":
+                    assert not dlls
+                else:
+                    assert [Path(p).name for p in dlls] == ["libsample-7.dll"]
+                    assert next(installed.rglob("libsample-7.dll")).read_bytes() == actual
+
         author = work / "author"
         consumer = work / "consumer"
         for root, name, kind in ((author, "wrapper", "package"),

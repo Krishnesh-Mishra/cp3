@@ -197,6 +197,36 @@ std::set<std::string> headerStems(const SdkResolution& out) {
     return stems;
 }
 
+#if defined(_WIN32)
+// MinGW SDKs often pair lib/libfoo.dll.a with bin/libfoo-<ABI>.dll.
+// Ask the import library for the exact name. Never choose a version by
+// directory order or copy a DLL found through the process search path.
+void findImportRuntime(const std::string& base, LibraryFiles& files) {
+    if (files.importPath.empty() || !files.runtimePath.empty()) return;
+    std::string tool;
+    if (!findExecutable("dlltool", tool)) return;
+    std::string name;
+    int code = -1;
+    if (!runCapture({tool, "--identify-strict", "-I", files.importPath}, name, code) ||
+        code != 0) return;
+    while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();
+    if (name.empty() || name.find_first_not_of(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.+") !=
+            std::string::npos) return;
+    const auto filename = lower(name);
+    const auto stem = lower(base);
+    if (!filename.ends_with(".dll") ||
+        !(filename == stem + ".dll" || filename == "lib" + stem + ".dll" ||
+          filename.starts_with(stem + "-") || filename.starts_with("lib" + stem + "-"))) return;
+    const auto dir = fs::path(files.importPath).parent_path();
+    if (found(dir, name, files.runtimePath)) return;
+    const auto leaf = lower(dir.filename().string());
+    if (leaf == "lib" || leaf == "lib64") {
+        found(dir.parent_path() / "bin", name, files.runtimePath);
+    }
+}
+#endif
+
 void appendFound(const std::string& base, const LibraryFiles& files,
                  SdkResolution& out) {
     addUnique(out.linkNames, base);
@@ -239,6 +269,9 @@ bool resolveLinks(const SdkRequest& request, SdkResolution& out,
             error += "\nPass --lib-dir <dir> or check that the SDK was built.";
             return false;
         }
+#if defined(_WIN32)
+        findImportRuntime(base, files);
+#endif
         appendFound(base, files, out);
     }
     return true;
