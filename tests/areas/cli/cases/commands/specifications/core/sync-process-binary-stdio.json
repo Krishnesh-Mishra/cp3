@@ -1,0 +1,28 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "sync-process-binary-stdio",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "src/index.cp3": "import process from \"std/process\";\nprocess.stdout.write(Buffer.from([65, 0, 66]));\nprocess.stdout.writev([Buffer.from(\"CD\"), Buffer.from(\"EF\")]);\nprocess.stdout.flush();\nprocess.stderr.write(\"error\\n\");\nprocess.stdout.write(\" done\\n\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "A\u0000BCDEF done\n"
+        },
+        "stderr": {
+          "equals": "error\n"
+        }
+      }
+    }
+  ]
+}

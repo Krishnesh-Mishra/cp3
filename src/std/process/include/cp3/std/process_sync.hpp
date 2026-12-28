@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -21,9 +20,7 @@ namespace cp3::runtime::process {
 // exit (core, unchanged since the D72 split)
 // -----------------------------------------------------------------------------
 inline void exit(std::int32_t code) {
-    // std::exit runs static destructors (which flush std::cout), but be
-    // explicit: a generated program may have written through the C streams.
-    std::cout.flush();
+    // Flush both process streams and any native stdio writes before exit.
     std::fflush(nullptr);
     std::exit(static_cast<int>(code));
 }
@@ -57,13 +54,13 @@ inline Array<std::string> argv() {
 }
 
 // -----------------------------------------------------------------------------
-// stdio: writable C++ streams surfaced as `process.stdout` / `process.stderr`
+// stdio: writable streams surfaced as `process.stdout` / `process.stderr`
 // (docs §04). These are typed as `StdioStream` so `.write` resolves even though
-// the surface is just a plain C++ write with no newline.
+// the surface is just a plain write with no newline.
 // -----------------------------------------------------------------------------
 class StdioStream {
 public:
-    /// Write `text` directly to the underlying C++ stream (stdout/stderr) with
+    /// Write `text` directly to the underlying stream (stdout/stderr) with
     /// no newline appended, then flush. The stream lives for the program's lifetime.
     virtual void write(const std::string& text) = 0;
     /// Write the buffer's raw bytes (embedded NULs included, no newline),
