@@ -1168,16 +1168,14 @@ struct PushReserveEmitter {
     bool matchStringBody(const Stmt& body, const std::string& counter,
                          const std::string& bound, const Identifier*& target,
                          bool allowIncrement, bool parseToIsBuiltin);
-    bool runForStringAppend(const ForStatement& f, CountedPush& found,
-                            bool parseToIsBuiltin);
+    bool runFor(const ForStatement& f, CountedPush& found, bool parseToIsBuiltin);
     // For-of reserve: the source length (array identifier/member chain,
     // array literal, or string for the append shape) times the body's
     // constant per-iteration push/append count, evaluated once before the
     // loop. See the header comment and matchForOfPushBody.
     bool runForOf(const ForOfStatement& f, CountedPush& found);
     bool parseToBuiltin();
-    void emitForStringReserveHint(const ForStatement& f, std::string& out,
-                                  int indent);
+    void emitForReserveHint(const ForStatement& f, std::string& out, int indent);
     void emitForOfReserveHint(const ForOfStatement& f, std::string& out,
                               int indent);
 };
@@ -1485,9 +1483,8 @@ bool isUnitUpdate(const Expr& e, const std::string& counter) {
 
 }  // namespace
 
-bool PushReserveEmitter::runForStringAppend(const ForStatement& f,
-                                            CountedPush& found,
-                                            bool parseToIsBuiltin) {
+bool PushReserveEmitter::runFor(const ForStatement& f, CountedPush& found,
+                                bool parseToIsBuiltin) {
     if (!f.condition || f.condition->kind != NodeKind::BinaryExpr || !f.body ||
         !f.update || !f.init ||
         f.init->kind != NodeKind::VariableDeclaration) {
@@ -1509,6 +1506,56 @@ bool PushReserveEmitter::runForStringAppend(const ForStatement& f,
     }
     const Identifier* lhs = asIdentifier(b.left.get());
     if (!lhs || lhs->name != counter || !b.right) return false;
+    if (!isUnitUpdate(*f.update, counter)) return false;
+
+    // Map-style loop: for (let i = 0; i < (src.length as i32); ++i).
+    // Read only the plain array length for the hint. Keep the checked cast
+    // in the condition and leave all user code in its original position.
+    const Expr* limit = b.right.get();
+    if (limit->kind == NodeKind::AsExpr) {
+        const Type type = g.effectiveType(*limit);
+        const auto* native = isNativeInteger(type) ? nativeById(type.name) : nullptr;
+        // A narrow length cast can fail well below the runtime reservation cap.
+        if (!native || native->bits < 32) return false;
+        limit = static_cast<const AsExpr&>(*limit).expression.get();
+    }
+    if (limit && limit->kind == NodeKind::MemberExpr) {
+        if (*start != 0 || b.op != BinaryOp::LessThan) return false;
+        const auto indexType = g.effectiveType(*lhs);
+        if (isNativeInteger(indexType)) {
+            const auto* native = nativeById(indexType.name);
+            if (!native || native->bits < 32) return false;
+        }
+        const auto& member = static_cast<const MemberExpr&>(*limit);
+        const auto* source = asIdentifier(member.object.get());
+        if (member.optional || member.property != "length" || !source ||
+            source->name == counter) return false;
+        const auto src = g.lookup(source->name);
+        if (!src || src->cell || classify(src->type).shape != Shape::Array) return false;
+
+        // Only an unconditional push, optionally preceded by simple locals.
+        // Filtered loops and early exits must not reserve the entire input.
+        const Stmt* push = f.body.get();
+        if (push->kind == NodeKind::BlockStatement) {
+            const auto& body = static_cast<const BlockStatement&>(*push).body;
+            if (body.empty()) return false;
+            for (std::size_t i = 0; i + 1 < body.size(); ++i) {
+                if (!body[i] || body[i]->kind != NodeKind::VariableDeclaration) return false;
+            }
+            push = body.back().get();
+        }
+        if (!push || push->kind != NodeKind::expressionstatement) return false;
+        const Identifier* target = nullptr;
+        int pushes = 0;
+        if (!matchForOfPushBody(f.body.get(), counter, source->name, target,
+                                pushes, parseToIsBuiltin) || pushes != 1) return false;
+        const auto dst = g.lookup(target->name);
+        if (!dst || dst->cell || classify(dst->type).shape != Shape::Array) return false;
+        found.receiver = g.expr(*target);
+        found.count = g.expr(*limit);
+        g.needsTypedArray_ = true;
+        return true;
+    }
     std::string bound;
     if (b.right->kind == NodeKind::Identifier) {
         bound = static_cast<const Identifier&>(*b.right).name;
@@ -1518,7 +1565,6 @@ bool PushReserveEmitter::runForStringAppend(const ForStatement& f,
     } else if (b.right->kind != NodeKind::NumberLiteral) {
         return false;
     }
-    if (!isUnitUpdate(*f.update, counter)) return false;
     const Identifier* target = nullptr;
     if (!matchStringBody(*f.body, counter, bound, target, false,
                          parseToIsBuiltin) ||
@@ -1802,10 +1848,15 @@ void Generator::emitPushReserveHint(const WhileStatement& ws, std::string& out,
                           found.count + ");");
 }
 
-void detail::PushReserveEmitter::emitForStringReserveHint(
+void detail::PushReserveEmitter::emitForReserveHint(
     const ForStatement& f, std::string& out, int indent) {
     CountedPush found;
-    if (!runForStringAppend(f, found, parseToBuiltin())) return;
+    if (!runFor(f, found, parseToBuiltin())) return;
+    if (!found.stringAppend) {
+        line(out, indent, "::cp3::runtime::arrayReservePush(" + found.receiver +
+                              ", " + found.count + ");");
+        return;
+    }
     g.needsString_ = true;
     line(out, indent,
          "::cp3::runtime::strings::reserveAppendHint(" + found.receiver +
@@ -1815,9 +1866,9 @@ void detail::PushReserveEmitter::emitForStringReserveHint(
                ") : std::size_t(0));");
 }
 
-void emitForStringAppendReserveHint(Generator& g, const ForStatement& f,
-                                    std::string& out, int indent) {
-    detail::PushReserveEmitter(g).emitForStringReserveHint(f, out, indent);
+void emitCountedForReserveHint(Generator& g, const ForStatement& f,
+                               std::string& out, int indent) {
+    detail::PushReserveEmitter(g).emitForReserveHint(f, out, indent);
 }
 
 void detail::PushReserveEmitter::emitForOfReserveHint(const ForOfStatement& f,
@@ -1842,7 +1893,7 @@ void detail::PushReserveEmitter::emitForOfReserveHint(const ForOfStatement& f,
 // For-of reserve hint (this file): emits the reserve before the loop when
 // the body pushes (or string-appends) a constant number of times per
 // iteration over a plain array/string source. The for-of dispatch invokes
-// it (declared alongside emitForStringAppendReserveHint) immediately before
+// it (declared alongside emitCountedForReserveHint) immediately before
 // emitting the loop itself.
 void emitForOfPushReserveHint(Generator& g, const ForOfStatement& f,
                               std::string& out, int indent) {

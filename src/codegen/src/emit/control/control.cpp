@@ -5350,7 +5350,7 @@ std::string Generator::emitFor(const ForStatement& f,
             line(tb, indent + 1,
                  "const bool " + okName + " = " + okText + ";");
             line(tb, indent + 1, "if (" + okName + ") {");
-            emitForStringAppendReserveHint(*this, f, tb, indent + 2);
+            emitCountedForReserveHint(*this, f, tb, indent + 2);
             const std::string breakLabel = freshLabel("l64_for_end_");
             const std::string continueLabel = freshLabel("l64_for_next_");
             line(tb, indent + 2,
@@ -6234,6 +6234,8 @@ std::string Generator::emitFor(const ForStatement& f,
     }
     const std::string condition = f.condition ? condCondition(*f.condition) : "";
     const std::string update = f.update ? expr(*f.update) : "";
+    // Reserve before taking any data pointers or emitting loop pragmas.
+    emitCountedForReserveHint(*this, f, out, indent);
     if (anySnapshotPlans) {
         needsTypedArray_ = true;
         line(out, indent, "{");
@@ -6388,9 +6390,6 @@ std::string Generator::emitFor(const ForStatement& f,
             line(out, indent, "#endif");
         }
     }
-    // Counted string-append reserve (emit/misc/push_reserve.cpp): one
-    // capacity hint before the loop for a single-append-per-iteration body.
-    emitForStringAppendReserveHint(*this, f, out, indent);
     line(out, indent, "for (" + init + "; " + condition + "; " + update + ") {");
     if (f.body) {
         line(out, indent + 1, "{");

@@ -114,11 +114,9 @@ std::optional<LoopInt64Plan> analyzeLoopInt64Promotion(
     const std::function<Type(const Expr&)>& effectiveTypeOf,
     const std::function<bool(const std::string&)>& hasValueBinding);
 
-// Counted `for` string-append reserve hint (emit/misc/push_reserve.cpp):
-// emits `strings::reserveAppendHint` before the loop when the body appends
-// exactly once per iteration to a plain string identifier.
-void emitForStringAppendReserveHint(Generator& g, const ForStatement& f,
-                                    std::string& out, int indent);
+// Counted `for` string append or array push (emit/misc/push_reserve.cpp).
+void emitCountedForReserveHint(Generator& g, const ForStatement& f,
+                               std::string& out, int indent);
 
 // The int64 fast-path state (D64): non-null exactly while a function's fast
 // body is being attempted (`Generator::intMode_`). `failed` means the attempt

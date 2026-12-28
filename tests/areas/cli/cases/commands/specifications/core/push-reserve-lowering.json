@@ -2,6 +2,28 @@
   "group": "performance-lowering",
   "cases": [
     {
+      "name": "counted-map-push-reserve-checks-array-length-and-exact-body",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"map-reserve\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nfunction mapRows(input: i32[]): i32[] {\n  const mapped: i32[] = [];\n  for (let i: i32 = 0; i < (input.length as i32); i = i + 1) {\n    const value = input[i];\n    mapped.push(value + 1);\n  }\n  const filtered: i32[] = [];\n  for (let i: i32 = 0; i < (input.length as i32); i = i + 1) {\n    if (input[i] > 1) filtered.push(input[i]);\n  }\n  const early: i32[] = [];\n  for (let i: i32 = 0; i < (input.length as i32); i = i + 1) {\n    if (i === 1) break;\n    early.push(input[i]);\n  }\n  const twice: i32[] = [];\n  for (let i: i32 = 0; i < (input.length as i32); i = i + 1) {\n    twice.push(input[i]);\n    twice.push(input[i]);\n  }\n  console.log(mapped.length, filtered.length, early.length, twice.length);\n  return mapped;\n}\nconst rows: i32[] = [1, 2, 3];\nconst result = mapRows(rows);\nconsole.log(result[0], result[2]);\nmapRows([]);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["3 2 1 6\n2 4\n0 0 0 0"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["arrayReservePush(mapped,"],
+            "not_contains": ["arrayReservePush(filtered,", "arrayReservePush(early,", "arrayReservePush(twice,"]
+          }
+        }
+      }
+    },
+    {
       "name": "native-push-reserve-widens-before-subtraction-and-counts-branches",
       "argv": ["run", "src/index.cp3"],
       "requires": "compiler",
