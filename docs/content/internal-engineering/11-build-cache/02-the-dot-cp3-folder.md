@@ -16,7 +16,12 @@ application/
 │   ├── index.cp3
 │   ├── lib/state.cp3
 │   └── workers/index.cp3
-├── native/                           editable native projects
+├── native/
+│   └── sensor/                       editable C project
+│       ├── .gitignore
+│       ├── native-project.json
+│       ├── include/sensor.h
+│       └── src/sensor.c
 └── .cp3/
     ├── build/
     │   ├── cp3_program.hpp           declarations shared by generated units
@@ -45,9 +50,22 @@ application/
     ├── out/
     │   └── index.exe                 index on Linux and macOS
     ├── packages/
-    │   ├── reference/                restored release snapshots
-    │   └── embedded/                 embedded dependency snapshots
-    ├── native/                       installed native SDK snapshots
+    │   ├── reference/
+    │   │   └── G-1441407398/postgres/0.4.0/
+    │   │       ├── cp3pak.json
+    │   │       ├── src/
+    │   │       └── .cp3/native/postgres/
+    │   └── embedded/
+    │       └── helper/1.0.0/
+    │           ├── cp3pak.json
+    │           └── src/index.cp3
+    ├── native/
+    │   └── sensor/                   installed SDK for this application
+    │       ├── native.json
+    │       ├── index.cp3
+    │       ├── interface.json
+    │       ├── include/
+    │       └── targets/
     ├── link/                         local development workspaces
     ├── lock.json                     local link records
     ├── tmp/                          installation transactions
@@ -93,6 +111,108 @@ The [reuse decision](./03-how-reuse-decides.md) compares the current inputs with
 | `.cp3/tmp/` | Staged updates and recovery state. Package changes can require this state after an interruption. |
 
 The root lock and the [tracked snapshots](/package-management/01-using-packages/06-lockfile-and-restore/#git-tracking) together identify the project inputs. Deleting the entire directory can destroy those inputs.
+
+## Native project from initialization to first run
+
+Start in the directory where you want to create the application. For an existing application, go to the directory containing its `package.json` and run only the last command.
+
+```sh
+cp3c init sensor-app --yes
+cd sensor-app
+cp3c init-native --name sensor --language c --build-mode cp3 --bundle-source --no-watch --yes
+```
+
+### Files you edit
+
+`init-native` adds `sensor` to the manifest's `native` list and records `native/sensor` in `lock.json` under `root.native.sensor.origin.path`. At this point the list of validated targets is empty.
+
+```text
+sensor-app/
+├── .gitignore
+├── package.json
+├── lock.json
+├── src/index.cp3
+└── native/
+    └── sensor/
+        ├── .gitignore              ignores this binding's out/ directory
+        ├── native-project.json     headers, build mode and target settings
+        ├── include/sensor.h        public C declarations
+        └── src/sensor.c            implementation
+```
+
+Each binding gets a sibling directory under `native/`. For example, choosing `--name sdk --language cpp` creates `native/sdk/include/sdk.h` and `native/sdk/src/sdk.cpp`. See [Initialize a native source project](/package-management/03-native-libraries/07-native-source-projects/01-initialize-a-project/) for the interactive choices.
+
+### Files the first build adds
+
+Replace `src/index.cp3` with this call to the generated starter function.
+
+```ts
+import console from "std/console";
+import native "sensor" as sensor;
+
+console.log(sensor.cp3_sensor_add(2, 3));
+```
+
+Run `cp3c run` from `sensor-app/`. The program prints `5`. The following excerpt shows the installed binding and executable for the Windows x64 GNU target. The target name, library filenames and numbered directories depend on the SDK and platform.
+
+```text
+sensor-app/.cp3/
+├── native/sensor/
+│   ├── native.json                 binding identity and validated targets
+│   ├── index.cp3                   generated CP3 declarations
+│   ├── interface.json              interface metadata
+│   ├── include/0/sensor.h          snapshot of the public header
+│   └── targets/x86_64-w64-windows-gnu/
+│       ├── bindings.json           compiler and linker inputs for this target
+│       ├── include/0/sensor.h
+│       ├── lib/0/libsensor.dll.a   import library
+│       └── lib/1/sensor.dll        runtime library
+└── out/
+    ├── index.exe
+    └── .cp3-native/sensor-<hash>/sensor.dll
+```
+
+The root lock now records the target and integrity hashes. Edit the original header and implementation in `native/sensor/` when the API changes. A subsequent build refreshes the generated binding. An ordinary `cp3c clean` removes the executable and its bundled DLL while preserving both the source project and installed SDK.
+
+## Following an import through the package store
+
+Look up the import in `lock.json` under `root.dependencies`. Append the recorded value to `.cp3/packages/` to find the instance. The compiler reads the package's `cp3pak.json` there. Its `main` field identifies the entry file.
+
+### Embedded package
+
+Suppose `helper.cp3pak` contains version `1.0.0` of a package named `helper`. Run `cp3c install ./helper.cp3pak` from the application root. The lock maps `helper` to `embedded/helper/1.0.0`. After the application imports the package and builds, the same module appears in three places.
+
+```text
+.cp3/
+├── packages/embedded/helper/1.0.0/
+│   ├── cp3pak.json                 installed package manifest
+│   └── src/index.cp3               source used by the consumer
+├── build/_packages/embedded/helper/1.0.0/src/index.cpp
+└── cache/_packages/embedded/helper/1.0.0/src/index.o
+```
+
+Commit the embedded snapshot with `package.json` and `lock.json`. The consumer can restore it without the author's local archive. The generated C++ and objects can be rebuilt.
+
+### Referenced package with a native SDK
+
+The TechEmpower PostgreSQL application records `postgres` as `reference/G-1441407398/postgres/0.4.0`. The `G-` directory identifies the GitHub repository. Running `cp3c install` restores this release into the application. Selected files are shown below.
+
+```text
+.cp3/packages/reference/G-1441407398/postgres/0.4.0/
+├── cp3pak.json
+├── src/
+│   ├── index.cp3
+│   ├── client.cp3
+│   └── pool.cp3
+└── .cp3/native/postgres/
+    ├── native.json
+    ├── index.cp3
+    ├── include/
+    ├── lib/
+    └── runtime/
+```
+
+Here the inner `.cp3/native/` belongs to the installed PostgreSQL package. A package can also own `.cp3/packages/embedded/` for its own dependencies. These paths keep each owner's inputs together. Generated C++ and objects use `_packages/` under the application's `build/` and `cache/` directories.
 
 ## Cleaning levels
 
