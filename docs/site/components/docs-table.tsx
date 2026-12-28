@@ -1,7 +1,24 @@
 'use client';
 
 import { Table } from '@heroui/react/table';
+import { Card } from '@heroui/react/card';
 import type { ReactNode } from 'react';
+
+import styles from './benchmark-case-results.module.css';
+
+export function DocsCard({ title, subtitle, children }: { title?: string; subtitle?: string; children: ReactNode }) {
+  return (
+    <Card className={`${styles.root} not-prose`}>
+      {(title || subtitle) && (
+        <Card.Header>
+          <Card.Title className="text-xs leading-4">{title}</Card.Title>
+          {subtitle && <Card.Description className="text-[11px] leading-4">{subtitle}</Card.Description>}
+        </Card.Header>
+      )}
+      <Card.Content>{children}</Card.Content>
+    </Card>
+  );
+}
 
 export interface DocsColumn {
   key: string;

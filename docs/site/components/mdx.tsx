@@ -1,7 +1,7 @@
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import type { MDXComponents } from 'mdx/types';
 import { Children, isValidElement, type ComponentProps, type ReactNode } from 'react';
-import { DocsTable } from './docs-table';
+import { DocsCard, DocsTable } from './docs-table';
 
 function elements(children: ReactNode, tag: string) {
   return Children.toArray(children).flatMap(child =>
@@ -21,7 +21,11 @@ function MarkdownTable({ children, 'aria-label': label }: ComponentProps<'table'
     id: String(index),
     cells: elements(row.children, 'td').map(cell => cell.children),
   }));
-  return <DocsTable label={label ?? 'Documentation table'} columns={columns} rows={rows} />;
+  return (
+    <DocsCard title={label}>
+      <DocsTable label={label ?? 'Documentation table'} columns={columns} rows={rows} singleLine />
+    </DocsCard>
+  );
 }
 
 export function getMDXComponents(components?: MDXComponents) {

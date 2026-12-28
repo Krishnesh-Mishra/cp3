@@ -1,12 +1,12 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
-import { Card } from '@heroui/react/card';
 import {
   Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
   matchByDataKey, useActiveTooltipLabel, type AnimationInterpolateFn, type BarRectangleItem, type BarShapeProps,
   type CartesianLayout,
 } from 'recharts';
+import { DocsCard as BenchmarkCard } from './docs-table';
 import styles from './benchmark-case-results.module.css';
 
 export interface BenchmarkSeries {
@@ -92,17 +92,7 @@ function LangTick({ x, y, payload, rows }: { rows: BenchmarkRow[]; x?: number; y
   );
 }
 
-export function BenchmarkCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
-  return (
-    <Card className={`${styles.root} not-prose`}>
-      <Card.Header>
-        <Card.Title className="text-xs leading-4">{title}</Card.Title>
-        {subtitle && <Card.Description className="text-[11px] leading-4">{subtitle}</Card.Description>}
-      </Card.Header>
-      <Card.Content>{children}</Card.Content>
-    </Card>
-  );
-}
+export { BenchmarkCard };
 
 function MeasurementBar({ x, y, width, height, payload }: BarShapeProps) {
   const clipId = useId();
