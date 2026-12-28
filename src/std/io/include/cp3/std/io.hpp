@@ -301,6 +301,37 @@ Promise<void> pollUntilDone(PollOptions options);
 Promise<void> pollUntilDone(std::function<double()> getSocket,
                             std::function<double()> checkProgress);
 
+namespace detail {
+Promise<void> continuePoll(double state, std::function<double()> getSocket,
+                           std::function<double()> checkProgress);
+
+// A protocol reader can have several results buffered after a single wake.
+// Only a real wait needs to keep the callbacks in a coroutine frame. A
+// resolved promise still resumes its awaiter through the microtask queue.
+template <class Socket, class Progress>
+Promise<void> startPoll(Socket getSocket, Progress checkProgress) {
+    try {
+        const double state = checkProgress();
+        if (state == POLL_DONE) return Promise<void>::resolve();
+        return continuePoll(state, std::move(getSocket), std::move(checkProgress));
+    } catch (...) {
+        // Preserve the eager coroutine's rejection semantics for the first call.
+        Promise<void> result;
+        ::cp3::runtime::detail::boxCurrentException(result.sharedState());
+        return result;
+    }
+}
+}  // namespace detail
+
+// Named CP3 callbacks retain their numeric result type. Don't wrap a
+// std::function<i32()> in a second std::function<double()> just to poll once.
+template <class S, class P>
+    requires (std::is_arithmetic_v<S> && std::is_arithmetic_v<P>)
+Promise<void> pollUntilDone(std::function<S()> getSocket,
+                            std::function<P()> checkProgress) {
+    return detail::startPoll(std::move(getSocket), std::move(checkProgress));
+}
+
 // =============================================================================
 // waitUntil
 // =============================================================================

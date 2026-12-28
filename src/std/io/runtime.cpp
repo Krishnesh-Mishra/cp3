@@ -1247,22 +1247,24 @@ Promise<void> waitReadWrite(double fd, WaitOptions options) {
 
 Promise<void> pollUntilDone(std::function<double()> getSocket,
                             std::function<double()> checkProgress) {
+    return detail::startPoll(std::move(getSocket), std::move(checkProgress));
+}
+
+Promise<void> detail::continuePoll(double state, std::function<double()> getSocket,
+                                   std::function<double()> checkProgress) {
     while (true) {
-        const double state = checkProgress();
-        if (state == POLL_DONE) co_return;
-        if (state == POLL_FAILED) {
-            throw Thrown::make(std::string("std/io: pollUntilDone failed"));
-        }
         if (state == POLL_READING) {
             co_await awaitValue(waitReadable(getSocket()));
-            continue;
-        }
-        if (state == POLL_WRITING) {
+        } else if (state == POLL_WRITING) {
             co_await awaitValue(waitWritable(getSocket()));
-            continue;
+        } else if (state == POLL_FAILED) {
+            throw Thrown::make(std::string("std/io: pollUntilDone failed"));
+        } else {
+            throw Thrown::make(
+                std::string("std/io: pollUntilDone returned an unknown state"));
         }
-        throw Thrown::make(
-            std::string("std/io: pollUntilDone returned an unknown state"));
+        state = checkProgress();
+        if (state == POLL_DONE) co_return;
     }
 }
 

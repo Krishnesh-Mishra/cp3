@@ -14,6 +14,7 @@
 // =============================================================================
 #include <cstdint>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -284,6 +285,34 @@ void testBothDirections() {
     closePair(reader, writer);
 }
 
+void testBufferedPoll() {
+    int gets = 0;
+    int checks = 0;
+    const std::function<int()> socket = [&] { ++gets; return -1; };
+    const std::function<int()> progress = [&] { ++checks; return 0; };
+    auto done = pollUntilDone(socket, progress);
+    CP3_CHECK(done.inlineFulfilled());
+    CP3_CHECK_EQ(checks, 1);
+    CP3_CHECK_EQ(gets, 0);
+
+    std::string order;
+    Promise<void>::resolve().then([&] { order += 'a'; });
+    done.then([&] { order += 'b'; });
+    CP3_CHECK(order.empty());
+    runEventLoop();
+    CP3_CHECK_EQ(order, std::string("ab"));
+
+    Observation failed;
+    auto waiter = observePoll(socket, []() -> double {
+        throw std::runtime_error("first progress check");
+    }, failed);
+    CP3_CHECK(!failed.rejected);
+    runEventLoop();
+    CP3_CHECK(failed.rejected);
+    CP3_CHECK(failed.error.find("first progress check") != std::string::npos);
+    CP3_CHECK_EQ(gets, 0);
+}
+
 // 4. `pollUntilDone` re-reads the socket and honours READING then DONE.
 void testPollUntilDoneChangesSocket() {
     Socket firstReader = kInvalidSocket;
@@ -333,13 +362,15 @@ void testPollWritable() {
         ++gets;
         return static_cast<double>(reader);
     };
-    auto checkProgress = [&] {
+    const std::function<int()> checkProgress = [&, first = true]() mutable {
         ++checks;
-        return checks == 1 ? POLL_WRITING : POLL_DONE;
+        return std::exchange(first, false) ? POLL_WRITING : POLL_DONE;
     };
 
     const auto watchdog = currentLoop().addTimer(2000, [] { currentLoop().stop(); });
-    auto waiter = observePoll(getSocket, checkProgress, observation);
+    auto waiter = pollUntilDone(std::function<double()>(getSocket), checkProgress);
+    CP3_CHECK(!waiter.settled());
+    waiter.then([&] { observation.resolved = true; });
     auto guard = waiter.then([watchdog] { currentLoop().cancelTimer(watchdog); });
     runEventLoop();
     currentLoop().cancelTimer(watchdog);
@@ -407,6 +438,7 @@ int main() {
     testTimerBeatsSocketWait();
     testThousandWaiters();
     testBothDirections();
+    testBufferedPoll();
     testPollUntilDoneChangesSocket();
     testPollWritable();
     testPollFailures();
