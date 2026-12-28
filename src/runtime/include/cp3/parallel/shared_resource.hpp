@@ -544,6 +544,42 @@ public:
         return OpGuard(std::move(entry));
     }
 
+    // Generated calls take one coherent snapshot. The box keeps the value
+    // alive even if another alias releases this cell while we pin the entry.
+    // Never take the entry mutex or run user code under the cell mutex.
+    std::pair<std::shared_ptr<const T>, OpGuard> beginDispatch() const {
+        valueOrThrow();
+        std::shared_ptr<detail::SharedResourceEntry> entry;
+        std::shared_ptr<const T> box;
+        {
+            std::lock_guard<std::mutex> lock(cell_->mu_);
+            if (cell_->released_.load(std::memory_order_acquire) || !cell_->value_) {
+                throw std::logic_error("cp3 shared_resource: value() on released handle");
+            }
+            entry = cell_->entry_;
+            box = cell_->value_;
+        }
+        if (!entry || !detail::beginSharedResourceOp(entry)) {
+            throw std::logic_error("cp3 shared_resource: method call on a released handle");
+        }
+        return {std::move(box), OpGuard(std::move(entry))};
+    }
+
+    // The task owns the guard that pins this owner. Argument evaluation can
+    // release an alias, so check again just before posting. Construct the task
+    // before retaining the caller: a throwing capture must not strand a loop.
+    bool postPinnedCall(EventLoop* owner, EventLoop& caller, Task task) const noexcept {
+        if (!owner || !valid()) return false;
+        caller.retainExternal();
+        try {
+            owner->postFromThread(std::move(task));
+            return true;
+        } catch (...) {
+            caller.releaseExternal();
+            return false;
+        }
+    }
+
     SharedResourceDigest digest() const {
         auto entry = entryOrThrow();
         return entry->digest();

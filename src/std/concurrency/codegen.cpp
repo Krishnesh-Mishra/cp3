@@ -676,7 +676,7 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
 
     // Caller-side argument evaluation into capture locals.
     std::string argDecls;
-    std::string captures = "cp3_sr_value = std::move(cp3_sr_value)";
+    std::string captures = "cp3_sr_box = std::move(cp3_sr_box)";
     for (std::size_t i = 0; i < plainArgs.size(); ++i) {
         const std::string name = "cp3_sr_a" + std::to_string(i);
         argDecls += "auto " + name + " = (" + plainArgs[i] + "); ";
@@ -725,22 +725,19 @@ std::string Generator::emitSharedResourceHandleCall(const CallExpr& c,
            "auto& cp3_sr_rt = " +
            rtExpr +
            "; "
-           "auto cp3_sr_value = cp3_sr_rt.value(); "
-           "auto cp3_sr_guard = cp3_sr_rt.beginOpGuard(); "
-           "if (!cp3_sr_guard) throw std::logic_error(\"cp3 "
-           "shared_resource: method call on a released handle\"); " +
+           "auto [cp3_sr_box, cp3_sr_guard] = cp3_sr_rt.beginDispatch(); "
+           "auto* cp3_sr_owner = cp3_sr_guard.ownerLoop(); " +
            argDecls +
-           "cp3_sr_loop->retainExternal(); "
-           "bool cp3_sr_posted = cp3_sr_rt.postToOwner([" +
+           "bool cp3_sr_posted = cp3_sr_rt.postPinnedCall(cp3_sr_owner, *cp3_sr_loop, [" +
            captures +
            ", cp3_sr_guard = std::move(cp3_sr_guard), cp3_sr_p, cp3_sr_loop]() mutable { "
-           "try { " +
+           "try { const auto& cp3_sr_value = *cp3_sr_box; " +
            taskBody +
            " } catch (...) { ::cp3::runtime::Thrown cp3_sr_error = "
            "::cp3::runtime::Thrown::fromCurrentException(); " +
            settleErr +
            " } }); "
-           "if (!cp3_sr_posted) { cp3_sr_loop->releaseExternal(); throw "
+           "if (!cp3_sr_posted) { throw "
            "std::logic_error(\"cp3 shared_resource: owner loop "
            "unavailable\"); } "
            "} catch (...) { cp3_sr_p.rejectWith("

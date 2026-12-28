@@ -371,6 +371,37 @@ void testPendingOpBlocksDestroy() {
     CP3_CHECK_EQ(rec->destroys(), 1);
 }
 
+void testPinnedDispatchReleaseDuringArguments() {
+    auto rec = std::make_shared<Recorder>();
+    auto result = acquireMain("pkg.dispatch", "Native", "k",
+        [rec] { return makeNative(rec, "dispatch"); }, makeDestroyer(rec));
+    CP3_CHECK(result.fulfilled);
+    if (!result.handle) return;
+
+    auto alias = *result.handle;
+    auto [box, guard] = result.handle->beginDispatch();
+    auto* owner = guard.ownerLoop();
+    CP3_CHECK(owner != nullptr);
+    CP3_CHECK(*box == alias.value());
+    // Argument evaluation can release the same acquisition through an alias.
+    alias.release();
+    CP3_CHECK_EQ(rec->destroys(), 0);
+    auto& caller = cp3::runtime::currentLoop();
+    const auto pending = caller.pending();
+    const bool posted = result.handle->postPinnedCall(owner, caller,
+        [box = std::move(box), guard = std::move(guard)] {});
+    CP3_CHECK(!posted);
+    CP3_CHECK_EQ(caller.pending(), pending);
+    CP3_CHECK(waitFor([&rec] { return rec->destroys() == 1; }));
+    bool threw = false;
+    try {
+        (void)result.handle->beginDispatch();
+    } catch (const std::logic_error&) {
+        threw = true;
+    }
+    CP3_CHECK(threw);
+}
+
 void testFactoryFailureRejectsAllAndRetry() {
     auto rec = std::make_shared<Recorder>();
     auto failFlag = std::make_shared<std::atomic<bool>>(true);
@@ -711,6 +742,7 @@ int main() {
     testConcurrentFactoryOnceAndDestroyOnOwner();
     std::fprintf(stderr, "[shared_resource_test] concurrent-once + destroy-on-owner ok\n");
     testPendingOpBlocksDestroy();
+    testPinnedDispatchReleaseDuringArguments();
     std::fprintf(stderr, "[shared_resource_test] pending-op ok\n");
     testFactoryFailureRejectsAllAndRetry();
     std::fprintf(stderr, "[shared_resource_test] failure-retry ok\n");
