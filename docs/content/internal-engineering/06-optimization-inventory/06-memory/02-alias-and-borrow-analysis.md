@@ -24,6 +24,14 @@ Array parameters additionally borrow when the callee only writes *elements* thro
 
 Cycle-collector classes (`CycleRef`) borrow too, including nullable `Node | null` parameters: the spellings are `const CycleRef<T>&` and `const OptionalHandle<CycleRef<T>>&` under the same no-escape proof, with CycleRef-only tightenings (alias-rooted depth≠1 writes, ordinary-spelling aliases, and tracked nullable writes reject; nullable admission requires the collector model and accounts only null-equality reads). Soundness: the eliminated copy pair can never be the load-bearing release — the outermost owner holds the count during the call, so every garbage transition still goes through a real release. On the tree benchmarks this removed 8–20 handle-copy pairs per level: `avl-tree` 176→130 ms, `bst-ops` 254→201 ms.
 
+### Read-only string inputs in branches
+
+A function that inspects `text.charCodeAt(0)` can take `const std::string& text` even when a branch assigns a local result or throws `new Error("bad prefix")`. The scan recognizes the built-in `Error` with one string literal. Other constructions still need the ordinary constructor proof.
+
+The scan uses the resolved binding when available. For a plain assignment target without a binding, `recordBlockStores` records individual stores in statements following a local declaration in that block. It excludes tracked parameter names. A later write to a same-named module variable outside the block still requires an owning snapshot. Nested functions and suspension still exclude the borrow.
+
+`tests/areas/cli/cases/commands/specifications/core/string-block-borrow.json` checks both generated signatures and verifies that the snapshot retains its original text after the module variable changes.
+
 ## Borrowed array-element and field reads
 
 A binding such as `const queue = queues[target]` generally copies an owning handle. A proven borrowed binding uses a const reference to the slot through `arrayAtRef` and preserves the bounds check. The same approach can bind a reference to field storage, including a counted handle behind `OptionalHandle`.

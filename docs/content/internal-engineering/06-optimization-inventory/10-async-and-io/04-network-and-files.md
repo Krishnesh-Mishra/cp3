@@ -51,4 +51,16 @@ The Redis client advances an offset through complete RESP frames in a receive bu
 
 Plain HTTP request heads and bodies can be submitted as a two-buffer write, avoiding a body copy. Seekable synchronous file reads fill the size-probed allocation directly. If more bytes are allowed, a one-byte EOF probe avoids a speculative 256 KiB scratch allocation. Growing files and virtual files reporting zero size still drain up to the requested limit, and read errors remain errors. Non-seekable inputs retain streaming reads. Synchronous writes consume caller views directly where supported.
 
-Source: `src/std/network`, `src/std/fs` and `src/std/process`.
+## Standard input delivery
+
+The `process.stdin` reader appends bytes to one string. A pending event-loop task covers all bytes and EOF recorded before the task takes the lock. It clears the pending flag under that lock so later arrivals can schedule another delivery. Promises settle and listeners run after the lock is released.
+
+`readLine()` requests consume lines in order. Line listeners share a separate cursor, starting at the next unread line when the first listener registers. Each `LineCursor` records the line start and the offset already searched. An unfinished line needs only its new bytes scanned on the next pass. The cursor strips a trailing carriage return, preserves blank lines and delivers a final unterminated line at EOF.
+
+The runtime retains the full input for `readAll()`. It splits the whole input into an array only for `readLines()`. This saves the eager queue of line strings while memory for the original bytes still grows with input size.
+
+Raw `read()` and `readInto(buffer)` share a separate byte cursor. The former copies available bytes directly into the result `Buffer`. The latter fills up to the destination length and leaves the remainder for the next read. Once the bytes run out at EOF, the results are an empty buffer and zero respectively. Mixing raw and line reads remains unsupported.
+
+`tests/areas/cli/cases/commands/specifications/core/stdin-delivery.json` checks concurrent line requests, listener order, one close notification, whole-input reads and raw reads through a three-byte buffer followed by EOF.
+
+Source: `src/std/network`, `src/std/fs` and `src/std/process/runtime.cpp`.
