@@ -43,7 +43,32 @@
         "stdout": { "contains": ["sync\ntick\n"] },
         "files": {
           ".cp3/build/src/index.cpp": { "contains": ["cp3/std/process.hpp", "runEventLoop("] },
-          ".cp3/cache/build-manifest.txt": { "contains": ["runtime_output.cpp", "eventloop.cpp"] }
+          ".cp3/cache/build-manifest.txt": {
+            "contains": ["runtime_output.cpp", "eventloop.cpp"],
+            "not_contains": ["uv_loop.cpp", "runtime_info.cpp"]
+          }
+        }
+      }
+    },
+    {
+      "name": "sync-process-info-retains-probes-without-uv-bridge",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"process-probes\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nif (process.pid > 0 && process.cwd().length > 0 && process.uptime() >= 0.0) process.stdout.write(\"ok\\n\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["ok\n"] },
+        "files": {
+          ".cp3/cache/build-manifest.txt": {
+            "contains": ["runtime_output.cpp", "runtime_info.cpp"],
+            "not_contains": ["uv_loop.cpp"]
+          }
         }
       }
     }

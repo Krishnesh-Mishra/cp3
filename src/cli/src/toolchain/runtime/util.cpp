@@ -365,7 +365,9 @@ constexpr RuntimeUnit kRuntimeUnits[] = {
     {"promise.cpp",
      "cp3/async/|cp3/parallel/|runEventLoop|"
      "cp3/std/network.hpp|cp3/std/io.hpp|cp3/std/process.hpp|cp3/std/fs.hpp"},
-    {"uv_loop.cpp", "cp3/std/network.hpp|cp3/std/io.hpp|cp3/std/fs.hpp|cp3/std/process.hpp"},
+    // Process stdin and child readers post to EventLoop directly. Only
+    // native I/O sources that use uv::loopHandle need the libuv bridge.
+    {"uv_loop.cpp", "cp3/std/network.hpp|cp3/std/io.hpp|cp3/std/fs.hpp"},
     {"parallel.cpp", "cp3/parallel/parallel.hpp|parallelRunAll|ThreadPool"},
     {"shared_resource.cpp", "cp3/parallel/shared_resource.hpp"},
 };

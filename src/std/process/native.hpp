@@ -33,13 +33,18 @@ inline const NativePackage kProcessNativePackage{
      // a Map); instantiating it references bucketHashBytes, so the seeded
      // bucket-hash TU and its sodium/xxhash link ride along (the collections
      // row's backend).
-     "src/runtime/src/core/bucket_hash.cpp", "src/std/process/runtime_output.cpp"},
+     "src/runtime/src/core/bucket_hash.cpp", "src/std/process/runtime_output.cpp",
+     "src/std/process/runtime_info.cpp"},
     {},
     {"-lsodium", "-lxxhash"},
-    // Full process operations pull in the child, libuv and environment
+    // Full process operations pull in the child and environment
     // backends together. Synchronous streams need only their output unit.
     {"cp3/std/process.hpp", "cp3/std/process.hpp", "cp3/std/process.hpp",
-     "::cp3::runtime::process::processStdout(|::cp3::runtime::process::processStderr("},
+     "::cp3::runtime::process::processStdout(|::cp3::runtime::process::processStderr(",
+     "::cp3::runtime::process::cwd(|::cp3::runtime::process::chdir(|"
+     "::cp3::runtime::process::pid(|::cp3::runtime::process::ppid(|"
+     "::cp3::runtime::process::uptime(|::cp3::runtime::process::hrtime(|"
+     "::cp3::runtime::process::memoryUsage("},
     {{"windows-x64",
       {"vendor/third_party/libuv/lib/windows-x64",
        "vendor/third_party/libsodium/lib/windows-x64",

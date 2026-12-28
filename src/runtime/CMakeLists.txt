@@ -37,6 +37,7 @@ set(cp3_runtime_sources
     ../std/process/child.cpp
     ../std/process/runtime.cpp
     ../std/process/runtime_output.cpp
+    ../std/process/runtime_info.cpp
     ../std/io/runtime.cpp
     ../std/network/runtime/runtime.cpp
     ../std/network/runtime/runtime_fetch.cpp
