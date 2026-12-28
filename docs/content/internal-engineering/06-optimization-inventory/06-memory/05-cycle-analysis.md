@@ -33,6 +33,8 @@ Proven records use `LocalRef` and allocate directly through the application's al
 
 The six constructor-graph checks in `tests/areas/executions/cases/memory/methods/constructor-graph/` cover sharing, a 100,000-node chain and four collector fallbacks. Check generated factories as well as output. The shared and deep cases should emit `makeLocalTypedRef` and the other four should emit `makeCycleRef`. The runtime driver in `src/runtime/tests/cycle_test.cpp` checks live counts after releasing duplicate edges and an independently held leaf.
 
+The same construction proof lets a [read-only traversal borrow child fields](./02-alias-and-borrow-analysis.md#child-fields-in-read-only-traversals). A reader that reassigns its parent parameter can still use the DAG representation. It keeps an owning copy of the child across that reassignment.
+
 ### Windows x64 measurements
 
 The baseline compiler used source snapshot `0acfed60`. Both compilers built the unchanged Binary Trees applications with Clang 23.1.4, `-O3`, LTO and native CPU targeting. Each workload ran on one logical processor with one warmup pair and alternating process order. The table gives median elapsed time including startup and median peak working set. Every run checked the exit code, empty stderr and expected output.

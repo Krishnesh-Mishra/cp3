@@ -34,6 +34,24 @@ The whole-unit proof admits reads from a fresh literal array when the container 
 
 A plain identifier alias can borrow when the source slot cannot be reseated and outlives the alias. Reference parameters and onward calls in the borrow region can expose that slot and therefore disqualify this form.
 
+### Object slots in arithmetic loops
+
+In a loop over a `Point[]` parameter, `const item = points[i]` can borrow the handle in the checked array slot. An update such as `item.x = Math.sqrt(item.x)` reaches the same object through either spelling. Borrowing saves a retain and release on each iteration. Replacing the slot through `alias[i] = other` would change which object the reference sees, so that case keeps a snapshot.
+
+The parameter must own its array in the declaring frame. Neither binding may be rebound, and all reads of `item` must stay in that frame. The index is an identifier or numeric literal. The element type must match a class declared in the unit with no base class or accessors. An `as` or non-null assertion seen by the binding scan disables this proof.
+
+`NumericRecordScan` checks the rest of the block, including nested `while` bodies. It admits arithmetic, simple declarations, indexed record reads and assignments to numeric variables or numeric data fields. Calls must resolve through the default `Math` import from `std/math`. An indexed write, an arbitrary call or an unrecognized operation ends the proof. The emitter checks the handle representation before binding the reference.
+
+The CLI case `numeric-record-borrow.json` checks for `arrayAtRef` on the arithmetic path and owning copies across an aliased store and a call that replaces an element. It passes the same array for both parameters and checks which objects received the updates.
+
+### Child fields in read-only traversals
+
+After the [construction DAG proof](./05-cycle-analysis.md#recursive-records-built-from-older-children), a traversal can borrow a child slot with `const child = item.next`. The parent keeps the child alive across the recursive call. A shared child still has an owning edge from each parent, and the last release still uses the ordinary DAG worklist.
+
+`borrowDagChildren` checks the entire body of a top-level function. It accepts no identifier writes and allows only direct calls that resolve to the function itself. The declaration must be a single `const` in the outer function block and the field receiver must resolve to a parameter. The emitter rechecks the data field and storage type, including optional handles. Reassigning the parent could release its last owner and invalidate the slot, so the saved child then needs its own handle.
+
+The CLI case `dag-borrow.json` checks the generated reference in a recursive list traversal, the owning copy across parent reassignment and the returned lengths. Both CLI cases live in `tests/areas/cli/cases/commands/specifications/core/`.
+
 ### Same-index updates
 
 In a statement such as `a[i] = a[i] + delta`, the generator can perform a checked slot lookup once and update that slot directly. The receiver, index and other operand must satisfy the purity proof. Snapshot, rolling-row and byte-storage plans have independent access spellings, so they take precedence.
