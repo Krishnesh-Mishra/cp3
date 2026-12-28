@@ -4,6 +4,7 @@ title: "Buffers and codecs"
 
 | Implemented | Eligibility and behavior |
 | --- | --- |
+| Direct string encoding | `Buffer.from(text).toString(encoding)` encodes the string's UTF-8 bytes synchronously without allocating the temporary Buffer when the encoding is a literal `"base64"`, `"base64url"`, `"base64Url"` or `"hex"`. Both methods take one argument and require direct, non-optional access to the unshadowed built-in. The input must be a known string. Spread arguments, binary expressions, dynamic encodings and other call shapes keep their existing lowering. |
 | Bulk Base64 and UTF-8 validation | simdutf handles bulk Base64 and text decoder validation. CP3 preserves the public codec and invalid-input behavior. |
 | Explicit UTF-8 input | `Buffer.from(text, "utf8")` and `"utf-8"` use the same single copy as the default factory. The result owns its bytes, including embedded zeros. In nine paired Windows release runs, 64 conversions of an 8 MB string took 105.2 → 40.3 ms median and peak working set fell from 28.3 to 20.6 MiB. |
 | Buffer search needles | `indexOf`, `lastIndexOf` and `includes` borrow a Buffer needle for the synchronous search. Overlapping views are safe because neither range is written. A Windows release probe doing 256 searches with a 3,999,999-byte slice took 161.8 → 55.4 ms median over nine paired runs. Peak working set was about 20.6 MiB in both builds. |
