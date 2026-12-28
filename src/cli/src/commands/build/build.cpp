@@ -1367,6 +1367,9 @@ int buildWithToolchain(const BuildRequest& request) {
     }
 #endif
 
+    // Only the compiler and stdlib include roots belong in the runtime
+    // mirror. Imported SDKs already live under their owning project's .cp3.
+    const auto runtimeIncludeCount = layout.includeDirs.size();
     // The native bindings the program imports: their include roots, defines,
     // libraries and runtime DLLs join the build (detail/native_build.hpp).
     if (!applyRequestNativeBindings(request, tc, layout, *nativeFlags)) {
@@ -1397,7 +1400,9 @@ int buildWithToolchain(const BuildRequest& request) {
     // show-only: the build never compiles from it, it is created only when
     // missing, and an existing tree is left alone.
     if (opt.showRuntime) {
-        const fs::path snapshot = copyRuntimeSnapshot(layout, opt.verbose);
+        auto mirror = layout;
+        mirror.includeDirs.resize(runtimeIncludeCount);
+        const fs::path snapshot = copyRuntimeSnapshot(mirror, opt.verbose);
         if (snapshot.empty()) return kExitCompileError;
         std::fprintf(stderr, "cp3c: generated C++: %s\n", cppPath.string().c_str());
         std::fprintf(stderr, "cp3c: runtime mirror: %s\n",

@@ -96,12 +96,24 @@ def main():
                          'import { wrap } from "wrapper";\nconsole.log(wrap());\n', package=False)
         run(linked, "link", str(artifact))
         assert run(linked, "run").strip() == "1"
+        for folder in ("build", "cache"):
+            outputs = linked / ".cp3" / folder
+            assert (outputs / "_packages/link/wrapper").is_dir()
+            assert not list(outputs.rglob(".cp3")), outputs
         run(linked, "link", str(artifact))
         run(linked, "unlink", "wrapper")
         run(consumer, "install", str(artifact))
         run(consumer, "install", str(second))
         run(consumer, "check")
         assert run(consumer, "run").strip() == "3"
+        for folder, extension in (("build", "cpp"), ("cache", "o")):
+            outputs = consumer / ".cp3" / folder
+            assert not list(outputs.rglob(".cp3")), outputs
+            for module in ("_packages/embedded/helper/2.0.0/src/index",
+                           "_packages/embedded/wrapper/1.0.0/src/index",
+                           "_packages/embedded/wrapper/1.0.0/_packages/embedded/helper/1.0.0/src/index"):
+                path = outputs / f"{module}.{extension}"
+                assert path.is_file(), path
         check_definition(compiler, consumer)
         graph = json.loads(run(consumer, "tree", "--json"))
         assert graph["root"]["dependencies"] == {

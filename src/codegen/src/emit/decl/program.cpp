@@ -586,7 +586,8 @@ std::string entryModuleSource(const ProgramAssembly& assembly,
 // "lib/base/b0") mirrors the project layout under the build directory.
 // These are paths, not C++ identifiers. Keep names such as "api.v2" and
 // "user routes" intact, but never reproduce parent traversal or drive roots.
-std::string unitNameForPath(const std::string& sourceKey) {
+std::string unitNameForPath(const std::string& sourceKey,
+                            const std::string& packageRoot) {
     std::vector<std::string> segments;
     std::size_t start = 0;
     while (start <= sourceKey.size()) {
@@ -600,7 +601,15 @@ std::string unitNameForPath(const std::string& sourceKey) {
         if (seg.find_last_not_of(". ") == std::string::npos) {
             seg.assign(seg.size(), '_');
         }
-        if (!seg.empty()) segments.push_back(std::move(seg));
+        if ((seg == "packages" || seg == "link") &&
+            !segments.empty() && segments.back() == ".cp3") {
+            // Only rewrite the output path. Keep the full package identity
+            // and each embedded owner's path in both the TU and object tree.
+            segments.back() = segments.size() == 1 ? packageRoot : "_packages";
+            if (seg == "link") segments.push_back("link");
+        } else if (!seg.empty()) {
+            segments.push_back(std::move(seg));
+        }
         if (end == std::string::npos) break;
         start = end + 1;
     }
@@ -619,13 +628,25 @@ GeneratedProgramModules assembleProgramModules(const ProgramAssembly& assembly,
     GeneratedProgramModules out;
     out.sharedHeader.source = sharedProgramHeader(assembly, moduleName);
     out.sharedHeader.header = programHeader(assembly, moduleName);
+    // A project may already own a top-level _packages directory. Leave
+    // application paths alone and give generated dependencies a free root.
+    std::unordered_set<std::string> roots;
+    for (const auto& unit : assembly.units) {
+        std::string root = unit.sourceKey.substr(0, unit.sourceKey.find('/'));
+        for (char& ch : root) {
+            if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        }
+        roots.insert(std::move(root));
+    }
+    std::string packageRoot = "_packages";
+    while (roots.contains(packageRoot)) packageRoot.insert(0, "_");
     for (const ProgramUnitText& unit : assembly.units) {
         // The entry unit's definitions belong in the entry TU itself (it
         // carries the namespace block, the using directive and main());
         // emitting a second TU for it would overwrite it.
         if (unit.isEntry) continue;
         GeneratedProgramUnit u;
-        u.name = unitNameForPath(unit.sourceKey);
+        u.name = unitNameForPath(unit.sourceKey, packageRoot);
         u.sourceKey = unit.sourceKey;
         u.source = unitModuleSource(unit);
         out.units.push_back(std::move(u));

@@ -4,6 +4,71 @@ title: "The .cp3 directory"
 
 The project root contains `package.json` and, for a resolved project, `lock.json`. Paths under `.cp3/` serve three distinct purposes. Some are build products, some are local development state and some are inputs that must accompany the source.
 
+## Directory tree
+
+The compiler starts at the entry file's directory and looks upward for the nearest `package.json`. If it finds none, it uses the entry file's directory. For example, building `src/index.cp3` in a project with a library and a worker can produce the following layout. The tree combines optional paths from different commands and profiles.
+
+```text
+application/
+├── package.json
+├── lock.json                         resolved project dependencies
+├── src/
+│   ├── index.cp3
+│   ├── lib/state.cp3
+│   └── workers/index.cp3
+├── native/                           editable native projects
+└── .cp3/
+    ├── build/
+    │   ├── cp3_program.hpp           declarations shared by generated units
+    │   ├── src/
+    │   │   ├── index.cpp
+    │   │   ├── index.hpp
+    │   │   ├── lib/state.cpp
+    │   │   └── workers/index.cpp
+    │   ├── _packages/                generated C++ for imported packages
+    │   ├── _runtime/                 inspection copy with --show-runtime
+    │   ├── _cp3_pch_prefix.hpp
+    │   ├── _cp3_pch.pch
+    │   └── _cp3_pch.stamp
+    ├── cache/
+    │   ├── src/
+    │   │   ├── index.o
+    │   │   ├── lib/state.o
+    │   │   └── workers/index.o
+    │   ├── _packages/                object files for imported packages
+    │   ├── _runtime/                 compiled runtime objects
+    │   ├── packages/                 downloaded release archives
+    │   ├── native/                   native build cache
+    │   ├── incremental-program-cache
+    │   ├── build-manifest.txt
+    │   └── index.exe.link-stamp
+    ├── out/
+    │   └── index.exe                 index on Linux and macOS
+    ├── packages/
+    │   ├── reference/                restored release snapshots
+    │   └── embedded/                 embedded dependency snapshots
+    ├── native/                       installed native SDK snapshots
+    ├── link/                         local development workspaces
+    ├── lock.json                     local link records
+    ├── tmp/                          installation transactions
+    └── pgo/                          profiling data
+```
+
+### Why two builds can look different
+
+The generated units and their objects follow the application's source paths. Package modules have a separate output directory. For example, an installed `.cp3/packages/reference/G-123/kit/1.0.0/src/client.cp3` produces the following files.
+
+```text
+.cp3/build/_packages/reference/G-123/kit/1.0.0/src/client.cpp
+.cp3/cache/_packages/reference/G-123/kit/1.0.0/src/client.o
+```
+
+The output keeps each package's identity, version and source tree. A dependency embedded by another package has its own `_packages/` under the owning package's output. Linked archives appear under `_packages/link/`. If application modules already use a top-level `_packages/`, the compiler adds a leading underscore to the generated package directory until the name is free. Installed packages and their native SDKs keep their original locations.
+
+An install can create package directories before any build has run. Incremental builds can add the three `_cp3_pch` files and, for eligible module graphs, the fragment cache. A release build recreates `build/` and `cache/`, including the removal of cached downloads. Run `cp3c build src/index.cp3 --show-runtime` to include the runtime source mirror. Runtime objects live under `cache/_runtime/` even when the mirror is absent. The mirror includes runtime and standard library sources and their vendored headers. Imported native SDKs stay with their owners. After a compiler upgrade, run `cp3c clean` from the project root to clear older generated layouts before rebuilding.
+
+Use the **root** `lock.json` to inspect dependencies. Under `root.dependencies`, the import name maps to a path relative to `.cp3/packages/`. An older checkout can still have a version-1 `.cp3/lock.json` and old package folders. The current installer uses the root graph when present and still reads local links. See [Lockfile and restoration](/package-management/01-using-packages/06-lockfile-and-restore/) before removing any project inputs.
+
 ## Build products
 
 `makeBuildLayout` in `src/cli/src/pkg/cache/cache.cpp` derives the build paths from the entry file and project root.
