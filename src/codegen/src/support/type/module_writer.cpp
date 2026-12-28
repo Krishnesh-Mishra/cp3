@@ -175,6 +175,8 @@ std::string Generator::sourceIncludes() const {
     if (needsJson_) out += "#include \"cp3/std/json.hpp\"\n";
     if (needsJsonFile_) out += "#include \"cp3/std/json_file.hpp\"\n";
     if (needsProcess_) out += "#include \"cp3/std/process.hpp\"\n";
+    else if (needsProcessArgs_ || needsProcessOutput_)
+        out += "#include \"cp3/std/process_sync.hpp\"\n";
     if (needsEnv_) out += "#include \"cp3/std/env.hpp\"\n";
     if (needsCrypto_) out += "#include \"cp3/std/crypto.hpp\"\n";
     if (needsDate_) out += "#include \"cp3/std/date.hpp\"\n";
@@ -278,7 +280,7 @@ std::string Generator::buildSource(const std::string& decls, const std::string& 
 }
 
 void Generator::emitMain(std::string& out, const std::string& mainBody) const {
-    if (needsProcess_) {
+    if (needsProcess_ || needsProcessArgs_) {
         // std/process argv: hand the C argument vector to the runtime before
         // any cp3 statement runs (process.argv, pinned by
         // process_argv_is_array).

@@ -7,7 +7,7 @@
 //
 //   process.exit(code)      -> ::cp3::runtime::process::exit(code)
 //   process.argv            -> ::cp3::runtime::process::argv()
-//   process.argv.length     -> argv()->size()
+//   process.argv.length     -> argvLength()
 //   process.env             -> ::cp3::runtime::process::envMap()
 //                             (the `Map<string, string>`; its members lower
 //                             through the std/collections tables,
@@ -116,7 +116,7 @@ std::string Generator::emitProcessCall(const CallExpr& c, const MemberExpr& m) {
     if (prop == "exit" && c.arguments.size() == 1) {
         const Expr* arg = c.arguments.front().get();
         if (!arg || arg->kind == NodeKind::SpreadElement) return std::string();
-        needsProcess_ = true;
+        needsProcessOutput_ = true;
         // The runtime stores the exact i32 exit-code width; a TypeScript
         // project's `number` argument narrows here.
         return std::string(kRuntimeNs) + "exit(static_cast<std::int32_t>(" +
@@ -345,8 +345,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
     const std::string& typeName = effectiveType(*m.object).name;
     if (m.property == "write" && c.arguments.size() == 1) {
         if (typeName == kStdioStream) {
-            needsProcess_ = true;
-            needsEventLoop_ = true;
+            needsProcessOutput_ = true;
             const Expr* arg = c.arguments.front().get();
             if (!arg || arg->kind == NodeKind::SpreadElement) return std::string();
             // A Buffer argument takes the C++ `write(Buffer)` overload - the
@@ -364,8 +363,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
     }
     if (typeName == kStdioStream) {
         if (m.property == "flush" && c.arguments.empty()) {
-            needsProcess_ = true;
-            needsEventLoop_ = true;
+            needsProcessOutput_ = true;
             return "(" + expr(*m.object) + ").flush()";
         }
         if (m.property == "writev" && c.arguments.size() == 1) {
@@ -373,8 +371,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
             if (!arg || arg->kind == NodeKind::SpreadElement) {
                 return std::string();
             }
-            needsProcess_ = true;
-            needsEventLoop_ = true;
+            needsProcessOutput_ = true;
             needsBuffer_ = true;
             // A Buffer[] literal builds the vector, an Array<Buffer> binding
             // dereferences to the vector behind the handle (the processArgs
@@ -581,7 +578,7 @@ std::string Generator::emitProcessObjectCall(const CallExpr& c,
 // rejected in sema as CP3305 first).
 std::string Generator::emitProcessMember(const MemberExpr& m) {
     if (isNsMember(&m, "process", "argv")) {
-        needsProcess_ = true;
+        needsProcessArgs_ = true;
         return std::string(kRuntimeNs) + "argv()";
     }
     if (isNsMember(&m, "process", "pid") ||
@@ -593,8 +590,8 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
         return read;
     }
     if (m.property == "length" && isNsMember(m.object.get(), "process", "argv")) {
-        needsProcess_ = true;
-        return "static_cast<double>(" + std::string(kRuntimeNs) + "argv()->size())";
+        needsProcessArgs_ = true;
+        return "static_cast<double>(" + std::string(kRuntimeNs) + "argvLength())";
     }
     if (isNsMember(&m, "process", "env")) {
         // docs §04: `Map<string, string>`; its members lower through
@@ -604,13 +601,11 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
         return std::string(kRuntimeNs) + "envMap()";
     }
     if (isNsMember(&m, "process", "stdout")) {
-        needsProcess_ = true;
-        needsEventLoop_ = true;
+        needsProcessOutput_ = true;
         return "(" + std::string(kRuntimeNs) + "processStdout())";
     }
     if (isNsMember(&m, "process", "stderr")) {
-        needsProcess_ = true;
-        needsEventLoop_ = true;
+        needsProcessOutput_ = true;
         return "(" + std::string(kRuntimeNs) + "processStderr())";
     }
     if (isNsMember(&m, "process", "platform")) {
@@ -654,7 +649,7 @@ std::string Generator::emitProcessMember(const MemberExpr& m) {
             m.property != "rows") {
             return std::string();
         }
-        needsProcess_ = true;
+        needsProcessOutput_ = true;
         return "(" + expr(*m.object) + ")." + m.property + "()";
     }
     if (effectiveType(*m.object).name != kExecResult) return std::string();

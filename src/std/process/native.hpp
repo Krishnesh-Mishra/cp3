@@ -4,7 +4,7 @@
 // OWNERSHIP: the std/process family (src/std/process/**). One row of the D68
 // native-package table; the rest of the table never needs to change for this
 // module. exec/spawn do need real runtime TUs: child.cpp (the platform child
-// primitives) and runtime.cpp (the argv store and the exec/spawn
+// primitives) and runtime.cpp (the exec/spawn
 // orchestration). The include tree also carries std/collections (D44) and the
 // vendored libuv (D68) for the process-information probes - plus
 // std/buffer's include root, because cp3/std/process.hpp includes
@@ -33,10 +33,13 @@ inline const NativePackage kProcessNativePackage{
      // a Map); instantiating it references bucketHashBytes, so the seeded
      // bucket-hash TU and its sodium/xxhash link ride along (the collections
      // row's backend).
-     "src/runtime/src/core/bucket_hash.cpp"},
+     "src/runtime/src/core/bucket_hash.cpp", "src/std/process/runtime_output.cpp"},
     {},
     {"-lsodium", "-lxxhash"},
-    {},
+    // Full process operations pull in the child, libuv and environment
+    // backends together. Synchronous streams need only their output unit.
+    {"cp3/std/process.hpp", "cp3/std/process.hpp", "cp3/std/process.hpp",
+     "::cp3::runtime::process::processStdout(|::cp3::runtime::process::processStderr("},
     {{"windows-x64",
       {"vendor/third_party/libuv/lib/windows-x64",
        "vendor/third_party/libsodium/lib/windows-x64",

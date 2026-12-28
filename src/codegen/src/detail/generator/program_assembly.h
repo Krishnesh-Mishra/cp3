@@ -31,6 +31,8 @@ struct ProgramNeeds {
     bool json = false;
     bool jsonFile = false;     // std/json FILE API (parseFile/stringifyToFile)
     bool process = false;
+    bool processArgs = false;
+    bool processOutput = false;
     bool env = false;
     bool crypto = false;
     bool date = false;

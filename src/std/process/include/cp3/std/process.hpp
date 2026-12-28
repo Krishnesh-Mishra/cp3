@@ -10,7 +10,7 @@
 // -----------------------------------------------------------------------------
 //   process.exit(code)        -> `::cp3::runtime::process::exit(code)`
 //   process.argv              -> `::cp3::runtime::process::argv()`
-//   process.argv.length       -> `argv()->size()` (emitted directly by codegen)
+//   process.argv.length       -> `argvLength()` (emitted directly by codegen)
 //   process.env               -> `::cp3::runtime::process::envMap()`
 //                                (the program-wide `Map<string, string>`;
 //                                `.get`/`.set`/... lower through the
@@ -123,6 +123,7 @@
 // must list it too).
 #include "cp3/std/buffer.hpp"
 #include "cp3/std/collections.hpp"
+#include "cp3/std/process_sync.hpp"
 
 #if !defined(_WIN32)
 // The POSIX environment block (the seeding source of process.env); declared at
@@ -167,28 +168,6 @@ inline std::int32_t& exitCode() {
 }
 
 // -----------------------------------------------------------------------------
-// exit (core, unchanged since the D72 split)
-// -----------------------------------------------------------------------------
-inline void exit(std::int32_t code) {
-    // std::exit runs static destructors (which flush std::cout), but be
-    // explicit: a generated program may have written through the C streams.
-    std::cout.flush();
-    std::fflush(nullptr);
-    std::exit(static_cast<int>(code));
-}
-
-// -----------------------------------------------------------------------------
-// argv
-// -----------------------------------------------------------------------------
-// `main` hands the C argument vector over before any cp3 statement runs
-// (codegen emits the call as the first line of the generated `main`).
-void initArgv(int argc, char** argv);
-
-// The program arguments as a cp3 `string[]` (`Array<string>`); a fresh handle
-// over the stored vector, so `.length` lowers to `argv()->size()`.
-Array<std::string> argv();
-
-// -----------------------------------------------------------------------------
 // process information and high-resolution timing (docs §04)
 // -----------------------------------------------------------------------------
 /// `rss` is the real resident set size in bytes. The other fields keep the
@@ -211,38 +190,6 @@ MemoryUsage memoryUsage();
 // carries an arbitrary origin, so the pair is monotonic deltas, not absolute
 // time.
 std::tuple<double, double> hrtime();
-
-// -----------------------------------------------------------------------------
-// stdio: writable C++ streams surfaced as `process.stdout` / `process.stderr`
-// (docs §04). These are typed as `StdioStream` so `.write` resolves even though
-// the surface is just a plain C++ write with no newline.
-// -----------------------------------------------------------------------------
-class StdioStream {
-public:
-    /// Write `text` directly to the underlying C++ stream (stdout/stderr) with
-    /// no newline appended, then flush. The stream is reference-counted so the
-    /// handle remains usable while the program is alive.
-    virtual void write(const std::string& text) = 0;
-    /// Write the buffer's raw bytes (embedded NULs included, no newline),
-    /// then flush.
-    virtual void write(const ::cp3::runtime::buffer::Buffer& buffer) = 0;
-    /// Write every buffer's raw bytes in order, with a single flush at the
-    /// end. An empty list is a no-op.
-    virtual void writev(
-        const std::vector<::cp3::runtime::buffer::Buffer>& buffers) = 0;
-    /// Flush the underlying stream.
-    virtual void flush() = 0;
-    /// Whether the underlying stream is attached to a terminal.
-    virtual bool isTTY() const = 0;
-    /// Terminal width in columns (0 when the stream is not a TTY).
-    virtual double columns() const = 0;
-    /// Terminal height in rows (0 when the stream is not a TTY).
-    virtual double rows() const = 0;
-    virtual ~StdioStream() = default;
-};
-
-StdioStream& processStdout();
-StdioStream& processStderr();
 
 // -----------------------------------------------------------------------------
 // process.env: the program-wide `Map<string, string>` (docs §04)

@@ -1,0 +1,51 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "sync-process-argv-and-output-skip-loop",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"sync-args\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nconst copy = process.argv;\ncopy[0] = \"changed\";\nif (process.argv.length > 0 && process.argv[0] !== \"changed\") process.stdout.write(\"ok\\n\");\nprocess.stdout.flush();\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["ok\n"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["cp3/std/process_sync.hpp", "process::initArgv(", "process::argvLength()"],
+            "not_contains": ["runEventLoop(", "cp3/std/process.hpp"]
+          },
+          ".cp3/cache/build-manifest.txt": {
+            "contains": ["runtime_output.cpp"],
+            "not_contains": ["child.cpp", "uv_loop.cpp", "eventloop.cpp", "bucket_hash.cpp"]
+          }
+        }
+      }
+    },
+    {
+      "name": "sync-process-output-with-async-operations-retains-loop",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"mixed-output\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import process from \"std/process\";\nprocess.nextTick(() => process.stdout.write(\"tick\\n\"));\nprocess.stdout.write(\"sync\\n\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["sync\ntick\n"] },
+        "files": {
+          ".cp3/build/src/index.cpp": { "contains": ["cp3/std/process.hpp", "runEventLoop("] },
+          ".cp3/cache/build-manifest.txt": { "contains": ["runtime_output.cpp", "eventloop.cpp"] }
+        }
+      }
+    }
+  ]
+}

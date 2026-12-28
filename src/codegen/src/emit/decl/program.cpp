@@ -74,6 +74,8 @@ void applyNeedsMask(ProgramNeeds& needs, std::uint64_t mask) {
     needs.json |= (mask & (std::uint64_t{1} << 9)) != 0;
     needs.jsonFile |= (mask & (std::uint64_t{1} << 10)) != 0;
     needs.process |= (mask & (std::uint64_t{1} << 11)) != 0;
+    needs.processArgs |= (mask & (std::uint64_t{1} << 41)) != 0;
+    needs.processOutput |= (mask & (std::uint64_t{1} << 42)) != 0;
     needs.env |= (mask & (std::uint64_t{1} << 12)) != 0;
     needs.crypto |= (mask & (std::uint64_t{1} << 13)) != 0;
     needs.date |= (mask & (std::uint64_t{1} << 14)) != 0;
@@ -223,7 +225,7 @@ void appendUnit(std::string& out, const ProgramUnitText& unit, bool definitions)
 // initializers in compilation order, the entry unit's statements, and the
 // event-loop drain.
 void appendProgramMain(std::string& out, const ProgramAssembly& assembly) {
-    if (assembly.needs.process) {
+    if (assembly.needs.process || assembly.needs.processArgs) {
         out += "int main(int cp3_argc, char** cp3_argv) {\n";
         out += "    ::cp3::runtime::process::initArgv(cp3_argc, cp3_argv);\n";
     } else {
@@ -360,6 +362,8 @@ std::string needsIncludes(const ProgramNeeds& n) {
     if (n.json) out += "#include \"cp3/std/json.hpp\"\n";
     if (n.jsonFile) out += "#include \"cp3/std/json_file.hpp\"\n";
     if (n.process) out += "#include \"cp3/std/process.hpp\"\n";
+    else if (n.processArgs || n.processOutput)
+        out += "#include \"cp3/std/process_sync.hpp\"\n";
     if (n.env) out += "#include \"cp3/std/env.hpp\"\n";
     if (n.crypto) out += "#include \"cp3/std/crypto.hpp\"\n";
     if (n.date) out += "#include \"cp3/std/date.hpp\"\n";
@@ -1126,6 +1130,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     needsMask |= inner.needsJson_ ? (std::uint64_t{1} << 9) : 0;
     needsMask |= inner.needsJsonFile_ ? (std::uint64_t{1} << 10) : 0;
     needsMask |= inner.needsProcess_ ? (std::uint64_t{1} << 11) : 0;
+    needsMask |= inner.needsProcessArgs_ ? (std::uint64_t{1} << 41) : 0;
+    needsMask |= inner.needsProcessOutput_ ? (std::uint64_t{1} << 42) : 0;
     needsMask |= inner.needsEnv_ ? (std::uint64_t{1} << 12) : 0;
     needsMask |= inner.needsCrypto_ ? (std::uint64_t{1} << 13) : 0;
     needsMask |= inner.needsDate_ ? (std::uint64_t{1} << 14) : 0;
@@ -1169,6 +1175,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     n.json |= inner.needsJson_;
     n.jsonFile |= inner.needsJsonFile_;
     n.process |= inner.needsProcess_;
+    n.processArgs |= inner.needsProcessArgs_;
+    n.processOutput |= inner.needsProcessOutput_;
     n.env |= inner.needsEnv_;
     n.crypto |= inner.needsCrypto_;
     n.date |= inner.needsDate_;

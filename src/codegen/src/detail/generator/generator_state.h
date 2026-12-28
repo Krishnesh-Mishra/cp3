@@ -317,6 +317,8 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     std::unordered_map<std::string, detail::EnumCppInfo> enums_;
     std::string enumDecls_;
     std::unordered_map<std::string, std::vector<std::string>> enumObjectFields_;
+    bool needsProcessArgs_ = false;  // argv reads need main(argc, argv)
+    bool needsProcessOutput_ = false;  // synchronous stdout/stderr and exit
     bool needsProcess_ = false;    // process.* -> cp3/std/process.hpp include
     bool needsEnv_ = false;        // { env } -> cp3/std/env.hpp include
     bool needsCrypto_ = false;     // crypto.* -> cp3/std/crypto.hpp include
