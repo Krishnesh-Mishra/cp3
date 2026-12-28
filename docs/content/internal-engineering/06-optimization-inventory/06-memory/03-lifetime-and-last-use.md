@@ -12,6 +12,10 @@ A local class handle, owning alias or eligible by-value class parameter whose so
 
 A by-value string constructor parameter used solely as the right-hand side of a plain string data-field assignment can be moved at the store. The proof examines parameter defaults, field initializers and constructor bodies, including nested and exceptional uses. Parameter properties and unsupported field spellings retain the copy.
 
+For a [private construction DAG](./05-cycle-analysis.md#recursive-records-built-from-older-children), the constructor can also transfer an owning child handle into a field. A required by-value parameter such as `child: Link | undefined` qualifies when its sole read is a direct store such as `this.next = child`. The strong instance field must match the parameter's type and C++ representation exactly. The emitter uses `std::move(child)`, saving a retain and release. A borrowed parameter, a write, an alias of the parameter or a second read rules out the move.
+
+The proof counts uses of each parameter binding. In `tests/areas/cli/cases/commands/specifications/core/dag-borrow.json`, the caller passes the same leaf twice. The constructor copies `shared` into two fields and moves `single` into a third. The test checks both generated spellings and verifies that all three fields still refer to the caller's leaf.
+
 ## Declaration sinking across suspension
 
 A scalar or string local in an async block can move to just before its first subsequent read when its initializer is pure and non-trapping and the intervening window includes a suspension. Mutable module inputs, imports, shared cells, calls, constructions, writes to inputs and captures reject the proof. The admitted local need not occupy the coroutine frame during that suspension.
