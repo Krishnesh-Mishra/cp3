@@ -10,7 +10,11 @@ The compiler emits `postMessageFresh` or `requestFresh` at eligible sites, and `
 
 ## Shared resource calls
 
+For a generated method call, `beginDispatch()` reads the value and entry together under the handle cell's mutex. It releases the mutex before pinning the entry with an operation guard. The task holds both the value and the guard across dispatch to the owner loop.
+
 For shared resource methods with ordinary value parameters, the compiler evaluates arguments into temporaries, moves them into the owner loop's task and moves the captured values into the method call. Reference and rest parameters are outside this path.
+
+Argument evaluation can release an alias of the handle. Once the task is constructed, `postPinnedCall()` checks the handle again before retaining the caller's loop. If enqueueing throws, it releases that retain and the generated call rejects the reply.
 
 When the method returns a promise, `forwardSharedResourceResult` registers one settlement continuation on the owner loop. It holds the operation guard until it posts the value or rejection to the caller's loop. The source promise stays on the owner loop. The caller settles its own promise and releases the external loop reference on either outcome.
 
