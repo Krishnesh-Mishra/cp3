@@ -48,6 +48,22 @@ const b = Buffer.from(Buffer.from("hello").toString("base64"), "base64");
 console.log(b.toString());
 }
 {
+const samples = ["", "1", "12", "123", "A\u0000B", "é🌊", "abç".repeat(256)];
+for (const sample of samples) {
+  const bytes = Buffer.from(sample);
+  if (Buffer.from(sample).toString("base64") !== bytes.toString("base64") ||
+      Buffer.from(sample).toString("base64url") !== bytes.toString("base64url") ||
+      Buffer.from(sample).toString("base64Url") !== bytes.toString("base64Url") ||
+      Buffer.from(sample).toString("hex") !== bytes.toString("hex")) {
+    throw new Error("byte encoding changed");
+  }
+}
+if (Buffer.from("ff", "hex").toString("base64") !== "/w==" ||
+    Buffer.from("ff".repeat(2)).toString("hex") !== "66666666") {
+  throw new Error("incorrect Buffer.from encoding or temporary lifetime");
+}
+}
+{
 console.log(hash.crc32("123456789") === 3421780262 ? "crc32" : "bad");
 }
 {

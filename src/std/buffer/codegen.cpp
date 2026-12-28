@@ -353,6 +353,35 @@ std::string Generator::emitByteBufferMethodCall(const CallExpr& c,
         return head + lambda + ")";
     }
 
+    // A fresh UTF-8 Buffer consumed only by a literal byte encoder has no
+    // observable identity. The existing encoders read a view synchronously,
+    // so even a temporary string stays alive for the entire call. Keep the
+    // fromConcat path for additions and never bypass a user-defined Buffer.
+    if (isBuf && m.property == "toString" && !m.optional &&
+        c.arguments.size() == 1 && c.arguments[0] &&
+        c.arguments[0]->kind == NodeKind::StringLiteral &&
+        m.object->kind == NodeKind::CallExpr) {
+        const auto& from = static_cast<const CallExpr&>(*m.object);
+        if (from.callee && from.callee->kind == NodeKind::MemberExpr &&
+            from.arguments.size() == 1 && from.arguments[0]) {
+            const auto& method = static_cast<const MemberExpr&>(*from.callee);
+            const Expr& input = *from.arguments[0];
+            if (method.property == "from" && !method.optional &&
+                isNamespaceObject(method.object.get(), "Buffer") &&
+                !hasValueBinding("Buffer") && input.kind != NodeKind::SpreadElement &&
+                input.kind != NodeKind::BinaryExpr && info(input).shape == Shape::String) {
+                const auto& enc = static_cast<const StringLiteral&>(*c.arguments[0]).value;
+                const char* codec = nullptr;
+                if (enc == "base64") codec = "base64Encode";
+                if (enc == "base64url" || enc == "base64Url") codec = "base64UrlEncode";
+                if (enc == "hex") codec = "hexEncode";
+                if (codec) {
+                    return std::string("::cp3::runtime::buffer::detail::") +
+                           codec + "(" + expr(input) + ")";
+                }
+            }
+        }
+    }
     const std::string recv = expr(*m.object);
 
     // --- Blob / File ----------------------------------------------------------
@@ -496,7 +525,7 @@ std::string Generator::emitByteBufferMethodCall(const CallExpr& c,
             return "0.0";
         }
         std::string call =
-            "::cp3::runtime::buffer::" + m.property + "(" + expr(*m.object);
+            "::cp3::runtime::buffer::" + m.property + "(" + recv;
         for (const std::string& arg : args) {
             call += ", ";
             // `slice` bounds are the std signed-index width: cast in a
