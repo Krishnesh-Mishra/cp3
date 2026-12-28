@@ -1,0 +1,37 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "borrow-string-with-local-branch-writes-and-literal-errors",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nlet source = \"original\";\nfunction classify(text: string, flag: bool): i64 {\n  if (flag) {\n    let result: i64 = 0;\n    if (text.charCodeAt(0) == 65) result = 1;\n    else throw new Error(\"bad prefix\");\n    return result;\n  }\n  return 0;\n}\nfunction snapshot(prior: string, flag: bool): string {\n  if (flag) {\n    let source = \"inner\";\n    source = \"local\";\n  }\n  source = \"changed\";\n  return prior;\n}\nconsole.log(classify(\"ABC\", true), snapshot(source, true), source);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "1 original changed\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "classify(const std::string& text",
+              "snapshot(std::string prior"
+            ],
+            "not_contains": [
+              "snapshot(const std::string& prior"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

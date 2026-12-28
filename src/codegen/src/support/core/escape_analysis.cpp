@@ -1553,6 +1553,11 @@ protected:
     bool onNode(const Node& node) override {
         if (!safe) return false;
         switch (node.kind) {
+            case NodeKind::BlockStatement:
+                if (allowAnyDirectCall_) {
+                    recordBlockStores(static_cast<const BlockStatement&>(node));
+                }
+                break;
             case NodeKind::ArrowFunction:
             case NodeKind::FunctionDeclaration:
             case NodeKind::ClassDeclaration:
@@ -1605,6 +1610,15 @@ protected:
                     static_cast<const Identifier&>(*construction.callee).name;
                 const detail::ClassModel* model =
                     detail::ModelRegistry::get().classByName(name);
+                // A literal diagnostic constructs only the builtin error and
+                // its message. It cannot capture or mutate a borrowed string.
+                // Keep user constructors and options on the ordinary proof.
+                if (allowAnyDirectCall_ && model && model->builtin &&
+                    name == "Error" && construction.arguments.size() == 1 &&
+                    construction.arguments[0] &&
+                    construction.arguments[0]->kind == NodeKind::StringLiteral) {
+                    break;
+                }
                 if (model == nullptr || !stackSafeConstructor(*model)) {
                     safe = false;
                     break;
@@ -1691,6 +1705,35 @@ protected:
     }
 
 private:
+    // Plain assignment targets can lack a sema binding. For nested blocks
+    // certify the particular store, never the name outside its scope. Only
+    // subsequent statements are dominated by the local declaration. The
+    // enclosing scan still rejects nested functions and captured reads.
+    void recordBlockStores(const BlockStatement& block) {
+        std::unordered_set<std::string> names;
+        for (const auto& stmt : block.body) {
+            if (!stmt) continue;
+            if (!names.empty()) {
+                AssignmentScan stores;
+                stores.walk(*stmt);
+                for (const auto* store : stores.assignments) {
+                    if (!store->target || store->target->kind != NodeKind::Identifier)
+                        continue;
+                    const auto& id = static_cast<const Identifier&>(*store->target);
+                    if (names.contains(id.name)) blockStores_.insert(id.nodeId);
+                }
+            }
+            if (stmt->kind != NodeKind::VariableDeclaration) continue;
+            for (const auto& d : static_cast<const VariableDeclaration&>(*stmt).declarations) {
+                if (!d || !d->id || d->id->kind != NodeKind::Identifier ||
+                    !localBindings_.contains(d->nodeId)) continue;
+                const auto& name = static_cast<const Identifier&>(*d->id).name;
+                if (!trackedNames_.contains(name) && !localNames_.contains(name))
+                    names.insert(name);
+            }
+        }
+    }
+
     bool localTarget(const Node* target) const {
         if (target == nullptr || target->kind != NodeKind::Identifier) {
             return false;
@@ -1707,7 +1750,7 @@ private:
         // Depth-1 restriction keeps globals unreachable by construction.
         const std::string& name =
             static_cast<const Identifier&>(*target).name;
-        return localNames_.count(name) != 0 &&
+        return (localNames_.count(name) != 0 || blockStores_.contains(target->nodeId)) &&
                trackedNames_.count(name) == 0;
     }
 
@@ -1897,6 +1940,7 @@ private:
     // Write-target resolution by name (see localTarget): depth-1 local
     // names and tracked parameter names seeded in the constructor.
     std::unordered_set<std::string> localNames_;
+    std::unordered_set<std::uint32_t> blockStores_;
     std::unordered_set<std::string> trackedNames_;
 };
 
