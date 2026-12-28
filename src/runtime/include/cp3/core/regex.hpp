@@ -85,6 +85,9 @@ public:
     bool test(const std::string& subject) const;
     Array<std::string> match(const std::string& subject) const;
     Array<std::string> exec(const std::string& subject) const;
+    // Direct result-length reads still consume the same matches and g/y state.
+    std::size_t matchLength(const std::string& subject) const;
+    std::size_t execLength(const std::string& subject) const;
 
     // `s.replace(r)` / `s.replaceAll(r)`: a fresh left-to-right scan like
     // `split()`; the g flag decides replace-vs-replaceAll for `replace`, and

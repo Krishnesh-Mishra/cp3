@@ -1,0 +1,26 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "regex-result-length-preserves-captures-cursors-and-stored-values",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"regex-length\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst global = /(a)(b)?/g;\nconsole.log(global.exec(\"aa\").length);\nconsole.log(global.exec(\"aa\").length);\nconsole.log(global.exec(\"aa\").length);\nconsole.log(global.test(\"aa\"));\nconsole.log(global.match(\"aa\").length);\nconsole.log(global.test(\"a\"));\nconst sticky = /a/y;\nconsole.log(sticky.match(\"ab\").length);\nconsole.log(sticky.match(\"ab\").length);\nconsole.log(/(a)(b)?/.match(\"a\").length);\nconsole.log(/z/g.match(\"aaa\").length);\nconsole.log(/a*/g.match(\"bb\").length);\nconst saved = global.match(\"aba\");\nconsole.log(saved.join(\"|\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["3\n3\n0\ntrue\n2\ntrue\n1\n0\n3\n0\n3\nab|a\n"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [".matchLength(", ".execLength(", ".match("]
+          }
+        }
+      }
+    }
+  ]
+}

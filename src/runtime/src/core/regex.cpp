@@ -376,32 +376,49 @@ Array<std::string> Regex::exec(const std::string& subject) const {
         materializeGroups(subject, attempt(*engine_, subject, true)));
 }
 
-Array<std::string> Regex::match(const std::string& subject) const {
-    std::vector<std::string> out;
-    if (engine_ == nullptr) return makeArray<std::string>(std::move(out));
-    if (!engine_->global) {
-        // One match, exactly the exec shape: groups included, and a sticky
-        // regex still reads/updates lastIndex (String.prototype.match on a
-        // non-global regex is one RegExpExec).
-        return makeArray<std::string>(
-            materializeGroups(subject, attempt(*engine_, subject, true)));
-    }
+namespace {
+
+template <typename Visit>
+void scanGlobalMatches(Engine& engine, const std::string& subject, Visit visit) {
     // Global: every whole match (groups excluded), iterated from 0 like
     // String.prototype.match, and lastIndex is left at 0 afterwards. An empty
     // match advances one byte (JS's AdvanceStringIndex), so always progress.
     // Only whole matches are consumed here, so groups are never recorded.
-    engine_->lastIndex = 0;
-    while (engine_->lastIndex <= subject.size()) {
-        const std::size_t start = engine_->lastIndex;
-        const MatchOffsets found = attempt(*engine_, subject, false);
+    engine.lastIndex = 0;
+    while (engine.lastIndex <= subject.size()) {
+        const std::size_t start = engine.lastIndex;
+        const MatchOffsets found = attempt(engine, subject, false);
         if (!found.matched) break;
-        out.push_back(subject.substr(found.begin, found.end - found.begin));
+        visit(found);
         if (found.end > start) continue;
         if (start >= subject.size()) break;
-        engine_->lastIndex = start + 1;
+        engine.lastIndex = start + 1;
     }
-    engine_->lastIndex = 0;
+    engine.lastIndex = 0;
+}
+
+}  // namespace
+
+Array<std::string> Regex::match(const std::string& subject) const {
+    if (!engine_ || !engine_->global) return exec(subject);
+    std::vector<std::string> out;
+    scanGlobalMatches(*engine_, subject, [&](const MatchOffsets& found) {
+        out.push_back(subject.substr(found.begin, found.end - found.begin));
+    });
     return makeArray<std::string>(std::move(out));
+}
+
+std::size_t Regex::execLength(const std::string& subject) const {
+    if (!engine_ || !attempt(*engine_, subject, false).matched) return 0;
+    // Even an unmatched optional group occupies a slot in exec's result.
+    return std::size_t{1} + engine_->captures;
+}
+
+std::size_t Regex::matchLength(const std::string& subject) const {
+    if (!engine_ || !engine_->global) return execLength(subject);
+    std::size_t count = 0;
+    scanGlobalMatches(*engine_, subject, [&](const MatchOffsets&) { ++count; });
+    return count;
 }
 
 // `s.search(r)`: JS String.prototype.search clones the regexp, sets its

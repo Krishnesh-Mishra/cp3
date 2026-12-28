@@ -77,6 +77,26 @@ std::string Generator::emitRegexCall(const CallExpr& c, const MemberExpr& m) {
 // accessor calls on the value (no `.lastIndex` is exposed in M1).
 std::string Generator::emitRegexMember(const MemberExpr& m) {
     if (!m.object) return std::string();
+    // Only fuse an immediately consumed RegExp result. String.match has
+    // different no-match semantics, and a stored array must remain mutable.
+    if (!m.optional && m.property == "length" &&
+        m.object->kind == NodeKind::CallExpr) {
+        const auto& call = static_cast<const CallExpr&>(*m.object);
+        if (!call.optional && call.callee && call.callee->kind == NodeKind::MemberExpr &&
+            call.arguments.size() == 1 && call.arguments.front() &&
+            call.arguments.front()->kind != NodeKind::SpreadElement) {
+            const auto& method = static_cast<const MemberExpr&>(*call.callee);
+            if (!method.optional && method.object &&
+                (method.property == "match" || method.property == "exec") &&
+                isRegexValue(effectiveType(*method.object))) {
+                needsRegex_ = true;
+                const auto args = emitPlainArgs(call);
+                if (args.size() != 1) return {};
+                return "(" + expr(*method.object) + ")." + method.property +
+                       "Length(" + args.front() + ")";
+            }
+        }
+    }
     if (!isRegexValue(effectiveType(*m.object))) return std::string();
     if (m.property != "source" && m.property != "flags") return std::string();
     needsRegex_ = true;
