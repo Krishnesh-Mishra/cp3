@@ -15,6 +15,12 @@ title: "String operations"
 | Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `f64` arithmetic, and native lengths use `usize`. |
 | Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `f64` can represent. |
 
+## Decimal number methods
+
+For finite values, `toFixed`, `toExponential`, `toPrecision` and base-10 `toString` use `std::to_chars` in `src/runtime/include/cp3/core/number.hpp`. The formatter writes into a local array and constructs the result string from the written bytes. Requested precision is capped at 100 digits. Fixed notation in `toPrecision` can require 105 fractional places at exponent −6. The array has room for those places, a sign, a decimal point and all 309 integer digits of a double.
+
+Base-10 `toString` and `toFixed` at magnitudes of `1e21` or greater use general format with six significant digits. Scientific output from `toExponential` and `toPrecision` drops leading exponent zeros. Non-finite values keep their explicit spellings. The CLI case `decimal-format-boundaries.json` checks rounding, both exponent signs, negative zero, the `1e21` threshold and precision limits.
+
 ## Guarded byte reads
 
 `parseTo<N>(s.charCodeAt(k))` compiles to a guarded direct byte read when the index path is proven integral, instead of the general checked `charCodeAt` lowering. The guard is part of the emitted code: an out-of-range index takes the ordinary checked path, so the parse result and its failure behavior are identical either way. When `N`'s range covers `[0, 255]` (every native integer except `i8`), the in-range arm converts the byte with a plain `static_cast` instead of the `checked::narrow` floating-point checks; the out-of-range arm keeps `narrow`, so failure behavior is bit-for-bit. On `hash-string-int` this took the median from 117 ms to 56 ms.

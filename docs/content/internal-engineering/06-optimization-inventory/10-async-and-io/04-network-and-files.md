@@ -51,6 +51,12 @@ The Redis client advances an offset through complete RESP frames in a receive bu
 
 Plain HTTP request heads and bodies can be submitted as a two-buffer write, avoiding a body copy. Seekable synchronous file reads fill the size-probed allocation directly. If more bytes are allowed, a one-byte EOF probe avoids a speculative 256 KiB scratch allocation. Growing files and virtual files reporting zero size still drain up to the requested limit, and read errors remain errors. Non-seekable inputs retain streaming reads. Synchronous writes consume caller views directly where supported.
 
+## Synchronous process output
+
+`process.stdout` and `process.stderr` share C stdio with console output. In `src/std/process/runtime_output.cpp`, `write` passes a string or Buffer view and its byte count to `fwrite`, then flushes. Embedded NUL bytes survive and no newline is added. `writev` writes the views in order and flushes the destination once at the end. These operations alone no longer pull in C++ iostream formatting.
+
+The runtime flushes stdout before writing to stderr. `process.exit(code)` flushes all open C output streams before exit. The CLI case `sync-process-binary-stdio.json` checks exact stdout and stderr contents across a binary write, a two-buffer `writev`, an explicit flush and text writes.
+
 ## Standard input delivery
 
 The ordinary `process.stdin` reader appends bytes to one string. A pending event-loop task covers all bytes and EOF recorded before the task takes the lock. It clears the pending flag under that lock so later arrivals can schedule another delivery. Promises settle and listeners run after the lock is released.
