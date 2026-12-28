@@ -31,6 +31,10 @@ Stored substring results have a distinct lifetime proof in [Alias and borrow ana
 
 Source: `src/codegen/src/support/core/string_refs.cpp`, `src/std/string` and `src/runtime/src/core/runtime.cpp`.
 
+## First match and storage reuse in replaceAll
+
+`replaceAll` finds the first match before allocating output. An empty needle or a miss returns the input unchanged, moving a temporary and copying a named string. On a hit, the general path reserves room for the first replacement when it is at least as long as the needle. The scan reads the original bytes throughout, preserving non-overlapping matches even when the input also supplies the replacement.
+
 ## Expanding a single byte with replaceAll
 
 For a one-byte needle and a longer replacement, AVX2 builds with `resize_and_overwrite` first check whether the needle occurs. On inputs of at least 256 bytes where even the worst-case expansion fits, the runtime counts matches in 32-byte blocks and writes unchanged runs and replacements into one exact-size result. Short tails use scalar comparisons. Other targets retain the general algorithm.
