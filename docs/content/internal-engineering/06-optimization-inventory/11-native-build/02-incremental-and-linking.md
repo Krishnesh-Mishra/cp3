@@ -10,4 +10,6 @@ Each reusable unit fragment keeps its own guarded object and interface definitio
 
 The generated program selects runtime and standard-library components according to use. Console printing alone does not require the Windows window-control source and GUI dependency; window-control calls select that component.
 
-See [Build cache and reuse](/internal-engineering/11-build-cache) for cache keys and invalidation. Source: `src/codegen/src/detail/generator/fragment_cache.cpp`, `src/cli/src/commands/build/build.cpp` and `src/std/console/native.hpp`.
+The compiler tracks `process.argv` and synchronous output separately across module fragments. An argument read selects `main(argc, argv)` and initializes the argument snapshot. Standard output, standard error and `process.exit(code)` select the output runtime. When these are the only process features used, the generated program includes `process_sync.hpp`. These operations alone require no event-loop drain. A mixed program using `process.nextTick` still runs queued callbacks after synchronous output.
+
+See [Build cache and reuse](/internal-engineering/11-build-cache) for cache keys and invalidation. Source: `src/codegen/src/detail/generator/fragment_cache.cpp`, `src/cli/src/commands/build/build.cpp`, `src/std/console/native.hpp` and `src/std/process/codegen.cpp`.
