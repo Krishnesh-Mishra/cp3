@@ -2413,6 +2413,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         models.begin(), models.end(), [](const detail::ClassModel* model) {
             return model && !model->builtin && !model->baseName.empty();
         });
+    const detail::ClassModel* privateDag = nullptr;
     if (localRefScan.safe && !hasOpaqueWeakField &&
         options_.workers.empty() && !hasInheritance) {
         for (detail::ClassModel* model : models) {
@@ -2447,6 +2448,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 if (!detail::isPrivateConstructionDag(program, sema_, *model, intrinsicParse))
                     continue;
                 borrowDagChildren(program, sema_, arrayRefDecls_);
+                privateDag = model;
                 model->cycleCollector = false;
             }
             model->localRef = true;
@@ -4441,7 +4443,7 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
         }
     }
     // Ctor-param sink move (the field-store analogue of the proof above).
-    // A by-value `std::string` ctor parameter whose sole use anywhere in
+    // A by-value string or private DAG edge whose sole use anywhere in
     // its region -- the ctor body, every parameter default, and this
     // class's own field initializers -- is the bare RHS identifier of a
     // plain `this.<data field> = <param>` store in the ctor body can be
@@ -4451,9 +4453,8 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // the exceptional path (any later or alternate-path read, or a read
     // of the moved-from value in a catch handler, would be a second use
     // and rejects). Recorded in the same lastUseMoveDecls_ set: the
-    // statement-call consumer repeats a ClassRef/type-kind check that a
-    // string binding never passes, and the class_expr.cpp storeText
-    // consumer re-checks the string field shape, the plain op, and the
+    // only read is a store, never a call argument. The class_expr.cpp
+    // storeText consumer re-checks the field type, the plain op, and the
     // non-borrowed spelling before it spells std::move (fail closed).
     //
     // The whole-unit EscapeScan above cannot supply these facts: the
@@ -4464,9 +4465,8 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
     // capture). Parameter properties reject outright: their generated
     // pre-body store (emit/class/class_decl.cpp ctorBodyText) already
     // reads the parameter outside the body, and a move for them belongs
-    // at that store, not here. String only in v1: Array<E> handles and
-    // other movable spellings are admitted only once the same proof is
-    // shown to cover their by-value spellings.
+    // at that store, not here. The private DAG proof additionally limits
+    // the constructor to direct stores of simple parameters into fields.
     for (detail::ClassModel* model : models) {
         if (model == nullptr || model->decl == nullptr || model->builtin ||
             !classOwnedByThisUnit(*model)) {
@@ -4512,15 +4512,17 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                 }
                 const std::uint32_t binding = parameter->nodeId;
                 const auto symbol = sema_.symbols.find(binding);
-                if (symbol == sema_.symbols.end() ||
-                    symbol->second.type.kind != TypeKind::String) {
-                    continue;
-                }
+                if (symbol == sema_.symbols.end()) continue;
+                const Type& paramType = symbol->second.type;
+                const bool edge = model == privateDag &&
+                    containsClassType(paramType, model->name) &&
+                    detail::stripNullish(paramType).kind == TypeKind::Class;
+                if (!edge && paramType.kind != TypeKind::String) continue;
                 const detail::CppInfo paramInfo =
-                    detail::classify(symbol->second.type);
+                    detail::classify(paramType);
                 if (!paramInfo.representable ||
-                    paramInfo.shape != detail::Shape::String ||
-                    paramInfo.cpp != "std::string") {
+                    (!edge && (paramInfo.shape != detail::Shape::String ||
+                               paramInfo.cpp != "std::string"))) {
                     continue;
                 }
                 if (ctorScan.writtenBindings.count(binding) != 0 ||
@@ -4563,16 +4565,17 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     }
                     const auto& target =
                         static_cast<const MemberExpr&>(*assignment->target);
-                    if (target.optional || !target.object ||
-                        target.object->kind != NodeKind::Identifier ||
-                        static_cast<const Identifier&>(*target.object).name !=
-                            "this") {
-                        continue;
-                    }
+                    if (target.optional || !target.object) continue;
+                    // constructionOnly requires the dedicated ThisExpr.
+                    const bool receiver = edge
+                        ? target.object->kind == NodeKind::ThisExpr
+                        : target.object->kind == NodeKind::Identifier &&
+                          static_cast<const Identifier&>(*target.object).name == "this";
+                    if (!receiver) continue;
                     // A setter store is not a data-field store (the
                     // emitter spells it setterStoreText, never
                     // storeText); a method/static/weak name is not one
-                    // either. The field must spell plain std::string.
+                    // either. Do not move through a type conversion.
                     if (detail::findClassAccessor(*model, target.property,
                                                   /*getter=*/false) !=
                         nullptr) {
@@ -4588,8 +4591,9 @@ void Generator::analyzeEscapeAllocations(const Program& program) {
                     const detail::CppInfo fieldInfo =
                         detail::classify(field->type);
                     if (!fieldInfo.representable ||
-                        fieldInfo.shape != detail::Shape::String ||
-                        fieldInfo.cpp != "std::string") {
+                        fieldInfo.shape != paramInfo.shape ||
+                        fieldInfo.cpp != paramInfo.cpp ||
+                        (edge && field->type != paramType)) {
                         continue;
                     }
                     sink = assignment;

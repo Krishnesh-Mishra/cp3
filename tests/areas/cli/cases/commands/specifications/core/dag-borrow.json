@@ -22,6 +22,28 @@
           }
         }
       }
+    },
+    {
+      "name": "dag-constructors-move-only-single-use-owned-edges",
+      "argv": ["run", "src/index.cp3"],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"dag-constructor\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nclass Link {\n  first: Link | undefined;\n  second: Link | undefined;\n  third: Link | undefined;\n  constructor(shared: Link | undefined, single: Link | undefined) {\n    this.first = shared;\n    this.second = shared;\n    this.third = single;\n  }\n}\nconst leaf = new Link(undefined, undefined);\nconst parent = new Link(leaf, leaf);\nconsole.log(parent.first === leaf, parent.second === leaf, parent.third === leaf, leaf.first === undefined);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": { "contains": ["true true true true\n"] },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": ["ConstructionDag", "third = std::move(single)"],
+            "not_contains": ["std::move(shared)"]
+          }
+        }
+      }
     }
   ]
 }
