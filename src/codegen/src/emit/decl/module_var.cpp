@@ -31,11 +31,18 @@ namespace cp3 {
 
 using namespace detail;
 
-std::string Generator::moduleGlobalStorage() const {
-    // Worker graphs are emitted as one translation unit. Internal linkage
-    // avoids the inline TLS initializer that MinGW/LTO can drop.
-    if (workerProgramModule_) return "static thread_local ";
-    return scaleMode_ ? "inline thread_local " : "inline ";
+void Generator::emitModuleGlobal(std::string& decls, const std::string& binding,
+                                 const std::string& init, int indent) {
+    if (workerProgramModule_) {
+        // One definition per module, one instance per thread. Header-local
+        // static storage duplicates state across importers, and MinGW/LTO
+        // can drop dynamic initialization of inline thread_local variables.
+        line(decls, indent, "extern thread_local " + binding + ";");
+        line(workerModuleGlobals_, indent, "thread_local " + binding + init + ";");
+        return;
+    }
+    line(decls, indent, (scaleMode_ ? "inline thread_local " : "inline ") +
+                            binding + init + ";");
 }
 
 namespace {
@@ -155,7 +162,6 @@ void ModuleVarEmitter::pattern(const VariableDeclarator& d, std::string& decls,
     if (g.moduleNeedsGlobals_) {
         emitter.globals = &decls;
         emitter.globalsAreModuleScope = true;
-        emitter.globalsStorage = g.moduleGlobalStorage();
     }
     // The binding text is assembled separately so a scaled server can replay
     // the same initialization on every loop thread (D79).
@@ -225,7 +231,6 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
         }
     }
     const std::string cv = (isConst && !isTupleBinding) ? "const " : "";
-    const std::string storage = g.moduleGlobalStorage();
     const std::string name =
         mapIdent(static_cast<const Identifier&>(*d.id).name);
     const std::string& rawName = static_cast<const Identifier&>(*d.id).name;
@@ -346,15 +351,14 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
     if (isConst) {
         if (isStaticInitExpr(*d.init)) {
             g.emitLineDirective(d, decls);
-            line(decls, 1, storage + cv + ci.cpp + " " + name +
-                              " = " + initText + ";");
+            g.emitModuleGlobal(decls, cv + ci.cpp + " " + name, " = " + initText);
         } else {
             // The initializer reads runtime state: evaluate it inside
             // `main` at its source position, after initArgv and the rest
             // of the runtime bootstrap. The binding keeps namespace scope
             // so functions can read it; language-level const-ness is
             // enforced by sema.
-            line(decls, 1, storage + ci.cpp + " " + name + "{};");
+            g.emitModuleGlobal(decls, ci.cpp + " " + name);
             g.emitLineDirective(d, mainBody);
             line(mainBody, 1, g.moduleRef(rawName) + " = " + initText + ";");
             if (g.scaleMode_) {
@@ -364,7 +368,7 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
         g.declare(rawName, declared, /*cell=*/false, /*global=*/true);
         return;
     }
-    line(decls, 1, storage + ci.cpp + " " + name + "{};");
+    g.emitModuleGlobal(decls, ci.cpp + " " + name);
     g.emitLineDirective(d, mainBody);
     line(mainBody, 1, g.moduleRef(rawName) + " = " + initText + ";");
     if (g.scaleMode_) {
@@ -392,12 +396,11 @@ void ModuleVarEmitter::entryLocal(const VariableDeclarator& d, VarKind kind,
 void ModuleVarEmitter::noInit(const detail::CppInfo& ci,
                               const std::string& name,
                               const std::string& cv, std::string& decls) {
-    const std::string storage = g.moduleGlobalStorage();
     if (ci.representable && ci.shape != Shape::Void) {
-        line(decls, 1, storage + cv + ci.cpp + " " + name + "{};");
+        g.emitModuleGlobal(decls, cv + ci.cpp + " " + name);
     } else {
-        line(decls, 1, storage + cv + "auto " + name +
-                          " = cp3::runtime::undefined;");
+        g.emitModuleGlobal(decls, cv + "cp3::runtime::Undefined " + name,
+                           " = cp3::runtime::undefined");
     }
 }
 

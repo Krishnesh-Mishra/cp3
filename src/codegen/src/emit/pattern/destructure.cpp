@@ -37,6 +37,14 @@ namespace cp3 {
 
 using namespace detail;
 
+void PatternEmitter::emitGlobal(const std::string& binding) {
+    if (globalsAreModuleScope) {
+        g.emitModuleGlobal(*globals, binding, "{}", 0);
+    } else {
+        line(*globals, 0, "inline thread_local " + binding + "{};");
+    }
+}
+
 namespace {
 
 // The bound names of a binding pattern, in source order.
@@ -459,8 +467,7 @@ void PatternEmitter::emitPatternFallback(const Node& p, std::string& out, int in
         if (globals != nullptr) {
             // A module-scope global: the declaration lives in `globals`, and
             // the binding site only assigns it.
-            line(*globals, 0, globalsStorage + "cp3::runtime::Undefined " +
-                                  mapIdent(name) + "{};");
+            emitGlobal("cp3::runtime::Undefined " + mapIdent(name));
             const std::string target =
                 globalsAreModuleScope ? g.moduleRef(name) : mapIdent(name);
             line(out, indent, target + " = cp3::runtime::undefined;");
@@ -487,8 +494,7 @@ void PatternEmitter::emitUndefinedBindings(const Node& pattern, std::string& out
         if (globals != nullptr) {
             // A module-scope global: the declaration lives in `globals`, and
             // the binding site only assigns it.
-            line(*globals, 0, globalsStorage + "cp3::runtime::Undefined " +
-                                  mapIdent(name) + "{};");
+            emitGlobal("cp3::runtime::Undefined " + mapIdent(name));
             const std::string target =
                 globalsAreModuleScope ? g.moduleRef(name) : mapIdent(name);
             line(out, indent, target + " = cp3::runtime::undefined;");
@@ -558,7 +564,7 @@ void PatternEmitter::bindPatternName(const Identifier& id, const Site& site,
         // A module-scope global: the declaration lives in `globals`, and the
         // binding site only assigns it (the name outlives the frame that
         // created it).
-        line(*globals, 0, globalsStorage + spelling + " " + mapIdent(id.name) + "{};");
+        emitGlobal(spelling + " " + mapIdent(id.name));
         const std::string target =
             globalsAreModuleScope ? g.moduleRef(id.name) : mapIdent(id.name);
         line(out, indent, target + " = " + site.access + ";");

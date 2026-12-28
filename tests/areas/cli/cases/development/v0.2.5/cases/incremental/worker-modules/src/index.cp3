@@ -1,0 +1,9 @@
+import console from "std/console";
+import { Worker } from "std/concurrency";
+import { label, setLabel } from "./lib/state.cp3";
+
+setLabel("parent");
+const worker = new Worker("./workers/index.cp3");
+const reply = await worker.request("child");
+worker.terminate();
+console.log(`${label}:${reply}:${label}`);

@@ -1591,8 +1591,7 @@ void Generator::emitExport(const ExportDeclaration& ed, std::string& decls,
                     expected_ = ci.type;
                     const std::string initText = expr(*ed.defaultExpr);
                     expected_ = savedExpected;
-                    line(decls, 1, moduleGlobalStorage() + ci.cpp + " " +
-                                       name + "{};");
+                    emitModuleGlobal(decls, ci.cpp + " " + name);
                     line(mainBody, 1, moduleRef(rawName) + " = " + initText + ";");
                     declare(rawName, std::optional<Type>(initType),
                             /*cell=*/false, /*global=*/true);

@@ -342,6 +342,7 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // replayed on every loop thread through `cp3_init_module_state()`.
     bool scaleMode_ = false;
     bool workerProgramModule_ = false;
+    std::string workerModuleGlobals_;
     std::string workerStaticBlockInits_;
     std::vector<std::string> moduleInitLines_;
     bool needsFs_ = false;         // std/fs -> cp3/std/fs.hpp include

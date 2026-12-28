@@ -40,7 +40,7 @@ struct PatternEmitter {
     // namespace-scope globals, so references qualify through `moduleRef`.
     // Worker state keeps the unqualified worker-local form.
     bool globalsAreModuleScope = false;
-    std::string globalsStorage = "inline thread_local ";
+    void emitGlobal(const std::string& binding);
 
     // One destructuring site: the C++ value text and its cp3 type.
     struct Site {

@@ -1,0 +1,15 @@
+{
+  "scenario": "incremental",
+  "args": ["run", "src/index.cp3"],
+  "expectExit": 0,
+  "stdoutContains": ["parent:child-new:parent"],
+  "filesExist": [
+    ".cp3/build/cp3_program.hpp",
+    ".cp3/build/src/index.cpp",
+    ".cp3/build/src/workers/index.cpp",
+    ".cp3/build/src/lib/state.cpp",
+    ".cp3/cache/src/index.o",
+    ".cp3/cache/src/workers/index.o",
+    ".cp3/cache/src/lib/state.o"
+  ]
+}

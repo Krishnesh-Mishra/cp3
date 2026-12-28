@@ -1,0 +1,10 @@
+export let label: string = "initial";
+
+export function setLabel(value: string): undefined {
+  label = value;
+  return undefined;
+}
+
+export function suffix(): string {
+  return "-old";
+}

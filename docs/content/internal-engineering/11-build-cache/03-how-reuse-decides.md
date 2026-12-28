@@ -53,7 +53,7 @@ With no source edits, an incremental `run` performs **no native compilation and 
 
 ## Release builds
 
-A release build is always a clean rebuild. `buildWithToolchain` removes `.cp3/build/` and `.cp3/cache/` in full, sets a forced rebuild for the whole program, and compiles the whole-program translation unit with optimization flags; no reuse occurs and no stale object is retained. The `out/` directory, installed packages, native bindings, link caches, the lockfile, and PGO training data are not removed. That trade-off defines shipping builds (see [Build profiles and PGO](/cli-and-compiler/11-build-profiles-and-pgo)).
+A release build is always a clean rebuild. `buildWithToolchain` removes `.cp3/build/` and `.cp3/cache/` in full and compiles every module with optimization flags. Link-time optimization can optimize across these objects. The `out/` directory, installed packages, native bindings, link caches, the lockfile, and PGO training data are preserved. See [Build profiles and PGO](/cli-and-compiler/11-build-profiles-and-pgo).
 
 ## Invalidation triggers
 

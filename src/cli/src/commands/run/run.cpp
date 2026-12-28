@@ -218,7 +218,7 @@ std::vector<CheckedModuleUnit> checkedUnits(const FrontendResult& frontend) {
 // `mod` stays the entry module; `units` holds one generated module per
 // exported checked unit (excluding the entry's own statements), and
 // `sharedProgramHeader` is the header every unit TU and the entry TU
-// includes. Empty for the single-TU (release) path.
+// includes. Package archives do not consume application build artifacts.
 struct ProgramArtifacts {
     struct Unit {
         std::string name;       // output stem, e.g. "cp3_unit_0"
@@ -229,20 +229,18 @@ struct ProgramArtifacts {
     std::string sharedProgramHeader;
 };
 
-// The codegen half for a local-module graph. The dev (incremental) profile
-// lowers through the plural pipeline: one shared header plus one TU per
-// checked unit plus a small entry TU (v0.2.5 Phase 1). Release and debug keep
-// the single whole-program TU.
+// Applications keep one checked graph, including worker roots, while emitting
+// one C++ file per module. A package pack request consumes a single module.
 int codegenProgram(const FrontendResult& frontend, const BuildContext& ctx,
                    const CodegenOptions& options, GeneratedModule& mod,
                    ProgramArtifacts* out = nullptr) {
     CollectingDiagnosticSink cgSink;
     const bool lineDirectives =
         ctx.opt->compile.profile == BuildProfile::Debug;
-    if (ctx.opt->compile.profile == BuildProfile::Incremental && !options.sharedWorkerGraph) {
+    if (out != nullptr) {
         GeneratedProgramModules plural = cp3::cli::generateProgramModules(
             {*frontend.graph, checkedUnits(frontend), *ctx.moduleName, cgSink,
-             /*lineDirectives=*/false, options});
+             lineDirectives, options});
         renderDiagnostics(cgSink.diagnostics(), *ctx.render, stderr);
         if (cgSink.hasErrors()) {
             return kExitCompileError;
@@ -253,16 +251,14 @@ int codegenProgram(const FrontendResult& frontend, const BuildContext& ctx,
                          "output\n");
             return kExitCompileError;
         }
-        if (out != nullptr) {
-            for (GeneratedProgramUnit& unit : plural.units) {
-                ProgramArtifacts::Unit u;
-                u.name = std::move(unit.name);
-                u.sourceKey = std::move(unit.sourceKey);
-                u.module.source = std::move(unit.source);
-                out->units.push_back(std::move(u));
-            }
-            out->sharedProgramHeader = std::move(plural.sharedHeader.source);
+        for (GeneratedProgramUnit& unit : plural.units) {
+            ProgramArtifacts::Unit u;
+            u.name = std::move(unit.name);
+            u.sourceKey = std::move(unit.sourceKey);
+            u.module.source = std::move(unit.source);
+            out->units.push_back(std::move(u));
         }
+        out->sharedProgramHeader = std::move(plural.sharedHeader.source);
         mod = std::move(plural.entry);
         return kExitSuccess;
     }
@@ -489,14 +485,14 @@ options.importedInterfaces = importedInterfacesFor(*frontend.graph, *entry);
     // Incremental profile only; every other profile/config never sees the
     // variable and always emits fresh).
     const auto incrementalCache =
-        frontend.program && !options.sharedWorkerGraph &&
+        frontend.program && !packageProject && !options.sharedWorkerGraph &&
                 effective.compile.profile == BuildProfile::Incremental
             ? pinIncrementalFragmentCache(frontend, entryPath) : std::nullopt;
     GeneratedModule mod;
     ProgramArtifacts programArtifacts;
     const int cgExit = frontend.program
                            ? codegenProgram(frontend, ctx, options, mod,
-                                            &programArtifacts)
+                                            packageProject ? nullptr : &programArtifacts)
                            : codegenEntry(*entry, frontend.sema, ctx, options,
                                           mod);
     if (incrementalCache) {

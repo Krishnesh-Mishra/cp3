@@ -52,15 +52,14 @@ The generator's pipeline per unit (`CodeGenerator::runUnit`, `src/codegen/src/co
 2. **Emission walk** — top-level statements emit into three sections: declarations, definitions, and `main`'s body. Two separate declaration sections exist for classes (forward declarations first), so emit order never depends on source order.
 3. **Assembly** — `decls`, `defs`, and the main body are assembled into a `.cpp`/`.hpp` pair, with `#include` lines selected by a usage scan (`applyUsageIncludes`) — a program that never references math functions does not require `cp3/std/math.hpp`.
 
-Three output shapes exist:
+The CLI chooses the output layout from the application graph.
 
 | Shape | When | Output |
 | --- | --- | --- |
-| Single-unit TU | No resolved local imports | One `.cpp`/`.hpp` for the whole program |
-| Whole-program TU | Local-module graph, **Release**/**Debug** | One `.cpp`; a `cp3/compilation unit` becomes a `cp3_mod_<unit>` namespace; two-phase emission (all declarations, then all definitions) |
-| Plural per-module TUs | Local-module graph, **Incremental** | One shared header `cp3_program.hpp` plus one TU per unit, compiled and cached independently; unchanged units are reused |
+| Single-unit TU | Entry only, without imported program units or worker files | One `.cpp`/`.hpp` pair |
+| Per-module TUs | Multi-module application, including worker graphs, in all three profiles | One shared header `cp3_program.hpp` and one `.cpp` per checked module, including the entry |
 
-Programs with workers emit extra TUs for the worker entries. The generator's consumer is the toolchain driver: it writes `.cpp` files and invokes Clang. The package packer produces no C++ — a `.cp3pak` carries the package's `.cp3` sources (see [Packages and .cp3pak](/package-management/00-overview)).
+The driver mirrors the source tree. For example, `src/controllers/users.cp3` produces `.cp3/build/src/controllers/users.cpp` and `.cp3/cache/src/controllers/users.o`. Clang links the objects into one executable. The entry and workers share one checked graph. Each worker module binding has an `extern thread_local` declaration in the shared header and a definition in its owning module. Importers on the same thread see the same binding, while separate threads have independent state. The package packer still ships `.cp3` sources (see [Packages and .cp3pak](/package-management/00-overview)).
 
 ## Stage 4 — native compilation: C++23 to machine code
 
@@ -82,8 +81,8 @@ Key properties:
 | Profile | `-O` flags | Cache | PCH | Codegen |
 | --- | --- | --- | --- | --- |
 | Incremental (default for `run`) | `-O0` | Used | Yes | Plural per-module TUs |
-| Debug (`--debug`) | `-O0 -g` | Used | No | Whole-program TU |
-| Release (default for `build`) | `-O3 -flto -march=native -funroll-loops -fno-math-errno` (+ PGO when `.cp3/pgo/default.profdata` exists) | **Ignored — `.cp3/build` and `.cp3/cache` are wiped first** | No | Whole-program TU |
+| Debug (`--debug`) | `-O0 -g` | Used | No | Per-module TUs with `#line` mappings |
+| Release (default for `build`) | `-O3 -flto -march=native -funroll-loops -fno-math-errno` (+ PGO when `.cp3/pgo/default.profdata` exists) | **Ignored — `.cp3/build` and `.cp3/cache` are wiped first** | No | Per-module TUs |
 
 - **Linking** goes through the same `clang++` driver, with `-Wl,--gc-sections` (except Debug), `ld.lld` when present, `-static -lwinpthread` on Windows, and the vendored static libraries appended last (`-luSockets -luv -lssl ...` — see [Runtime libraries](./05-runtime-libraries.md)). The output is written to `.cp3/out/<stem>.exe.link-tmp` and atomically renamed, so a running dev child keeps its executable. The link is skipped entirely when nothing compiled and the **link stamp** (a hash of profile, headers, compiler identity, and every linked object + library archive) still matches.
 
@@ -96,7 +95,7 @@ Two reuse layers stack on top of each other:
 
 The PCH (Incremental only) precompiles the always-on headers; it is rebuilt only when its own stamp changes, and a PCH failure never fails the build — translation units are compiled without it.
 
-A rebuild with no changes invokes neither Clang nor the linker. An edit to one file recompiles that unit, plus any unit whose interface hash changed, and relinks the program. The exact keys, stamps, and invalidation triggers for each layer are given in [How reuse decides](./11-build-cache/03-how-reuse-decides.md).
+Worker graphs bypass the fragment cache and still reuse native objects. In an incremental build, an unchanged program can skip compilation and linking. A body edit that changes just one generated source recompiles its object and relinks. A change to `cp3_program.hpp` invalidates all application objects that include it. See [How reuse decides](./11-build-cache/03-how-reuse-decides.md).
 
 Related commands:
 

@@ -4,8 +4,7 @@
 // OWNERSHIP: codegen module. Implements cp3/codegen_program.hpp and the
 // `Generator` members the header declares for it.
 //
-// A local-module program lowers to ONE C++20 translation unit: every unit gets
-// its own `cp3_mod_<name>` namespace, emitted in two phases (all declaration
+// Each module gets its own `cp3_mod_<name>` namespace, emitted in two phases (all declaration
 // sections first, then all definition sections) so units that reference each
 // other - a cycle included - compile in any emission order. Each non-entry
 // unit's top-level statements become its `cp3_module_init()`, run from `main`
@@ -556,8 +555,8 @@ std::string entryModuleSource(const ProgramAssembly& assembly,
 
 // The unit TU name: the sourceKey (the unit's logical module name, e.g.
 // "lib/base/b0") mirrors the project layout under the build directory.
-// Segments are path-sanitized; anything unfit becomes '_' so the output is
-// always a relative path a command line can carry.
+// These are paths, not C++ identifiers. Keep names such as "api.v2" and
+// "user routes" intact, but never reproduce parent traversal or drive roots.
 std::string unitNameForPath(const std::string& sourceKey) {
     std::vector<std::string> segments;
     std::size_t start = 0;
@@ -566,15 +565,13 @@ std::string unitNameForPath(const std::string& sourceKey) {
         std::string seg = sourceKey.substr(start,
                                            end == std::string::npos ? std::string::npos
                                                                      : end - start);
-        std::string clean;
-        clean.reserve(seg.size());
-        for (const unsigned char c : seg) {
-            const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                            (c >= '0' && c <= '9') || c == '-' || c == '_';
-            clean.push_back(ok ? static_cast<char>(c) : '_');
+        for (char& c : seg) {
+            if (c == '\\' || c == ':' || static_cast<unsigned char>(c) < 32) c = '_';
         }
-        if (clean == "..") clean = "__";
-        if (!clean.empty() && clean != ".") segments.push_back(clean);
+        if (seg.find_last_not_of(". ") == std::string::npos) {
+            seg.assign(seg.size(), '_');
+        }
+        if (!seg.empty()) segments.push_back(std::move(seg));
         if (end == std::string::npos) break;
         start = end + 1;
     }
@@ -993,9 +990,8 @@ void Generator::emitProgramUnit(const ProgramLink& link,
         return std::find(binding.packageRoots.begin(), binding.packageRoots.end(), packageRoot) ==
                binding.packageRoots.end();
     });
-    // A worker program has its own namespace per unit and emits the entire
-    // graph as one translation unit. Each worker runs its module initializers
-    // against its own thread-local bindings.
+    // Each worker runs the shared graph's module initializers against its
+    // own thread-local bindings, regardless of the C++ file layout.
     const std::string innerModuleName =
         options_.workerModule ? moduleName_ + "__" + unit.moduleName
                               : unit.moduleName;
@@ -1015,6 +1011,9 @@ void Generator::emitProgramUnit(const ProgramLink& link,
     text.unitId = unit.id;
     inner.runUnit(*unit.ast, text.decls, text.defs, text.mainBody,
                   text.globals);
+    if (!inner.workerModuleGlobals_.empty()) {
+        text.defs.insert(0, inner.workerModuleGlobals_);
+    }
     text.topLevelAwait = inner.topLevelAwait_;
     text.workerClassForwards = inner.classFwdDecls_;
     if ((options_.workerModule && unit.isEntry) || unit.isWorkerEntry) {

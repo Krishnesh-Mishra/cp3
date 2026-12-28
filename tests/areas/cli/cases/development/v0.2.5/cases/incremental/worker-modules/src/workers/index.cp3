@@ -1,0 +1,8 @@
+import { label, setLabel, suffix } from "../lib/state.cp3";
+
+export default (thread: Thread<string, string>) => {
+  thread.on("message", (value) => {
+    setLabel(value);
+    thread.postMessage(label + suffix());
+  });
+};

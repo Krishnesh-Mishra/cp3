@@ -356,7 +356,8 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::optional<detail::Binding> lookup(const std::string& name) const;
     // The C++ spelling of a module-scope entity, qualified with its namespace.
     std::string moduleRef(const std::string& name) const;
-    std::string moduleGlobalStorage() const;
+    void emitModuleGlobal(std::string& decls, const std::string& binding,
+                          const std::string& init = "{}", int indent = 1);
     // True for a value binding; false for a class/interface name.
     bool hasValueBinding(const std::string& name) const;
     std::optional<Type> bindingType(const VariableDeclarator& d) const;
