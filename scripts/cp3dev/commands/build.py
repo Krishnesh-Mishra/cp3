@@ -57,7 +57,7 @@ def verify_cache(directory, sig):
         raise w.DevError(f"Missing or incompatible workspace receipt: {directory}; use --fresh after review.")
 
 
-def build(target, config="release", *, jobs=None, scratch=None, fresh=False, cxx=None, dry_run=False):
+def build(target, config="release", *, jobs=None, scratch=None, fresh=False, cxx=None, dry_run=False, implicit=False):
     directory = w.compiler_dir(target, config, scratch)
     sig = signature(target, config, cxx)
     if os.getenv("CMAKE_TOOLCHAIN_FILE"):
@@ -87,9 +87,20 @@ def build(target, config="release", *, jobs=None, scratch=None, fresh=False, cxx
     record = {"signature": sig, "state": "building", "started": w.now(), "revision": w.git("rev-parse", "HEAD")}
     w.write_json(receipt, record)
     try:
-        w.checked(configure, stdout=sys.stderr)
-        verify_cache(directory, sig)
-        w.checked(compile_command, stdout=sys.stderr)
+        if implicit:
+            log = w.within(directory / "build.log", w.BUILD)
+            print(f"Building {target} {config} | Log: {log}", file=sys.stderr, flush=True)
+            with log.open("w") as stream:
+                for command in (configure, compile_command):
+                    code = w.execute(command, quiet=True, stdout=stream, stderr=subprocess.STDOUT)
+                    if code:
+                        raise w.DevError(f"CMake failed (exit {code}). See {log}")
+                    if command is configure:
+                        verify_cache(directory, sig)
+        else:
+            w.checked(configure, stdout=sys.stderr)
+            verify_cache(directory, sig)
+            w.checked(compile_command, stdout=sys.stderr)
         binary = w.executable(directory, target)
         if not binary.is_file():
             raise w.DevError(f"Build did not produce {binary}")
@@ -107,7 +118,7 @@ def require_compiler(target, config, scratch=None, *, jobs=None, dry_run=False):
     if target != w.host_target():
         raise w.DevError(f"Run on native target {target}.")
     # Incremental CMake build also picks up changed working-tree sources, not only Git HEAD.
-    build(target, config, scratch=scratch, jobs=jobs, dry_run=dry_run)
+    build(target, config, scratch=scratch, jobs=jobs, dry_run=dry_run, implicit=True)
     return w.executable(w.compiler_dir(target, config, scratch), target)
 
 

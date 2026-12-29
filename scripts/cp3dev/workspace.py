@@ -89,14 +89,14 @@ def write_json(path, value):
     os.replace(temporary, path)
 
 
-def execute(argv, *, cwd=ROOT, env=None, dry_run=False, quiet=False, stdout=None):
+def execute(argv, *, cwd=ROOT, env=None, dry_run=False, quiet=False, stdout=None, stderr=None):
     argv = [str(a) for a in argv]
     if not quiet or dry_run:
         print("+ " + subprocess.list2cmdline(argv), flush=True, file=sys.stderr)
     if dry_run:
         return 0
     try:
-        return subprocess.run(argv, cwd=cwd, env=env, stdout=stdout).returncode
+        return subprocess.run(argv, cwd=cwd, env=env, stdout=stdout, stderr=stderr).returncode
     except OSError as exc:
         raise DevError(str(exc)) from exc
 

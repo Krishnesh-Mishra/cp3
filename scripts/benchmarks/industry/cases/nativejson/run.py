@@ -16,6 +16,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from industry_results import record_receipt
+from live_results import emit
 from peer import kill_process_tree, windows_peak_rss
 
 HERE = Path(__file__).resolve().parents[5] / "benchmarks/industry/cases/nativejson"
@@ -290,6 +291,13 @@ def execute(args):
                 if field in observations:
                     trial[field] = observations[field]
             observations.setdefault("checks", []).append(trial)
+            for key, label in (("conformance", "CP3"), ("reference_conformance", "RapidJSON")):
+                if key in trial:
+                    passed = sum(group["passed"] for group in trial[key].values())
+                    total = sum(group["total"] for group in trial[key].values())
+                    emit("DOM conformance", {"language": label, "status": "pass" if passed == total else "failed",
+                                             "note": f"{passed}/{total} checks passed"},
+                         trial=f"{index + 1}/{args.reps}")
         (work/"summary.json").write_text(json.dumps(observations, indent=2)+"\n", encoding="utf-8")
         if not args.no_record:
             record_receipt("nativejson-" + args.mode, observations)

@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parents[5] / "benchmarks/industry/cases/wrk2"
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from peer import build_portable, kill_process_tree, windows_peak_rss
 from industry_results import record_section, table
+from live_results import emit
 
 
 def check_response(connection, path, expected, status=200):
@@ -138,9 +139,12 @@ def main(argv):
                         kill_process_tree(process)
                     process.wait()
             trials[language].append(result)
+            emit("plain", result, trial=f"{index+1}/{args.reps}")
             print(language, result, flush=True)
             (work / "trials.json").write_text(json.dumps(trials, indent=2), encoding="utf-8")
     rows = [dict(server=name, status="build failed", runs=0) for name in failed]
+    for row in rows:
+        emit("plain", row)
     for language, group in trials.items():
         passed = [trial for trial in group if trial["status"] == "complete"]
         row = dict(server=language, runs=len(passed), status="failed")
@@ -149,6 +153,8 @@ def main(argv):
             for key in ("achieved_rps", "p50_ms", "p95_ms", "p99_ms", "p99_9_ms"):
                 row[key] = statistics.median(t["measured"][key] for t in passed)
         rows.append(row)
+        if args.reps > 1:
+            emit("plain median", row)
     header = (f"Portable HTTP, {args.rate} offered requests/s, 16 connections, "
               f"{args.warmup}s warmup, {args.duration}s measured, {args.reps} trials. "
               "Medians of per-trial measurements. Latency includes scheduling delay.\n\n")

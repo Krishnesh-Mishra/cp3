@@ -7,6 +7,7 @@ import os
 import statistics
 import re
 import tempfile
+from live_results import emit
 
 RESULTS = Path(os.environ.get("CP3DEV_RESULTS_MD", Path(__file__).resolve().parents[3] / "benchmarks/industry/results.md"))
 FIELDS = ("language", "variant", "route", "path", "status", "rps", "requests", "errors",
@@ -100,6 +101,8 @@ def record_tech_empower(name, result, seconds, concurrency, *, destination=RESUL
         return False
     for omission in result.get("omits", []):
         rows.append(dict(language=omission["language"], status="skipped"))
+    for row in rows:
+        emit(row.get("route") or name, row, trial=row.get("attempts"))
     record_snapshot_case(name, rows, {"method": " and ".join(sorted(methods)) or "unavailable",
                        "duration_seconds": seconds, "concurrency": concurrency}, destination=destination)
     return all(row["status"] == "ok" for row in rows) and not result.get("omits")

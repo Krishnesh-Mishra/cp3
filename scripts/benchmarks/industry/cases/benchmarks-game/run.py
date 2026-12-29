@@ -18,6 +18,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from industry_results import record_section, table
+from live_results import emit
 from peer import available_languages, build_peer, gmp_flags, kill_process_tree, windows_peak_rss, normalized_text
 
 HERE = Path(__file__).resolve().parents[5] / "benchmarks/industry/cases/benchmarks-game"
@@ -110,7 +111,10 @@ def supervised(argv, cwd, env, stdout, stderr, stdin, deadline, stop, rss_file=N
                 terminate(p, max(0, min(2, deadline - time.monotonic())))
                 raise
     if p.returncode != 0:
-        raise RuntimeError(f"exit {p.returncode}; see {stderr}")
+        detail = stderr.read_text(encoding="utf-8", errors="replace").strip()
+        if detail:
+            print(detail, file=sys.stderr, flush=True)
+        raise RuntimeError(f"exit {p.returncode}: {detail[:300] or 'no diagnostic'}")
     elapsed = (time.perf_counter() - begin) * 1000
     rss = windows_peak_rss(p) if rss_file is not None else None
     if measure_rss and rss_file.is_file():
@@ -300,6 +304,8 @@ def main():
                               best_ms=round(min(times), 3),
                               peak_rss_mb=round(max(memory[result["language"]]), 2) if memory[result["language"]] else None,
                               p95_ms=round(sorted(times)[max(0, (95 * len(times) + 99) // 100 - 1)], 3))
+        for result in measured:
+            emit(name, result)
             print(f"{name}/{result['language']}: {result['status']} {result['median_ms'] or ''}", flush=True)
         record(work / "verification.json", results)
         heading = (f"Host: {sys.platform}; profile: {args.profile}; repetitions: {reps}; arguments: `{json.dumps(cli)}`\n\n"

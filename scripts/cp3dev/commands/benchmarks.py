@@ -165,6 +165,7 @@ def run(args):
         env["CP3DEV_RESULTS_MD"] = str(run_dir / "results.md")
     record = {
         "suite": suite, "started": w.now(), "revision": w.git("rev-parse", "HEAD"),
+        "keep_output": args.keep_output or "--build-only" in args.extra,
         "target": args.target, "config": args.config, "compiler": compiler_details(binary),
         "arguments": [str(value) for value in argv], "local": args.local,
     }
@@ -172,13 +173,19 @@ def run(args):
     (run_dir / "work").mkdir()
     print(f"Benchmark run {run_dir.name}", flush=True)
     try:
-        code = run_python(runner, *argv, env=env)
+        code = run_python(runner, *argv, env=env, quiet=True)
         record["exit_code"] = code
         return code
     finally:
         record["finished"] = w.now()
         w.write_json(receipt, record)
-        finish_work(run_dir, args)
+        try:
+            finish_work(run_dir, args)
+        finally:
+            record["work_remaining"] = (run_dir / "work").exists()
+            w.write_json(receipt, record)
+            print(f"Reports: {args.results or run_dir / 'artifacts'}" if (run_dir / "artifacts").is_dir()
+                  else f"Run record: {receipt}", flush=True)
 
 
 def register(sub):

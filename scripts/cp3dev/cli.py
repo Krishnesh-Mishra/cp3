@@ -47,6 +47,10 @@ def main(argv=None, *, confirm=confirm_terminal):
         argv = argv[:separator]
     if len(argv) > 1 and argv[0] in ("bench", "benchmark") and argv[1] in ("custom", "industry", "standalone"):
         args, runner_options = p.parse_known_args(argv)
+        for index, token in enumerate(runner_options):
+            if token in ("reps", "seconds", "warmup", "concurrency", "duration", "wrk-warmup") and (
+                    index == 0 or runner_options[index - 1].replace(".", "", 1).isdigit()):
+                runner_options[index] = "--" + token
         extra = runner_options + extra
     else:
         args = p.parse_args(argv)

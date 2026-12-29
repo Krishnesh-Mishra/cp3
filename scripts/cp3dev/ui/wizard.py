@@ -71,7 +71,8 @@ def benchmark_command():
     destination = choose("Save results", ("Local run only", "Update benchmark tables"))
     if destination == "Local run only":
         argv.append("--local")
-    argv.extend(arguments("Options such as --reps 3 or --seconds 5"))
+    options = arguments("Options such as --reps 3 or --seconds 5")
+    argv.extend(options)
     return argv
 
 
@@ -131,7 +132,7 @@ def command(action, invoke):
         return scratch_command()
     if action == "Organize build files":
         argv = ["organize"]
-        mode = choose("Organize", ("Group loose files", "Archive inactive folders",
+        mode = choose("Organize", ("Group loose files", "Organize legacy layout", "Archive inactive folders",
                                   "Migrate benchmark caches",
                                   "List move plans", "Restore a previous move"))
         if mode == "List move plans":
@@ -145,11 +146,14 @@ def command(action, invoke):
             argv.extend(["--archive", *(w.named(name) for name in names)])
         elif mode == "Migrate benchmark caches":
             argv.append("--benchmark-cache")
+        elif mode == "Organize legacy layout":
+            argv.append("--layout")
         if invoke([*argv, "--verbose"]) or not confirm("Move these files?"):
             raise Back()
         return [*argv, "--apply"]
     if action == "Clean workspace":
-        category = choose("Review cleanup", ("tests", "compiler", "cache", "legacy-scripts", "all-generated"))
+        category = choose("Review cleanup", ("tests", "compiler", "cache", "benchmarks", "legacy-builds",
+                                             "legacy-scripts", "all-generated"))
         argv = ["clean", category]
         if category == "compiler":
             argv.extend(["--config", choose("Configuration", CONFIGS)])

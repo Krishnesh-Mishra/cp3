@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from industry_results import record_section, table
+from live_results import emit
 from peer import available_languages, build_peer, kill_process_tree, windows_peak_rss, normalized_text
 
 ROOT = Path(__file__).resolve().parents[5] / "benchmarks/industry/cases/kostya"
@@ -257,6 +258,7 @@ def verify(args):
                                   runs=len(times))
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                     result["note"] = str(exc)
+                emit(case, result)
                 print(f"{case}/{language}: {result['status']} {result['note']}", flush=True)
             out_rows.append({"case": case, "inputs": inputs, "rows": rows})
             header = (f"Host: {sys.platform}; profile: {args.mode}; repetitions: {args.reps}; inputs: `{json.dumps(inputs)}`\n\n"

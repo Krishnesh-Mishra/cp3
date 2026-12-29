@@ -10,10 +10,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from live_results import LiveResults
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 CASES = ROOT / "benchmarks/industry/cases"
+
+
+def dependency(name):
+    managed = ROOT / "build/cache/benchmarks/deps" / name
+    old = ROOT / "build" / name
+    return old if old.exists() and not managed.exists() else managed
 
 
 def catalog():
@@ -80,8 +87,23 @@ def jobs(args, selected, out, compiler):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.print_help(sys.stderr)
-        self.exit(2, f"error: {message}\n")
+        hints = [f"  {action.option_strings[0]}  {action.help}" for action in self._actions
+                 if action.dest in ("only", "skip", "seconds")]
+        self.exit(2, "\n".join([f"error: {message}", *hints, self.epilog, "Use --help for all options."]) + "\n")
+
+
+def rust_toolchain(env):
+    """Respect explicit Rust choices. Use installed GNU Rust when MSVC lacks its linker."""
+    if os.name != "nt" or env.get("RUSTUP_TOOLCHAIN") or shutil.which("link.exe") or not shutil.which("rustup"):
+        return
+    active = subprocess.run(["rustup", "show", "active-toolchain"], capture_output=True, text=True, timeout=10)
+    if active.stdout.strip() != "stable-x86_64-pc-windows-msvc (default)":
+        return
+    gnu = "stable-x86_64-pc-windows-gnu"
+    installed = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True, timeout=10)
+    if gnu in installed.stdout.split() and shutil.which("gcc"):
+        env["RUSTUP_TOOLCHAIN"] = gnu
+        print(f"Rust | {gnu} (MSVC linker unavailable)", flush=True)
 
 
 def provenance(compiler):
@@ -113,10 +135,11 @@ def run(argv):
     p.add_argument("--warmup", type=int, default=100, help="k6 warmup requests")
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--show-runs", action="store_true")
+    p.add_argument("--verbose", action="store_true", help="Also stream raw runner logs")
     p.add_argument("--strict", action="store_true")
-    p.add_argument("--fixtures", type=Path, default=ROOT / "build/game-official-fixtures")
+    p.add_argument("--fixtures", type=Path, default=dependency("game-official-fixtures"))
     p.add_argument("--fetch-small", action="store_true")
-    p.add_argument("--nativejson", type=Path, default=ROOT / "build/nativejson-windows")
+    p.add_argument("--nativejson", type=Path, default=dependency("nativejson-windows"))
     p.add_argument("--cxx", default=os.getenv("CXX") or ("g++" if os.name == "nt" else "clang++"))
     p.add_argument("--redis-package", type=Path, help="Override the locked Redis dependency with a local checkout or .cp3pak")
     p.add_argument("--redis-server-bin", type=Path)
@@ -147,32 +170,49 @@ def run(argv):
         out.mkdir(parents=True)
     else:
         out = Path(tempfile.mkdtemp(prefix="cp3-industry-"))
-    print(f"Industry receipts: {out}", flush=True)
-    env = dict(os.environ, CP3_ROOT=str(ROOT), PYTHONIOENCODING="utf-8")
-    gmp = ROOT / "build/industry-windows-gmp/ucrt64"
+    env = dict(os.environ, CP3_ROOT=str(ROOT), PYTHONIOENCODING="utf-8", CP3_INDUSTRY_ROWS="1")
+    if any(case.startswith(("benchmarks-game/", "kostya/")) for case in chosen):
+        rust_toolchain(env)
+    gmp = dependency("industry-windows-gmp") / "ucrt64"
     if os.name == "nt" and gmp.is_dir():
         env.setdefault("GMP_ROOT", str(gmp))
     receipt = dict(**provenance(compiler), start=datetime.now().isoformat(), cases=sorted(chosen),
-                   reps=args.reps, jobs=[])
+                   reps=args.reps, rust_toolchain=env.get("RUSTUP_TOOLCHAIN"), jobs=[])
     receipt_path = out / "run.json"
     receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
-    for name, command in jobs(args, chosen, out, compiler):
+    planned = list(jobs(args, chosen, out, compiler))
+    print(f"Industry benchmarks | {len(chosen)} cases | {args.reps} repetitions", flush=True)
+    if any(case.startswith("wrk2/") for case in chosen):
+        print(f"WRK2 | {args.wrk_warmup}s warmup + {args.duration}s measurement per trial", flush=True)
+    for index, (name, command) in enumerate(planned, 1):
         cmd = [sys.executable, "-u", *map(str, command)]
-        print(f"[industry] {name}", flush=True)
+        print(f"\n[{index}/{len(planned)}] {name}", flush=True)
+        table = LiveResults(sys.stdout)
+        last_message = ""
         with (out / f"{name}.log").open("x", encoding="utf-8") as log:
             with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   env=env, text=True, encoding="utf-8", errors="replace") as proc:
                 for line in proc.stdout:
+                    if table.consume(line):
+                        continue
                     log.write(line)
                     log.flush()
-                    print(line, end="", flush=True)
+                    if line.strip():
+                        last_message = line.strip()
+                    if args.verbose or line.startswith(("Building ", "RESP2 ", "Performance withheld")):
+                        print(line, end="", flush=True)
                 code = proc.wait()
         receipt["jobs"].append(dict(name=name, command=cmd, exit=code))
         receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
-        print(f"[industry] {name} exit={code}", flush=True)
+        if code and not table.count and last_message:
+            print(last_message[:200], flush=True)
+        print(f"FAIL  {name} (exit {code})  See {name}.log" if code else f"PASS  {name}", flush=True)
         if code in (130, -2, 3221225786):
             return 130
     receipt["finished"] = datetime.now().isoformat()
     receipt["passed"] = all(item["exit"] == 0 for item in receipt["jobs"])
+    failed = [item["name"] for item in receipt["jobs"] if item["exit"]]
+    print(f"\n{len(planned)-len(failed)}/{len(planned)} jobs passed" +
+          (f" | Failed: {', '.join(failed)}" if failed else ""), flush=True)
     receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     return int(not receipt["passed"])

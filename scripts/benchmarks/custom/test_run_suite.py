@@ -13,9 +13,23 @@ sys.path.insert(0, str(runner.HERE.parent / 'industry'))
 from industry_results import record_tech_empower, verified_trials
 import industry_http
 import industry_suite
+import live_results
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_live_rows_include_failures_without_dumping_raw_logs(self):
+        events, output = io.StringIO(), io.StringIO()
+        with patch.dict("os.environ", CP3_INDUSTRY_ROWS="1"), redirect_stdout(events):
+            live_results.emit("DOM", dict(language="cp3", status="failed", note="126/136"))
+            live_results.emit("HTTP", dict(language="go", status="pass", median_ms=5))
+        table = live_results.LiveResults(output)
+        self.assertFalse(table.consume("raw output"))
+        for event in events.getvalue().splitlines():
+            self.assertTrue(table.consume(event))
+        self.assertEqual(output.getvalue().count("Median ms"), 1)
+        for term in ("failed", "126/136", "5.000"):
+            self.assertIn(term, output.getvalue())
+
     def test_new_case_is_discovered_from_its_own_runner(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

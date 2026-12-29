@@ -16,6 +16,7 @@ import time
 import run
 from peer import available_languages, build_peer, normalized_text
 from industry_results import record_section, table
+from live_results import emit
 
 
 def projection(path):
@@ -101,6 +102,7 @@ def main():
                               peak_rss_mb=round(max(memory),2) if memory else None,runs=len(times))
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 result["note"]=str(error)
+            emit("public projection", result)
             print(language,result["status"],result["note"],flush=True)
         (work / "trials.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
         record_section("nativejson-public-projection", f"Host: {sys.platform}; repetitions: {cfg.reps}; verified positions: {expected.decode().splitlines()[0]}\n\n" + table(rows,

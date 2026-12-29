@@ -52,3 +52,29 @@ then a managed compiler build. An explicit compiler path skips rebuilding.
 The launcher supplies `CP3_ROOT`, `CP3C` and the selected compiler's directory
 on PATH to compiler-dependent child processes. These changes end when the
 command exits. The user's shell and global PATH remain unchanged.
+
+## Generated files and live benchmarks
+
+Run `.\cp3dev.cmd status --disk` for the current layout. Native builds use
+`build/compiler/<target>/<config>/`. Automatic builds replace one build.log
+there. Packaging defaults to build/release/packages, and matrix builds use
+build/release/matrix with a separate directory per target.
+
+```powershell
+.\cp3dev.cmd bench industry --only kostya/base64,wrk2/plain --reps 3 --duration 5 --local
+.\cp3dev.cmd clean benchmarks
+.\cp3dev.cmd clean legacy-builds
+.\cp3dev.cmd organize --layout
+```
+
+Industry results stream as a table. Use --verbose for raw logs. --duration
+sets the WRK2 measurement interval and --seconds controls k6. On Windows,
+when the default stable MSVC Rust lacks link.exe, the suite can use installed
+GNU Rust for peers. Set RUSTUP_TOOLCHAIN to pin the toolchain.
+
+Each run keeps reports and metadata under build/benchmarks/runs/<id>.
+Temporary work is removed after the run unless --keep-output or --build-only
+is selected. Clean benchmarks only targets leftover work from finished runs
+that explicitly recorded disposable output. Legacy cleanup targets known
+generated files. Review each preview before adding --apply. Layout moves
+can be reversed with organize --restore ID --apply. Deletions are permanent.

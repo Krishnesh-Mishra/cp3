@@ -13,6 +13,7 @@ import uuid
 
 import run as upstream
 from industry_results import record_section, table
+from live_results import emit
 from peer import build_portable, kill_process_tree, normalized_text, windows_peak_rss
 
 HERE = Path(__file__).resolve().parents[5] / "benchmarks/industry/cases/memtier"
@@ -130,6 +131,10 @@ def measure(args, work, env, commands, failed):
                               peak_rss_mb=round(max(memory), 2) if memory else None,
                               sets=64, gets=192, keys_verified=64)
             upstream.write_json(work / "trials.json", list(rows.values()))
+            if repetition + 1 == args.reps:
+                emit("RESP2", result)
+    for language in failed:
+        emit("RESP2", rows[language])
     rows = list(rows.values())
     header=f"Host: {sys.platform}; driver: portable RESP2 client; pipeline: 1; repetitions: {args.reps}\n\nEach sample uses an isolated Redis instance and verifies all 256 operations and final keys. Timing covers the client process; build and Redis startup are excluded.\n\n"
     record_section("memtier-portable-pipeline-1",header+table(rows,
