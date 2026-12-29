@@ -1191,8 +1191,8 @@ bool isConcurrentMapType(const Type& t) {
 // allocation failure, and capacity is not an observable cp3 value (sizes,
 // values, iteration order and aliasing are unchanged; see the header of
 // emit/misc/push_reserve.cpp). The remaining-trips estimate can therefore
-// over-reserve when keys repeat (distinct keys <= trips): that wastes a
-// one-off allocation bounded by the runtime cap, never correctness.
+// over-reserve when keys repeat (distinct keys <= trips). For integer
+// remainders a literal divisor also bounds the distinct key count.
 //
 // Conditions proved here, fail closed at every doubt: the insert is the
 // single `set`/`add` site for a plain-identifier receiver inside one
@@ -2154,9 +2154,27 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
     countedFillCtx.exprOf = [this](const Expr& e) { return expr(e); };
     const auto withCountedFillReserve =
         [&](const std::string& callText, bool mapSite) -> std::string {
-        const std::string count =
+        std::string count =
             countedFillReserveCount(countedFillCtx, c, m, mapSite);
         if (count.empty()) return callText;
+        // A signed dividend may produce negative remainders. Use the full
+        // [-d+1,d-1] domain unless the source type proves non-negativity.
+        // Do not re-evaluate either operand or change the insert expression.
+        if (c.arguments.front()->kind == NodeKind::BinaryExpr) {
+            const auto& key = static_cast<const BinaryExpr&>(*c.arguments.front());
+            std::int64_t divisor = 0;
+            if (key.op == BinaryOp::Modulo && key.left &&
+                countedFillStepLiteral(key.right.get(), divisor)) {
+                const Type left = effectiveType(*key.left);
+                const auto* integer = isNativeInteger(left) ? nativeById(left.name) : nullptr;
+                if (integer) {
+                    const auto domain = integer->isSigned ? 2 * divisor - 1 : divisor;
+                    if (domain < 128) return callText;
+                    count = "(std::min<__int128>)(" + count + ", " +
+                            std::to_string(domain) + ")";
+                }
+            }
+        }
         const Identifier* receiverId =
             countedFillIdentifier(m.object.get());
         if (!receiverId) return callText;

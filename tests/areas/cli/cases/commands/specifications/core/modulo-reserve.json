@@ -1,0 +1,35 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "modulo-reserve-bounds-for-signed-and-unsigned",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport { Map, Set } from \"std/collections\";\nconst rows = new Map<i64, i64>();\nconst ids = new Set<u64>();\nlet i: i64 = -256;\nwhile (i < 1024) {\n    rows.set(i % 100, i);\n    i = i + 1;\n}\nlet j: u64 = 0;\nwhile (j < 1024) {\n    ids.add(j % 200);\n    j = j + 1;\n}\nconsole.log(rows.size, rows.get(-1), ids.size, ids.has(199));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "199 -1 200 true\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "(std::min<__int128>)(",
+              ", 199)",
+              ", 200)"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
