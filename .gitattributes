@@ -4,6 +4,7 @@
 tests/areas/cli/cases/commands/fixtures/** -text
 tests/areas/cli/cases/commands/expected/** -text
 dist/packaging/linux/*.sh text eol=lf
+/cp3dev text eol=lf
 
 # Industry benchmark shell launchers also run from Windows checkouts in WSL.
 benchmarks/industry/**/*.sh text eol=lf

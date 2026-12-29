@@ -1,0 +1,2 @@
+# Only the interactive wizard needs a terminal UI.
+prompt-toolkit>=3.0.50,<4
