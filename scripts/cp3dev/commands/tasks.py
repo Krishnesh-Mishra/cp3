@@ -14,59 +14,115 @@ def python(relative, *args, **kwargs):
 
 
 def environment():
-    return {**os.environ, "CP3_ROOT": str(w.ROOT), "CP3_NO_UPDATE_CHECK": "1", "PYTHONPYCACHEPREFIX": str(w.managed("cache", "python"))}
+    return {
+        **os.environ, "CP3_ROOT": str(w.ROOT), "CP3_NO_UPDATE_CHECK": "1",
+        "PYTHONPYCACHEPREFIX": str(w.managed("cache", "python")), "PYTHONIOENCODING": "utf-8",
+    }
+
+
+TEST_SUITE = "tests/runner/test_suite.py"
+SITE = w.ROOT / "docs/site"
+TOOLS = {
+    "build-matrix": "vendor/tools/build-matrix.py",
+    "prerequisites": "vendor/tools/check-prerequisites.py",
+    "lint-layout": "vendor/tools/lint_layout.py",
+    "diagnostics": "vendor/tools/check_diagnostics.py",
+    "cycle-stats": "vendor/tools/cycle_stats.py",
+    "fuzz-graphs": "vendor/tools/fuzz_graphs.py",
+    "bundle-toolchain": "vendor/tools/bundle-toolchain.py",
+    "benchmark-tests": "scripts/benchmarks/custom/test_run_suite.py",
+    "nativejson-tests": "scripts/benchmarks/industry/cases/nativejson/test_report.py",
+    "test-runner-tests": "tests/runner/test_bounded_process.py",
+    "benchmark-oracle": "scripts/benchmarks/custom/oracle.py",
+    "setup-java": "scripts/benchmarks/custom/setup-java-undertow.ps1",
+    "setup-drogon": "scripts/benchmarks/custom/setup-drogon.ps1",
+    "setup-wrk2": "scripts/benchmarks/industry/cases/wrk2/build-wrk2.sh",
+}
+
+
+def docs_actions():
+    package = SITE / "package.json"
+    scripts = w.read_json(package)["scripts"] if package.is_file() else {}
+    return ("install", *scripts, "verify", "typecheck")
+
+
+def docs(args):
+    if args.action == "verify":
+        cmd = ["node", "scripts/verify-docs.mjs"]
+    elif args.action == "typecheck":
+        cmd = ["node", "node_modules/typescript/bin/tsc", "--noEmit"]
+    elif args.action == "install":
+        cmd = ["npm", "ci"]
+    else:
+        cmd = ["npm", "run", args.action]
+        if args.extra:
+            cmd.append("--")
+    cmd[0] = w.command(cmd[0])
+    return w.execute([*cmd, *args.extra], cwd=SITE, dry_run=args.dry_run)
+
+
+def tool(args):
+    script = w.ROOT / TOOLS[args.name]
+    interpreter = {
+        ".py": [sys.executable],
+        ".ps1": ["powershell", "-NoProfile", "-File"],
+        ".sh": ["bash"],
+    }[script.suffix]
+    return w.execute([*interpreter, script, *args.extra], dry_run=args.dry_run)
+
+
+def compiler_for(args):
+    if args.cp3c:
+        path = Path(args.cp3c)
+        path = path if path.is_absolute() else w.ROOT / path
+        if not path.is_file() and not args.dry_run:
+            raise w.DevError(f"Compiler not found: {path}")
+        return path.resolve()
+    return require_compiler(args.target, args.config, args.scratch,
+                            jobs=args.jobs, dry_run=args.dry_run)
+
+
+def compiler(args):
+    binary = compiler_for(args)
+    cwd = w.managed("scratch", w.named(args.cwd)) if args.cwd else w.ROOT
+    if args.cwd and not (cwd / ".cp3dev.json").is_file():
+        raise w.DevError(f"Unknown scratch workspace: {args.cwd}")
+    return w.execute([binary, *args.extra], env=environment(), cwd=cwd, dry_run=args.dry_run)
 
 
 def test(args):
-    if args.list_areas:
-        return python("tests/runner/test_suite.py", "--list-areas")
-    binary = require_compiler(args.target, args.config, args.scratch, jobs=args.jobs, dry_run=args.dry_run)
-    argv = ["--cp3c", binary]
-    if args.area:
-        for area in args.area:
-            argv += ["--area", area]
+    argv = []
+    for area in args.area:
+        argv.extend(["--area", area])
     if args.filter:
-        argv += ["--filter", args.filter]
+        argv.append("--filter=" + args.filter)
     if args.jobs:
-        argv += ["--jobs", str(args.jobs)]
+        argv.extend(["--jobs", str(args.jobs)])
+    if args.json:
+        argv.append("--json")
+    if args.list_areas:
+        argv.append("--list-areas")
     if args.list_cases:
-        argv += ["--list-cases"]
-    result = python("tests/runner/test_suite.py", *argv, env=environment(), dry_run=args.dry_run)
-    if not args.dry_run and not args.list_cases:
-        w.write_json(w.managed("tests", "runs", w.run_id() + ".json"), {"completed": w.now(), "target": args.target, "config": args.config, "areas": args.area, "filter": args.filter, "exit_code": result})
-    # Only clean generated test outputs, and only after an entire unfiltered suite passes.
-    # Keep all artifacts on failure or a targeted run so diagnostics remain reproducible.
-    if not result and not args.keep_output and not args.area and not args.filter and not args.list_cases and not args.dry_run:
+        argv.append("--list-cases")
+    inspection = args.list_areas or args.list_cases or any(
+        flag in args.extra for flag in ("--list-cases", "--help", "-h")
+    )
+    if not inspection and "--cp3c" not in args.extra:
+        argv.extend(["--cp3c", compiler_for(args)])
+    if args.extra:
+        argv.extend(["--", *args.extra])
+    result = python(TEST_SUITE, *argv, env=environment(), dry_run=args.dry_run, quiet=inspection or args.json)
+    if inspection or args.dry_run:
+        return result
+    w.write_json(w.managed("tests", "runs", w.run_id() + ".json"), {
+        "completed": w.now(), "target": args.target, "config": args.config,
+        "areas": args.area, "filter": args.filter, "arguments": args.extra, "exit_code": result,
+    })
+    # An area-specific flag can narrow the run even without --filter.
+    if not result and not (args.keep_output or args.area or args.filter or args.extra):
         from cp3dev.commands.maintenance import clean_tests
         clean_tests(apply=True)
     return result
-
-
-def benchmark(args):
-    suite = args.suite
-    if args.list:
-        if suite == "standalone":
-            print("pcm-gain, string-list")
-            return 0
-        return python(f"benchmarks/{suite}/runner/run_benchmark.py", "--list")
-    binary = require_compiler(args.target, args.config, args.scratch, jobs=args.jobs, dry_run=args.dry_run)
-    directory = w.managed("benchmarks", "runs", w.run_id())
-    env = environment()
-    env["CP3DEV_BENCH_CACHE"] = str(w.managed("cache", "benchmarks"))
-    if suite == "standalone":
-        if not args.case or not args.language:
-            raise w.DevError("Standalone benchmark needs --case and --language")
-        return python("benchmarks/standalone/run.py", args.case, args.language, directory, "--cp3c", binary, env=env, dry_run=args.dry_run)
-    argv = ["--cp3c", binary, "--results", directory]
-    if args.only:
-        argv += ["--only", args.only]
-    if args.reps:
-        argv += ["--reps", str(args.reps)]
-    if args.seconds:
-        argv += ["--seconds", str(args.seconds)]
-    if args.strict:
-        argv += ["--strict"]
-    return python(f"benchmarks/{suite}/runner/run_benchmark.py", *argv, env=env, dry_run=args.dry_run)
 
 
 def version(args):

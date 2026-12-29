@@ -8,3 +8,4 @@ dist/packaging/linux/*.sh text eol=lf
 
 # Industry benchmark shell launchers also run from Windows checkouts in WSL.
 benchmarks/industry/**/*.sh text eol=lf
+scripts/benchmarks/**/*.sh text eol=lf

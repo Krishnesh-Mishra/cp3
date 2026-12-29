@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 
 from cp3dev import workspace as w
-from cp3dev.commands import build, maintenance, organize, tasks
+from cp3dev.commands import benchmarks, build, maintenance, organize, tasks
 
 
 TARGETS = ("windows-x64", "windows-arm64", "linux-x64", "linux-arm64")
@@ -35,27 +34,49 @@ def parser():
     sub = root.add_subparsers(dest="command")
     p = sub.add_parser("init", help="Initialize managed workspace directories and check prerequisites")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--wizard", action="store_true", help="Install the terminal UI dependencies")
     p = sub.add_parser("build", help="Build the native compiler in a validated workspace")
     build_options(p)
     p.add_argument("--fresh", action="store_true", help="Discard and rebuild only the selected compiler tree")
     p.add_argument("--cxx", help="Explicit C++ compiler path; changing it requires --fresh")
-    p = sub.add_parser("test", help="Run existing CP3 conformance and tooling test areas")
+    p = sub.add_parser("compiler", help="Run the compiler with its arguments after --")
+    build_options(p)
+    p.add_argument("--cp3c", help="Use an existing compiler")
+    p.add_argument("--cwd", metavar="TASK", help="Run inside a managed scratch workspace")
+    p = sub.add_parser("test", help="Run tests", epilog="Pass area-specific options after --, e.g. test cli -- --help")
     build_options(p)
     p.add_argument("area", nargs="*", help="Optional area names, e.g. executions errors cli")
     p.add_argument("--filter")
     p.add_argument("--list-areas", action="store_true")
     p.add_argument("--list-cases", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--cp3c", help="Use an existing compiler instead of rebuilding")
     p.add_argument("--keep-output", action="store_true", help="Keep generated test outputs even after a full successful suite")
-    p = sub.add_parser("benchmark", aliases=["bench"], help="Run existing benchmark suites")
+    p = sub.add_parser("benchmark", aliases=["bench"], help="Run benchmark suites", allow_abbrev=False,
+                       epilog="Full suite options: bench custom -- --help. Upstream launchers: bench industry -- kostya --help")
     build_options(p)
     p.add_argument("suite", nargs="?", choices=("custom", "industry", "standalone"), default="custom")
     p.add_argument("--only", help="Comma-separated benchmark cases/suites")
     p.add_argument("--reps", type=positive)
-    p.add_argument("--seconds", type=positive)
+    p.add_argument("--seconds", type=float)
+    p.add_argument("--except", dest="exclude")
+    p.add_argument("--cp3c", help="Use an existing compiler instead of rebuilding")
+    p.add_argument("--results", help="Override the generated run directory")
+    p.add_argument("--local", action="store_true", help="Write Markdown results only to the local run")
     p.add_argument("--strict", action="store_true")
     p.add_argument("--list", action="store_true")
-    p.add_argument("--case")
+    p.add_argument("--case", help="Standalone case or a custom / TechEmpower case driver")
     p.add_argument("--language")
+    p = sub.add_parser("results", help="List or inspect recorded benchmark results")
+    p.add_argument("suite", choices=("custom", "industry", "runs"))
+    p.add_argument("name", nargs="?", help="Result section or local run ID")
+    p = sub.add_parser("docs", help="Install, develop, build or verify the documentation site",
+                       epilog="Pass script arguments after --, e.g. docs dev -- --port 3100")
+    p.add_argument("action", choices=tasks.docs_actions())
+    p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("tool", help="Run repository helpers with their original flags after --")
+    p.add_argument("name", choices=sorted(tasks.TOOLS))
+    p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("release", help="Prepare, build, package or verify a release")
     build_options(p, scratch=False, config=False)
     p.add_argument("action", choices=("prepare", "build", "package", "verify", "publish"), nargs="?", default="package")
@@ -90,7 +111,16 @@ def parser():
 
 def dispatch(args, confirm=maintenance.confirm):
     command = args.command
+    if command == "docs":
+        return tasks.docs(args)
+    if command == "tool":
+        return tasks.tool(args)
+    if command == "results":
+        return benchmarks.results(args)
     if command == "init":
+        if args.wizard:
+            w.checked([sys.executable, "-m", "pip", "install", "-r", "scripts/cp3dev/requirements.txt"],
+                      dry_run=args.dry_run)
         for part in ("compiler", "cache", "tests", "benchmarks", "release", "scratch", "logs"):
             path = w.managed(part)
             if not args.dry_run: path.mkdir(parents=True, exist_ok=True)
@@ -100,8 +130,9 @@ def dispatch(args, confirm=maintenance.confirm):
         return organize.organize(args)
     if command == "build":
         return build.build(args.target, args.config, scratch=args.scratch, jobs=args.jobs, fresh=args.fresh, cxx=args.cxx, dry_run=args.dry_run)
+    if command == "compiler": return tasks.compiler(args)
     if command == "test": return tasks.test(args)
-    if command in {"benchmark", "bench"}: return tasks.benchmark(args)
+    if command in {"benchmark", "bench"}: return benchmarks.run(args)
     if command == "release": return tasks.release(args)
     if command == "scratch": return maintenance.scratch(args, confirm)
     if command == "clean": return maintenance.clean(args, confirm)
@@ -119,10 +150,11 @@ def dispatch(args, confirm=maintenance.confirm):
     return 2
 
 
-def read_only(args):
-    return (getattr(args, "dry_run", False) or args.command in {"status", "doctor"}
-            or (args.command == "test" and (args.list_areas or args.list_cases))
-            or (args.command in {"benchmark", "bench"} and args.list)
+def needs_no_build_lock(args):
+    return (getattr(args, "dry_run", False) or args.command in {"status", "doctor", "results", "docs"}
+            or (args.command == "test" and (args.list_areas or args.list_cases or "--help" in args.extra))
+            or (args.command in {"benchmark", "bench"} and
+                (args.list or any(value in args.extra for value in ("--list", "--help", "-h"))))
             or (args.command in {"clean", "organize"} and not args.apply)
             or (args.command == "cache" and (args.action == "stats" or not args.apply))
             or (args.command == "scratch" and args.action in {"list", "path"})
@@ -132,7 +164,18 @@ def read_only(args):
 
 def main(argv=None, *, confirm=maintenance.confirm):
     p = parser()
-    args = p.parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    extra = []
+    if argv and argv[0] in {"test", "bench", "benchmark", "tool", "docs", "compiler"} and "--" in argv:
+        separator = argv.index("--")
+        extra = argv[separator + 1:]
+        argv = argv[:separator]
+    if len(argv) > 1 and argv[0] in ("bench", "benchmark") and argv[1] in ("custom", "industry", "standalone"):
+        args, runner_options = p.parse_known_args(argv)
+        extra = runner_options + extra
+    else:
+        args = p.parse_args(argv)
+    args.extra = extra
     try:
         if not args.command:
             if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -144,11 +187,10 @@ def main(argv=None, *, confirm=maintenance.confirm):
                 if not (exc.name or "").startswith(("prompt_toolkit", "wcwidth")):
                     raise
                 raise w.DevError(
-                    "Install the interactive wizard with "
-                    "python -m pip install -r scripts/cp3dev/requirements.txt"
+                    "Install the interactive wizard with ./cp3dev init --wizard"
                 ) from exc
             return wizard(main)
-        if read_only(args): return dispatch(args, confirm)
+        if needs_no_build_lock(args): return dispatch(args, confirm)
         with w.lock(): return dispatch(args, confirm)
     except (w.DevError, OSError, ValueError) as exc:
         print(f"cp3dev: {exc}", file=sys.stderr)

@@ -192,6 +192,10 @@ def doctor(args):
     missing = []
     for name in ("git", "cmake", "ninja", "g++" if os.name == "nt" else "c++", "clang++"):
         path = shutil.which(name)
+        if name == "clang++" and not path and os.name == "nt":
+            llvm = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "LLVM/bin/clang++.exe"
+            if llvm.is_file():
+                path = str(llvm)
         print(f"{'OK' if path else 'MISSING':8} {name:10} {path or ''}")
         if not path: missing.append(name)
     for marker in w.managed("compiler").glob("*/*/CMakeCache.txt"):

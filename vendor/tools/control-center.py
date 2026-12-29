@@ -12,7 +12,7 @@
 #   > Run the test corpus        run the test suite once (tests/runner/run_tests.py),
 #                                optionally limited to a folder and with a jobs count
 #   > Run benchmarks             checkbox-select the benchmarks, set the repetitions
-#                                (benchmarks/custom/runner/run_suite.py)
+#                                (scripts/benchmarks/custom/run_suite.py)
 #   > Doctor / initial setup     re-run the prerequisite check and repair flow
 #   > Quit
 #
@@ -76,8 +76,8 @@ def _run_tool(script: str, args: list[str]) -> int:
 
 def _load_benchmark_names() -> list[str]:
     try:
-        proc = subprocess.run([_python(), str(ROOT / "benchmarks" / "custom" / "runner" / "run_suite.py"),
-                               "--list"],
+        proc = subprocess.run([_python(), str(ROOT / "scripts/cp3dev/__main__.py"),
+                               "bench", "custom", "--list"],
                               capture_output=True, text=True, cwd=str(ROOT), timeout=30)
         if proc.returncode == 0:
             names = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
@@ -319,40 +319,17 @@ def _wsl_path() -> str:
 
 
 def run_benchmarks(args) -> int:
+    cmd = [_python(), str(ROOT / "scripts/cp3dev/__main__.py"), "bench", "custom"]
     if args.platform == "linux":
         prefix = _wsl_prefix()
         if not prefix:
             print("no WSL on this host; use --platform windows (or run from Linux/WSL directly)")
             return 2
-        repo = _wsl_path()
-        only_flag = f"--only '{args.only}'" if args.only else ""
-        except_flag = f"--except '{args.except_}'" if args.except_ else ""
-        reps_flag = f"--reps {args.reps}" if args.reps else ""
-        seconds_flag = f"--seconds {args.seconds}" if args.seconds else ""
-        concurrency_flag = f"--concurrency {args.concurrency}" if args.concurrency else ""
-        clients_flag = f"--clients {args.clients}" if args.clients else ""
-        results_flag = f"--results '{args.results}'" if args.results else ""
-        strict_flag = "--strict" if args.strict else ""
-        linux_cmd = ["bash", "-lc", f"cd {repo} && python3 benchmarks/custom/runner/run_suite.py "
-                     + " ".join(filter(None, [only_flag, except_flag, reps_flag, seconds_flag,
-                                                concurrency_flag, clients_flag, results_flag, strict_flag]))]
-        print("  $ wsl bash -lc \"cd " + repo + " && python3 benchmarks/custom/runner/run_suite.py ...\"")
-        return subprocess.run([prefix] + linux_cmd, cwd=str(ROOT)).returncode
-    cmd = [_python(), str(ROOT / "benchmarks" / "custom" / "runner" / "run_suite.py")]
-    if args.only:
-        cmd += ["--only", args.only]
-    if args.except_:
-        cmd += ["--except", args.except_]
-    if args.reps:
-        cmd += ["--reps", args.reps]
-    if args.seconds:
-        cmd += ["--seconds", args.seconds]
-    if args.concurrency:
-        cmd += ["--concurrency", args.concurrency]
-    if args.clients:
-        cmd += ["--clients", args.clients]
-    if args.results:
-        cmd += ["--results", args.results]
+        cmd = [prefix, "--cd", _wsl_path(), "--exec", "./cp3dev", "bench", "custom"]
+    for name in ("only", "except_", "reps", "seconds", "concurrency", "clients", "results"):
+        value = getattr(args, name)
+        if value:
+            cmd.extend(["--" + name.rstrip("_"), str(value)])
     if args.strict:
         cmd.append("--strict")
     return _run(cmd)

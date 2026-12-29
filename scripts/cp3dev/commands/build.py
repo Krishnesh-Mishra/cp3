@@ -87,14 +87,14 @@ def build(target, config="release", *, jobs=None, scratch=None, fresh=False, cxx
     record = {"signature": sig, "state": "building", "started": w.now(), "revision": w.git("rev-parse", "HEAD")}
     w.write_json(receipt, record)
     try:
-        w.checked(configure)
+        w.checked(configure, stdout=sys.stderr)
         verify_cache(directory, sig)
-        w.checked(compile_command)
+        w.checked(compile_command, stdout=sys.stderr)
         binary = w.executable(directory, target)
         if not binary.is_file():
             raise w.DevError(f"Build did not produce {binary}")
         record.update(state="success", completed=w.now(), compiler_sha256=w.sha256(binary), compiler_bytes=binary.stat().st_size)
-        print(f"Compiler: {binary}")
+        print(f"Compiler: {binary}", file=sys.stderr)
     except BaseException:
         record.update(state="failed", completed=w.now())
         raise
@@ -109,3 +109,30 @@ def require_compiler(target, config, scratch=None, *, jobs=None, dry_run=False):
     # Incremental CMake build also picks up changed working-tree sources, not only Git HEAD.
     build(target, config, scratch=scratch, jobs=jobs, dry_run=dry_run)
     return w.executable(w.compiler_dir(target, config, scratch), target)
+
+
+def find_release_compiler():
+    """Also recognize pre-cp3dev trees when an older runner is invoked directly."""
+    target = w.host_target()
+    directory = w.compiler_dir(target, "release")
+    marker = directory / ".cp3dev.json"
+    if marker.is_file() and w.read_json(marker).get("state") == "success":
+        binary = w.executable(directory, target)
+        if binary.is_file():
+            return binary
+    legacy = "windows-release" if os.name == "nt" else "linux-release"
+    for root in (w.BUILD / legacy, w.BUILD):
+        binary = w.executable(root, target)
+        if binary.is_file():
+            return binary.resolve()
+    return None
+
+
+def try_build_release_compiler():
+    try:
+        with w.lock():
+            jobs = os.getenv("CP3C_BUILD_PARALLEL")
+            return require_compiler(w.host_target(), "release", jobs=int(jobs) if jobs else None)
+    except (w.DevError, OSError, ValueError) as exc:
+        print(f"cp3dev: {exc}", file=sys.stderr)
+        return None

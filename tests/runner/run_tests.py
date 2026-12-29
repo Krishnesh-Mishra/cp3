@@ -25,12 +25,8 @@
 #                                   
 #                                    [--jobs N] [--progress | --no-progress]
 #
-# --cp3c is optional: the platform's canonical build tree is searched
-# (build/windows-release/bin/cp3c.exe on Windows, build/linux-release/bin/cp3c
-# elsewhere, plus the legacy build/bin layout). If no compiler is found, the
-# runner configures and builds one into that tree (Ninja when available, jobs
-# = $CP3C_BUILD_PARALLEL or 20) before running the corpus. An explicit --cp3c
-# is honored exactly as given and is never silently rebuilt.
+# cp3dev test supplies the compiler. Standalone callers can pin --cp3c
+# or use cp3dev's managed release compiler and legacy discovery fallback.
 #
 # Before running cases, the runner resolves the compiler, compiles and runs
 # a console.log("Hello World") probe, and prints the result
@@ -68,7 +64,7 @@
 # independent. --jobs only affects the corpus pass.
 #
 # This runner NEVER runs benchmarks: the cross-language benchmark suite
-# (benchmarks/custom/runner/run_benchmark.py) is a separate, pinned measurement
+# (scripts/benchmarks/custom/run_benchmark.py) is a separate, pinned measurement
 # pass that is invoked explicitly and on its own.
 #
 # Exit code: 0 when no case failed (all passed or all skipped), 1 otherwise.
@@ -103,6 +99,12 @@ _AMBIGUOUS_PREFIX = re.compile(r"^\s*AMBIGUOUS\s*[:\-]\s*", re.IGNORECASE)
 DEFAULT_REGISTRY = "AMBIGUITIES.md"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from cp3dev.commands.build import (
+    find_release_compiler as _find_compiler,
+    try_build_release_compiler as _try_build_compiler,
+)
+
 AREAS_DIR = REPO_ROOT / "tests" / "areas"
 CORPUS_AREAS = {
     "executions": AREAS_DIR / "executions" / "cases",
@@ -586,57 +588,6 @@ def discover_cases(cases_dir: Path, filter_substr: Optional[str],
             Case(category, stem, cp3_path, expect_path, spec, ambiguous, question)
         )
     return cases, warnings
-
-
-def _default_compiler_build_dir() -> Path:
-    """The canonical build tree for this host platform (Windows vs POSIX)."""
-    if os.name == "nt":
-        return REPO_ROOT / "build" / "windows-release"
-    return REPO_ROOT / "build" / "linux-release"
-
-
-def _default_compiler_candidates() -> list[Path]:
-    """Per-platform candidates, plus the legacy build/bin layout."""
-    exe = "cp3c.exe" if os.name == "nt" else "cp3c"
-    candidates = [_default_compiler_build_dir() / "bin" / exe]
-    candidates.append(REPO_ROOT / "build" / "bin" / exe)  # legacy layout
-    return candidates
-
-
-def _find_compiler() -> Optional[Path]:
-    for candidate in _default_compiler_candidates():
-        if candidate.is_file():
-            return candidate.resolve()
-    return None
-
-
-def _try_build_compiler() -> Optional[Path]:
-    """Configure and build the compiler into the canonical tree.
-
-    Invoked only when no cp3c can be found and the user did not pin one with
-    --cp3c. Prints progress to stderr so --json stdout stays parseable.
-    """
-    build_dir = _default_compiler_build_dir()
-    generator = ["-G", "Ninja"] if shutil.which("ninja") else []
-    parallel = os.environ.get("CP3C_BUILD_PARALLEL", "20")
-    configure = ["cmake", "-S", str(REPO_ROOT), "-B", str(build_dir),
-                 *generator, "-DCMAKE_BUILD_TYPE=Release"]
-    print(f"cp3c not found; configuring and building it in {build_dir}",
-          file=sys.stderr, flush=True)
-    print(f"  {' '.join(configure)}", file=sys.stderr, flush=True)
-    proc = subprocess.run(configure, cwd=str(REPO_ROOT))
-    if proc.returncode != 0:
-        print(f"error: cmake configure failed (exit {proc.returncode}); "
-              f"no cp3c to run the corpus", file=sys.stderr, flush=True)
-        return None
-    build = ["cmake", "--build", str(build_dir), "--parallel", parallel]
-    print(f"  {' '.join(build)}", file=sys.stderr, flush=True)
-    proc = subprocess.run(build, cwd=str(REPO_ROOT))
-    if proc.returncode != 0:
-        print(f"error: cmake build failed (exit {proc.returncode}); "
-              f"no cp3c to run the corpus", file=sys.stderr, flush=True)
-        return None
-    return _find_compiler()
 
 
 def _resolve_compiler(path_arg: Optional[str]) -> Optional[Path]:
