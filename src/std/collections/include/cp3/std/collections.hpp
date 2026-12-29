@@ -428,7 +428,12 @@ public:
     void set(const K& key, const V& value) {
         // Hash once here; the probe carries it into the table, and on a miss
         // it becomes the stored CachedKey's cached hash (see CachedKeyHash).
-        const KeyProbe<K> probe{key, KeyHash<K>{}(key)};
+        setProbed({key, KeyHash<K>{}(key)}, value);
+    }
+
+    // The fused update keeps the same key alive across the lookup and
+    // store. Reuse its hash even when the table must grow on insertion.
+    void setProbed(const KeyProbe<K>& probe, const V& value) {
         if constexpr (TrackOrder) {
             const std::size_t orderIndex = order_.size();
             const auto [it, inserted] =
@@ -509,6 +514,20 @@ public:
             static_cast<const MapData*>(this)->findRef(key));
     }
 
+    // Keep the linear hit path hash-free. The caller uses missHash only
+    // after a miss, and only for this key. Insertion stays deferred until
+    // both the fallback and the updated value have succeeded.
+    V* findRef(const K& key, std::size_t& missHash) {
+        if (values_.size() <= kSmallMapLinearLimit) {
+            if (auto* value = findRef(key)) return value;
+            missHash = KeyHash<K>{}(key);
+            return nullptr;
+        }
+        missHash = KeyHash<K>{}(key);
+        const auto it = values_.find(KeyProbe<K>{key, missHash});
+        return it == values_.end() ? nullptr : &it->second.value;
+    }
+
     // The heterogeneous `string_view` forms of the probes above (string
     // keys only, same constraint as `get`/`has`): the fused-update and
     // borrowed-slice callers probe with a view into a live source string
@@ -530,8 +549,7 @@ public:
     }
 
     // The stored value for `key`, inserting `fallback` first when the key is
-    // absent. The fused update probes with `findRef` and reaches this only on a
-    // miss, so the returned reference is the slot to store in place.
+    // absent. Used by callers that need a reference to the inserted value.
     V& getOrInsert(const K& key, const V& fallback) {
         // As in `set`: one hash, carried by the probe into the stored key.
         const KeyProbe<K> probe{key, KeyHash<K>{}(key)};

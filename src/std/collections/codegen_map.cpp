@@ -294,6 +294,7 @@ std::string uniqueFusedSuffix(const std::string& texts, int& counter) {
         const std::string suffix = std::to_string(counter++);
         if (texts.find("cp3_map" + suffix) == std::string::npos &&
             texts.find("cp3_key" + suffix) == std::string::npos &&
+            texts.find("cp3_hash" + suffix) == std::string::npos &&
             texts.find("cp3_slot" + suffix) == std::string::npos &&
             texts.find("cp3_value" + suffix) == std::string::npos) {
             return suffix;
@@ -311,16 +312,16 @@ std::string uniqueFusedSuffix(const std::string& texts, int& counter) {
 //
 //   const V v = ([&](auto&& cp3_mapN) -> V {
 //       const auto cp3_keyN = (k);             // key, evaluated once
-//       auto* cp3_slotN = cp3_mapN->findRef(cp3_keyN);
+//       std::size_t cp3_hashN = 0;            // string keys only
+//       auto* cp3_slotN = cp3_mapN->findRef(cp3_keyN, cp3_hashN);
 //       const V v = cp3_slotN ? *cp3_slotN : (d);  // d only on a miss
 //       const V cp3_valueN = (value);          // value before any mutation
-//       if (cp3_slotN == nullptr)
-//           cp3_slotN = &cp3_mapN->getOrInsert(cp3_keyN, v);
-//       *cp3_slotN = cp3_valueN;
+//       if (cp3_slotN) *cp3_slotN = cp3_valueN;
+//       else cp3_mapN->setProbed({cp3_keyN, cp3_hashN}, cp3_valueN);
 //       return v;
 //   })(m);
 //
-// The key is materialized as a value, not a reference. A key expression such
+// Computed keys are materialized as values. A key expression such
 // as a chained `std::string("").append(...)` returns a reference to a
 // temporary; binding that result to `const auto&` would not extend the
 // temporary's lifetime, and the key would dangle before `findRef` uses it.
@@ -338,9 +339,9 @@ std::string uniqueFusedSuffix(const std::string& texts, int& counter) {
 // read and runs only on a miss, exactly where `??` runs it. The value is a pure
 // read, so it cannot insert, delete, clear, alias or re-enter the map; the
 // cached slot therefore cannot be invalidated, and the map is still in its
-// pre-set state while the value runs. On a miss the insertion happens at the
-// set point with the same key and the fallback-derived `v`, and the store
-// follows; on a hit no insertion happens and the store is the same in-place
+// pre-set state while the value runs. On a miss the string path inserts the
+// computed value directly. The scalar path inserts the fallback and assigns
+// the computed value. On a hit the store is the same in-place
 // update `set` performs. Only a copyable primitive value can take this path
 // (Map<K, V> classifies V as a primitive), otherwise the pair is left unfused.
 // The immediately invoked lambda inlines to the same order. It opens a new C++
@@ -382,6 +383,9 @@ bool Generator::emitFusedMapUpdate(const StmtList& body, std::size_t& index,
     const Type receiver = effectiveType(*shape.receiver);
     if (receiver.parts.empty()) return false;
     const Type& keyType = receiver.parts.front();
+    // Only string keys can require a second scan over variable-length data.
+    // Keep the cheaper scalar path free of the extra live hash.
+    const bool reuseHash = keyType.isString();
     const std::string key = exprWithIntegerLiteralTarget(*shape.key, keyType);
     if (obj != expr(*shape.getReceiver) ||
         key != exprWithIntegerLiteralTarget(*shape.getKey, keyType)) {
@@ -406,6 +410,7 @@ bool Generator::emitFusedMapUpdate(const StmtList& body, std::size_t& index,
     const std::string suffix = uniqueFusedSuffix(texts, uniqueCounter_);
     const std::string mapVar = "cp3_map" + suffix;
     const std::string keyVar = "cp3_key" + suffix;
+    const std::string hashVar = "cp3_hash" + suffix;
     const std::string slotVar = "cp3_slot" + suffix;
     const std::string valueVar = "cp3_value" + suffix;
     // An identifier already names a live lvalue for the whole expression.
@@ -418,17 +423,24 @@ bool Generator::emitFusedMapUpdate(const StmtList& body, std::size_t& index,
     line(out, indent, cv + ci.cpp + " " + binding + " = ([&](auto&& " + mapVar +
                           ") -> " + ci.cpp + " {");
     line(out, indent + 1, keyDecl + keyVar + " = (" + key + ");");
+    if (reuseHash) line(out, indent + 1, "std::size_t " + hashVar + " = 0;");
     line(out, indent + 1, "auto* " + slotVar + " = " + mapVar + "->findRef(" +
-                              keyVar + ");");
+                              keyVar + (reuseHash ? ", " + hashVar : "") + ");");
     line(out, indent + 1, cv + ci.cpp + " " + binding + " = " + slotVar +
                               " ? *" + slotVar + " : (" + fallback + ");");
     emitLineDirective(*body[index + 1], out);
     line(out, indent + 1,
          "const " + ci.cpp + " " + valueVar + " = (" + valueText + ");");
-    line(out, indent + 1, "if (" + slotVar + " == nullptr) " + slotVar +
-                              " = &" + mapVar + "->getOrInsert(" + keyVar + ", " +
-                              binding + ");");
-    line(out, indent + 1, "*" + slotVar + " = " + valueVar + ";");
+    if (reuseHash) {
+        line(out, indent + 1, "if (" + slotVar + ") *" + slotVar + " = " + valueVar + ";");
+        line(out, indent + 1, "else " + mapVar + "->setProbed({" + keyVar + ", " +
+                                  hashVar + "}, " + valueVar + ");");
+    } else {
+        line(out, indent + 1, "if (" + slotVar + " == nullptr) " + slotVar +
+                                  " = &" + mapVar + "->getOrInsert(" + keyVar + ", " +
+                                  binding + ");");
+        line(out, indent + 1, "*" + slotVar + " = " + valueVar + ";");
+    }
     line(out, indent + 1, "return " + binding + ";");
     line(out, indent, "})(" + obj + ");");
     ++index;

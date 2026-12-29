@@ -1,0 +1,35 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "fused-string-map-reuses-miss-hash",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport { Map } from \"std/collections\";\nfunction bump(counts: Map<string, i64>, key: string, cp3_hash0: i64): i64 {\n  const old = counts.get(key) ?? cp3_hash0;\n  counts.set(key, old + 1);\n  return old;\n}\nconst counts = new Map<string, i64>();\nlet i: i64 = 0;\nwhile (i < 1000) {\n  bump(counts, `user-${i}`, 40);\n  i = i + 1;\n}\nconsole.log(bump(counts, \"user-19\", 0), counts.get(\"user-19\"), counts.size);\ncounts.delete(\"user-19\");\nconsole.log(bump(counts, \"user-19\", 11), counts.get(\"user-19\"), counts.size);\ntry {\n  bump(counts, \"missing\", 9223372036854775807);\n} catch (err) {\n  console.log(\"overflow\", counts.has(\"missing\"), counts.size);\n}\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "41 42 1000\n11 12 1000\noverflow false 1000\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "->findRef(",
+              "->setProbed({",
+              "std::size_t cp3_hash"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
