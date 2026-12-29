@@ -16,4 +16,12 @@ The native build selects `runtime_info.cpp` when generated code calls the proces
 
 Each unit records `readsRawStdin` and `stdinHistory` in bits 43 and 44 of its fragment mask. Program assembly combines both flags across cached and newly generated units. A cached import using `readAll()` therefore blocks [bounded stdin buffering](../10-async-and-io/04-network-and-files.md#raw-reads-from-regular-files) even if the entry unit reads only raw bytes. Incremental semantics epoch 16 invalidated records that lacked these flags.
 
+## Windows runtime dependencies
+
+When an SDK import library lacks a resolved runtime DLL, `src/cli/src/native/sdk/sdk_libs.cpp` asks `dlltool --identify-strict -I` for its exact name. The resolver validates the filename and library stem, then checks beside the archive and in the sibling `bin` directory for `lib` or `lib64`. If identification fails or the file is missing, the DLL list stays unchanged. The Windows probe in `native_projects_check.py` verifies that `libsample-1.dll` is skipped and only the requested `libsample-7.dll` is copied when present.
+
+Windows x64 release builds without native bindings can delay four optional `advapi32.dll` imports used by [mimalloc](../06-memory/04-reference-counting.md#allocation-reuse) for large pages and legacy randomness. This requires `ld.lld.exe` beside the compiler and the short import archive `libcp3_mi_advapi.a`. Other configurations retain ordinary linking. The system archive remains available for other APIs.
+
+The CLI case `mimalloc-release-startup` checks allocator initialization and application output. A large-page request produced the same unsupported-system warning and output with both link configurations.
+
 See [Build cache and reuse](/internal-engineering/11-build-cache) for cache keys and invalidation. Source: `src/codegen/src/detail/generator/fragment_cache.cpp`, `src/cli/src/commands/build/build.cpp`, `src/std/console/native.hpp`, `src/std/process/codegen.cpp`, `src/std/process/native.hpp` and `src/cli/src/toolchain/runtime/util.cpp`.
