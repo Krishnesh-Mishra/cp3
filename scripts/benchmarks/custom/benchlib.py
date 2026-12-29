@@ -1160,7 +1160,7 @@ def run_k6_load(port: int, seconds: float, vus: int, *, mode: str = "http",
                    BENCH_MS=str(max(1, round(seconds * 1000))),
                    BENCH_METHOD=method, BENCH_PATH=path, BENCH_BODY=body.decode("ascii"),
                    BENCH_WARMUP=str(warmup))
-        run_network_driver([k6, "run", "--quiet", "--no-color", "--address", "",
+        run_network_driver([k6, "run", "--quiet", "--no-usage-report", "--no-color", "--address", "",
                             str(HERE / "network_load.js")], seconds + 90, env)
         return json.loads(summary.read_text(encoding="utf-8"))
 
@@ -2696,7 +2696,7 @@ def print_server_table(task: str, rows: list[dict], *, per_trial=False) -> None:
                     Col("build", "build", optional=True)]
     columns += [
         Col("ok", "ok/run"), Col("boot", "boot ms"), Col("p50", "p50 ms"),
-        Col("p95", "p95 ms"), Col("rps", "req/s"), Col("cv", "RPS CV%"),
+        Col("p95", "p95 ms"), Col("rps", "req/s"), Col("best", "best rps"), Col("cv", "RPS CV%"),
         Col("errors", "errors"), Col("vs_cp3", "vs cp3"),
         Col("rss", "RSS MiB", optional=True), Col("bin", "bin KiB", optional=True),
     ]
@@ -2729,9 +2729,11 @@ def print_server_table(task: str, rows: list[dict], *, per_trial=False) -> None:
                                      language in best_p95)
             cells["rps"] = (value_cell(f"{row['rps']:,.0f}", language in best_rps)
                             if row["rps"] is not None else cell("no run", "red", "bold"))
+            peak = max(row.get("runs_rps") or [row["rps"]])
+            cells["best"] = cell(f"{peak:,.0f}" if peak is not None else "-")
             cells["cv"] = cell(cv_cell(row.get("runs_rps", [])), "dim")
         else:
-            for key in ("boot", "p50", "p95", "cv"):
+            for key in ("boot", "p50", "p95", "best", "cv"):
                 cells[key] = cell("-", "dim")
             cells["rps"] = cell("no run", "red", "bold")
         comparison = cp3_comparison(row["rps"] if ran[language] else None,
@@ -3089,7 +3091,7 @@ _SPECIAL_HEADERS = {
 
 def _case_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--reps", type=int, default=15)
+    parser.add_argument("--reps", type=positive_int, default=15)
     parser.add_argument("--hello-reps", type=int, default=None)
     parser.add_argument("--seconds", type=float, default=10.0)
     parser.add_argument("--concurrency", type=int, default=8)
@@ -3192,13 +3194,12 @@ def compute_case_main(config: dict) -> int:
 
 def server_case_main(config: dict) -> int:
     parser = _case_parser()
+    parser.set_defaults(reps=1)
     parser.add_argument("--lang", action="append", choices=config["languages"])
     args = parser.parse_args()
     name = config["name"]
     print("state:started", flush=True)
     BUILD.mkdir(parents=True, exist_ok=True)
-    # Network/server trials always run once, whatever --reps says.
-    reps_eff = 1
     global CURRENT_LANGUAGES
     CURRENT_LANGUAGES = args.lang or list(config["languages"])
     rows: list[dict] = []
@@ -3210,7 +3211,7 @@ def server_case_main(config: dict) -> int:
                               "kind": "skip"})
             continue
         print(f"state:running-lang:{language}", flush=True)
-        row = run_server_repeated(language, name, reps_eff, args.latency, args.warmup,
+        row = run_server_repeated(language, name, args.reps, args.latency, args.warmup,
                                   args.seconds, args.concurrency,
                                   clients=args.clients, single_clients=args.single_clients)
         row = {k: v for k, v in row.items() if k != "latencies"}
@@ -3235,8 +3236,8 @@ def main() -> int:
                         help="VU multiplier for the single-core server row (default 2)")
     parser.add_argument("--latency", type=int, default=300, help="latency phase request count")
     parser.add_argument("--warmup", type=int, default=100, help="warmup requests before measuring")
-    parser.add_argument("--reps", type=positive_int, default=15,
-                        help="independent measured runs per test/language (default: 15)")
+    parser.add_argument("--reps", type=positive_int,
+                        help="independent trials (default: 1 for servers, 15 otherwise)")
     parser.add_argument("--hello-reps", type=positive_int, default=None,
                         help="optional hello-world override; otherwise uses --reps")
     parser.add_argument("--show-runs", action="store_true",
@@ -3253,6 +3254,8 @@ def main() -> int:
                         help="directory to tee the raw output into (run.txt + meta.txt)")
     args = parser.parse_args()
 
+    server_reps = args.reps or 1
+    args.reps = args.reps or 15
     global CP3C
     CP3C = resolve_cp3c(args.cp3c)
     cp3c = CP3C
@@ -3357,11 +3360,7 @@ def main() -> int:
             task_index += 1
             task_languages = COMPUTE_LANGUAGES if task in NEW_SERVER_TASKS else SERVER_LANGUAGES
             CURRENT_LANGUAGES = task_languages
-            # Network/server trials always run once per language, whatever
-            # --reps says (compute trials still honor it): repeating them
-            # would multiply their (already long) cost without adding
-            # information beyond the repeated health-style trials.
-            reps_eff = 1
+            reps_eff = server_reps
             rows = []
             for language in task_languages:
                 if not present(language, server=task not in NEW_SERVER_TASKS):

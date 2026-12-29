@@ -78,11 +78,28 @@ class BenchmarkTrialsTest(unittest.TestCase):
              "errors": 0, "note": ""}
             for language in ("go-gin", "js-express", "rust-axum", "cpp-drogon", "new-framework")
         ]
+        rows[0]["runs_rps"] = [900, 1000, 1500]
         with redirect_stdout(io.StringIO()) as output:
             runner.print_server_table("cache", rows)
 
+        self.assertIn("best rps", output.getvalue())
+        self.assertIn("1,500", output.getvalue())
         for row in rows:
             self.assertIn(row["language"], output.getvalue())
+
+    def test_server_driver_honors_language_and_explicit_repetitions(self):
+        config = dict(name="sample", relpath="network/sample", languages=["go", "rust"])
+        for options, reps in [([], 1), (["--reps", "3"], 3)]:
+            with tempfile.TemporaryDirectory() as directory, \
+                 patch.object(runner, "BUILD", Path(directory)), \
+                 patch.object(runner, "CURRENT_LANGUAGES", []), \
+                 patch.object(runner, "_lang_ok", return_value=True), \
+                 patch.object(sys, "argv", ["runner", "--lang", "rust", *options]), \
+                 patch.object(runner, "run_server_repeated", return_value={}) as run, \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.server_case_main(config), 0)
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[:3], ("rust", "sample", reps))
 
     def test_http_repetitions_keep_route_medians_separate(self):
         def trial(rps, latencies, route, index):

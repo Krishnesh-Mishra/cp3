@@ -161,14 +161,15 @@ def _sync_case(source: Path, dest: Path) -> None:
 
 
 def _forward_flags(args) -> list[str]:
-    flags = ["--reps", str(args.reps),
-             "--seconds", f"{args.seconds:g}",
+    flags = ["--seconds", f"{args.seconds:g}",
              "--concurrency", str(args.concurrency),
              "--clients", str(args.clients),
              "--single-clients", str(args.single_clients),
              "--latency", str(args.latency),
              "--warmup", str(args.warmup),
              "--churn-scale", args.churn_scale]
+    if args.reps is not None:
+        flags += ["--reps", str(args.reps)]
     if args.hello_reps is not None:
         flags += ["--hello-reps", str(args.hello_reps)]
     return flags
@@ -327,8 +328,8 @@ def _run_suite(root_name: str) -> int:
                         help="Requests sent separately to measure HTTP latency (default: 300).")
     parser.add_argument("--warmup", type=int, default=100,
                         help="HTTP requests sent before the timed measurements (default: 100).")
-    parser.add_argument("--reps", type=bl.positive_int, default=15,
-                        help="Measured runs per case and language. The summary reports the median (default: 15).")
+    parser.add_argument("--reps", type=bl.positive_int,
+                        help="Measured trials per language (default: 1 for custom servers, 15 otherwise).")
     parser.add_argument("--hello-reps", type=bl.positive_int, default=None,
                         help="Override --reps for the custom Hello World case only.")
     parser.add_argument("--show-runs", action="store_true",
@@ -351,6 +352,12 @@ def _run_suite(root_name: str) -> int:
     if args.driver is not None:
         return run_driver(args, cases, parser)
 
+    # Custom server drivers default to a single load test. Leave this
+    # unspecified unless the user requested repeated trials.
+    if root_name != "custom" and args.reps is None:
+        args.reps = 15
+    flags = _forward_flags(args)
+    args.reps = args.reps or 15
     bl.CP3C = bl.resolve_cp3c(args.cp3c)
     cp3c = bl.CP3C
     cp3c_ok, cp3c_detail = bl.preflight_cp3c(cp3c)
@@ -457,7 +464,6 @@ def _run_suite(root_name: str) -> int:
             bl.print_time_wait_warning(waiting)
         print(f"[runner] run id: {run_id} (cache: {run_dir})")
 
-        flags = _forward_flags(args)
         rust_env = rust_host_env()
         if rust_env:
             print(f"[runner] Rust toolchain: {rust_env['RUSTUP_TOOLCHAIN']}")
