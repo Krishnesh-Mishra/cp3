@@ -53,6 +53,15 @@ inline Array<std::string> argv() {
     return makeArray(store);
 }
 
+// Only a direct indexed read can borrow the startup snapshot. Passing
+// argv as a mutable array still returns an independent copy above.
+inline const std::vector<std::string>* argvForRead() {
+    const auto& store = argvStore();
+    if (!store.empty()) return &store;
+    static const std::vector<std::string> fallback{"cp3"};
+    return &fallback;
+}
+
 // -----------------------------------------------------------------------------
 // stdio: writable streams surfaced as `process.stdout` / `process.stderr`
 // (docs §04). These are typed as `StdioStream` so `.write` resolves even though

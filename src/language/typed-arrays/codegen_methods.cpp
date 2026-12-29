@@ -1162,7 +1162,14 @@ std::string Generator::emitFamilyIndexRead(const IndexExpr& ix) {
                        ">(" + expr(*ix.object) + ", " + idxText + "))";
             }
         }
-        return "::cp3::runtime::arrayAt<" + ec.cpp + ">(" + expr(*ix.object) +
+        // Match the resolved builtin, not a user object's field named argv.
+        // The const vector overload keeps the same negative-index and panic
+        // rules without making a mutable copy of every command-line argument.
+        auto receiver = expr(*ix.object);
+        if (receiver == "::cp3::runtime::process::argv()") {
+            receiver = "::cp3::runtime::process::argvForRead()";
+        }
+        return "::cp3::runtime::arrayAt<" + ec.cpp + ">(" + receiver +
                ", " + idxText + ")";
     }
     if (ot.kind == TypeKind::String) {

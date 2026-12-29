@@ -3,13 +3,13 @@
   "cases": [
     {
       "name": "sync-process-argv-and-output-skip-loop",
-      "argv": ["run", "src/index.cp3"],
+      "argv": ["run", "src/index.cp3", "--", "first", "last"],
       "requires": "compiler",
       "slow": true,
       "setup": {
         "files": {
           "package.json": "{\"name\":\"sync-args\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
-          "src/index.cp3": "import process from \"std/process\";\nconst copy = process.argv;\ncopy[0] = \"changed\";\nif (process.argv.length > 0 && process.argv[0] !== \"changed\") process.stdout.write(\"ok\\n\");\nprocess.stdout.flush();\n"
+          "src/index.cp3": "import process from \"std/process\";\nconst copy = process.argv;\ncopy[0] = \"changed\";\ncopy[1] = \"modified\";\nif (process.argv.length === 3 && process.argv[0] !== \"changed\" && process.argv[1] === \"first\" && process.argv[-1] === \"last\") process.stdout.write(\"ok\\n\");\nprocess.stdout.flush();\n"
         }
       },
       "expect": {
@@ -17,7 +17,7 @@
         "stdout": { "contains": ["ok\n"] },
         "files": {
           ".cp3/build/src/index.cpp": {
-            "contains": ["cp3/std/process_sync.hpp", "process::initArgv(", "process::argvLength()"],
+            "contains": ["cp3/std/process_sync.hpp", "process::initArgv(", "process::argvLength()", "process::argv()", "process::argvForRead()"],
             "not_contains": ["runEventLoop(", "cp3/std/process.hpp"]
           },
           ".cp3/cache/build-manifest.txt": {
