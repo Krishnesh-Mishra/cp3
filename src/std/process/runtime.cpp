@@ -33,6 +33,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -827,7 +828,10 @@ void drainRawReads() {
         ::cp3::runtime::buffer::Buffer bytes;
         std::size_t count = 0;
     };
-    std::vector<Done> done;
+    // A sequential await usually settles one read. Keep that result on the
+    // stack and allocate only for additional requests in the same drain.
+    std::optional<Done> first;
+    std::vector<Done> rest;
     {
         std::lock_guard<std::mutex> lock(st.mutex);
         while (!st.pendingRawReads.empty()) {
@@ -873,7 +877,8 @@ void drainRawReads() {
                     st.raw.data() + st.rawCursor, available);
                 st.rawCursor += available;
             }
-            done.push_back(std::move(entry));
+            if (!first) first.emplace(std::move(entry));
+            else rest.push_back(std::move(entry));
         }
         if (st.rawFile && !st.retained && !st.eof && !st.pendingRawReads.empty()) {
             // The queue still has demand and the previous block is empty.
@@ -881,13 +886,15 @@ void drainRawReads() {
             st.retained = true;
         }
     }
-    for (auto& entry : done) {
+    const auto fulfill = [](Done& entry) {
         if (entry.into) {
             entry.intoPromise.fulfill(static_cast<double>(entry.count));
         } else {
             entry.readPromise.fulfill(std::move(entry.bytes));
         }
-    }
+    };
+    if (first) fulfill(*first);
+    for (auto& entry : rest) fulfill(entry);
 }
 
 // Keep at most one block ahead of the loop. The reader never touches
@@ -906,10 +913,17 @@ void rawFileReader(StdinState& st) {
             }
             block.swap(st.nextBlock);
         }
+#if defined(__cpp_lib_string_resize_and_overwrite)
+        // fread initializes exactly its returned prefix, including short
+        // final reads. Never expose spare capacity to the consumer.
+        block.resize_and_overwrite(64 * 1024, [](char* bytes, std::size_t size) noexcept {
+            return std::fread(bytes, 1, size, stdin);
+        });
+#else
         block.resize(64 * 1024);
-        const auto count = std::fread(block.data(), 1, block.size(), stdin);
-        const bool eof = count == 0 || std::feof(stdin);
-        block.resize(count);
+        block.resize(std::fread(block.data(), 1, block.size(), stdin));
+#endif
+        const bool eof = block.empty() || std::feof(stdin);
         bool wake = false;
         {
             std::lock_guard lock(st.mutex);
