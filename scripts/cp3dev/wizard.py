@@ -16,7 +16,7 @@ from prompt_toolkit.styles import Style
 from prompt_toolkit.validation import Validator
 
 from cp3dev import workspace as w
-from cp3dev.commands import benchmarks, tasks
+from cp3dev.commands import benchmarks, organize, tasks
 from cp3dev.commands.build import CONFIGS
 
 STYLE = Style.from_dict({
@@ -270,10 +270,20 @@ def command(action, invoke):
         return scratch_command()
     if action == "Organize build files":
         argv = ["organize"]
-        if choose("Organize", ("Group loose files", "Restore a previous move")) == "Restore a previous move":
-            runs = sorted((p.parent.name for p in w.managed("legacy").glob("*/moves.json")), reverse=True)
-            argv.extend(["--restore", choose("Move plan", runs)])
-        if invoke(argv) or not confirm("Move these files?"):
+        mode = choose("Organize", ("Group loose files", "Archive inactive folders",
+                                  "Migrate benchmark caches", "List move plans", "Restore a previous move"))
+        if mode == "List move plans":
+            return [*argv, "--list"]
+        if mode == "Restore a previous move":
+            argv.extend(["--restore", choose("Move plan", organize.move_plans())])
+        elif mode == "Archive inactive folders":
+            names = arguments("Folder names under build to review")
+            if not names:
+                raise Back()
+            argv.extend(["--archive", *(w.named(name) for name in names)])
+        elif mode == "Migrate benchmark caches":
+            argv.append("--benchmark-cache")
+        if invoke([*argv, "--verbose"]) or not confirm("Move these files?"):
             raise Back()
         return [*argv, "--apply"]
     if action == "Clean workspace":

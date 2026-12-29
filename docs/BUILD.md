@@ -139,6 +139,7 @@ git worktree list
 .\cp3dev.cmd clean tests
 .\cp3dev.cmd organize --verbose
 .\cp3dev.cmd organize --archive OLD_FOLDER
+.\cp3dev.cmd organize --list
 .\cp3dev.cmd organize --restore MOVE_ID
 ```
 

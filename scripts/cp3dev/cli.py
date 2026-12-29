@@ -88,6 +88,7 @@ def parser():
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("organize", help="Group old loose build files or archive selected experiments")
     mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="List saved move plans and their original entry counts")
     mode.add_argument("--restore", metavar="ID", help="Reverse a build/legacy move plan")
     mode.add_argument("--archive", nargs="+", metavar="NAME", help="Archive reviewed inactive build directories")
     mode.add_argument("--benchmark-cache", action="store_true", help="Migrate ignored benchmark artifacts")

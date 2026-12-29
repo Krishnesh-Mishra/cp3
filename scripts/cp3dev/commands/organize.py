@@ -103,7 +103,20 @@ def inspect_tree(path, cutoff=None):
     return total
 
 
+def move_plans():
+    return sorted((p.parent.name for p in w.managed("legacy").glob("*/moves.json")), reverse=True)
+
+
 def organize(args):
+    if args.list:
+        plans = move_plans()
+        for name in plans:
+            record = w.read_json(w.managed("legacy", name, "moves.json"))
+            counts = Counter(group for group, _ in record["files"])
+            print(name, " ", ", ".join(f"{n} {group}" for group, n in sorted(counts.items())))
+        if not plans:
+            print("No saved move plans.")
+        return 0
     cutoff = time.time() - 24 * 3600
     run = w.named(args.restore) if args.restore else w.run_id()
     root = w.managed("legacy", run)

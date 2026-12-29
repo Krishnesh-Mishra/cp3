@@ -31,6 +31,7 @@ TOOLS = {
     "fuzz-graphs": "vendor/tools/fuzz_graphs.py",
     "bundle-toolchain": "vendor/tools/bundle-toolchain.py",
     "benchmark-tests": "scripts/benchmarks/custom/test_run_suite.py",
+    "workspace-tests": "scripts/cp3dev/test_workspace.py",
     "nativejson-tests": "scripts/benchmarks/industry/cases/nativejson/test_report.py",
     "test-runner-tests": "tests/runner/test_bounded_process.py",
     "benchmark-oracle": "scripts/benchmarks/custom/oracle.py",
