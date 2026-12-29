@@ -131,7 +131,7 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 | close event with code/reason | D3 | `1000|bye` |
 | server closed cleanly | D4 | `done` |
 | python-side observations: echoes, binary echo, pong, close ack | D6 | exact payload list |
-| plain HTTP request to the ws port (docs silent) | D7 | recorded: `404 File Not Found` |
+| mounted HTTP routes on the WebSocket port | D7 | `200 ready` and `404 not found` for a route added after mounting |
 
 ### additional server surface - phase G (cp3 cp3 in-process loopback)
 
@@ -274,7 +274,7 @@ response compression. Also not covered:
   lowered yet; S2 covers the 1 MiB-body survival half only.
 - Auto-following redirects: docs are silent; A10 records the observed
   non-following behavior instead of asserting one.
-- Status codes where docs are silent (S4, S5, S10, D7): recorded observations,
+- Status codes where docs are silent (S4, S5, S10): recorded observations,
   asserted only for survival, isolation and no-injection.
 - Router nesting beyond one mount level; regex route patterns.
 

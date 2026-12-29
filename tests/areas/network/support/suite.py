@@ -440,7 +440,17 @@ class Suite:
                 self.stop_server(proc, "ws_server_own")
             return
         client = ws_rfc6455.client_check(PORT_WS_CP3)
-        plain = ws_rfc6455.probe_plain_http(PORT_WS_CP3)
+        plain = []
+        conn = http.client.HTTPConnection("127.0.0.1", PORT_WS_CP3, timeout=3)
+        try:
+            for target in ("/status", "/added-later"):
+                conn.request("GET", target)
+                response = conn.getresponse()
+                plain.append([response.status, response.read().decode("utf-8")])
+        except (OSError, http.client.HTTPException) as exc:
+            plain.append(str(exc))
+        finally:
+            conn.close()
         output = self.stop_server(proc, "ws_server_own")
         got = parse_fixture_lines(output)
         self.assert_sequence(PHASE_D_SEQUENCE, got, "ws_server_own")
@@ -455,8 +465,8 @@ class Suite:
               and client["close_reason"] == "bye" and client["error"] is None)
         self.add("D6", "python client observations (echoes, binary echo, pong, close ack)",
                  "PASS" if ok else "FAIL", json.dumps(observations))
-        self.add("D7", "plain HTTP request to the ws port (docs silent; recorded)",
-                 "PASS", f"observed {plain}")
+        self.add("D7", "HTTP and WebSocket share one listener with a route snapshot",
+                 "PASS" if plain == [[200, "ready"], [404, "not found"]] else "FAIL", f"observed {plain}")
 
     def phase_g(self) -> None:
         self.phase = "G"

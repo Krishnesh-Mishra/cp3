@@ -834,7 +834,7 @@ public:
     /// Internal: the server registers a once-only finished hook (in-flight
     /// accounting for graceful close); invoked with `aborted=true` when the
     /// connection drops first, else when the terminal write completes.
-    void setFinishedHook(std::function<void(bool aborted)> hook);
+    void bindAccounting(const std::shared_ptr<detail::ServerImpl>& server, void* socket);
     /// True once a terminal write happened (the chain stops on it).
     bool sent() const;
 
@@ -1623,6 +1623,8 @@ private:
     friend void addRegexRouteWithOptions(const HttpServer&, const char*, const regex_routing::PathSpec&, const regex_routing::RoutingOptions&, detail::RouteFn);
     friend class HttpRouteChain;
     friend class HttpRequest;
+    friend class WebSocketServer;
+    void installHttpFallback(void* app, bool ssl, int port) const;
     std::shared_ptr<detail::ServerImpl> impl_;
 };
 
@@ -1860,7 +1862,15 @@ public:
     void close() const;
 
 private:
+    void mountHttpImpl(const HttpServer& routes,
+                       void (HttpServer::*install)(void*, bool, int) const) const;
     std::shared_ptr<detail::WssImpl> impl_;
+
+public:
+    /// The inline bridge keeps HTTP dispatch out of WebSocket-only programs.
+    void mountHttp(const HttpServer& routes) const {
+        mountHttpImpl(routes, &HttpServer::installHttpFallback);
+    }
 };
 
 // =============================================================================

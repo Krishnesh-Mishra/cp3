@@ -49,7 +49,7 @@ multiple sequential WebSocket connections work on one server.
 
 | row | entry | source | notes |
 | --- | --- | --- | --- |
-| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` | natural stdlib attempt — **FAILED** (below) |
+| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` | HTTP routes and WebSocket upgrades on one listener |
 | `cpp` | raw Winsock sockets | `cpp/main.cpp` | hand SHA-1 + base64; thread per connection |
 | `rust` | `std::net`, plain `rustc` (no Cargo deps) | `rust/main.rs` | hand SHA-1 + base64; `--target x86_64-pc-windows-gnu` where `link.exe` is absent |
 | `go` | `net` + stdlib sha1/base64 | `go/main.go` | goroutine per connection |
@@ -83,7 +83,7 @@ node js/main.mjs 18176
 # python
 python python/main.py 18177
 
-# cp3 (builds with cp3c 0.3.1 from the entry dir; runtime contract FAILED, see below)
+# cp3
 ./cp3dev compiler -- build benchmarks/custom/cases/network/websocket-echo/cp3/src/index.cp3   # from cp3/
 .cp3/out/index.exe 18171
 
@@ -114,29 +114,12 @@ during the run, deleted after) that, per server:
 Servers were stopped by exact PID (`taskkill /PID <pid> /F /T`); no
 listener remained on 18171–18178 afterwards.
 
-### cp3 — FAILED (cannot serve HTTP + WebSocket on one port)
+### CP3 on a shared listener
 
-The entry is written the natural cp3 way: `createServer()` for
-`/healthz` + 404 fallback, and `new WebSocketServer({ port, path: "/ws" })`
-echoing messages (string handler for text, `Buffer` handler for binary).
-It builds cleanly with cp3c 0.3.1
-(`build/windows-release/bin/cp3c.exe build src/index.cp3` from `cp3/`; the
-older `build/bin/cp3c.exe` 0.2.0 fails even the pre-existing health-server
-entry with `CP3302: cannot find type name 'u16'`). At runtime the HTTP app
-wins the port and the WebSocketServer's listen never takes effect, so:
-
-```
-listening on http://127.0.0.1:18171
-FAIL port=18171: AssertionError: handshake: expected 101, got 'HTTP/1.1 404 Not Found'
-```
-
-Root cause: `std/network` has no unified HTTP+WebSocket application —
-`createServer()` and `WebSocketServer` are separate uWebSockets Apps, each
-listening on the port it is given (`src/std/network/ws/runtime_ws.cpp`
-constructs its own `uWS::App` with a single `ws` route). Two apps cannot
-share one port, and there is no `.ws()`-style route on the HTTP server.
-Per the cp3 rule this is left as the natural attempt (no two-port
-workaround) and marked FAILED. Deterministic across repeat runs.
+The CP3 entry uses `new WebSocketServer({ port, path: "/ws" })` and
+`wss.mountHttp(app)`. The HTTP routes and the WebSocket upgrade share
+one loopback listener. Both text and binary handlers echo the received
+payload. The server contract probe checks the endpoints and frames.
 
 ### goose — FAILED (no networking in the stdlib)
 

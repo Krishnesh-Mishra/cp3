@@ -44,18 +44,11 @@ namespace cp3::runtime::network {
 // =============================================================================
 namespace detail {
 
-/// Per-connection user data for the uWS websocket context. uWS requires the
-/// type to fit its socket extension; the actual handle state lives in the
-/// `WsImpl` map below, keyed by the native pointer.
-struct WsUserData {
-    std::uint32_t reserved = 0;
+/// Only handshake callbacks need the captured HTTP request.
+struct WsUpgrade {
     /// The negotiated subprotocol ("" when none was agreed).
     std::string protocol;
-    /// The upgrade request, captured by the upgrade handler (the native
-    /// socket does not exist yet there, so keying a side map by it later is
-    /// not possible; uWS move-constructs this into the socket extension and
-    /// destroys it with the socket, so owning strings are safe). The
-    /// headers ride as one `"key: value\r\n"` joined block.
+    /// Upgrade fields remain owned until the connection callback runs.
     std::string reqMethod;
     std::string reqPath;
     std::string reqFullUrl;
@@ -63,6 +56,13 @@ struct WsUserData {
     std::string reqIp;
     std::string reqScheme;
     std::string reqHeadersBlock;
+};
+
+/// uWS destroys this extension on close. The open callback consumes the
+/// optional handshake snapshot before calling application code.
+struct WsUserData {
+    std::unique_ptr<WsUpgrade> upgrade;
+    std::shared_ptr<WsImpl> connection;
 };
 
 void serverSend(WsImpl& impl, std::string_view data, uWS::OpCode op) {
@@ -419,6 +419,7 @@ namespace detail {
 /// on purpose (process lifetime); live connections are tracked so the close
 /// callback can retire the right handle.
 struct WssImpl {
+    bool httpMounted = false;
     uWS::App* app = nullptr;       // plain flavor
     uWS::SSLApp* sslApp = nullptr; // TLS flavor (only when tls options were passed)
     bool ssl = false;
@@ -699,7 +700,7 @@ static std::string chooseWsProtocol(const WssImpl& impl, const std::string& offe
 
 /// Builds the connection listener's `req` from the upgrade-time capture
 /// held in the socket user data.
-static HttpRequest buildWsRequest(const WsUserData& captured, bool ssl) {
+static HttpRequest buildWsRequest(const WsUpgrade& captured, bool ssl) {
     HttpRequest req;
     req.method = captured.reqMethod;
     req.path = captured.reqPath;
@@ -717,31 +718,14 @@ static HttpRequest buildWsRequest(const WsUserData& captured, bool ssl) {
 
 void onServerOpenImpl(const std::shared_ptr<WssImpl>& impl, bool ssl, void* native) {
     const WebSocket handle = WebSocket::adopt(native);
-    // Read the captured upgrade request and the negotiated protocol out of
-    // the user data BEFORE any handler runs (copying both out, so a handler
-    // that closes the socket cannot invalidate them mid-flight).
-    std::string negotiated;
-    HttpRequest connectionReq;
-    {
-        WsUserData* captured = nullptr;
-        if (ssl) {
-            captured = static_cast<uWS::WebSocket<true, true, WsUserData>*>(native)->getUserData();
-        } else {
-            captured = static_cast<uWS::WebSocket<false, true, WsUserData>*>(native)->getUserData();
-        }
-        if (captured != nullptr && captured->reqMethod != "") {
-            negotiated = captured->protocol;
-            connectionReq = buildWsRequest(*captured, ssl);
-        } else if (captured != nullptr) {
-            negotiated = captured->protocol;
-        }
-    }
-    if (const std::shared_ptr<detail::WsImpl> adopted = WebSocket::sharedImpl(handle)) {
-        adopted->ssl = ssl;
-        adopted->protocol = negotiated;
-        adopted->pmdThreshold = impl->perMessageDeflate.threshold;
-    }
-    if (WebSocket::sharedImpl(handle) == nullptr) return;
+    auto* data = ssl ? static_cast<NativeServerWs<true>*>(native)->getUserData()
+                     : static_cast<NativeServerWs<false>*>(native)->getUserData();
+    auto upgrade = std::move(data->upgrade);
+    data->connection = WebSocket::sharedImpl(handle);
+    if (!data->connection) return;
+    data->connection->ssl = ssl;
+    if (upgrade) data->connection->protocol = std::move(upgrade->protocol);
+    data->connection->pmdThreshold = impl->perMessageDeflate.threshold;
     // The stored handle is what the connection listener receives: a `[&]`
     // capture of it in a nested handler stays valid for the life of the
     // connection (std::map nodes are stable), which is what generated closures
@@ -750,7 +734,7 @@ void onServerOpenImpl(const std::shared_ptr<WssImpl>& impl, bool ssl, void* nati
                              .first->second;
     try {
         if (impl->connection1) {
-            impl->connection1(stored, connectionReq);
+            impl->connection1(stored, upgrade ? buildWsRequest(*upgrade, ssl) : HttpRequest{});
         } else if (impl->connection0) {
             impl->connection0(stored);
         }
@@ -764,12 +748,10 @@ void onServerOpenImpl(const std::shared_ptr<WssImpl>& impl, bool ssl, void* nati
     }
 }
 
-void onServerMessage(const std::shared_ptr<WssImpl>& impl, void* native,
-                     std::string_view message, uWS::OpCode opCode) {
+void onServerMessage(const WsUserData& data, std::string_view message, uWS::OpCode opCode) {
     if (opCode != uWS::OpCode::TEXT && opCode != uWS::OpCode::BINARY) return;
-    const auto it = impl->connections.find(native);
-    if (it == impl->connections.end() || it->second == nullptr) return;
-    const std::shared_ptr<detail::WsImpl> connection = WebSocket::sharedImpl(*it->second);
+    // A handler may close its own socket and destroy the native extension.
+    const auto connection = data.connection;
     if (connection != nullptr) {
         connection->emitMessage(std::string(message), opCode == uWS::OpCode::BINARY);
     }
@@ -906,21 +888,18 @@ void startWss(const std::shared_ptr<WssImpl>& impl, const std::string& path, dou
     // handler (App.h): key length was already checked by the ws route.
     behavior.upgrade = [impl](uWS::HttpResponse<Ssl>* res, uWS::HttpRequest* req,
                               us_socket_context_t* context) {
-        WsUserData captured;
-        captured.reqMethod = std::string(req->getCaseSensitiveMethod());
-        captured.reqPath = std::string(req->getUrl());
-        captured.reqFullUrl = std::string(req->getFullUrl());
-        captured.reqQuery = std::string(req->getQuery());
-        captured.reqScheme = Ssl ? "wss" : "ws";
-        captured.reqIp = wsRemoteAddressText(res->getRemoteAddressAsText());
-        std::string headersBlock;
-        for (const auto& [key, value] : *req) {
-            headersBlock.append(key);
-            headersBlock.append(": ");
-            headersBlock.append(value);
-            headersBlock.append("\r\n");
+        WsUpgrade captured;
+        if (impl->connection1 || impl->verifyClient || impl->handleProtocols) {
+            captured.reqMethod = req->getCaseSensitiveMethod();
+            captured.reqPath = req->getUrl();
+            captured.reqFullUrl = req->getFullUrl();
+            captured.reqQuery = req->getQuery();
+            captured.reqScheme = Ssl ? "wss" : "ws";
+            captured.reqIp = wsRemoteAddressText(res->getRemoteAddressAsText());
+            for (const auto& [key, value] : *req) {
+                captured.reqHeadersBlock.append(key).append(": ").append(value).append("\r\n");
+            }
         }
-        captured.reqHeadersBlock = std::move(headersBlock);
         // verifyClient gate: refused upgrades answer 401 and never upgrade.
         // The info carries the captured upgrade request (origin header
         // value, TLS-ness of this flavor, the full HttpRequest shape the
@@ -960,7 +939,11 @@ void startWss(const std::shared_ptr<WssImpl>& impl, const std::string& path, dou
             chosen = chooseWsProtocol(
                 *impl, std::string(req->getHeader("sec-websocket-protocol")));
         }
-        captured.protocol = chosen;
+        WsUserData data;
+        if (impl->connection1 || !chosen.empty()) {
+            captured.protocol = chosen;
+            data.upgrade = std::make_unique<WsUpgrade>(std::move(captured));
+        }
         std::string_view extensions = req->getHeader("sec-websocket-extensions");
         if (uWS::hasBrokenCompression(req->getHeader("user-agent"))) {
             extensions = "";
@@ -971,15 +954,15 @@ void startWss(const std::shared_ptr<WssImpl>& impl, const std::string& path, dou
         // initializes the loop's ZlibContext and shared streams on first
         // use. uWS then negotiates in upgrade() below and deflates/inflates
         // with real raw-deflate streams (RFC 7692 tail stripping included).
-        res->template upgrade<WsUserData>(std::move(captured), req->getHeader("sec-websocket-key"),
+        res->template upgrade<WsUserData>(std::move(data), req->getHeader("sec-websocket-key"),
                                           chosen, extensions, context);
     };
     behavior.open = [impl](uWS::WebSocket<Ssl, true, WsUserData>* native) {
         onServerOpenImpl(impl, Ssl, native);
     };
-    behavior.message = [impl](uWS::WebSocket<Ssl, true, WsUserData>* native, std::string_view message,
+    behavior.message = [](uWS::WebSocket<Ssl, true, WsUserData>* native, std::string_view message,
                               uWS::OpCode opCode) {
-        onServerMessage(impl, native, message, opCode);
+        onServerMessage(*native->getUserData(), message, opCode);
     };
     behavior.close = [impl](uWS::WebSocket<Ssl, true, WsUserData>* native, int code,
                             std::string_view message) {
@@ -1145,6 +1128,16 @@ void throwPendingListenError(const detail::WssImpl& impl) {
 double WebSocketServer::port() const {
     if (impl_) throwPendingListenError(*impl_);
     return impl_ ? impl_->boundPort : 0.0;
+}
+
+void WebSocketServer::mountHttpImpl(const HttpServer& routes,
+                                    void (HttpServer::*install)(void*, bool, int) const) const {
+    if (!impl_ || impl_->closed || !impl_->listening || impl_->httpMounted) {
+        throw Thrown::make("std/network: mountHttp requires a live listener without an HTTP application");
+    }
+    void* app = impl_->ssl ? static_cast<void*>(impl_->sslApp) : static_cast<void*>(impl_->app);
+    (routes.*install)(app, impl_->ssl, static_cast<int>(impl_->boundPort));
+    impl_->httpMounted = true;
 }
 
 void WebSocketServer::close() const {

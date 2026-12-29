@@ -597,6 +597,7 @@ std::vector<Field> verifyInfoFields() {
 
 std::vector<Field> webSocketServerFields() {
     return {
+        Field{"mountHttp", Type::function({networkValue(kHttpServer)}, Type::voidType()), false},
         Field{"on", Type::function({Type::string(), eventListener()}, Type::voidType()),
               false},
         Field{"close", Type::function({}, Type::voidType()), false},
@@ -1058,6 +1059,8 @@ StdMemberDoc networkObjectMemberDoc(const std::string& objectTypeName,
         if (member == "on") return {"on(event: string, listener: (...args) => void): void", "Registers the handler for `\"open\"`, `\"message\"`, `\"ping\"`, `\"pong\"`, `\"close\"` ((code, reason) => void), `\"error\"` or `\"unexpected-response\"` ((statusCode, statusText) => void, before error/close on a non-101 handshake)."};
     }
     if (type == "WebSocketServer" && member == "close") return {"close(): void", "Closes the WebSocket listener and its connections."};
+    if (type == "WebSocketServer" && member == "mountHttp")
+        return {"mountHttp(app: HttpServer): void", "Serves a snapshot of the HTTP routes on this WebSocket listener."};
     if (type == "WebSocketServer") {
         if (member == "clients") return {"clients(): WebSocket[]", "The currently connected WebSocket clients."};
         if (member == "port") return {"port(): u16", "The port the server is listening on."};

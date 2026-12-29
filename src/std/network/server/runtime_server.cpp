@@ -356,9 +356,10 @@ bool forbidsBody(double status) {
 void notifyResponseFinished(ResponseImpl& impl, bool aborted) {
     if (impl.finishNotified) return;
     impl.finishNotified = true;
-    auto hook = std::move(impl.onFinished);
-    impl.onFinished = nullptr;
-    if (hook) hook(aborted);
+    // Consume the owner before notifying. Completion and abort can race
+    // through reentrant callbacks, but only the first sees an owner.
+    auto owner = std::move(impl.accountingServer);
+    if (owner) detail::noteRequestFinished(owner, impl.accountingSocket, aborted);
 }
 
 /// Drops the optional-write retained body (completion or abort). The swap
@@ -527,8 +528,10 @@ void HttpResponse::bindNative(void* native, bool ssl, bool headRequest) {
     }
 }
 
-void HttpResponse::setFinishedHook(std::function<void(bool)> hook) {
-    if (impl_) impl_->onFinished = std::move(hook);
+void HttpResponse::bindAccounting(const std::shared_ptr<detail::ServerImpl>& server, void* socket) {
+    if (!impl_) return;
+    impl_->accountingServer = server;
+    impl_->accountingSocket = socket;
 }
 
 bool HttpResponse::sent() const { return impl_ != nullptr && impl_->finished; }
@@ -842,7 +845,7 @@ using detail::dispatch;
 /// the last chunk. Dispatch already happened at headers time, so this runs
 /// concurrently with the handler chain; unread bodies simply keep draining
 /// into the state until the last chunk.
-void onRequestData(const std::shared_ptr<PendingRequest>& pending,
+void onRequestData(std::shared_ptr<PendingRequest> pending,
                    const std::shared_ptr<detail::FetchBodyState>& state,
                    std::string_view chunk, bool isLast) {
     if (pending->aborted) return;
@@ -930,7 +933,7 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
     // STREAMING BODY: install the shared body state, then dispatch NOW (at
     // headers time). Chunks arrive via onData below while the chain runs;
     // buffered readers await the state, stream subscribers replay from it.
-    std::shared_ptr<detail::FetchBodyState> bodyState;
+    auto& bodyState = pending->bodyState;
     if (req->getHeader("content-length").data() || req->getHeader("transfer-encoding").data()) {
         bodyState = std::make_shared<detail::FetchBodyState>();
         request.setBodyState(bodyState);
@@ -939,29 +942,25 @@ void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
         // Start a stream on first access, including during dispatch.
         request.expectEmptyBody();
     }
-    pending->socketKey = static_cast<void*>(res);
     pending->context.response.bindNative(
         res, server && server->ssl, pending->context.request.method == "HEAD");
     pending->context.response.bindRequest(&pending->context.request);
-    if (detail::noteRequestStarted(server, pending->socketKey)) {
+    if (detail::noteRequestStarted(server, res)) {
         ensureNoDelay<Ssl>(res);
     }
-    pending->context.response.setFinishedHook(
-        [server, key = pending->socketKey](bool aborted) {
-            detail::noteRequestFinished(server, key, aborted);
-        });
-    res->onAborted([pending, bodyState] {
+    pending->context.response.bindAccounting(server, res);
+    res->onAborted([pending] {
         // The native response is gone: drop the pointer so a handler that
         // resumes later cannot write through it, stop the chain, and fail
         // the body state so awaiting readers/stream subscribers wake.
         pending->aborted = true;
         pending->context.done = true;
         pending->context.response.bindNative(nullptr);
-        if (bodyState) bodyState->finishError("request aborted");
+        if (pending->bodyState) pending->bodyState->finishError("request aborted");
         else pending->context.request.finishEmptyBody(true);
     });
-    res->onData([pending, bodyState](std::string_view chunk, bool isLast) {
-        if (bodyState) onRequestData(pending, bodyState, chunk, isLast);
+    res->onData([pending](std::string_view chunk, bool isLast) {
+        if (pending->bodyState) onRequestData(pending, pending->bodyState, chunk, isLast);
         else if (isLast && !pending->aborted) pending->context.request.finishEmptyBody(false);
     });
     dispatch(pending);
@@ -974,6 +973,11 @@ namespace detail {
 template <bool Ssl>
 void installWildcardRoute(const std::shared_ptr<ServerImpl>& impl, uWS::TemplatedApp<Ssl>* app) {
     if (!impl || app == nullptr) return;
+    app->filter([impl](NativeRes<Ssl>* socket, int event) {
+        if (event >= 0) return;
+        std::lock_guard<std::mutex> lock(impl->closeMutex);
+        impl->pendingBySocket.erase(socket);
+    });
     app->any("/*", [impl](NativeRes<Ssl>* res, NativeRequest* req) {
         onRequest(impl, res, req);
     });
@@ -1430,6 +1434,26 @@ void HttpServer::setErrorHandlerImpl(detail::ErrorFn handler) const {
     impl_->errorHandler = std::move(handler);
 }
 
+void HttpServer::installHttpFallback(void* app, bool ssl, int port) const {
+    if (!impl_ || !app || impl_->listening || impl_->closed || impl_->ssl) {
+        throw Thrown::make("std/network: mountHttp expects an unbound HTTP application without TLS options");
+    }
+    // The WebSocket listener owns the socket, TLS context and network retain.
+    // Snapshot the routing configuration without copying listener state.
+    auto routes = std::make_shared<detail::ServerImpl>();
+    routes->routes = impl_->routes;
+    routes->paramHandlers = impl_->paramHandlers;
+    routes->errorHandler = impl_->errorHandler;
+    routes->routingSettings = impl_->routingSettings;
+    routes->settingsApp = impl_->settingsApp;
+    routes->configuredApp = impl_->configuredApp;
+    routes->trustProxy = impl_->trustProxy;
+    routes->ssl = ssl;
+    routes->boundPort = port;
+    if (ssl) detail::installWildcardRoute<true>(routes, static_cast<uWS::SSLApp*>(app));
+    else detail::installWildcardRoute<false>(routes, static_cast<uWS::App*>(app));
+}
+
 void HttpServer::markConfiguredApp() const {
     if (!impl_) return;
     impl_->configuredApp = true;
@@ -1696,10 +1720,8 @@ void HttpServer::closeIdleConnections() const {
     if (!impl_) return;
     // Best effort (documented deviation): uWS exposes no socket iteration,
     // so this closes the sockets we tracked as idle (a response finished
-    // on them and no new request took them). An idle entry can in principle
-    // outlive its socket (the peer closed it meanwhile); entries are pruned
-    // on completion and on reuse, and `us_socket_is_closed` filters the
-    // already-closed ones still occupying their memory.
+    // on them and no new request took them). Peer disconnects remove their
+    // entries through the uWS filter even after a successful response.
     std::vector<void*> idle;
     {
         std::lock_guard<std::mutex> lock(impl_->closeMutex);

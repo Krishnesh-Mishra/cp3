@@ -34,6 +34,26 @@ Binding is **synchronous during construction** — by the time the constructor r
 | `backlog` | — | Accepted spelling, **ignored** (no such parameter underneath). |
 | `clientTracking` | `true` | `false` ⇒ `clients()` always empty; delivery unaffected. |
 
+## Share a port with HTTP
+
+Use `wss.mountHttp(app)` when HTTP requests and WebSocket upgrades share
+one address. Register HTTP routes before mounting. The WebSocket server
+owns the listener and takes a snapshot of the HTTP routes.
+
+```ts
+import { createServer, WebSocketServer } from "std/network";
+
+const app = createServer();
+app.get("/status", (req, res) => { res.text("ready"); });
+const wss = new WebSocketServer({ port: 8080, host: "127.0.0.1", path: "/events" });
+wss.mountHttp(app);
+wss.on("connection", (socket) => { socket.send("connected"); });
+```
+
+Configure TLS on the WebSocket server. The HTTP app must be unbound and
+have no TLS options of its own. Mount once, leave `app.listen()` out, and
+use `wss.close()` to close the shared listener.
+
 ## The connection event and the upgrade request
 
 ```ts

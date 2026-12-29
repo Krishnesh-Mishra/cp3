@@ -10,9 +10,22 @@
 // signal) and 48206 is reserved for this fixture alone.
 // =============================================================================
 import console from "std/console";
-import { WebSocketServer } from "std/network";
+import { createServer, WebSocketServer } from "std/network";
 
 const wss = new WebSocketServer({ port: 48206 });
+const http = createServer();
+http.get("/status", (req, res) => { res.text("ready"); });
+wss.mountHttp(http);
+http.get("/added-later", (req, res) => { res.text("late"); });
+let duplicateRejected = false;
+try {
+  wss.mountHttp(http);
+} catch {
+  duplicateRejected = true;
+}
+if (!duplicateRejected) {
+  throw new Error("Expected duplicate HTTP mount to fail");
+}
 console.log("D0|ready");
 let messages = 0;
 wss.on("connection", (ws) => {

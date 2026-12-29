@@ -130,9 +130,8 @@ struct ServerImpl {
     // `us_listen_socket_t*` (single-loop servers) so a drain can close the
     // listener WITHOUT closing live connections (`us_listen_socket_close`).
     // `pendingBySocket` keys track native response/socket
-    // pointers for `closeIdleConnections()` (best effort: uWS exposes no
-    // socket iteration, and an idle entry can outlive its socket — see
-    // runtime_server.cpp).
+    // pointers for `closeIdleConnections()`. The uWS disconnect filter
+    // retires the entry before the socket is destroyed.
     std::mutex closeMutex;
     int inflight = 0;
     bool drainingClose = false;     // close() began; listener stopped
@@ -174,7 +173,8 @@ struct ResponseImpl {
     // Graceful-close accounting: invoked exactly once (aborted flag) when
     // the response finishes or the connection aborts first, via
     // notifyResponseFinished in runtime_server.cpp.
-    std::function<void(bool aborted)> onFinished;
+    std::shared_ptr<ServerImpl> accountingServer;
+    void* accountingSocket = nullptr;
     bool finishNotified = false;
     // Optional-write retention (sendBuffered's non-chunked path): an owned
     // copy of the body kept while a backpressured tryEnd waits for
@@ -226,7 +226,7 @@ struct RequestContext {
 struct PendingRequest {
     std::shared_ptr<ServerImpl> server;
     RequestContext context;
-    void* socketKey = nullptr;  // native response/socket pointer (idle tracking)
+    std::shared_ptr<FetchBodyState> bodyState;
     bool aborted = false;
 };
 
