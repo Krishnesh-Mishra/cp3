@@ -116,17 +116,27 @@ def test(args):
         argv.extend(["--cp3c", compiler_for(args)])
     if args.extra:
         argv.extend(["--", *args.extra])
-    result = python(TEST_SUITE, *argv, env=environment(), dry_run=args.dry_run, quiet=inspection or args.json)
     if inspection or args.dry_run:
-        return result
+        return python(TEST_SUITE, *argv, env=environment(), dry_run=args.dry_run, quiet=inspection or args.json)
+    from cp3dev.commands.maintenance import discard_outputs, test_outputs
+    root = w.ROOT / "tests" / "areas"
+    # Multiple cases can share a package root. Wait until all workers exit,
+    # and leave outputs retained by earlier --keep-output runs alone.
+    before = set(test_outputs(root)) if not args.keep_output else set()
+    try:
+        env = environment()
+        env["CP3DEV_KEEP_TEST_OUTPUT"] = "1" if args.keep_output else "0"
+        result = python(TEST_SUITE, *argv, env=env, quiet=args.json)
+    finally:
+        if not args.keep_output:
+            generated = [p for p in test_outputs(root) if p not in before]
+            if generated:
+                discard_outputs(generated, root)
+                print(f"Cleaned {len(generated)} generated test directories.", file=sys.stderr)
     w.write_json(w.managed("tests", "runs", w.run_id() + ".json"), {
         "completed": w.now(), "target": args.target, "config": args.config,
         "areas": args.area, "filter": args.filter, "arguments": args.extra, "exit_code": result,
     })
-    # An area-specific flag can narrow the run even without --filter.
-    if not result and not (args.keep_output or args.area or args.filter or args.extra):
-        from cp3dev.commands.maintenance import clean_tests
-        clean_tests(apply=True)
     return result
 
 

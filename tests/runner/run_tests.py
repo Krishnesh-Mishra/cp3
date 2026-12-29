@@ -104,6 +104,9 @@ from cp3dev.commands.build import (
     find_release_compiler as _find_compiler,
     try_build_release_compiler as _try_build_compiler,
 )
+from cp3dev.commands.maintenance import discard_outputs
+from cp3dev import workspace as dev_workspace
+from functools import lru_cache
 
 AREAS_DIR = REPO_ROOT / "tests" / "areas"
 CORPUS_AREAS = {
@@ -719,7 +722,33 @@ def _run_preflight(compiler: Path, tmpdir: Path, timeout: float) -> tuple[bool, 
     return True, ""
 
 
+@lru_cache(maxsize=1)
+def _protected_worktrees():
+    return dev_workspace.protected_worktrees()
+
+
 def evaluate(case: Case, compiler: Path, timeout: float,
+             cancelled: Optional[threading.Event] = None) -> Outcome:
+    if (case.spec.get("mode") != "run" or os.getenv("CP3DEV_KEEP_TEST_OUTPUT") == "1"
+            or not case.cp3_path.is_file() or (cancelled is not None and cancelled.is_set())):
+        return _evaluate(case, compiler, timeout, cancelled)
+    # The scheduler keeps this project exclusive until evaluate returns.
+    project = project_root_of(case).absolute()
+    state = project / ".cp3"
+    if not project.is_relative_to(AREAS_DIR) or project.resolve() != project:
+        return _evaluate(case, compiler, timeout, cancelled)
+    outputs = [state / name for name in ("build", "cache", "out")]
+    previous = {path for path in outputs if path.exists()}
+    try:
+        return _evaluate(case, compiler, timeout, cancelled)
+    finally:
+        if state.is_dir() and state.resolve() == state:
+            created = [p for p in outputs if p not in previous and p.is_dir() and p.resolve() == p]
+            if created:
+                discard_outputs(created, AREAS_DIR, worktrees=_protected_worktrees())
+
+
+def _evaluate(case: Case, compiler: Path, timeout: float,
              cancelled: Optional[threading.Event] = None) -> Outcome:
     mode = case.spec.get("mode", "check")
     if mode not in ("run", "check"):

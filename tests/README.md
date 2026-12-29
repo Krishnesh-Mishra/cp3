@@ -33,6 +33,13 @@ modules. CMake's `cp3c-tests` target runs the shared conformance harness.
 Distribution verification needs an assembled installation, and the
 Windows development-watch scenario runs on explicit request.
 
+After each runnable conformance case, `.\cp3dev.cmd test` removes new `.cp3/build`,
+`.cp3/cache` and `.cp3/out` directories under the test areas, including on
+filtered runs and failures. A final pass handles other areas after their workers exit. Empty `.cp3` directories are removed. Packages,
+lockfiles and previously retained output directories stay in place.
+Use `--keep-output` for debugging. Preview retained outputs with
+`.\cp3dev.cmd clean tests` before adding `--apply`.
+
 ## Conformance fixture format
 
 This directory holds the conformance cases for `cp3c`. The format below is

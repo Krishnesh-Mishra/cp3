@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import sys
 
-from prompt_toolkit import Application, prompt
+from prompt_toolkit import Application, PromptSession
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.keys import Keys
 from prompt_toolkit.layout import HSplit, Layout, Window
@@ -147,10 +147,10 @@ def field(title, *, required=False):
         validator = Validator.from_callable(
             lambda value: bool(value.strip()), error_message="Enter a value or press Esc."
         )
-    return prompt(
+    return PromptSession(erase_when_done=True).prompt(
         [("class:brand", " CP3  "), ("class:title", title), ("class:hint", "   Esc Back  ")],
         key_bindings=navigation(), style=STYLE, validator=validator,
-        validate_while_typing=False, erase_when_done=True,
+        validate_while_typing=False,
     ).strip()
 
 
@@ -241,13 +241,23 @@ def scratch_command():
     return ["scratch", action, name]
 
 
+def output_policy(argv):
+    if any(flag in argv for flag in ("--help", "-h", "--list", "--list-cases", "--list-areas",
+                                     "--dry-run", "--keep-output", "--build-only")):
+        return argv
+    if choose("Generated files after the run", ("Clean temporary files", "Keep for debugging"),
+              searchable=False) == "Keep for debugging":
+        argv.insert(argv.index("--") if "--" in argv else len(argv), "--keep-output")
+    return argv
+
+
 def command(action, invoke):
     if action == "Build compiler":
         return ["build", "--config", choose("Configuration", CONFIGS)]
     if action == "Run tests":
-        return test_command()
+        return output_policy(test_command())
     if action == "Run benchmarks":
-        return benchmark_command()
+        return output_policy(benchmark_command())
     if action == "Inspect results":
         suite = choose("Results", ("custom", "industry", "runs"))
         return ["results", suite, choose("Result", benchmarks.sections(suite))]
@@ -255,7 +265,9 @@ def command(action, invoke):
         operation = choose("Documentation", tasks.docs_actions(), default="dev")
         argv = ["docs", operation]
         if operation == "dev":
-            argv.extend(["--", *arguments("Dev server flags, e.g. --port 3100")])
+            flags = arguments("Dev server flags, e.g. --port 3100")
+            if flags:
+                argv.extend(["--", *flags])
         return argv
     if action == "Run compiler":
         return ["compiler", "--", *(arguments("Compiler arguments") or ["--help"])]
@@ -271,7 +283,8 @@ def command(action, invoke):
     if action == "Organize build files":
         argv = ["organize"]
         mode = choose("Organize", ("Group loose files", "Archive inactive folders",
-                                  "Migrate benchmark caches", "List move plans", "Restore a previous move"))
+                                  "Migrate benchmark caches",
+                                  "List move plans", "Restore a previous move"))
         if mode == "List move plans":
             return [*argv, "--list"]
         if mode == "Restore a previous move":

@@ -75,18 +75,12 @@ The conductor (`scripts/benchmarks/custom/run_suite.py`, reached through the thi
    files (max depth: `<category>/<case>/runner.py`). A case is
    identified by its relative path (`<category>/<case>`); `--only`
    accepts that path or the bare case name.
-2. **Per-run cache.** Each suite invocation creates
-   `build/cache/benchmarks/custom/<timestamp-random>/`, copies the resolved `cp3c`
-   binary to `compiler/` inside it (so editing or rebuilding the
-   compiler never disturbs a running suite), and seeds each case's
-   cache copy from the previous run's directory (hardlinks), then syncs
-   current sources over it: changed/new files are copied, stale files
-   removed, previous build artifacts kept — so unchanged languages
-   reuse their previous executables and changed ones rebuild. Older run
-   directories are pruned at the end of the run (current + seed kept).
-   Committed sources are never written to; all build artifacts live in
-   the cache copy. Framework dependencies live persistently in
-   `build/cache/benchmarks/deps/`.
+2. **Per-run workspace.** cp3dev creates a private workspace under
+   `build/benchmarks/runs/<id>/work/`. It snapshots the compiler and copies
+   the selected cases there. Generated binaries and caches are discarded
+   after the run unless you choose **Keep for debugging** in the wizard
+   or pass `--keep-output`. Reports stay in the run folder. Shared framework
+   dependencies stay in `build/cache/benchmarks/deps/`.
 3. **Spawn.** Each case runner runs as a subprocess with its cache copy
    as the working directory and this environment: `BENCH_RUN_ID`,
    `BENCH_CACHE_DIR` (the run's cache root), `BENCH_CASE_DIR` /
@@ -262,14 +256,11 @@ The recorded benchmark tables live in [`results.md`](results.md).
   refreshes only that case's section; a non-default-scale run never
   touches the latest block.
 * After any performance wave (any change that could move codegen),
-  run the full suite once. Each run uses a fresh cache directory
-  seeded from the previous one, so unchanged cases rebuild nothing
-  while changed sources are recopied and rebuilt.
+  run the full suite once. Each cp3dev run starts with a fresh workspace.
 * The historical labeled runs in `results.md` are kept as recorded.
 * Raw output can additionally be kept with `--results DIR`
   (`run.txt` + `meta.txt` provenance, incl. the cp3c SHA-256).
-  Per-run caches under `build/cache/benchmarks/custom/` are machine state and
-  gitignored; only the newest two run directories are kept.
+  Explicit result directories remain under your control.
 * The root `README.md` links to `results.md` for the recorded
   numbers. Update its short headline prose only when the headline
   result changes.

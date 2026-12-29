@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -50,7 +51,8 @@ def results(args):
         return 0
     directory = w.managed("benchmarks", "runs", w.named(args.name))
     print(directory)
-    for name in ("cp3dev.json", "results.md", "run.json", "meta.txt", "artifacts/actual.txt"):
+    for name in ("cp3dev.json", "results.md", "run.json", "meta.txt", "artifacts/actual.txt",
+                 "artifacts/run.json", "artifacts/meta.txt"):
         file = w.within(directory / name, directory)
         if file.is_file():
             print(file.read_text(encoding="utf-8"))
@@ -93,7 +95,7 @@ def command(args, run_dir):
     """Return the suite arguments and the compiler used for this run."""
     options = flags(args)
     extra = list(args.extra)
-    output = Path(args.results) if args.results else run_dir / "artifacts"
+    output = Path(args.results) if args.results else run_dir / "work" / "output"
     inspection = args.list or any(flag in extra for flag in ("--list", "-h", "--help"))
     if args.suite == "standalone":
         if inspection:
@@ -155,6 +157,25 @@ def option_value(argv, name):
     return None
 
 
+def finish_work(run_dir, args):
+    """Save reports before removing this run's private compiler and build files."""
+    work = w.within(run_dir / "work", run_dir)
+    output = w.within(work / "output", work)
+    if output.is_dir() and (not args.case or args.suite == "standalone"):
+        patterns = ("*.json", "*.log", "meta.txt", "run.txt", "actual.txt", "expected.txt",
+                    "tech-empower/*.json", "tech-empower/*.txt", "**/verification.json",
+                    "**/trials.json", "**/summary.json", "**/receipt.json", "**/build_command.json",
+                    "**/result/*.csv", "**/not_a_result.txt")
+        for pattern in patterns:
+            for path in output.glob(pattern):
+                src = w.within(path, output)
+                dest = w.within(run_dir / "artifacts" / path.relative_to(output), run_dir)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+    if work.exists() and not args.keep_output and "--build-only" not in args.extra:
+        w.safe_remove(work, run_dir)
+
+
 def run(args):
     suite = args.suite
     if suite == "standalone" and (args.list or "--list" in args.extra):
@@ -163,7 +184,8 @@ def run(args):
     run_dir = w.managed("benchmarks", "runs", w.run_id())
     runner = launcher(suite)
     env = tasks.environment()
-    env["CP3DEV_BENCH_CACHE"] = str(w.managed("cache", "benchmarks"))
+    env["CP3DEV_BENCH_CACHE"] = str(run_dir / "work" / "cache")
+    env["BENCH_DEPS"] = str(w.managed("cache", "benchmarks", "deps"))
     argv, binary = command(args, run_dir)
     if args.dry_run:
         return tasks.python(runner, *argv, dry_run=True)
@@ -178,6 +200,7 @@ def run(args):
         "arguments": [str(value) for value in argv], "local": args.local,
     }
     w.write_json(receipt, record)
+    (run_dir / "work").mkdir()
     print(f"Benchmark run {run_dir.name}", flush=True)
     try:
         code = tasks.python(runner, *argv, env=env)
@@ -186,3 +209,4 @@ def run(args):
     finally:
         record["finished"] = w.now()
         w.write_json(receipt, record)
+        finish_work(run_dir, args)

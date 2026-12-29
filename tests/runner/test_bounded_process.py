@@ -4,11 +4,39 @@ import sys
 import threading
 import time
 import unittest
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import run_tests
 
 from run_tests import _run_bounded
 
 
 class BoundedProcessTests(unittest.TestCase):
+    def test_cleanup_happens_before_next_case_in_same_project(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            main = root / "main.cp3"
+            main.touch()
+            state = root / ".cp3"
+            case = SimpleNamespace(cp3_path=main, spec={"mode": "run"})
+
+            def compile_case(*args):
+                self.assertFalse(state.exists())
+                (state / "build").mkdir(parents=True)
+                (state / "build/test.o").touch()
+                return "done"
+
+            with patch.object(run_tests, "AREAS_DIR", root), patch.object(run_tests, "_evaluate", compile_case), \
+                    patch.dict(run_tests.os.environ, CP3DEV_KEEP_TEST_OUTPUT="0"):
+                for _ in range(2):
+                    self.assertEqual(run_tests.evaluate(case, None, 10), "done")
+                    self.assertFalse(state.exists())
+                run_tests.os.environ["CP3DEV_KEEP_TEST_OUTPUT"] = "1"
+                run_tests.evaluate(case, None, 10)
+                self.assertTrue((state / "build/test.o").is_file())
+
     def test_preserves_both_redirected_streams(self):
         rc, out, err = _run_bounded(
             [sys.executable, "-c", "import sys; print('output'); print('error', file=sys.stderr)"],

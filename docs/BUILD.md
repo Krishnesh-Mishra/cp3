@@ -61,6 +61,18 @@ for xxhash/simdutf/pcre2 are committed and staged. The arm64 outputs are
 marked `-untested` until they run on hardware — see
 [`ROADMAP.md`](../ROADMAP.md) and the release notes.
 
+## Generated files
+
+The test and benchmark menus default to **Clean temporary files**. Choose
+**Keep for debugging** or pass `--keep-output` to retain generated files.
+Direct commands clean automatically. Runnable conformance cases clean their
+new project outputs before the next case uses that project. A final pass
+handles other test areas. Packages and lockfiles remain intact.
+
+Benchmarks discard the managed work folder after collecting reports. The
+run record, reports and shared dependencies remain. Build-only checks
+keep the requested binaries. Explicit external output paths are yours to manage.
+
 ## Build and test
 
 ```powershell

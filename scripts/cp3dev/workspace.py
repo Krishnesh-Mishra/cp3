@@ -160,14 +160,14 @@ def human(n):
         n /= 1024
 
 
-def safe_remove(path, parent):
+def safe_remove(path, parent, *, worktrees=None):
     """Delete an explicitly managed leaf; never remove source or a worktree."""
     path = within(path, parent)
     if not path.exists():
         return
     if parent.resolve() != parent.absolute():
         raise DevError(f"Unsafe cleanup root: {parent}")
-    for worktree in protected_worktrees():
+    for worktree in (protected_worktrees() if worktrees is None else worktrees):
         if worktree == path or worktree.is_relative_to(path) or path.is_relative_to(worktree):
             raise DevError(f"Registered Git worktree protected: {worktree}")
     if path.is_dir():

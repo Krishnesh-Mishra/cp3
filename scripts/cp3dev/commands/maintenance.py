@@ -59,8 +59,12 @@ def test_outputs(root):
     if not root.is_dir():
         return []
     found = []
-    for directory, dirs, _ in os.walk(root, followlinks=False):
-        dirs[:] = [name for name in dirs if name != ".git"]
+    for directory, dirs, files in os.walk(root, followlinks=False):
+        if ".git" in dirs or ".git" in files:
+            dirs.clear()
+            continue
+        if os.name == "nt" and hasattr(os.path, "isjunction"):
+            dirs[:] = [name for name in dirs if not os.path.isjunction(os.path.join(directory, name))]
         if ".cp3" in dirs:
             dirs.remove(".cp3")
             state = Path(directory) / ".cp3"
@@ -73,13 +77,23 @@ def test_outputs(root):
     return found
 
 
-def clean_tests(apply=False):
-    paths = test_outputs(w.ROOT / "tests" / "areas")
+def discard_outputs(paths, root, *, worktrees=None):
+    if worktrees is None:
+        worktrees = w.protected_worktrees()
+    for path in paths:
+        w.safe_remove(path, root, worktrees=worktrees)
+    for state in {path.parent for path in paths}:
+        if state.is_dir() and not any(state.iterdir()):
+            state.rmdir()
+
+
+def clean_tests(apply=False, root=None):
+    root = root or w.ROOT / "tests" / "areas"
+    paths = test_outputs(root)
     total = sum(w.size_of(path) for path in paths)
     print(f"Generated test outputs: {len(paths)} directories, {w.human(total)}")
     if apply:
-        for path in paths:
-            w.safe_remove(path, w.ROOT / "tests" / "areas")
+        discard_outputs(paths, root)
     return total
 
 
@@ -111,11 +125,42 @@ def archive_legacy_scripts(paths):
 
 def clean(args, confirm=confirm):
     category = args.category
+    if getattr(args, "test_root", None) is not None and category != "tests":
+        raise w.DevError("--test-root requires clean tests")
+    if getattr(args, "plan", None) is not None and category != "archived-cache":
+        raise w.DevError("--plan requires clean archived-cache")
+    if category == "archived-cache":
+        from cp3dev.commands.organize import locations
+        if not args.plan:
+            raise w.DevError("Select a migration with --plan ID")
+        root = w.managed("legacy", w.named(args.plan))
+        manifest = w.within(root / "moves.json", root)
+        record = w.read_json(manifest)
+        entries = [pair for pair in record["files"] if pair[0] == "benchmark-cache"]
+        paths = [locations(root, *pair)[1] for pair in entries]
+        if any(not p.exists() for p in paths):
+            raise w.DevError("Incomplete or restored archive, refusing cleanup")
+        print(f"{root}: {len(paths)} archived cache entries, {w.human(sum(map(w.size_of, paths)))}")
+        if paths and args.apply and confirm("Permanently discard these archived benchmark caches?", args.yes):
+            worktrees = w.protected_worktrees()
+            for pair, path in zip(entries, paths):
+                w.safe_remove(path, root, worktrees=worktrees)
+                record["files"].remove(pair)
+                record.setdefault("discarded", []).append(pair)
+                w.write_json(manifest, record)
+        return 0
     # By default, clean is a preview. Explicit --apply is always necessary.
     if category == "tests":
-        clean_tests(False)
+        root = w.ROOT / "tests" / "areas"
+        if args.test_root is not None:
+            relative = Path(args.test_root)
+            if relative.anchor or ".." in relative.parts or relative.name not in {"tests", "cp3-cli-tests"}:
+                raise w.DevError("Expected a relative tests or cp3-cli-tests directory under build")
+            root = w.managed(relative)
+        print(root)
+        clean_tests(False, root)
         if args.apply and confirm("Delete only generated test build/cache/out outputs?", args.yes):
-            clean_tests(True)
+            clean_tests(True, root)
         return 0
     if category == "legacy-scripts":
         paths = legacy_scripts()
