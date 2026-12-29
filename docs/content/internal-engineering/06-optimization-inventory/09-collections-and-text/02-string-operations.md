@@ -25,6 +25,14 @@ Base-10 `toString` and `toFixed` at magnitudes of `1e21` or greater use general 
 
 `parseTo<N>(s.charCodeAt(k))` compiles to a guarded direct byte read when the index path is proven integral, instead of the general checked `charCodeAt` lowering. The guard is part of the emitted code: an out-of-range index takes the ordinary checked path, so the parse result and its failure behavior are identical either way. When `N`'s range covers `[0, 255]` (every native integer except `i8`), the in-range arm converts the byte with a plain `static_cast` instead of the `checked::narrow` floating-point checks; the out-of-range arm keeps `narrow`, so failure behavior is bit-for-bit. On `hash-string-int` this took the median from 117 ms to 56 ms.
 
+### Equality tests on byte codes
+
+For a single unannotated `const byte = text.charCodeAt(i)`, `emitByteTestBinding` can replace the inferred `double` with an unsigned local. The receiver must be a string identifier and the call must take one ordinary argument. The block scan must find at least one read. Every read must be a direct `==`, `===`, `!=` or `!==` comparison with an integer literal from 0 through 255 on either side.
+
+`charCodeForEquality` checks native integer indices directly and uses `charCodeAtView` for other indices. An invalid position produces the internal sentinel `256`. Like `NaN`, it compares unequal to every byte literal, so the admitted tests cannot observe the difference. A comparison with `256`, a self-comparison or an ordering test keeps the ordinary floating-point result for the entire binding.
+
+Writes, captures, shadowing, suspension and unclassified syntax block the proof. The emitter also skips this rewrite in async bodies, with line mapping or integer mode enabled, or while a string snapshot is active. The CLI case `byte-equality.json` checks both generated representations and the results for ASCII, a high UTF-8 byte, empty input and out-of-range indices.
+
 ## Const-index appends
 
 Appending a byte whose index is a compile-time constant — `s.append(t.charAt(c))` and the `s += t.charAt(c)` form — emits a direct byte append instead of materializing a one-character temporary string per iteration. This is the shape of byte-at-a-time string builders in parsers and hash loops. On `hash-string-int` the append fast paths, together with the reservation and borrowing work in [Escape analysis](/internal-engineering/06-optimization-inventory/01-escape-analysis), brought the median from 143 ms to roughly 65 ms on this host (single-host, noisy; treat as directional).
