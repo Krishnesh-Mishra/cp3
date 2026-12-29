@@ -10,6 +10,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import uuid
@@ -136,19 +137,19 @@ def protected_worktrees():
 
 
 def size_of(path):
-    if path.is_file():
-        return path.stat().st_size
-    total = 0
-    for directory, dirs, files in os.walk(path, followlinks=False):
-        dirs[:] = [name for name in dirs if (Path(directory) / name).resolve() == Path(directory) / name]
-        for file in files:
-            current = Path(directory) / file
-            try:
-                if not current.is_symlink():
-                    total += current.stat().st_size
-            except FileNotFoundError:
-                pass
-    return total
+    """Logical bytes, without following links or Windows junctions."""
+    try:
+        info = path.stat(follow_symlinks=False)
+        if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            return 0
+        if stat.S_ISREG(info.st_mode):
+            return info.st_size
+        if stat.S_ISDIR(info.st_mode):
+            with os.scandir(path) as entries:
+                return sum(size_of(entry) for entry in entries)
+    except FileNotFoundError:
+        pass  # A concurrent build may replace a file mid-scan.
+    return 0
 
 
 def human(n):

@@ -6,7 +6,7 @@ import os
 import sys
 
 from cp3dev import workspace as w
-from cp3dev.commands import build, maintenance, tasks
+from cp3dev.commands import build, maintenance, organize, tasks
 
 
 TARGETS = ("windows-x64", "windows-arm64", "linux-x64", "linux-arm64")
@@ -65,6 +65,10 @@ def parser():
     p.add_argument("--purpose")
     p.add_argument("--yes", action="store_true")
     p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("organize", help="Group loose build files older than 24 hours by purpose")
+    p.add_argument("--restore", metavar="ID", help="Reverse a build/legacy move plan")
+    p.add_argument("--verbose", action="store_true", help="Show every path")
+    p.add_argument("--apply", action="store_true", help="Move the files after reviewing the preview")
     p = sub.add_parser("clean", help="Preview narrowly scoped cleanup; --apply executes it")
     p.add_argument("category", choices=("tests", "compiler", "cache", "scratch", "benchmarks", "legacy-scripts", "all-generated"), nargs="?", default="all-generated")
     p.add_argument("--target", choices=TARGETS, default=w.host_target())
@@ -92,6 +96,8 @@ def dispatch(args, confirm=maintenance.confirm):
             if not args.dry_run: path.mkdir(parents=True, exist_ok=True)
             print(path)
         return maintenance.doctor(args)
+    if command == "organize":
+        return organize.organize(args)
     if command == "build":
         return build.build(args.target, args.config, scratch=args.scratch, jobs=args.jobs, fresh=args.fresh, cxx=args.cxx, dry_run=args.dry_run)
     if command == "test": return tasks.test(args)
@@ -117,7 +123,7 @@ def read_only(args):
     return (getattr(args, "dry_run", False) or args.command in {"status", "doctor"}
             or (args.command == "test" and (args.list_areas or args.list_cases))
             or (args.command in {"benchmark", "bench"} and args.list)
-            or (args.command == "clean" and not args.apply)
+            or (args.command in {"clean", "organize"} and not args.apply)
             or (args.command == "cache" and (args.action == "stats" or not args.apply))
             or (args.command == "scratch" and args.action in {"list", "path"})
             or (args.command == "version" and args.action != "sync")

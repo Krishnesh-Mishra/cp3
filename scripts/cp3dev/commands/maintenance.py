@@ -162,7 +162,16 @@ def status(args):
     print(f"CP3 {(w.ROOT / 'version.txt').read_text().strip()}  |  {w.host_target()}")
     print(f"Repository: {w.ROOT}")
     if args.disk:
-        for root in (w.BUILD, w.ROOT / "tests", w.ROOT / "benchmarks", w.ROOT / "docs", w.ROOT / "dist"):
+        print("Logical sizes (hard-linked files counted at each path)", flush=True)
+        if w.BUILD.is_dir() and w.BUILD.resolve() == w.BUILD:
+            sizes = {}
+            for path in w.BUILD.iterdir():
+                name = path.name if path.is_dir() else "(loose files)"
+                sizes[name] = sizes.get(name, 0) + w.size_of(path)
+            print(f"{w.human(sum(sizes.values())):>12}  build")
+            for name in sorted(sizes, key=sizes.get, reverse=True)[:10]:
+                print(f"  {w.human(sizes[name]):>12}  {name}")
+        for root in (w.ROOT / "tests", w.ROOT / "benchmarks", w.ROOT / "docs", w.ROOT / "dist"):
             if root.exists(): print(f"{human_path(root)}")
     for directory in (w.managed("compiler"), w.managed("scratch")):
         if directory.exists():
