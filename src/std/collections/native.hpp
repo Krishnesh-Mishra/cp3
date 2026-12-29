@@ -4,7 +4,7 @@
 // OWNERSHIP: the std/collections family (src/std/collections/**). One row of
 // the D68 native-package table; the rest of the table never needs to change
 // for this module. Header-only family plus the seeded bucket-hash TU
-// (src/runtime/src/core/bucket_hash.cpp, libsodium-seeded XXH3 -
+// (src/runtime/src/core/bucket_hash.cpp, randomly seeded XXH3 -
 // docs/design/hash-placement.md); the row supplies the generated-code
 // include tree, selected when a program imports "std/collections".
 //

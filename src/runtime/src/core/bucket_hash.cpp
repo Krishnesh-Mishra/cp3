@@ -3,9 +3,9 @@
 // keys; keys of at most 16 bytes hash inline in bucket_hash.hpp).
 //
 // See cp3/core/bucket_hash.hpp and docs/design/hash-placement.md. This TU is
-// the only place libsodium is touched for bucket hashing: sodium_init() +
-// randombytes_buf(). std/crypto and std/hash never reach this file, and this
-// seed is never returned to user code.
+// the only place libsodium is touched for bucket hashing. Windows can use
+// an already loaded system RNG first. std/crypto and std/hash never reach
+// this file, and this seed is never returned to user code.
 //
 // Backend: libsodium 1.0.22 static (vendor/third_party/libsodium, D70), the same
 // backend std/crypto uses, plus the vendored XXHash static archive
@@ -42,6 +42,19 @@
 
 #include <sodium.h>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <bit>
+#include <cstring>
+#include <iterator>
+#endif
+
 // XXH3_64bits_withSeed, C linkage, exactly as declared in xxhash.h
 // (bool return type does not exist; the function always returns a hash).
 extern "C" std::uint64_t XXH3_64bits_withSeed(const void* input,
@@ -51,9 +64,35 @@ extern "C" std::uint64_t XXH3_64bits_withSeed(const void* input,
 namespace cp3::runtime::detail {
 namespace {
 
-// Generated once, on first map/set use. sodium_init() is idempotent, so no
-// separate init hook is required from generated code or main().
+#if defined(_WIN32)
+// A process using the Windows allocator backend typically already has
+// BCryptPrimitives loaded. Request the seed directly from ProcessPrng in
+// that case, without loading a DLL or initializing another library. Match
+// the system path and hold a reference until the call finishes.
+std::uint64_t loadedSystemSeed() noexcept {
+    constexpr wchar_t suffix[] = L"\\bcryptprimitives.dll";
+    wchar_t path[MAX_PATH];
+    const UINT length = GetSystemDirectoryW(path, MAX_PATH);
+    if (!length || length > std::size(path) - std::size(suffix)) return 0;
+    std::memcpy(path + length, suffix, sizeof(suffix));
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExW(0, path, &module)) return 0;
+    using ProcessPrngFn = BOOL (WINAPI*)(PBYTE, SIZE_T);
+    const auto generate = std::bit_cast<ProcessPrngFn>(
+        GetProcAddress(module, "ProcessPrng"));
+    std::uint64_t seed = 0;
+    const bool ok = generate && generate(reinterpret_cast<PBYTE>(&seed), sizeof(seed));
+    FreeLibrary(module);
+    return ok ? seed : 0;
+}
+#endif
+
+// Generated once, on first map/set use. An unavailable provider, failed
+// call or zero seed takes the original libsodium path.
 std::uint64_t generateSeed() noexcept {
+#if defined(_WIN32)
+    if (const auto seed = loadedSystemSeed()) return seed;
+#endif
     if (sodium_init() >= 0) {
         unsigned char raw[32];
         randombytes_buf(raw, sizeof(raw));

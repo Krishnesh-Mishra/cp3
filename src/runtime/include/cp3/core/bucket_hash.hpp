@@ -5,8 +5,8 @@
 //
 // Placement (docs/design/hash-placement.md, Roadmap E):
 //   * Map/Set/LRU bucket hash = seeded hash with a per-process random seed
-//     from libsodium (bucketSeed()). Keys of at most 16 bytes take the
-//     inlined splitmix64-style avalanche in this header
+//     from the system RNG or libsodium (bucketSeed()). Keys of at most
+//     16 bytes take the inlined splitmix64-style avalanche in this header
 //     (bucketHashBytesFast) so a probe pays no cross-TU call; longer keys
 //     delegate to XXH3_64bits_withSeed in bucket_hash.cpp. This is the ONLY
 //     place an XXH3 hash exists. It is a non-crypto hash for bucket
@@ -51,7 +51,7 @@
 
 namespace cp3::runtime::detail {
 
-// Per-process random seed, generated once from libsodium (see
+// Per-process random seed, generated once from the system RNG or libsodium (see
 // src/runtime/src/core/bucket_hash.cpp). Thread-safe. Never returned by any
 // user-facing std/hash or std/crypto API.
 //
