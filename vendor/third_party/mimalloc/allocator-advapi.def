@@ -1,0 +1,9 @@
+; From this directory, regenerate with LLVM's COFF import library writer
+; llvm-lib /machine:x64 /def:allocator-advapi.def /out:lib/windows-x64/libcp3_mi_advapi.a
+; Only the optional large-page and legacy random APIs used by mimalloc.
+LIBRARY ADVAPI32.dll
+EXPORTS
+    AdjustTokenPrivileges
+    LookupPrivilegeValueW
+    OpenProcessToken
+    SystemFunction036

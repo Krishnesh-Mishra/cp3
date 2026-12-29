@@ -1185,6 +1185,20 @@ std::optional<NativeBuildFlags> applyNativePackages(
             flags.link.push_back("-L" + dir.string());
         }
         for (const std::string& flag : linkFlags) {
+#if defined(_WIN32)
+            // lld can delay COFF short imports, but not the long .idata
+            // objects in MinGW's stock archive. Only supply the four optional
+            // allocator imports. Keep the system archive for all other APIs
+            // and leave the import policy of user-provided SDKs alone.
+            if (pkg == &kAllocatorNativePackage && flag == "-ladvapi32" &&
+                targetPlatform == "windows-x64" && opt.compile.profile == BuildProfile::Release &&
+                opt.compile.nativeBindings.empty() &&
+                fs::is_regular_file(fs::path(toolchain.program).parent_path() / "ld.lld.exe", ec) &&
+                fs::is_regular_file(resolve(libDirs.front()) / "libcp3_mi_advapi.a", ec)) {
+                flags.link.push_back("-Wl,--delayload=advapi32.dll");
+                flags.link.push_back("-lcp3_mi_advapi");
+            }
+#endif
             flags.link.push_back(flag);
         }
         if (opt.verbose) {

@@ -17,6 +17,21 @@
     },
     {
       "group": "run",
+      "name": "mimalloc-release-startup",
+      "description": "Release startup initializes the allocator before running the application",
+      "argv": ["run", "src/index.cp3", "--release"],
+      "setup": {"fixtures": ["hello"]},
+      "env": {"MIMALLOC_VERBOSE": "1"},
+      "slow": true,
+      "requires": ["compiler", "mimalloc-platform"],
+      "expect": {
+        "exit": 0,
+        "stdout": {"contains": "hello from hello"},
+        "stderr": {"regex": "(?s)mimalloc: process init:.*mimalloc: process init:"}
+      }
+    },
+    {
+      "group": "run",
       "name": "hello-explicit",
       "description": "hello explicit",
       "argv": [
