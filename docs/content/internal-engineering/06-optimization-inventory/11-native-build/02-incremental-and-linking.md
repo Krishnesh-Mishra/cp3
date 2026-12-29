@@ -22,7 +22,9 @@ Each unit records `readsRawStdin` and `stdinHistory` in bits 43 and 44 of its fr
 
 When an SDK import library lacks a resolved runtime DLL, `src/cli/src/native/sdk/sdk_libs.cpp` asks `dlltool --identify-strict -I` for its exact name. The resolver validates the filename and library stem, then checks beside the archive and in the sibling `bin` directory for `lib` or `lib64`. If identification fails or the file is missing, the DLL list stays unchanged. The Windows probe in `native_projects_check.py` verifies that `libsample-1.dll` is skipped and only the requested `libsample-7.dll` is copied when present.
 
-Windows x64 release builds without native bindings can delay four optional `advapi32.dll` imports used by [mimalloc](../06-memory/04-reference-counting.md#allocation-reuse) for large pages and legacy randomness. This requires `ld.lld.exe` beside the compiler and the short import archive `libcp3_mi_advapi.a`. Other configurations retain ordinary linking. The system archive remains available for other APIs.
+Windows x64 release builds can delay four optional `advapi32.dll` imports used by [mimalloc](../06-memory/04-reference-counting.md#allocation-reuse) for large pages and legacy randomness. This requires `ld.lld.exe` beside the compiler and the short import archive `libcp3_mi_advapi.a`. The system archive remains available for other APIs.
+
+Programs without native bindings qualify. With bindings, `staticArchiveBindings` in `src/cli/src/commands/build/build_native.cpp` requires each SDK module to name at least one library and every name to resolve to a recorded static GNU `.a` archive. Import libraries (`.dll.a`), shared libraries, runtime DLLs, isolated runtimes and unresolved links keep ordinary linking.
 
 The CLI case `mimalloc-release-startup` checks allocator initialization and application output. A large-page request produced the same unsupported-system warning and output with both link configurations.
 

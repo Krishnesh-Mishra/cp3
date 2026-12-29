@@ -67,11 +67,15 @@ The ordinary reader retains the full input for `readAll()`. It splits the whole 
 
 Raw `read()` and `readInto(buffer)` share a separate byte cursor. The former copies available bytes directly into the result `Buffer`. The latter fills up to the destination length and leaves the remainder for the next read. Once the bytes run out at EOF, the results are an empty buffer and zero respectively. Mixing raw and line reads remains unsupported.
 
+`drainRawReads` keeps the first completion record on the stack. Only additional completions in the same pass need vector storage. The loop settles promises in request order after releasing the lock. The ordinary reader still retains the input history.
+
 ### Raw reads from regular files
 
 When the only stdin operations across all units are `read()` and `readInto()`, the generated entry point can call `enableRawFileInput()`. A line or whole-input read, listener, `close()` or `setRawMode()` selects the ordinary reader. The compiler also excludes programs using readline, workers, parallel execution, networking or native headers. The single-module emitter excludes scale mode. The runtime checks the input descriptor before the first read. Pipes, terminals and failed checks keep the ordinary reader.
 
 The file reader keeps one current block and at most one prefetched block of 64 KiB each. It recycles storage once the byte cursor reaches the end of a block. This bound covers reader storage. The caller can still retain returned buffers. The loop thread fills user buffers and settles requests in order. Only a request waiting for input keeps the loop alive.
+
+Where `resize_and_overwrite` is available, `fread` fills the block without a preliminary zero fill. Other builds resize the block before reading and shrink it afterwards. Both paths expose only the bytes read, including a short final block.
 
 If the prefetched block stays unread for a second, the reader thread exits and leaves the block available. A later read can consume it and restart the thread when more bytes are needed. Retirement and startup hold the same lock.
 
