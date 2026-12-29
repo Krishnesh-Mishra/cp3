@@ -13,12 +13,14 @@
 // =============================================================================
 #include "cp3/core/regex.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -414,8 +416,93 @@ std::size_t Regex::execLength(const std::string& subject) const {
     return std::size_t{1} + engine_->captures;
 }
 
+namespace {
+
+// Shift-And for counting fixed-width byte alternatives. One bit per
+// position, with a fresh start bit for each alternative. Equal widths
+// guarantee that the first ending match is also the first starting one.
+// PCRE2 still compiles and validates the original pattern.
+std::optional<std::size_t> fixedAlternativeCount(const Engine& engine,
+                                                 const std::string& subject) {
+    const auto& pattern = engine.pattern;
+    if (subject.size() < 4096 || engine.flags != "g" || pattern.size() > 256 ||
+        pattern.find('|') == std::string::npos) return std::nullopt;
+
+    // PCRE2 already skips sparse candidates and single starting bytes
+    // efficiently. Check its bitmap before setting up any per-byte masks.
+    // This sample only selects the algorithm, never the matching result.
+    PCRE2_SPTR bitmap = nullptr;
+    if (pcre2_pattern_info(engine.compiled->code, PCRE2_INFO_FIRSTBITMAP, &bitmap) != 0 ||
+        !bitmap) return std::nullopt;
+    unsigned candidates = 0;
+    // A prefix can be unrepresentative in a multi-record subject. Sample
+    // a short contiguous span in each quarter, without scanning all bytes.
+    constexpr unsigned minCandidates = 16;  // At least a quarter of 64 sampled bytes.
+    for (std::size_t region = 0; region < 4 && candidates < minCandidates; ++region) {
+        const auto offset = region * (subject.size() / 4);
+        for (std::size_t i = 0; i < 16; ++i) {
+            const auto c = static_cast<unsigned char>(subject[offset + i]);
+            candidates += (bitmap[c >> 3] >> (c & 7)) & 1;
+        }
+    }
+    if (candidates < minCandidates) return std::nullopt;
+
+    const auto literal = [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '_' || c == ' ';
+    };
+    std::array<std::uint64_t, 256> accept{};
+    std::uint64_t starts = 0, ends = 0, bit = 1;
+    std::size_t width = 0, length = 0;
+    for (std::size_t i = 0; i < pattern.size(); ++i) {
+        const auto c = static_cast<unsigned char>(pattern[i]);
+        if (c == '|') {
+            if (!length || (width && width != length)) return std::nullopt;
+            width = length;
+            length = 0;
+            continue;
+        }
+        if (!bit) return std::nullopt;
+        if (!length) starts |= bit;
+        if (literal(c)) {
+            accept[c] |= bit;
+        } else if (c == '[') {
+            const auto first = ++i;
+            for (; i < pattern.size() && pattern[i] != ']'; ++i) {
+                const auto member = static_cast<unsigned char>(pattern[i]);
+                if (!literal(member)) return std::nullopt;
+                accept[member] |= bit;
+            }
+            if (i == first || i == pattern.size()) return std::nullopt;
+        } else {
+            return std::nullopt;
+        }
+        ++length;
+        if (i + 1 == pattern.size() || pattern[i + 1] == '|') ends |= bit;
+        bit <<= 1;
+    }
+    if (!width || width != length) return std::nullopt;
+
+    std::uint64_t active = 0;
+    std::size_t count = 0;
+    for (unsigned char c : subject) {
+        active = ((active << 1) | starts) & accept[c];
+        if ((active & ends) != 0) {
+            ++count;
+            active = 0;  // Global matches do not overlap.
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
 std::size_t Regex::matchLength(const std::string& subject) const {
     if (!engine_ || !engine_->global) return execLength(subject);
+    if (auto count = fixedAlternativeCount(*engine_, subject)) {
+        engine_->lastIndex = 0;
+        return *count;
+    }
     std::size_t count = 0;
     scanGlobalMatches(*engine_, subject, [&](const MatchOffsets&) { ++count; });
     return count;
