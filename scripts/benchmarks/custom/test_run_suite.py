@@ -16,6 +16,25 @@ import industry_suite
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_new_case_is_discovered_from_its_own_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for suite, group in (("custom", "compute"), ("industry", "tech-empower")):
+                case = root / suite / "cases" / group / "new-example"
+                case.mkdir(parents=True)
+                with patch("run_suite.BENCHMARKS", root):
+                    self.assertEqual(discover_cases((suite,)), [])
+                    (case / "runner.py").touch()
+                    found, = discover_cases((suite,))
+                    self.assertEqual(found.relpath, f"{group}/new-example")
+                    self.assertEqual(found.source_dir, case)
+                    self.assertEqual(found.runner, case / "runner.py")
+            manifest = root / "industry/cases/benchmarks-game/manifest.json"
+            manifest.parent.mkdir()
+            manifest.write_text('{"active":[]}', encoding="utf-8")
+            with patch.object(industry_suite, "CASES", root / "industry/cases"):
+                self.assertEqual(industry_suite.catalog()["tech-empower"], ["new-example"])
+
     def test_server_table_accepts_framework_variants(self):
         rows = [
             {"language": language, "variant": language.partition("-")[2],
@@ -148,7 +167,7 @@ class BenchmarkTrialsTest(unittest.TestCase):
         industry = discover_cases(("industry",))
         self.assertIn("buffer-move", [case.name for case in custom])
         self.assertIn("shipping-quotes", [case.name for case in custom])
-        self.assertEqual({case.name for case in industry}, {"plain", "postgres", "cache"})
+        self.assertTrue({"plain", "postgres", "cache"} <= {case.name for case in industry})
         self.assertTrue(all(case.root_name == "custom" for case in custom))
 
     def test_server_repetitions_reuse_one_build(self):

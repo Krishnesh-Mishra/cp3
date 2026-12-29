@@ -75,7 +75,7 @@ def main(argv):
     if args.redis_server_bin:
         return measure(args, work, env, commands, failed)
     # Share the HTTP runner's Docker ownership and cleanup rules.
-    docker = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tech-empower/cache/runner.py"))
+    docker = runpy.run_path(str(HERE.parent / "tech-empower/cache/runner.py"))
     lifecycle = docker["_DockerLifecycle"]()
     try:
         error = docker["_ensure_docker_daemon"](shutil.which("docker"), lifecycle=lifecycle)

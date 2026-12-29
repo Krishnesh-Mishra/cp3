@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Benchmark suite conductor.
 
-Discovers cases by their runner.py under scripts/benchmarks/<suite>/cases/, spawns each case runner as a subprocess with a
+Discovers cases by their runner.py under benchmarks/<suite>/cases/, spawns each case runner as a subprocess with a
 per-run cache directory (seeded from the previous run), streams its
 `state:*` progress lines live, and collects its final `RESULT <json>`
 line. This file knows nothing about how any individual benchmark works:
@@ -62,18 +62,18 @@ class Case:
         self.relpath = "/".join(rel_parts)
         self.name = rel_parts[-1]
         self.runner = runner
-        self.source_dir = BENCHMARKS / root_name / "cases" / self.relpath
+        self.source_dir = runner.parent
 
 
 def discover_cases(root_names=ROOTS) -> list[Case]:
     cases: list[Case] = []
     for root_name in root_names:
-        root = HERE.parent / root_name / "cases"
+        root = BENCHMARKS / root_name / "cases"
         if not root.is_dir():
             continue
-        for runner in sorted(root.rglob("runner.py")):
+        for runner in (*root.glob("*/runner.py"), *root.glob("*/*/runner.py")):
             rel = runner.parent.relative_to(root)
-            if not rel.parts or len(rel.parts) > 2:
+            if not runner.is_file():
                 continue
             cases.append(Case(root_name, tuple(rel.parts), runner))
     cases.sort(key=lambda c: (0 if c.parts[0] == "network" else 1, c.relpath))

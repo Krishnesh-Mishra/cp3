@@ -24,7 +24,7 @@ def catalog():
         "nativejson": ["dom", "public-projection"],
         "wrk2": ["plain"],
         "memtier": ["resp2"],
-        "tech-empower": ["cache", "plain", "postgres"],
+        "tech-empower": sorted(p.parent.name for p in (CASES / "tech-empower").glob("*/runner.py") if p.is_file()),
     }
 
 
