@@ -239,8 +239,56 @@ if(NOT EXISTS "${CP3_LIBCLANG_INCLUDE_DIR}/clang-c/Index.h")
 endif()
 target_include_directories(cp3_cli PRIVATE "${CP3_LIBCLANG_INCLUDE_DIR}")
 
-target_link_libraries(cp3_cli PRIVATE
-    cp3_lsp cp3_dap cp3_common cp3_lexer cp3_parser cp3_modules cp3_sema cp3_codegen)
+# -----------------------------------------------------------------------------
+# cp3c lsp - the language server module (src/lsp/**, PKG-CONTRACTS sec.2/sec.5).
+#
+# The module keeps its own directory, public header and private detail headers,
+# but its translation units are compiled into cp3_cli: the contract says ONE
+# product binary (`cp3c lsp`, never a second executable) and src/CMakeLists.txt
+# (where a new module target would be registered) is outside the LSP
+# workstream's file scope. The include dir makes `cp3/lsp.hpp` resolvable from
+# both src/lsp and src/cli.
+# -----------------------------------------------------------------------------
+set(cp3_lsp_dir "${CMAKE_CURRENT_SOURCE_DIR}/../lsp")
+target_sources(cp3_cli PRIVATE
+    "${cp3_lsp_dir}/src/json.cpp"
+    "${cp3_lsp_dir}/src/framing.cpp"
+    "${cp3_lsp_dir}/src/text.cpp"
+    "${cp3_lsp_dir}/src/protocol.cpp"
+    "${cp3_lsp_dir}/src/server.cpp"
+    "${cp3_lsp_dir}/src/intel.cpp"
+)
+# src/lsp/src resolves the module's `detail/...` private headers. It is
+# appended AFTER src/cli/src so CLI units keep resolving their own `detail/...`
+# headers first; the two sets collide only if an LSP header were named exactly
+# like a CLI one, which the lsp_*/no-overlap names deliberately prevent.
+target_include_directories(cp3_cli PRIVATE "${cp3_lsp_dir}/include"
+                                           "${cp3_lsp_dir}/src")
+
+# -----------------------------------------------------------------------------
+# cp3c dap - the debug adapter module (src/dap/**, cp3/dap.hpp).
+#
+# Same shape as the LSP module above, for the same reason (ONE product binary:
+# `cp3c dap`, never a second executable) and with the same collision rule: the
+# module's private headers are named dap_*/mi/process/session, none of which
+# exists under src/cli/src or src/lsp/src.
+# -----------------------------------------------------------------------------
+set(cp3_dap_dir "${CMAKE_CURRENT_SOURCE_DIR}/../dap")
+target_sources(cp3_cli PRIVATE
+    "${cp3_dap_dir}/src/json.cpp"
+    "${cp3_dap_dir}/src/framing.cpp"
+    "${cp3_dap_dir}/src/mi.cpp"
+    "${cp3_dap_dir}/src/process.cpp"
+    "${cp3_dap_dir}/src/session.cpp"
+    "${cp3_dap_dir}/src/session_queries.cpp"
+    "${cp3_dap_dir}/src/server.cpp"
+    "${cp3_dap_dir}/src/server_requests.cpp"
+)
+target_include_directories(cp3_cli PRIVATE "${cp3_dap_dir}/include"
+                                           "${cp3_dap_dir}/src")
+
+target_link_libraries(cp3_cli PUBLIC
+    cp3_common cp3_lexer cp3_parser cp3_modules cp3_sema cp3_codegen)
 cp3_set_warnings(cp3_cli)
 if(WIN32)
     target_link_libraries(cp3_cli PRIVATE ws2_32)
