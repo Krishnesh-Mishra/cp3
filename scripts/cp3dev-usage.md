@@ -188,6 +188,7 @@ or `docs generate-llms`. Both dev and build regenerate the ignored
 Edit benchmark inputs under `benchmarks/` and hand-written industry pages in
 `docs/site/benchmark-templates/industry/`. To check the generated files without
 writing, use `docs generate-benchmarks -- --check-generated`.
+Run `docs test-benchmarks` to check ranking and result parsing.
 
 ## Releases
 

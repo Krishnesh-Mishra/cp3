@@ -8,6 +8,7 @@
     "prepare-docs": "node scripts/prepare.mjs",
     "build": "node scripts/generate-benchmarks.mjs && node scripts/prepare.mjs && node scripts/generate-llms.mjs && next build && node scripts/export.mjs",
     "generate-benchmarks": "node scripts/generate-benchmarks.mjs",
+    "test-benchmarks": "node --test scripts/benchmark-ranking.test.mjs",
     "generate-llms": "node scripts/generate-llms.mjs"
   },
   "dependencies": {

@@ -65,7 +65,7 @@ function EndpointResults({ data, route, animateWidths }: {
   data: IndustryRow[]; route: string; animateWidths: boolean;
 }) {
   const rows = data.filter(row => (row.path ?? row.route ?? '') === route)
-    .sort((a, b) => Number(valid(b)) - Number(valid(a)) || (b.rps ?? 0) - (a.rps ?? 0));
+    .sort((a, b) => Number(valid(b)) - Number(valid(a)) || (b.bestRps ?? b.rps ?? 0) - (a.bestRps ?? a.rps ?? 0));
   const passed = rows.filter(valid);
   return (
     <section className={styles.results} aria-label="HTTP benchmark">

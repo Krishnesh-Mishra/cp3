@@ -12,10 +12,10 @@ import styles from './benchmark-case-results.module.css';
 // match the raw result block below them. Timing metrics (Median/Best/P50/
 // P95) share one grouped chart with equal values collapsed to a single bar;
 // RSS gets its own chart titled "Max RAM Consumption". CV%, binary size,
-// req/s, OK/run, errors and boot time appear in the table only.
+// OK/run, errors and boot time appear in the table only.
 export interface CaseRow {
   lang: string;
-  kind: 'baseline' | 'faster' | 'slower' | 'none' | 'failed';
+  kind: 'baseline' | 'faster' | 'slower' | 'tie' | 'measured' | 'none' | 'failed';
   x: number | null;
   note?: string;
   medianMs?: number;
@@ -25,6 +25,7 @@ export interface CaseRow {
   bootMs?: number;
   okRun?: string;
   reqPerSec?: number;
+  bestRps?: number;
   cv?: number;
   rpsCv?: number;
   errors?: number;
@@ -48,7 +49,9 @@ function vsText(r: CaseRow): { text: string; className?: string } {
   if (r.note) return { text: r.note, className: styles.noteCell };
   if (r.kind === 'failed') return { text: 'build failed', className: styles.muted };
   if (r.kind === 'baseline') return { text: 'baseline', className: styles.muted };
-  if (r.kind === 'none') return { text: 'no run', className: styles.muted };
+  if (r.kind === 'none') return { text: 'unranked', className: styles.muted };
+  if (r.kind === 'measured') return { text: '—' };
+  if (r.kind === 'tie') return { text: 'tie' };
   return { text: `${r.x}× ${r.kind}`, className: r.kind === 'faster' ? styles.faster : styles.slower };
 }
 
@@ -65,7 +68,8 @@ const COLUMNS: Column[] = [
   numCol('bestMs', 'Best ms'),
   numCol('p50Ms', 'P50 ms'),
   numCol('p95Ms', 'P95 ms'),
-  numCol('reqPerSec', 'Req/s', 0),
+  numCol('reqPerSec', 'Median req/s', 0),
+  numCol('bestRps', 'Best req/s', 0),
   numCol('cv', 'CV %', 1),
   numCol('rpsCv', 'RPS CV %', 1),
   numCol('errors', 'Errors', 0),
@@ -84,7 +88,7 @@ const COLUMNS: Column[] = [
 function ResultsTable({ rows }: { rows: CaseRow[] }) {
   const cols = COLUMNS.filter((c) => c.key === 'vs' || rows.some((r) => (r as unknown as Record<string, unknown>)[c.key] != null));
   return (
-    <BenchmarkCard title="All recorded metrics" subtitle="latest recorded run · same numbers as the raw result below">
+    <BenchmarkCard title="All recorded metrics" subtitle="rank and comparisons use the best result when available">
       <DocsTable label="All recorded metrics" singleLine
         columns={[
           { key: 'lang', label: 'Language' },
@@ -101,12 +105,13 @@ function ResultsTable({ rows }: { rows: CaseRow[] }) {
 
 export function CaseResults({ data }: { data: CaseRow[] }) {
   if (!data.length) return null;
-  const rows = data.map(row => {
+  const rows = data.filter(row => row.kind !== 'none' && row.kind !== 'failed').map(row => {
     const vs = vsText(row);
     return {
       id: row.lang,
       label: langLabel(row.lang),
-      values: { medianMs: row.medianMs, bestMs: row.bestMs, p50Ms: row.p50Ms, p95Ms: row.p95Ms, rss: row.rss },
+      values: { medianMs: row.medianMs, bestMs: row.bestMs, p50Ms: row.p50Ms, p95Ms: row.p95Ms,
+        rss: row.rss, rps: row.reqPerSec, bestRps: row.bestRps },
       detail: row.kind !== 'baseline' && <span className={vs.className}>{vs.text}</span>,
     };
   });
@@ -114,6 +119,9 @@ export function CaseResults({ data }: { data: CaseRow[] }) {
   const hasMemory = data.some((r) => r.rss != null);
   return (
     <div className={styles.results}>
+      {rows.some(r => r.values.rps != null) && <BenchmarkChart title="Throughput" rows={rows}
+        series={[{ key: 'rps', label: 'Median' }, { key: 'bestRps', label: 'Best' }]}
+        unit="req/s" subtitle="requests per second" lowerIsBetter={false} />}
       {hasTiming && <BenchmarkChart title="Timing" rows={rows} series={TIMING_SERIES}
         unit="ms" subtitle="milliseconds" lowerIsBetter />}
       {hasMemory && <BenchmarkChart title="Max RAM Consumption" rows={rows}

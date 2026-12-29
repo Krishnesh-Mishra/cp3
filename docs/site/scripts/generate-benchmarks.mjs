@@ -138,7 +138,7 @@ function parseResults(file = RESULTS_FILE) {
   return sections;
 }
 
-function parseCaseRows(sec) {
+export function parseCaseRows(sec) {
   if (!sec) return [];
   const blocks = [...sec.replace(/\r\n/g, '\n').matchAll(/```[\s\S]*?```/g)]
     .map((m) => m[0].replace(/^```[^\n]*\n/, '').replace(/\n```$/, ''));
@@ -202,7 +202,7 @@ function parseCaseRows(sec) {
       const trimmed = line.trim();
       if (trimmed.startsWith('gate:')) break;
       if (!trimmed) continue;
-      const fx = trimmed.match(/^x\s+([a-z][a-z0-9-]*)\s+(.*)$/);
+      const fx = trimmed.match(/^[x✗]\s+([a-z][a-z0-9-]*)\s+(.*)$/);
       if (fx) {
         failed.push({ lang: fx[1], kind: 'failed', x: null, note: fx[2].trim(), rss: null, reqPerSec: null });
         continue;
@@ -211,19 +211,21 @@ function parseCaseRows(sec) {
       if (!m || m[1] === 'x') continue;
       const vs = line.match(/(\d+(?:\.\d+)?)x\s+(faster|slower)/);
       const isBase = /\bbaseline\b/.test(line);
-      if (!vs && !isBase && !line.includes('no run')) continue;
+      const okRun = okRunOf(line);
+      if (!vs && !isBase && !line.includes('no run') && !okRun) continue;
       rows.push({
         lang: m[1],
-        kind: isBase ? 'baseline' : vs ? vs[2] : 'none',
+        kind: isBase ? 'baseline' : vs ? vs[2] : okRun ? 'measured' : 'none',
         x: vs ? Number(vs[1]) : null,
         rss: rssVal(line),
         reqPerSec: colVal(line, 'req/s'),
+        bestRps: isNet ? colAfter(line, 'best', 'rps') : null,
         medianMs: colAfter(line, 'median', 'ms'),
-        bestMs: colAfter(line, 'best', 'ms'),
+        bestMs: isNet ? null : colAfter(line, 'best', 'ms'),
         p50Ms: colAfter(line, 'p50', 'ms'),
         p95Ms: colAfter(line, 'p95', 'ms'),
         bootMs: colAfter(line, 'boot', 'ms'),
-        okRun: okRunOf(line),
+        okRun,
         errors: colVal(line, 'errors'),
         binKiB: colAfter(line, 'bin', 'KiB'),
         ...(isNet ? { rpsCv: colAfter(line, 'RPS', 'CV%') } : { cv: colAfter(line, 'CV%', 'CV%') }),
@@ -234,12 +236,12 @@ function parseCaseRows(sec) {
     // ranked rows so ranks (index-based) are unaffected
     for (const f of failed) {
       const existing = rows.find((r) => r.lang === f.lang);
-      if (existing) existing.note = f.note;
+      if (existing) Object.assign(existing, { kind: 'failed', note: f.note });
       else rows.push(f);
     }
     if (rows.length) break;
   }
-  return rows;
+  return rankRows(rows);
 }
 
 function median(nums) {
@@ -371,10 +373,30 @@ function parseIndustryResults() {
 
 // All comparison ranks use verified measurements in the same case. Raw
 // milliseconds, requests/sec, and RSS are never averaged across unlike workloads.
-function measuredValue(row, memory = false) {
-  if (row.kind === 'failed' || row.kind === 'none' || row.status === 'failed' || (row.errors ?? 0) > 0) return null;
-  const value = memory ? row.rss : row.reqPerSec != null ? 1 / row.reqPerSec : row.medianMs;
+export function measuredValue(row, memory = false) {
+  if (row.kind === 'failed' || row.kind === 'none' || (row.status && !['pass', 'ok'].includes(row.status)) ||
+      (row.errors ?? 0) > 0) return null;
+  if (row.okRun) {
+    const [successful, attempts] = row.okRun.split('/').map(Number);
+    if (!successful || successful !== attempts) return null;
+  }
+  const rate = row.bestRps ?? row.reqPerSec;
+  const value = memory ? row.rss : rate != null ? 1 / rate : row.bestMs ?? row.medianMs;
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+// Compare times directly and throughput as time per request. Keep the raw
+// medians for display and for historical rows with no recorded best.
+export function rankRows(rows) {
+  const ranked = rows.map(row => ({ row, value: measuredValue(row) }));
+  const base = ranked.find(({ row }) => row.lang === 'cp3')?.value;
+  return ranked.sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity)).map(({ row, value }) => {
+    if (value == null) return { ...row, kind: row.kind === 'failed' ? 'failed' : 'none', x: null };
+    if (row.lang === 'cp3') return { ...row, kind: 'baseline', x: null };
+    if (base == null) return { ...row, kind: 'measured', x: null };
+    const x = Math.round(Math.max(base / value, value / base) * 100) / 100;
+    return { ...row, kind: value === base ? 'tie' : value < base ? 'faster' : 'slower', x };
+  });
 }
 function comparableCase({ name, category, url, rows, hasSection, suite }, memory = false) {
   const ranked = rows.map(row => ({ row, value: measuredValue(row, memory) }))
@@ -406,19 +428,16 @@ function markdownTable(section) {
   return lines.slice(2).map(line => Object.fromEntries(split(line).map((cell,i) => [fields[i], cell])));
 }
 const numberCell = value => value == null || value === '-' || value === '—' || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
-function timingRows(section) {
+export function timingRows(section) {
   const rows = markdownTable(section).filter(row => row.language && row.status);
-  const baseline = rows.find(row => row.language === 'cp3' && row.status === 'pass');
-  const base = numberCell(baseline?.median_ms);
-  return rows.map(row => {
+  return rankRows(rows.map(row => {
     const valid = row.status === 'pass';
     const medianMs = valid ? numberCell(row.median_ms) : null;
-    const ratio = base && medianMs ? Math.round(Math.max(base / medianMs, medianMs / base) * 100) / 100 : null;
-    return { lang: row.language, status: row.status, kind: !valid ? 'failed' : row.language === 'cp3' ? 'baseline' : ratio == null ? 'none' : medianMs < base ? 'faster' : 'slower',
-      x: ratio, medianMs, bestMs: valid ? numberCell(row.best_ms) : null,
+    return { lang: row.language, status: row.status, kind: valid ? 'measured' : 'failed',
+      medianMs, bestMs: valid ? numberCell(row.best_ms) : null,
       p95Ms: valid ? numberCell(row.p95_ms) : null, rss: valid ? numberCell(row.peak_rss_mb) : null,
       ...(row.note && row.note !== '-' ? {note: row.note} : {}) };
-  }).sort((a,b) => (a.medianMs ?? Infinity) - (b.medianMs ?? Infinity));
+  }));
 }
 function receiptMetrics(section) {
   return Object.fromEntries(markdownTable(section).filter(row => row.metric).map(row => [row.metric, row.value]));
@@ -491,7 +510,7 @@ function industryComparisons(catalog, sections, industry) {
       const routes=[...new Set(rows.map(row=>row.route))];
       for(const route of routes.length?routes:[workload.id]) {
         const data=rows.filter(row=>row.route===route).map(row=>({
-          lang:row.language, status:row.status, reqPerSec:row.rps, errors:row.errors, rss:row.peak_rss_mb
+          lang:row.language, status:row.status, reqPerSec:row.rps, bestRps:row.best_rps, errors:row.errors, rss:row.peak_rss_mb
         }));
         cases.push(comparableCase({name:`TechEmpower · ${route}`,category:'network',suite:'industry',url:workload.url,rows:data,hasSection:rows.length>0}));
       }
@@ -531,24 +550,23 @@ function industryRowForPage(r) {
   return o;
 }
 
-function industryCaseSummary(rows) {
+export function industryCaseSummary(rows) {
   const charted = rows
-    .filter((r) => r.status !== 'failed' && r.rps != null && (r.errors ?? 0) === 0)
-    .sort((a, b) => b.rps - a.rps)
+    .filter((r) => r.status === 'ok' && (r.best_rps ?? r.rps) > 0 && r.errors === 0)
     .map((r) => ({
       lang: r.language,
       label: industryLangLabel(r.language),
-      rps: r.rps,
+      rps: r.best_rps ?? r.rps,
       requests: r.requests ?? null,
       errors: r.errors ?? null,
-    }));
+    })).sort((a, b) => b.rps - a.rps);
   const cp3Idx = charted.findIndex((r) => r.lang === 'cp3');
   return {
     charted: charted.length,
     failed: rows.length - charted.length,
     rows: charted,
     winner: charted[0] ?? null,
-    cp3Rank: cp3Idx >= 0 ? cp3Idx + 1 : null,
+    cp3Rank: cp3Idx >= 0 ? 1 + charted.filter(r => r.rps > charted[cp3Idx].rps).length : null,
     cp3Rps: cp3Idx >= 0 ? charted[cp3Idx].rps : null,
   };
 }
@@ -656,7 +674,7 @@ export function generateBenchmarks({ checkGenerated = false } = {}) {
       }));
       const displayRows = rows.map((r) => {
         const o = { lang: r.lang, kind: r.kind, x: r.x };
-        for (const k of ['note', 'medianMs', 'bestMs', 'p50Ms', 'p95Ms', 'bootMs', 'okRun', 'reqPerSec', 'cv', 'rpsCv', 'errors', 'rss', 'binKiB']) {
+        for (const k of ['note', 'medianMs', 'bestMs', 'p50Ms', 'p95Ms', 'bootMs', 'okRun', 'reqPerSec', 'bestRps', 'cv', 'rpsCv', 'errors', 'rss', 'binKiB']) {
           if (r[k] != null) o[k] = r[k];
         }
         return o;
@@ -687,8 +705,8 @@ export function generateBenchmarks({ checkGenerated = false } = {}) {
   // imported by components/benchmark-overview.tsx)
   const dsaCases = allCases.filter((c) => c.category.startsWith('dsa-'));
   const featuredRows = parseCaseRows(sections.get('health-server-multi'))
-    .filter((r) => r.reqPerSec != null)
-    .map((r) => ({ lang: r.lang, reqPerSec: r.reqPerSec, rss: r.rss }));
+    .filter((r) => r.reqPerSec != null && measuredValue(r) != null)
+    .map((r) => ({ lang: r.lang, reqPerSec: r.bestRps ?? r.reqPerSec, rss: r.rss }));
   const industrySections = parseResults(INDUSTRY_RESULTS_FILE);
   const catalog = industryCatalog(industrySections);
   const industryCases = industryComparisons(catalog, industrySections, industry);
@@ -731,10 +749,10 @@ export function generateBenchmarks({ checkGenerated = false } = {}) {
     date: healthSection?.match(/_Updated (\d{4}-\d{2}-\d{2})/)?.[1] ?? null,
     url: allCases.find(c => c.name === 'health-server')?.url ?? '/benchmarks/custom/network/01-health-server/',
     rows: parseCaseRows(healthSection).map(row => {
-      const measured = row.reqPerSec != null && !(row.errors > 0);
+      const measured = row.reqPerSec != null && measuredValue(row) != null;
       return {
         lang: row.lang,
-        reqPerSec: measured ? row.reqPerSec : null,
+        reqPerSec: measured ? row.bestRps ?? row.reqPerSec : null,
         rss: measured ? row.rss : null,
       };
     }),
@@ -774,7 +792,7 @@ export function generateBenchmarks({ checkGenerated = false } = {}) {
   if (industry?.cases) {
     const pageRows = (rows) => JSON.stringify(rows.map(industryRowForPage));
     let overview = frontmatter('TechEmpower', 'Compare HTTP servers by endpoint. Each link opens the full results for that workload.')
-      + '| Case | Endpoint | Fastest entry | Req/s | CP3 req/s |\n| --- | --- | --- | ---: | ---: |\n';
+      + '| Case | Endpoint | Fastest entry | Best req/s | CP3 best req/s |\n| --- | --- | --- | ---: | ---: |\n';
     const rate = value => value == null ? '-' : value.toLocaleString('en-US', { maximumFractionDigits: 1 });
     for (const [name, title, description] of [
       ['plain', 'Plain', 'Compare the same greeting served as plain text or JSON without a database.'],

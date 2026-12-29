@@ -50,7 +50,7 @@ export function homeHighlights(cases, sections) {
     if (!entry || !verified || verified[1] !== verified[2]) continue;
     const rows = entry.rows
       .filter(row => row.kind !== 'failed' && row.kind !== 'none' && !row.note && row.medianMs > 0)
-      .map(({ lang, medianMs, rss }) => ({ lang, medianMs, rss: rss > 0 ? rss : null }));
+      .map(({ lang, medianMs, bestMs, rss }) => ({ lang, medianMs, bestMs, rss: rss > 0 ? rss : null }));
     if (!rows.some(row => row.lang === 'cp3')) continue;
     const reps = section.match(/--reps[ =](\d+)/)?.[1];
     workloads.push({ name, url: entry.url, date: runDate(section), reps: reps ? Number(reps) : null, rows });

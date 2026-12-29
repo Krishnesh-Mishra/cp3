@@ -144,11 +144,14 @@ export function BenchmarkChart({ title, rows, series, unit = '', subtitle = unit
   const drawn = styled.filter(item => data.some(row => row.measurements.some(m => m.key === item.key)));
 
   const primary = drawn[0].key;
+  const best = drawn.find(({ key }) => key === 'bestMs' || key === 'bestRps')?.key;
   // Show the legend in the same order as the endpoints on the bar.
   drawn.sort((a, b) => colors.indexOf(a.color) - colors.indexOf(b.color));
   if (lowerIsBetter != null) {
     const direction = lowerIsBetter ? 1 : -1;
-    data.sort((a, b) => direction * ((a.values[primary] ?? direction * Infinity) - (b.values[primary] ?? direction * Infinity)));
+    const score = (row: BenchmarkRow) =>
+      (best && row.values[best] != null ? row.values[best] : row.values[primary]) ?? direction * Infinity;
+    data.sort((a, b) => direction * (score(a) - score(b)));
   }
   const cp3 = data.find(row => row.id === 'cp3');
   const grouped = drawn.length > 1;

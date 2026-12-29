@@ -158,7 +158,9 @@ function performanceTabs({ workloads, native }: typeof highlights) {
     ...descriptions[name], url, date,
     note: [reps && `${reps} ${reps === 1 ? 'run' : 'runs'} per language`, 'Verified output', 'Lower is better'].filter(Boolean).join(' · '),
     metrics: [
-      { title: 'Median time', unit: 'ms', rows: rows.map(row => ({ lang: row.lang, value: row.medianMs })) },
+      { title: 'Best time', unit: 'ms', rows: rows.map(row => ({
+        lang: row.lang, value: 'bestMs' in row && typeof row.bestMs === 'number' ? row.bestMs : row.medianMs,
+      })) },
       { title: 'Peak memory', unit: 'MiB', rows: rows.map(row => ({ lang: row.lang, value: row.rss })) },
     ],
   }));
