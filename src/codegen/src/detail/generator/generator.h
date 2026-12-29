@@ -748,6 +748,8 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // pure-read proof holds; consumes both statements and returns true.
     bool emitFusedMapUpdate(const StmtList& body, std::size_t& index,
                             std::string& out, int indent);
+    bool emitByteTestBinding(const StmtList& body, std::size_t index,
+                             std::string& out, int indent);
 
     // --- std namespaces + primitive methods (src/std/*/codegen.cpp) ----------
     // `Math.*`/`path.*`/`os.*`/`JSON.stringify`/`process.*`, primitive methods

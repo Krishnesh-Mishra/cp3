@@ -428,7 +428,7 @@ bool sinkPureExpr(const Expr& e, const SemaResult& sema,
 // walk visits such a left as a read, so `onNode` classifies it (and the
 // root of a member/index left) as a write and suppresses the read visit
 // (which would otherwise pose as this statement's sink target).
-class DeclSinkScan final : public detail::StructuralWalk {
+class DeclSinkScan : public detail::StructuralWalk {
 public:
     DeclSinkScan(const SemaResult& sema, std::uint32_t targetBinding,
                  std::string targetName,
@@ -719,7 +719,86 @@ private:
     int frameDepth_ = 0;
 };
 
+// Reuse the conservative declaration scan. Only a direct operand of a
+// comparison with a byte literal may observe the internal invalid-byte code.
+class ByteTestScan final : public DeclSinkScan {
+public:
+    using DeclSinkScan::DeclSinkScan;
+    bool sawTest = false;
+
+protected:
+    bool onNode(const Node& n) override {
+        if (n.kind == NodeKind::BinaryExpr) {
+            const auto& b = static_cast<const BinaryExpr&>(n);
+            if (b.op == BinaryOp::Equal || b.op == BinaryOp::StrictEqual ||
+                b.op == BinaryOp::NotEqual || b.op == BinaryOp::StrictNotEqual) {
+                const Expr* id = b.left.get();
+                const Expr* lit = b.right.get();
+                if (id && id->kind == NodeKind::NumberLiteral) std::swap(id, lit);
+                if (id && id->kind == NodeKind::Identifier && lit &&
+                    lit->kind == NodeKind::NumberLiteral) {
+                    const double v = static_cast<const NumberLiteral&>(*lit).value;
+                    if (v >= 0 && v <= 255 && static_cast<unsigned>(v) == v)
+                        operand_ = id;
+                }
+            }
+        }
+        return DeclSinkScan::onNode(n);
+    }
+
+    void readIdentifier(const Identifier& id) override {
+        if (shallowTargetRead) return;  // An earlier non-comparison use vetoes the whole binding.
+        DeclSinkScan::readIdentifier(id);
+        if (shallowTargetRead && operand_ == &id) {
+            shallowTargetRead = false;
+            sawTest = true;
+        }
+    }
+
+private:
+    const Expr* operand_ = nullptr;
+};
+
 }  // namespace
+
+bool Generator::emitByteTestBinding(const StmtList& body, std::size_t index,
+                                    std::string& out, int indent) {
+    if (body[index]->kind != NodeKind::VariableDeclaration || lineMapping_ ||
+        intOn() || inAsyncBody_ || !activeStringSnapshots_.empty()) return false;
+    const auto& vd = static_cast<const VariableDeclaration&>(*body[index]);
+    if (vd.kind != VarKind::Const || vd.declarations.size() != 1 ||
+        !vd.declarations.front()) return false;
+    const auto& d = *vd.declarations.front();
+    if (d.type || !d.id || d.id->kind != NodeKind::Identifier ||
+        !d.init || d.init->kind != NodeKind::CallExpr) return false;
+    const auto& call = static_cast<const CallExpr&>(*d.init);
+    if (call.optional || !call.callee || call.callee->kind != NodeKind::MemberExpr ||
+        !call.typeArgs.empty() || call.arguments.size() != 1 || !call.arguments.front() ||
+        call.arguments.front()->kind == NodeKind::SpreadElement) return false;
+    const auto& m = static_cast<const MemberExpr&>(*call.callee);
+    if (m.optional || m.property != "charCodeAt" || !m.object ||
+        m.object->kind != NodeKind::Identifier || info(*m.object).shape != Shape::String ||
+        bindingCpp(d).cpp != "double") return false;
+    const auto& name = static_cast<const Identifier&>(*d.id).name;
+    if (isCell(name)) return false;
+    const std::unordered_set<std::uint32_t> noBindings;
+    const std::unordered_set<std::string> noNames;
+    ByteTestScan scan(sema_, d.nodeId, name, noBindings, noNames);
+    for (std::size_t j = 0; j < body.size(); ++j) {
+        if (j == index || !body[j]) continue;
+        scan.walk(*body[j]);
+        if (scan.opaque || scan.shallowTargetRead || scan.deepTargetRead ||
+            scan.writesTarget || scan.bindsWatched || scan.suspends) return false;
+    }
+    if (!scan.sawTest) return false;
+    needsString_ = true;
+    const auto receiver = expr(*m.object);
+    const auto position = expr(*call.arguments.front());
+    line(out, indent, "const unsigned " + mapIdent(name) +
+        " = ::cp3::runtime::strings::charCodeForEquality(" + receiver + ", " + position + ");");
+    declareBinding(d);
+    return true;
+}
 
 void Generator::stmt(const Stmt& s, std::string& out, int indent) {
     // One source-mapping directive per statement (--debug only).
@@ -1104,6 +1183,7 @@ void Generator::stmt(const Stmt& s, std::string& out, int indent) {
                 // The fused map update replaces the pair it consumes, so it
                 // must not start on a statement the int64 path owns.
                 if (emitFusedMapUpdate(block.body, i, out, indent + 1)) continue;
+                if (emitByteTestBinding(block.body, i, out, indent + 1)) continue;
                 stmt(*child, out, indent + 1);
             }
             line(out, indent, "}");
@@ -1669,6 +1749,7 @@ void Generator::emitBranch(const Stmt& s, std::string& out, int indent) {
             if (!child) continue;
             if (int64SkipStmts_.count(child->nodeId) != 0) continue;
             if (emitFusedMapUpdate(block.body, i, out, indent)) continue;
+            if (emitByteTestBinding(block.body, i, out, indent)) continue;
             const auto discard = deadStagingArray(block, i);
             const bool scopedWrite = !discard.empty() && writesLastJoinedText(block, i);
             if (scopedWrite) line(out, indent, "{");

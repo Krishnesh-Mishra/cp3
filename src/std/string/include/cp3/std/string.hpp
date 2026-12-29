@@ -541,6 +541,23 @@ inline double charCodeAt(const std::string& s, I index) {
     return charCodeAtView(s, index);
 }
 
+// Only for locals proven to participate exclusively in == / != tests
+// against [0,255]. For these tests 256 behaves exactly like NaN.
+template <class S, class I>
+inline unsigned charCodeForEquality(const S& text, I index) {
+    const std::string_view s(text);
+    if constexpr (std::is_integral_v<I> && !std::is_same_v<I, bool>) {
+        if constexpr (std::is_signed_v<I>) {
+            if (index < 0) return 256;
+        }
+        if (static_cast<std::make_unsigned_t<I>>(index) >= s.size()) return 256;
+        return static_cast<unsigned char>(s[static_cast<std::size_t>(index)]);
+    } else {
+        const double code = charCodeAtView(s, index);
+        return std::isnan(code) ? 256 : static_cast<unsigned>(code);
+    }
+}
+
 // `String.fromCharCode(...codes)`: the inverse of `charCodeAt` on the byte
 // surface (docs 09). Each code is reduced modulo 256 and appended as one raw
 // UTF-8 byte, so `String.fromCharCode(s.charCodeAt(i))` returns the byte at
