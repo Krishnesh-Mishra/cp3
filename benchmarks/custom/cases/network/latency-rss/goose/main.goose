@@ -4,7 +4,7 @@ import os;
 // latency-rss (goose entry) -- ATTEMPT, currently FAILED to build; see the
 // "Goose" note in ../README.md for the exact diagnostic.
 //
-// The vendored goose stdlib (benchmarks/custom/runner/goose/stdlib) has no
+// The vendored goose stdlib (scripts/benchmarks/custom/goose/stdlib) has no
 // networking module at all: std, os, math, json, csv, binary, base64,
 // regex, dictionary, vec, exception -- nothing that opens a socket. The
 // natural attempt is therefore raw Winsock through goose's C FFI

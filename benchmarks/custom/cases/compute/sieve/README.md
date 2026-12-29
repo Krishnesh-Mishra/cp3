@@ -27,4 +27,4 @@ the same everywhere. CP3 and Goose fill the array by pushing zeros
 `usize` for indexing.
 
 Expected stdout (2 lines): `348513` then `58728`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only sieve`
+Run: `./cp3dev bench custom --only sieve`

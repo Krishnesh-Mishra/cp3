@@ -134,6 +134,6 @@ javac -d _classes Main.java
 java -cp _classes Main
 
 # cp3 (from this case's cp3/ folder; cp3c at the repo's windows-release build)
-../../../../../build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/compute/timer-density/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```

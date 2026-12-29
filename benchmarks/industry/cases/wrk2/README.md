@@ -24,7 +24,7 @@ the CP3 server uses its standard single event loop; Node runs one process.
 Run the local Python driver on Windows or Linux with CP3, C++, Go, Node and Python installed.
 
 ```sh
-python benchmarks/industry/cases/wrk2/run.py --portable --cp3c path/to/cp3c --cp3-root . --out build/wrk-portable
+./cp3dev bench industry -- wrk2 --portable --cp3c path/to/cp3c --cp3-root . --out /path/to/new/wrk-portable
 ```
 
 This profile leaves the peer runtimes at their default thread counts, rotates the starting entry across three rounds and rejects dropped arrivals or invalid responses. It runs the five implementations in `plain/` and checks every response. It measures scheduling-to-response latency for a fixed offered load and records the results separately from upstream wrk2.
@@ -39,18 +39,18 @@ checkout, and `OUT` is a new external directory.
 
 ```bash
 mkdir "$OUT"
-bash "$CASE/build-wrk2.sh" "$OUT/wrk2-build"
+./cp3dev tool setup-wrk2 -- "$OUT/wrk2-build"
 WRK="$OUT/wrk2-build/wrk2-44a94c17d8e6a0bac8559b53da76848e430cb7a7/wrk"
 WRK_SHA=$(sha256sum "$WRK" | cut -d' ' -f1)
 cp -R "$CASE/plain/cp3" "$OUT/cp3"
 (cd "$OUT/cp3" && cp3c build src/index.cp3 --release)
 GO111MODULE=off go build -o "$OUT/go-server" "$CASE/plain/go/main.go"
 
-python3 "$CASE/run.py" --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
+./cp3dev bench industry -- wrk2 --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
   --server cp3 --program "$OUT/cp3/.cp3/out/index" --out "$OUT/run-cp3"
-python3 "$CASE/run.py" --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
+./cp3dev bench industry -- wrk2 --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
   --server go --program "$OUT/go-server" --out "$OUT/run-go"
-python3 "$CASE/run.py" --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
+./cp3dev bench industry -- wrk2 --wrk2 "$WRK" --wrk2-sha256 "$WRK_SHA" \
   --server node --out "$OUT/run-node"
 ```
 

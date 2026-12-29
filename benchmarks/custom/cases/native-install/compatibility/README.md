@@ -1,7 +1,7 @@
 # Native Install / Compatibility
 
 ```sh
-python benchmarks/custom/runner/run_benchmark.py --only native-install/compatibility --results build/native-report
+./cp3dev bench custom --only native-install/compatibility --local
 ```
 
 The benchmark reads local SDK headers once per run. It creates temporary

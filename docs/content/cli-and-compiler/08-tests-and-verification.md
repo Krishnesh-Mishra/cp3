@@ -23,25 +23,25 @@ With no arguments, `cp3c test` discovers `.cp3` files under `tests/` or `test/` 
 From the repository root:
 
 ```powershell
-python tests/runner/test_suite.py
-python tests/runner/test_suite.py --list-areas
-python tests/runner/test_suite.py --area executions --filter typed-arrays
-python tests/runner/test_suite.py --area errors --jobs 1 -- --verbose
-python tests/runner/test_suite.py --help
+.\cp3dev.cmd test
+.\cp3dev.cmd test --list-areas
+.\cp3dev.cmd test executions --filter typed-arrays
+.\cp3dev.cmd test errors --jobs 1 -- --verbose
+.\cp3dev.cmd test --help
 ```
 
-These flags belong to this **Python runner** — not to `cp3c`. (`cp3c test` has no filter flag; see the linked lesson.) Confirm the available flags with `--help` in the checkout rather than copying a command from an older report. Use `--filter` to run a subset of cases, `--jobs 1` when isolating ordering or intermittent issues, and `--verbose` to show each case. The runner uses the compiler in the build tree unless `--cp3c` names a specific binary.
+These flags belong to this **developer command** — not to `cp3c`. (`cp3c test` has no filter flag; see the linked lesson.) Confirm the available flags with `--help` in the checkout rather than copying a command from an older report. Use `--filter` to run a subset of cases, `--jobs 1` when isolating ordering or intermittent issues, and `--verbose` to show each case. The runner uses the compiler in the build tree unless `--cp3c` names a specific binary.
 
 Read `tests/README.md` before adding a fixture. Update expected output when the intended semantics change and document the reason.
 
 A check-mode case validates source-level behaviour only (parsing, module lookup, type rules, diagnostics); it cannot prove that generated C++ compiles or that the program behaves correctly at run time. A run-mode case builds and executes the program and checks its output and exit status. Match each claim to a case at its own layer, and pin the diagnostic code for error cases where the harness supports it.
 
-Run packaging scenarios with `python tests/runner/test_suite.py --area cli --filter package-scenarios`. These scenarios build, pack, install, and consume projects.
+Run packaging scenarios with `.\cp3dev.cmd test cli --filter package-scenarios`. These scenarios build, pack, install, and consume projects.
 
 ## Compiler build as a separate verification gate
 
 ```powershell
-cmake --build build
+.\cp3dev.cmd build
 ```
 
 A successful compiler build proves that the compiler *compiles and links*; it executes no conformance cases. Building `.cp3` programs uses the `cp3c` commands and is a separate activity (see the [overview](./00-overview.md)).
@@ -51,14 +51,14 @@ A successful compiler build proves that the compiler *compiles and links*; it ex
 Performance claims need unchanged benchmark source, a compiler rebuilt with the intended code, verified program output, repeated measurements, and evidence in the generated code for the claimed transformation:
 
 ```powershell
-python benchmarks/custom/runner/run_benchmark.py --only typed-array-sum --reps 7
+.\cp3dev.cmd bench custom --only typed-array-sum --reps 7
 ```
 
 `--only` selects tasks and `--reps` sets the number of independent trials; run `--help` for the full list. These are runner flags, not `cp3c` flags. Report the median and the variation, not only the best run. Keep benchmark results separate from correctness conclusions.
 
 ## A validation sequence for a compiler patch
 
-1. Build the compiler once the implementation is ready (`cmake --build build`).
+1. Build the compiler once the implementation is ready (`.\cp3dev.cmd build`).
 2. Run the focused check-mode and run-mode cases for the affected feature.
 3. If code generation or optimisation changed, inspect the generated C++ (see [Generated C++ inspection](./10-generated-cpp-inspection.md)).
 4. Run requested benchmarks only after correctness, or in the order the task agreed.

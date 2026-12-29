@@ -5,6 +5,7 @@
   "description": "CP3 documentation site (fumadocs / Next.js static export to GitHub Pages).",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "prepare-docs": "node scripts/prepare.mjs",
     "build": "node scripts/generate-benchmarks.mjs && node scripts/prepare.mjs && node scripts/generate-llms.mjs && next build && node scripts/export.mjs",
     "generate-benchmarks": "node scripts/generate-benchmarks.mjs",
     "generate-llms": "node scripts/generate-llms.mjs"

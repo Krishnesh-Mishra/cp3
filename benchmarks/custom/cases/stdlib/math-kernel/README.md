@@ -74,15 +74,15 @@ node main.mjs
 python main.py
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/math-kernel/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/math-kernel/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/math-kernel/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/stdlib/math-kernel/cp3/src/index.cp3
 ```
 
-The value is re-derived independently by `../../runner/oracle.py`
+The value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`math_kernel_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the row with `python benchmarks/custom/runner/run_benchmark.py --only math-kernel`.
+Rerun the row with `./cp3dev bench custom --only math-kernel`.

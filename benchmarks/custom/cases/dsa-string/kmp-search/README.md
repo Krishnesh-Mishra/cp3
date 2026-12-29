@@ -36,4 +36,4 @@ positions.
 Constants: `LEN = 500000`, `PATLEN = 16`, `MOD = 65521`, seed `86420`.
 
 Expected stdout (2 lines): `4` then `48080`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only kmp-search`
+Run: `./cp3dev bench custom --only kmp-search`

@@ -63,15 +63,15 @@ node main.mjs
 python main.py
 
 # cp3 - expected to fail until the generics wave lands
-build/bin/cp3c.exe build benchmarks/cases/generics-mono/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/compute/generics-mono/cp3/src/index.cp3
 ```
 
-Both expected values are re-derived independently by `../../runner/oracle.py`
+Both expected values are re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`generics_mono_totals`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the whole tier with `python benchmarks/custom/runner/run_benchmark.py --only
+Rerun the whole tier with `./cp3dev bench custom --only
 generics-mono` and compare the `output` and `match` columns.

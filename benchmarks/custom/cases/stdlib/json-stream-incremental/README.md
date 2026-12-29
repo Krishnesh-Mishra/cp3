@@ -185,10 +185,10 @@ java Main
 
 # cp3 (from the repo root; compiler at build/windows-release/bin/cp3c.exe)
 cd benchmarks/custom/cases/stdlib/json-stream-incremental/cp3
-<root>/build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/json-stream-incremental/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```
 
 Rerun the row through the suite with
-`python benchmarks/custom/runner/run_benchmark.py --only json-stream-incremental`
+`./cp3dev bench custom --only json-stream-incremental`
 (where the suite's task registry includes this case).

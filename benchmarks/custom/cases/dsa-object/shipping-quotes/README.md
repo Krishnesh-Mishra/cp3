@@ -9,4 +9,4 @@ A carrier estimates delivery charges from a rate card. Each of 32,768 routes has
 - All amounts fit exact integer arithmetic in every entry. Expected output: **4919964972**. The independent `reference.py` traverses by route, inverting the visit permutation. It is not used during timed runs.
 - C++, Rust, Go, Java, JavaScript, Python and CP3 use the same optional reference and shared-plan semantics. Goose uses a pool index (−1 for no plan), the representation used in other Goose entries. It is value-equivalent, not a measurement of reference-counting overhead. Startup/runtime and representation costs differ across languages; do not treat a cross-language difference as evidence of a compiler optimization.
 
-Run `python benchmarks/custom/runner/run_benchmark.py --only shipping-quotes` from the repository root. Compare unchanged source on baseline and candidate CP3 builds on one host, checking output before considering speed or memory.
+Run `./cp3dev bench custom --only shipping-quotes` from the repository root. Compare unchanged source on baseline and candidate CP3 builds on one host, checking output before considering speed or memory.

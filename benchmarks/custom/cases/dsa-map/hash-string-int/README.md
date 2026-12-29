@@ -104,7 +104,7 @@ Expected stdout:
 34992
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only hash-string-int`
+Run: `./cp3dev bench custom --only hash-string-int`
 
 ## Language notes / deviations
 

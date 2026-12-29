@@ -160,12 +160,12 @@ javac -d . Main.java
 java Main
 
 # goose (vendored compiler)
-../../runner/goose/goose.exe build -o sse-stream-parser.exe main.goose
+../../../../../scripts/benchmarks/custom/goose/goose.exe build -o sse-stream-parser.exe main.goose
 ./sse-stream-parser.exe
 
 # cp3 (from this case's cp3/ folder; compiler at the repo root)
-build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/sse-stream-parser/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```
 
-Rerun the row with `python benchmarks/custom/runner/run_benchmark.py --only sse-stream-parser`.
+Rerun the row with `./cp3dev bench custom --only sse-stream-parser`.

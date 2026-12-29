@@ -48,5 +48,5 @@ Goose compiler is a Windows executable; an environment without an appropriate
 Goose toolchain must report that row as not run, not as zero or a predicted time.
 
 ```sh
-python benchmarks/custom/runner/run_benchmark.py --only dsa-array/buffer-move
+./cp3dev bench custom --only dsa-array/buffer-move
 ```

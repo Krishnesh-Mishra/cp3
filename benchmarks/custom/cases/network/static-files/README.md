@@ -54,7 +54,7 @@ Notes per entry:
 ```bash
 # cp3 (canonical cp3c; build with cwd = the cp3 entry dir, as the runner does)
 cd benchmarks/cases/network/static-files/cp3
-<repo>/build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/network/static-files/cp3/src/index.cp3
 ./.cp3/out/index.exe 18161
 
 # cpp
@@ -136,7 +136,7 @@ in the runtime source (`src/std/network/server/runtime_server.cpp`):
 
 ### goose - FAILED: no networking module in the vendored stdlib
 
-The vendored Goose standard library (`benchmarks/custom/runner/goose/stdlib/`)
+The vendored Goose standard library (`scripts/benchmarks/custom/goose/stdlib/`)
 ships `base64`, `binary`, `csv`, `dictionary`, `exception`, `json`,
 `math`, `os`, `regex`, `std`, and `vec` - no sockets, no HTTP. (The suite
 runner likewise treats goose servers as unsupported: "goose server not
@@ -150,5 +150,5 @@ fail with, exactly:
 ```
 C:\Users\Krishnesh\dev\cp3\benchmarks\cases\network\static-files\goose\main.goose:24: error: cannot find the module net, looked for
     C:/Users/Krishnesh/dev/cp3/benchmarks/cases/network/static-files/goose/net.goose
-    C:/Users/Krishnesh/dev/cp3/benchmarks/custom/runner/goose/stdlib/net.goose
+    C:/Users/Krishnesh/dev/cp3/scripts/benchmarks/custom/goose/stdlib/net.goose
 ```

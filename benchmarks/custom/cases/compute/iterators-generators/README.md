@@ -39,7 +39,7 @@ Expected stdout (2 lines):
 28501
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only iterators-generators`
+Run: `./cp3dev bench custom --only iterators-generators`
 
 ## Deviations
 

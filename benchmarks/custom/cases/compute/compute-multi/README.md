@@ -32,7 +32,7 @@ node main.mjs                                                               # js
 python main.py                                                              # python
 
 # cp3 - from the project folder
-build/bin/cp3c.exe build src/index.cp3 --show-runtime
+./cp3dev compiler -- build benchmarks/custom/cases/compute/compute-multi/cp3/src/index.cp3 --show-runtime
 ./.cp3/out/index.exe
 ```
 

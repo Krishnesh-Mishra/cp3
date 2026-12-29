@@ -39,7 +39,7 @@ node main.mjs
 python main.py
 
 # cp3 - from the repo root; this one runs today
-build/bin/cp3c.exe run benchmarks/cases/compute-single/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/compute/compute-single/cp3/src/index.cp3
 ```
 
 ## Verification record (2026-10-18, post-P1, cp3c 0.1.0-beta.1)

@@ -1,6 +1,6 @@
 // static-files (goose entry) -- ATTEMPT, fails to build: see README.md.
 //
-// The vendored Goose standard library (benchmarks/custom/runner/goose/stdlib/)
+// The vendored Goose standard library (scripts/benchmarks/custom/goose/stdlib/)
 // ships base64, binary, csv, dictionary, exception, json, math, os, regex,
 // std and vec -- there is no networking module (no sockets, no HTTP), so
 // no Goose HTTP server can be written against the stdlib. This file is the

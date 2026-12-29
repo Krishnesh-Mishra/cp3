@@ -25,7 +25,7 @@ registration order, the per-code listener order and the emit order are
 all correct. Each code ends up with 5,000 listeners.
 
 Expected stdout (2 lines): `20000` then `30895`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only callback-emitter`
+Run: `./cp3dev bench custom --only callback-emitter`
 
 ## Deviations and language notes
 

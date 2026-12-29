@@ -68,7 +68,7 @@ Expected stdout:
 32755
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only k-nucleotide`
+Run: `./cp3dev bench custom --only k-nucleotide`
 
 ## Language notes / deviations
 

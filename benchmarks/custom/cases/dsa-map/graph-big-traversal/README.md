@@ -35,7 +35,7 @@ a `char` visited array. All other operations are identical.
 Constants: `VERTICES = 200000`, `MOD = 65521`.
 
 Expected stdout (2 lines): `200000` then `38831`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only graph-big-traversal`
+Run: `./cp3dev bench custom --only graph-big-traversal`
 
 Deviations: Goose pool-of-rows adjacency and separate visited array (see
 above); C++ `char` visited array. No other deviations.

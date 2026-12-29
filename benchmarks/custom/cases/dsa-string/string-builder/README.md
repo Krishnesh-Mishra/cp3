@@ -42,4 +42,4 @@ Constants: `SEED = 2468`, `PIECES = 100000`, `SNAP_EVERY = 10000`,
 `CONCAT_PIECES = 1000`, `MOD = 65521`.
 
 Expected stdout (2 lines): `600000` then `26015`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only string-builder`
+Run: `./cp3dev bench custom --only string-builder`

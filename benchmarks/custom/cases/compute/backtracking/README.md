@@ -77,7 +77,7 @@ Exactly 2 lines: `14200` then `27860`.
 From the repo root:
 
 ```bash
-python benchmarks/custom/runner/run_benchmark.py --only backtracking
+./cp3dev bench custom --only backtracking
 ```
 
 Or by hand from each entry folder:

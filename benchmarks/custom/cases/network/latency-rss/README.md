@@ -137,7 +137,7 @@ cp3c build src/index.cp3 --show-runtime   # from benchmarks/cases/network/latenc
 .cp3/out/index.exe 18181
 
 # goose - FAILED to build; see Deviations. Do not expect a binary:
-benchmarks/custom/runner/goose/goose.exe build -o latency-rss-goose.exe benchmarks/cases/network/latency-rss/goose/main.goose
+scripts/benchmarks/custom/goose/goose.exe build -o latency-rss-goose.exe benchmarks/cases/network/latency-rss/goose/main.goose
 ```
 
 Then `curl http://127.0.0.1:<port>/healthz` and stop the server by pid.
@@ -169,7 +169,7 @@ on 18181-18188 afterwards.
 ## Deviations / FAILED
 
 * **`goose` - FAILED to build.** The vendored goose stdlib
-  (`benchmarks/custom/runner/goose/stdlib`: `std`, `os`, `math`, `json`, `csv`,
+  (`scripts/benchmarks/custom/goose/stdlib`: `std`, `os`, `math`, `json`, `csv`,
   `binary`, `base64`, `regex`, `dictionary`, `vec`, `exception`) has **no
   networking module**. `goose/main.goose` is the natural attempt anyway:
   raw Winsock via goose's C FFI (`extern fn`, as `stdlib/math.goose` uses

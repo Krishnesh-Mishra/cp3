@@ -46,4 +46,4 @@ keeps it in `BigInt` with masking, and Goose (which has no string type
 involved here) uses flat `i64` arrays and passes them as slices.
 
 Expected stdout (2 lines): `20000` then `28308`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only template-format`
+Run: `./cp3dev bench custom --only template-format`

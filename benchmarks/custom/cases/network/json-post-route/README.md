@@ -76,7 +76,7 @@ nested values are rejected as malformed.
   present (`await req.text()` on the buffered body), so no redesign was
   needed or made.
 * **goose — FAILED, no networking module exists.** The vendored goose
-  stdlib (`benchmarks/custom/runner/goose/stdlib`: base64, binary, csv,
+  stdlib (`scripts/benchmarks/custom/goose/stdlib`: base64, binary, csv,
   dictionary, exception, json, math, os, regex, std, vec) has no
   http/socket/tcp/listen surface; `os` covers only files, std streams,
   args, env, time and entropy. The entry is the most natural attempt —
@@ -86,7 +86,7 @@ nested values are rejected as malformed.
   ```
   benchmarks/cases/network/json-post-route/goose/main.goose:23: error: cannot find the module net, looked for
       C:/Users/Krishnesh/dev/cp3/benchmarks/cases/network/json-post-route/goose/net.goose
-      C:/Users/Krishnesh/dev/cp3/benchmarks/custom/runner/goose/stdlib/net.goose
+      C:/Users/Krishnesh/dev/cp3/scripts/benchmarks/custom/goose/stdlib/net.goose
   ```
 
   No fake server is substituted. (The suite runner likewise reports
@@ -105,7 +105,7 @@ nested values are rejected as malformed.
 ```bash
 # cp3 (builds in-folder into cp3/.cp3/out/, .cp3 is gitignored)
 cd benchmarks/cases/network/json-post-route/cp3
-../../../../../build/windows-release/bin/cp3c.exe build src/index.cp3 --show-runtime
+./cp3dev compiler -- build benchmarks/custom/cases/network/json-post-route/cp3/src/index.cp3 --show-runtime
 .cp3/out/index.exe 18131
 
 # cpp
@@ -134,7 +134,7 @@ python benchmarks/cases/network/json-post-route/python/main.py 18137
 ```
 
 Runner wiring is pending (central): `json-post-route` is already named in
-`benchmarks/custom/runner/tasks.py` categories, but this case intentionally does
+`scripts/benchmarks/custom/tasks.py` categories, but this case intentionally does
 not touch `tasks.py`, `run_suite.py` or `results.md`.
 
 ## Verification record (2026-12-09, standalone, not the runner)

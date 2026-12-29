@@ -17,7 +17,7 @@ stage. The callbacks capture nothing and are passed as arguments at
 every stage, with the same signatures everywhere.
 
 Expected stdout (2 lines): `1000000` then `39277`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only map-filter-reduce`
+Run: `./cp3dev bench custom --only map-filter-reduce`
 
 ## Language notes / deviations
 

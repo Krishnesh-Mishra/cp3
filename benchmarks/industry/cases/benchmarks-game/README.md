@@ -22,8 +22,8 @@ All ten present-day CP3 ports pass the official small input/output checks byte-f
 On Windows or Linux, use an already built CP3 compiler and its matching runtime source root. The runner builds the selected CP3, C++, Go, Rust, JavaScript and Python entries in a fresh scratch directory. Rust uses optimized builds with rustc. Pi digits and Regex Redux also require Cargo and the dependencies pinned in their lockfiles. Use `--language` to choose entrants and `--reps` for repeated measurements. The runner records each completed correctness check in the industry results file; generated programs and raw receipts stay in the selected scratch directory. Use foreground console/stdin/stdout rather than hidden checksum substitutes. Exit status and stderr are checked; binary/byte output is compared exactly except for the upstream absolute 1e-8 numeric tolerance for the two n-body energy lines, which also must retain the prescribed output shape.
 
 ```sh
-python3 run.py --list
-python3 run.py --case binary-trees --case n-body \
+./cp3dev bench industry -- benchmarks-game --list
+./cp3dev bench industry -- benchmarks-game --case binary-trees --case n-body \
   --cp3c /path/to/cp3c --cp3-root /path/to/matching/cp3 \
   --work /path/to/new/scratch --fixtures /path/to/official-cache --fetch-small
 ```

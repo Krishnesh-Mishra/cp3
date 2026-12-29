@@ -64,7 +64,7 @@ checksum folds `val` only, and reclamation (RSS) is never folded.
 First line is the folded total, second line the step count
 (250 * 6007). Run:
 
-`python benchmarks/custom/runner/run_benchmark.py --only cyclic-object-graph`
+`./cp3dev bench custom --only cyclic-object-graph`
 
 ## Reclamation mechanism per language
 

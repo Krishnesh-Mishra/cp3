@@ -103,10 +103,10 @@ goose build -o zero-copy-buffer-slice.exe main.goose
 ./zero-copy-buffer-slice.exe
 
 # cp3 (from this folder's cp3/ subdirectory, shipped binary)
-../../../../../build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/memory/zero-copy-buffer-slice/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```
 
 The suite runs this case through `runner.py` (`compute_case_main` in
-`benchmarks/custom/runner/benchlib.py`) with `relpath` `memory/zero-copy-buffer-slice`;
+`scripts/benchmarks/custom/benchlib.py`) with `relpath` `memory/zero-copy-buffer-slice`;
 the expected output above is the `expected` string there.

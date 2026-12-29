@@ -39,7 +39,7 @@ Neither the C++ standard library nor Rust `std` includes SHA-256. A single
 dependency-free entry would have to vendor a hash implementation, which would
 compare third-party dependencies rather than the language's standard-library
 surface. The suite therefore skips those two rows
-(`TASK_OMIT_LANGUAGES` in `../../runner/run_suite.py` prints the exact reason) and
+(`TASK_OMIT_LANGUAGES` in `scripts/benchmarks/custom/run_suite.py` prints the exact reason) and
 still gates cp3 against go/js/python.
 
 ## Run one by hand
@@ -58,15 +58,15 @@ node main.mjs
 python main.py
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/sha256-churn/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/sha256-churn/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/sha256-churn/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/stdlib/sha256-churn/cp3/src/index.cp3
 ```
 
-The oracle value is re-derived independently by `../../runner/oracle.py`
+The oracle value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`sha256_churn_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the tier with `python benchmarks/custom/runner/run_benchmark.py --only sha256-churn`.
+Rerun the tier with `./cp3dev bench custom --only sha256-churn`.

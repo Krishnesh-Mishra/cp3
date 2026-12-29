@@ -1,7 +1,7 @@
 // json-post-route (goose entry) -- FAILED: goose has no networking module.
 //
 // Checked 2026-12-09 against the vendored stdlib in
-// benchmarks/custom/runner/goose/stdlib (base64, binary, csv, dictionary, exception,
+// scripts/benchmarks/custom/goose/stdlib (base64, binary, csv, dictionary, exception,
 // json, math, os, regex, std, vec): there is no http/socket/tcp/listen
 // surface at all. os.goose covers files, std streams, args, env, time and
 // entropy only. `import net;` fails with "cannot find the module net".

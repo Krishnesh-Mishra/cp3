@@ -50,16 +50,16 @@ node main.mjs
 python main.py
 
 # cp3 - expected to fail until the classes wave lands
-build/bin/cp3c.exe build benchmarks/cases/object-churn/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/dsa-object/object-churn/cp3/src/index.cp3
 ```
 
-The expected value is re-derived independently by `../../runner/oracle.py`
+The expected value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`object_churn_checksum`) with no class instantiation at all, only the same
 arithmetic, so a language entry can only match it by doing the same work:
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the whole tier with `python benchmarks/custom/runner/run_benchmark.py --only
+Rerun the whole tier with `./cp3dev bench custom --only
 object-churn` and compare the `output` and `match` columns.

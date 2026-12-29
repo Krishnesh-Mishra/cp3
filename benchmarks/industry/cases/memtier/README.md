@@ -12,7 +12,7 @@ vendor or distribute its source or binary.
 Run the same sequential workload on Windows or Linux with a local Redis executable. The runner restores the Redis release in `resp2/cp3/lock.json` in a copy under the output directory. To test a local package, supply `--redis-package` with a checkout or a `.cp3pak` file.
 
 ```sh
-python benchmarks/industry/cases/memtier/run.py --portable --cp3c path/to/cp3c --cp3-root . --redis-server-bin path/to/redis-server --out build/redis-portable
+./cp3dev bench industry -- memtier --portable --cp3c path/to/cp3c --cp3-root . --redis-server-bin path/to/redis-server --out /path/to/new/redis-portable
 ```
 
 The implementations in `resp2/` run with a fresh loopback fixture for every sample. The results record process elapsed time and, when available, peak resident memory. The upstream CLI profiles below have their own result sections.
@@ -47,7 +47,7 @@ for the CLI. Use a locally installed or externally provisioned trusted
 download tools, alter global Redis config, or install a background service.
 
 ```sh
-python3 benchmarks/industry/cases/memtier/run.py \
+./cp3dev bench industry -- memtier \
   --memtier-bin "$(command -v memtier_benchmark)" \
   --redis-server-bin "$(command -v redis-server)" \
   --out /tmp/cp3-memtier-smoke

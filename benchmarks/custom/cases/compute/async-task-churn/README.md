@@ -154,7 +154,7 @@ async-frame-capture precedents:
   thread_spawn OS-thread workers with typed queues (6 threads), so
   600,000 sequential fresh OS-thread tasks are a different, infeasible
   mechanism`. Checked in the vendored stdlib
-  (`benchmarks/custom/runner/goose/stdlib/`): only a blocking `sleep_ms`, no
+  (`scripts/benchmarks/custom/goose/stdlib/`): only a blocking `sleep_ms`, no
   coroutine/async task surface. The one existing goose "async" entry
   (bounded-async-queue) is threaded, with 6 workers.
 
@@ -194,5 +194,5 @@ java Main
 ```
 
 Rerun the row through the suite with
-`python benchmarks/custom/runner/run_benchmark.py --only async-task-churn`
+`./cp3dev bench custom --only async-task-churn`
 and compare the `output` and `match` columns.

@@ -102,4 +102,4 @@ entry (Python) runs in a few seconds standalone.
 None. All eight languages (cpp, rust, go, js, python, java, cp3, goose)
 build and print the expected output.
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only tokenizer-bpe`
+Run: `./cp3dev bench custom --only tokenizer-bpe`

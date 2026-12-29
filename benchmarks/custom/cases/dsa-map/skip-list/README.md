@@ -33,7 +33,7 @@ and folds one extra `1` when the key is found. Phases: insert all keys,
 search all keys, remove every even key, search all keys again.
 
 Expected stdout (2 lines): `50000` then `18096`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only skip-list`
+Run: `./cp3dev bench custom --only skip-list`
 
 Deviations (syntax/ownership only, no algorithmic differences): Goose
 has no references, so its nodes live in a pool array whose `forward`

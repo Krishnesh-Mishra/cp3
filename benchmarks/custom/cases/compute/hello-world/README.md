@@ -52,9 +52,9 @@ node main.mjs
 python main.py
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/hello-world/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/hello-world/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/compute/hello-world/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/compute/hello-world/cp3/src/index.cp3
 ```
 
-Rerun the tier with `python benchmarks/custom/runner/run_benchmark.py --only hello-world`
+Rerun the tier with `./cp3dev bench custom --only hello-world`
 (optionally `--hello-reps 30`) and read the `best_ms` and `median_ms` columns.

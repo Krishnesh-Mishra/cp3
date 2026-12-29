@@ -84,11 +84,11 @@ node js/main.mjs 18176
 python python/main.py 18177
 
 # cp3 (builds with cp3c 0.3.1 from the entry dir; runtime contract FAILED, see below)
-build/windows-release/bin/cp3c.exe build src/index.cp3   # from cp3/
+./cp3dev compiler -- build benchmarks/custom/cases/network/websocket-echo/cp3/src/index.cp3   # from cp3/
 .cp3/out/index.exe 18171
 
 # goose (build FAILED, see below)
-benchmarks/custom/runner/goose/goose.exe build -o websocket-echo-goose.exe goose/main.goose
+scripts/benchmarks/custom/goose/goose.exe build -o websocket-echo-goose.exe goose/main.goose
 ```
 
 ## Verification summary (2026-12-09)
@@ -140,7 +140,7 @@ workaround) and marked FAILED. Deterministic across repeat runs.
 
 ### goose — FAILED (no networking in the stdlib)
 
-The vendored goose standard library (`benchmarks/custom/runner/goose/stdlib/`)
+The vendored goose standard library (`scripts/benchmarks/custom/goose/stdlib/`)
 ships `base64, binary, csv, dictionary, exception, json, math, os, regex,
 std, vec` — no socket/HTTP module (consistent with the runner's
 "goose server not supported (compute only)"). The natural attempt in
@@ -149,7 +149,7 @@ std, vec` — no socket/HTTP module (consistent with the runner's
 ```
 benchmarks/cases/network/websocket-echo/goose/main.goose:20: error: cannot find the module net, looked for
     C:/Users/Krishnesh/dev/cp3/benchmarks/cases/network/websocket-echo/goose/net.goose
-    C:/Users/Krishnesh/dev/cp3/benchmarks/custom/runner/goose/stdlib/net.goose
+    C:/Users/Krishnesh/dev/cp3/scripts/benchmarks/custom/goose/stdlib/net.goose
 ```
 
 Left as the natural attempt, not faked over stdin/files.

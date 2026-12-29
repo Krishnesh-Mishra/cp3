@@ -22,7 +22,7 @@ The official references include self-tests and sometimes print timings or langua
 Use a CP3 Release compiler and its matching runtime sources on Windows or Linux. The runner builds the available C++, Go, JavaScript and Python peers and checks the same output for each. Select peers with `--language` and repetitions with `--reps`. Examples below are from the repository root:
 
 ```sh
-python3 benchmarks/industry/cases/kostya/verify.py --cp3c /absolute/path/to/cp3c --cp3-root "$PWD"
+./cp3dev bench industry -- kostya --cp3c /absolute/path/to/cp3c --cp3-root "$PWD"
 ```
 
 By default this is **smoke only**: Base64 23 bytes × 11, two short interpreter programs, two JSON coordinate records, an 11×11 request normalized to 10×10, and the primes 100 / prefix 2 check. Building uses isolated disposable projects; `--bin-dir` accepts previously built Release executables. No compiler itself is rebuilt. Use `--case` repeatedly to select cases, `--bf-verbose` to validate stdout bytes, and `--report` to save a new JSON receipt. Each execution is bounded to ten minutes and the combined execution budget is at most 30 minutes. Every selected case must pass its oracle. Build failures/timeouts are errors, never measurements.
@@ -30,7 +30,7 @@ By default this is **smoke only**: Base64 23 bytes × 11, two short interpreter 
 For full inputs, obtain a checkout of the pinned upstream commit. The runner checks the official Brainfuck file hashes and the JSON generator hash. Supply the file produced by the upstream JSON generator; it writes random data to `/tmp/1.json`, so use an isolated location or change only its destination. Keep one resulting fixture unchanged for all contenders and keep its SHA-256 with the run receipt. Example:
 
 ```sh
-python3 benchmarks/industry/cases/kostya/verify.py --mode official \
+./cp3dev bench industry -- kostya --mode official \
   --upstream /absolute/path/to/pinned/benchmarks \
   --json-file /absolute/path/to/generated/1.json \
   --cp3c /absolute/path/to/cp3c --cp3-root "$PWD" --report /tmp/kostya-verified.json

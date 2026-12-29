@@ -1,7 +1,7 @@
 // health-server-multi (java entry) -- Undertow using all hardware threads.
 //
 // Build (from the repository root):
-//   powershell -ExecutionPolicy Bypass -File benchmarks/custom/runner/setup-java-undertow.ps1
+//   .\cp3dev.cmd tool setup-java
 //   javac -cp "benchmarks/.cache/deps/java/undertow/*" -d <classes-dir> benchmarks/cases/health-server-multi/java/Main.java
 // Run:
 //   java -cp "<classes-dir>;benchmarks/.cache/deps/java/undertow/*" Main [port]

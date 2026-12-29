@@ -106,7 +106,7 @@ javac -d . Main.java
 java -cp . Main
 
 # cp3 (from repo root)
-build/windows-release/bin/cp3c.exe build src/index.cp3   # cwd: cp3/
+./cp3dev compiler -- build benchmarks/custom/cases/memory/refcount-churn/cp3/src/index.cp3   # cwd: cp3/
 ```
 
 Rerun the whole tier via the suite (`memory/refcount-churn`) and compare

@@ -9,7 +9,7 @@
 // close -> close then hang up; anything else is 404 "not found".
 //
 // STATUS: FAILED at build time -- the vendored goose standard library
-// (benchmarks/custom/runner/goose/stdlib) ships base64, binary, csv, dictionary,
+// (scripts/benchmarks/custom/goose/stdlib) ships base64, binary, csv, dictionary,
 // exception, json, math, os, regex, std and vec, but no networking module,
 // so `import net;` below cannot resolve. See README.md ("Verification
 // summary") for the exact diagnostic. Left as the natural attempt rather

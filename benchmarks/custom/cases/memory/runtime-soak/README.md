@@ -36,7 +36,7 @@ Constants: `MOD = 1000003` (prime), `INIT0 = 13`, RSS limit
   boolean `rss_growth_under_512MiB` (`end - start < 512 MiB`,
   printed as `1`/`0`) is folded; raw RSS is never printed or
   folded. The suite's own peak-RSS sampler in
-  `benchmarks/custom/runner/benchlib.py` (`run_measured`/`RssSampler`,
+  `scripts/benchmarks/custom/benchlib.py` (`run_measured`/`RssSampler`,
   kernel `PeakWorkingSetSize`) is the primary peak observation;
   the in-program figure here is a secondary self-check.
 
@@ -190,11 +190,11 @@ java -cp _classes Main
 cp3c build src/index.cp3
 ./.cp3/out/index.exe
 
-# goose (vendored binary lives in benchmarks/custom/runner/goose/)
+# goose (vendored binary lives in scripts/benchmarks/custom/goose/)
 goose build -o runtime-soak.exe main.goose
 ./runtime-soak.exe
 ```
 
 Rerun the row through the suite with
-`python benchmarks/custom/runner/run_benchmark.py --only runtime-soak`
+`./cp3dev bench custom --only runtime-soak`
 and compare the `output` and `match` columns.

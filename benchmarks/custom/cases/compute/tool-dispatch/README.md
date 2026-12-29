@@ -210,7 +210,7 @@ javac -d . Main.java
 java -cp . Main
 
 # goose
-../../runner/goose/goose.exe build -o tool-dispatch.exe main.goose
+../../../../../scripts/benchmarks/custom/goose/goose.exe build -o tool-dispatch.exe main.goose
 ./tool-dispatch.exe
 
 # cp3 (in cp3/)

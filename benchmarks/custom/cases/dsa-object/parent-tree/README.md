@@ -75,7 +75,7 @@ the same.
 
 ## Run
 
-`python benchmarks/custom/runner/run_benchmark.py --only parent-tree`
+`./cp3dev bench custom --only parent-tree`
 
 ## Deviations
 

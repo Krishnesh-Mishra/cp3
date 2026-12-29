@@ -199,7 +199,7 @@ async-frame-capture precedents:
   stdlib; the existing goose async entry (bounded-async-queue) uses
   thread_spawn OS-thread workers with typed queues (6 threads), so
   80,000 concurrent frames are infeasible`. Checked in the vendored
-  stdlib (`benchmarks/custom/runner/goose/stdlib/`): only a blocking
+  stdlib (`scripts/benchmarks/custom/goose/stdlib/`): only a blocking
   `sleep_ms`, no coroutine/async task surface. The one existing goose
   "async" entry (bounded-async-queue) is threaded, with 6 workers.
 
@@ -228,7 +228,7 @@ java Main
 ```
 
 Rerun the row through the suite with
-`python benchmarks/custom/runner/run_benchmark.py --only async-task-density`
+`./cp3dev bench custom --only async-task-density`
 and compare the `output`, `match` and peak-RSS columns - the peak is
 sampled during the 1500ms hold, with all 80,000 tasks suspended on
 the gate.

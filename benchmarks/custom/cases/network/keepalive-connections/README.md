@@ -77,11 +77,11 @@ node js/main.mjs 18146
 python python/main.py 18147
 
 # cp3 (currently fails to link, see Deviations)
-build/windows-release/bin/cp3c.exe build src/index.cp3   # from cp3/
+./cp3dev compiler -- build benchmarks/custom/cases/network/keepalive-connections/cp3/src/index.cp3   # from cp3/
 ./.cp3/out/index.exe 18141
 
 # goose (currently fails to build, see Deviations)
-benchmarks/custom/runner/goose/goose.exe build goose/main.goose
+scripts/benchmarks/custom/goose/goose.exe build goose/main.goose
 ```
 
 ## Verification summary (2026-12-09, standalone, not the runner)
@@ -141,19 +141,19 @@ were open was exactly 2000 on the six working rows. The runner scale
   links cleanly. Per the entry rule the cp3 source is left as-is;
   no compiler fix was made.
 * **goose - FAILED: no networking in the standard library.** Checked
-  against `benchmarks/custom/runner/goose/stdlib` (base64, binary, csv,
+  against `scripts/benchmarks/custom/goose/stdlib` (base64, binary, csv,
   dictionary, exception, json, math, os, regex, std, vec): there is no
   http/socket/tcp/listen surface; `os.goose` covers files, std streams,
   args, env, time, entropy only. `goose/main.goose` is the natural
   attempt written against the missing module (same house pattern as
   `../json-post-route/goose` and `../websocket-echo/goose`) and is left
   as-is, not faked over stdin/files. Build diagnostic
-  (`benchmarks/custom/runner/goose/goose.exe build`, exit 1):
+  (`scripts/benchmarks/custom/goose/goose.exe build`, exit 1):
 
   ```
   benchmarks/cases/network/keepalive-connections/goose/main.goose:27: error: cannot find the module net, looked for
       C:/Users/Krishnesh/dev/cp3/benchmarks/cases/network/keepalive-connections/goose/net.goose
-      C:/Users/Krishnesh/dev/cp3/benchmarks/custom/runner/goose/stdlib/net.goose
+      C:/Users/Krishnesh/dev/cp3/scripts/benchmarks/custom/goose/stdlib/net.goose
   ```
 * **java - raw sockets instead of `com.sun.net.httpserver`.** The JDK
   `HttpServer` likewise exposes no connection events, so `/count`

@@ -44,10 +44,10 @@ Installed once, outside git:
 
 ```powershell
 # C++: Drogon into the vcpkg tree (best-effort; raw sockets otherwise)
-powershell -ExecutionPolicy Bypass -File benchmarks/custom/runner/setup-drogon.ps1
+powershell -ExecutionPolicy Bypass -File scripts/benchmarks/custom/setup-drogon.ps1
 
 # Java: pinned Undertow jars into benchmarks/.cache/deps/java/undertow
-powershell -ExecutionPolicy Bypass -File benchmarks/custom/runner/setup-java-undertow.ps1
+.\cp3dev.cmd tool setup-java
 
 # Python: FastAPI + Uvicorn into benchmarks/.cache/deps/python
 python -m venv benchmarks/.cache/deps/python
@@ -91,12 +91,12 @@ javac -cp "benchmarks/.cache/deps/java/undertow/*" -d benchmarks/.cache/build/he
 java -cp "benchmarks/.cache/build/health-server-java;benchmarks/.cache/deps/java/undertow/*" Main 18086
 
 # cp3 - build first, then run the binary
-build/bin/cp3c.exe build src/index.cp3 --show-runtime   # from cp3/
+./cp3dev compiler -- build benchmarks/custom/cases/network/health-server/cp3/src/index.cp3 --show-runtime   # from repository root
 benchmarks/cases/health-server/cp3/.cp3/out/index.exe 18085
 ```
 
 Then `curl http://127.0.0.1:<port>/healthz` (or any HTTP client) and stop the
-server. The suite runner (`../../runner/run_suite.py`) starts and stops these
+server. The suite runner (`scripts/benchmarks/custom/run_suite.py`) starts and stops these
 automatically and never touches a process it did not start.
 
 ## Verification record (2026-10-28, cp3c 0.1.0-beta.1)

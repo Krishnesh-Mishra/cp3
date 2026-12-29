@@ -65,7 +65,7 @@ fold loops are otherwise the same. Goose supports f64 and `sqrt` (via
 `import math`), so no fixed-point representation is used anywhere.
 
 Expected stdout (2 lines): `5` then `56247`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only nbody`
+Run: `./cp3dev bench custom --only nbody`
 
 ## Deviations
 

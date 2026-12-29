@@ -126,7 +126,7 @@ area and was removed after verification).
 
 ## Goose notes
 
-The vendored `benchmarks/custom/runner/goose/stdlib/binary.goose` provides only
+The vendored `scripts/benchmarks/custom/goose/stdlib/binary.goose` provides only
 checked *readers* for u16le/u32le/bytes (no i32/f64 reads, no writers), so
 the goose entry mirrors its shift pattern for reads and writes i32/f64
 fields with the same manual LE shifts. Two goose specifics:
@@ -154,7 +154,7 @@ Each entry was built and run once standalone on this machine (cp3 with
 the shipped `build/windows-release/bin/cp3c.exe build src/index.cp3` from
 the cp3 folder; rust with `--target x86_64-pc-windows-gnu`, the target
 the runner itself selects on this box because no MSVC `link.exe` is
-present; goose with the vendored `benchmarks/custom/runner/goose/goose.exe`).
+present; goose with the vendored `scripts/benchmarks/custom/goose/goose.exe`).
 Every entry printed exactly the four expected lines and exited 0.
 Single-run walls were informational only (the machine had other
 user/suite processes running): python ~3.0 s, js ~0.8 s, go (`go run`)
@@ -195,10 +195,10 @@ goose build -o binary-serialization.exe main.goose
 ./binary-serialization.exe
 
 # cp3 (from this folder's cp3/ subdirectory, shipped binary)
-../../../../../build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/binary-serialization/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```
 
 The suite runs this case through `runner.py` (`compute_case_main` in
-`benchmarks/custom/runner/benchlib.py`) with `relpath` `stdlib/binary-serialization`;
+`scripts/benchmarks/custom/benchlib.py`) with `relpath` `stdlib/binary-serialization`;
 the expected output above is the `expected` string there.

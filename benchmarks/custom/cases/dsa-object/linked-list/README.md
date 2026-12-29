@@ -19,4 +19,4 @@ reference type, so its nodes live in a pool array linked by index
 traverse and reverse operations are otherwise the same.
 
 Expected stdout (2 lines): `500000` then `922`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only linked-list`
+Run: `./cp3dev bench custom --only linked-list`

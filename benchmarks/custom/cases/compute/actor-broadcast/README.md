@@ -74,7 +74,7 @@ every entry (plain integer loop over the generated codes, then the
 sequential fold): invocations `30000`, total `540893951` - the value
 in `runner.py`.
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only actor-broadcast`
+Run: `./cp3dev bench custom --only actor-broadcast`
 
 ## Per-language mechanisms (the unavoidable differences)
 
@@ -163,7 +163,7 @@ java -cp . Main
 cp3c build src/index.cp3
 ./.cp3/out/index.exe
 
-# goose (vendored binary lives in benchmarks/custom/runner/goose/)
+# goose (vendored binary lives in scripts/benchmarks/custom/goose/)
 goose build -o actor-broadcast.exe main.goose
 ./actor-broadcast.exe
 ```

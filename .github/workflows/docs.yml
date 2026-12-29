@@ -9,6 +9,10 @@ on:
       - "README.md"
       - "docs/content/**"
       - "docs/site/**"
+      - "cp3dev"
+      - "scripts/cp3dev/**"
+      - "benchmarks/**/README.md"
+      - "benchmarks/*/results.md"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -25,9 +29,6 @@ jobs:
   build:
     name: Build documentation
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs/site
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -42,13 +43,13 @@ jobs:
           cache-dependency-path: docs/site/package-lock.json
 
       - name: Install documentation dependencies
-        run: npm ci
+        run: ./cp3dev docs install
 
       - name: Build documentation
-        run: npm run build
+        run: ./cp3dev docs build
 
       - name: Verify exported documentation and version links
-        run: node scripts/verify-docs.mjs
+        run: ./cp3dev docs verify
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

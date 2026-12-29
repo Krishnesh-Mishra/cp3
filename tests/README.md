@@ -19,13 +19,13 @@ tests/
 ```
 
 ```powershell
-python tests/runner/test_suite.py --list-areas
-python tests/runner/test_suite.py --list-cases
-python tests/runner/test_suite.py --cp3c build/windows-release/bin/cp3c.exe
-python tests/runner/test_suite.py --area executions -- --filter executions/string
-python tests/runner/test_suite.py --area errors
-python tests/runner/test_suite.py --area cli --filter distribution -- --stage path/to/installation
-python tests/runner/test_suite.py --area cli --filter development-watch -- --run-watch
+./cp3dev test --list-areas
+./cp3dev test --list-cases
+./cp3dev test --cp3c path/to/cp3c.exe
+./cp3dev test executions -- --filter executions/string
+./cp3dev test errors
+./cp3dev test cli --filter distribution -- --stage path/to/installation
+./cp3dev test cli --filter development-watch -- --run-watch
 ```
 
 The [execution layout](areas/executions/README.md) describes reusable check
@@ -137,8 +137,7 @@ A tolerant fallback also accepts any line carrying both a `CP3xxxx` code and a
 ## Running the harness
 
 ```bash
-python tests/runner/run_tests.py [--cp3c <path>] [--cases <dir>] \
-                                 [--filter <substr>] [--json] [--verbose]
+./cp3dev test executions errors [--cp3c <path>] [--filter <substr>] [--json] -- [--verbose]
 ```
 
 | Flag | Meaning |
@@ -159,4 +158,4 @@ a real failure.
 
 1. Choose the relevant area and feature category.
 2. Add a named check to an existing compatible execution project, or add an independent fixture pair when the check needs isolation.
-3. Run `python tests/runner/test_suite.py --area <area> -- --filter <category>`.
+3. Run `./cp3dev test <area> -- --filter <category>`.

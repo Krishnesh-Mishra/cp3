@@ -19,10 +19,10 @@ step folds the loop index: `checksum = (checksum * 31 + i) % 1,000,003`.
 99898
 ```
 
-Re-derived independently by `../../runner/oracle.py` (`async_fanout_checksum`):
+Re-derived independently by `scripts/benchmarks/custom/oracle.py` (`async_fanout_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 # async_fanout_checksum()           = 99898
 ```
 
@@ -102,9 +102,9 @@ python main.py
 # cp3 (regenerate the 10,000-element literal first, from the repo root)
 python build/scratch/rounds/gen_async_cp3.py
 cd benchmarks/cases/async-fanout/cp3
-../../../../build/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/compute/async-fanout/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```
 
-Rerun the row through the suite with `python benchmarks/custom/runner/run_benchmark.py
+Rerun the row through the suite with `./cp3dev bench custom
 --only async-fanout --reps 3` and compare the `output` and `match` columns.

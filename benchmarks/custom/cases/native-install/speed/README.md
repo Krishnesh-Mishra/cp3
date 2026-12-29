@@ -1,7 +1,7 @@
 # Native Install / Speed
 
 ```sh
-python benchmarks/custom/runner/run_benchmark.py --only native-install/speed --reps 15 --results build/native-speed
+./cp3dev bench custom --only native-install/speed --reps 15 --results build/native-speed
 ```
 
 The case builds [one shared C library](c/bridge.c) with the host C

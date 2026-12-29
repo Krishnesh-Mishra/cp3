@@ -37,7 +37,7 @@ Total inside pixels over the whole grid (sanity figure only; it is
 not printed): `139274`.
 
 Expected stdout (exactly 2 lines): `600` then `3284`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only mandelbrot`
+Run: `./cp3dev bench custom --only mandelbrot`
 
 ## Language notes
 

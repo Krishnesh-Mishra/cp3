@@ -27,7 +27,7 @@ Per-language commands (identical one-line program everywhere):
 
 ## 2026-11-13 baseline (cp3 0.2.4, before the v0.2.5 fast-run/dev work)
 
-Measured with `python benchmarks/custom/runner/run_benchmark.py --only dev-reload --cp3c build/windows-release/bin/cp3c.exe` (15 runs per language, alternating edit):
+Measured with `./cp3dev bench custom --only dev-reload --cp3c build/windows-release/bin/cp3c.exe` (15 runs per language, alternating edit):
 
 | Language | median ms | best ms |
 | --- | --- | --- |

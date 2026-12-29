@@ -29,7 +29,7 @@ git clone https://github.com/miloyip/nativejson-benchmark.git /tmp/nativejson
 git -C /tmp/nativejson checkout --detach 478d5727c2a4048e835a29c65adecc7d795360d5
 git -C /tmp/nativejson submodule update --init thirdparty/rapidjson
 
-python3 benchmarks/industry/cases/nativejson/run.py --upstream /tmp/nativejson --mode check
+./cp3dev bench industry -- nativejson --upstream /tmp/nativejson --mode check
 ```
 
 `check` runs both upstream verification and conformance; `verify` and

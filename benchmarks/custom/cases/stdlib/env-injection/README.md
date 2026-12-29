@@ -57,16 +57,16 @@ CP3_BENCH_ENV=cp3-benchmark-value node main.mjs
 CP3_BENCH_ENV=cp3-benchmark-value python main.py
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/env-injection/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/env-injection/cp3/src/index.cp3
 CP3_BENCH_ENV=cp3-benchmark-value build/bin/cp3c.exe run benchmarks/cases/env-injection/cp3/src/index.cp3
 ```
 
 On PowerShell, use `$env:CP3_BENCH_ENV = "cp3-benchmark-value"` before the
-command. The oracle value is re-derived by `../../runner/oracle.py`
+command. The oracle value is re-derived by `scripts/benchmarks/custom/oracle.py`
 (`env_injection_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the tier with `python benchmarks/custom/runner/run_benchmark.py --only env-injection`.
+Rerun the tier with `./cp3dev bench custom --only env-injection`.

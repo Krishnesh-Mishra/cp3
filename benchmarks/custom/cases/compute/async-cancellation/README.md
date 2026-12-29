@@ -138,7 +138,7 @@ timer-density precedents:
 - **goose**: `vendored stdlib has only blocking os.sleep_ms, no timer
   scheduler or task/thread surface; 50,000 concurrent cancellable waits
   are infeasible on a single blocking thread`. The vendored Goose stdlib
-  (`benchmarks/custom/runner/goose/stdlib/os.goose`) exposes `sleep_ms` as a
+  (`scripts/benchmarks/custom/goose/stdlib/os.goose`) exposes `sleep_ms` as a
   blocking call and has no threads, channels or async tasks; existing
   Goose entries are all single-threaded. A cooperative sequential loop
   would sleep 25,000 times in series (over 12,000 s at the final

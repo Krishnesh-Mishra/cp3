@@ -45,7 +45,7 @@ so `drained = 2000 * 128 = 256000`,
 `overflow = 3000000 - 256000 = 2744000`, and the sum of the drained
 values in pass/index/FIFO order is `1280214994`. The expected output was
 derived that way first and then matched exactly by all eight entries.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only actor-mailbox`
+Run: `./cp3dev bench custom --only actor-mailbox`
 
 ## Simulation honesty note
 
@@ -162,7 +162,7 @@ python main.py
 cp3c build src/index.cp3
 ./.cp3/out/index.exe
 
-# goose (vendored binary lives in benchmarks/custom/runner/goose/)
+# goose (vendored binary lives in scripts/benchmarks/custom/goose/)
 goose build -o actor-mailbox.exe main.goose
 ./actor-mailbox.exe
 ```

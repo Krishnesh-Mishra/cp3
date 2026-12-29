@@ -57,7 +57,7 @@ for idx in range(0, 4000, 50):
 # h == 696265; mutated count == 40
 ```
 
-Run the tier with `python benchmarks/custom/runner/run_benchmark.py --only
+Run the tier with `./cp3dev bench custom --only
 context-deduplication`.
 
 ## Final constants (audited vs the proposal)
@@ -168,11 +168,11 @@ goose build -o context-deduplication.exe main.goose
 ./context-deduplication.exe
 
 # cp3 (from this folder's cp3/ subdirectory, shipped binary)
-../../../../../build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/memory/context-deduplication/cp3/src/index.cp3
 ./.cp3/out/index.exe
 ```
 
 The suite runs this case through `runner.py` (`compute_case_main` in
-`benchmarks/custom/runner/benchlib.py`) with `relpath`
+`scripts/benchmarks/custom/benchlib.py`) with `relpath`
 `memory/context-deduplication`; the expected output above is the
 `expected` string there.

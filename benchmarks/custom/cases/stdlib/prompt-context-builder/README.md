@@ -120,4 +120,4 @@ goose) have entries and reproduce the expected output.
 
 ## Run
 
-`python benchmarks/custom/runner/run_benchmark.py --only prompt-context-builder`
+`./cp3dev bench custom --only prompt-context-builder`

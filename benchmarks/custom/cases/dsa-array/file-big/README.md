@@ -94,15 +94,15 @@ javac -d . Main.java
 java Main
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/file-big/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/file-big/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/dsa-array/file-big/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/dsa-array/file-big/cp3/src/index.cp3
 ```
 
-The value is re-derived independently by `../../runner/oracle.py`
+The value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`file_big_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the row with `python benchmarks/custom/runner/run_benchmark.py --only file-big`.
+Rerun the row with `./cp3dev bench custom --only file-big`.

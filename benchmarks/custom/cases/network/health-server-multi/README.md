@@ -70,7 +70,7 @@ javac -cp "benchmarks/.cache/deps/java/undertow/*" -d benchmarks/.cache/build/he
 java -cp "benchmarks/.cache/build/health-server-multi-java;benchmarks/.cache/deps/java/undertow/*" Main 18096
 
 # cp3 - build first, then run the binary
-build/bin/cp3c.exe build src/index.cp3 --show-runtime   # from cp3/
+./cp3dev compiler -- build benchmarks/custom/cases/network/health-server-multi/cp3/src/index.cp3 --show-runtime   # from repository root
 benchmarks/cases/health-server-multi/cp3/.cp3/out/index.exe 18095
 ```
 

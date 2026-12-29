@@ -43,7 +43,7 @@ Expected stdout (2 lines):
 6693
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only megamorphic-calls`
+Run: `./cp3dev bench custom --only megamorphic-calls`
 
 ## Language notes / deviations
 

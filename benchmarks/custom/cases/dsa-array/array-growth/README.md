@@ -49,15 +49,15 @@ node main.mjs
 python main.py
 
 # cp3 - expected to fail until the arrays wave lands
-build/bin/cp3c.exe build benchmarks/cases/array-growth/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/dsa-array/array-growth/cp3/src/index.cp3
 ```
 
-The expected value is re-derived independently by `../../runner/oracle.py`
+The expected value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`array_growth_sum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the whole tier with `python benchmarks/custom/runner/run_benchmark.py --only
+Rerun the whole tier with `./cp3dev bench custom --only
 array-growth` and compare the `output` and `match` columns.

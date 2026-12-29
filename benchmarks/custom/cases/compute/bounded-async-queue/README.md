@@ -38,7 +38,7 @@ Expected stdout (2 lines):
 ```
 
 `499999500000 = 1000000 * 999999 / 2`, the sum of `0..999999`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only bounded-async-queue`
+Run: `./cp3dev bench custom --only bounded-async-queue`
 
 ## Per-language mechanisms (the unavoidable differences)
 
@@ -146,7 +146,7 @@ python main.py
 cp3c build src/index.cp3
 ./.cp3/out/index.exe
 
-# goose (vendored binary lives in benchmarks/custom/runner/goose/)
+# goose (vendored binary lives in scripts/benchmarks/custom/goose/)
 goose build -o bounded-async-queue.exe main.goose
 ./bounded-async-queue.exe
 ```

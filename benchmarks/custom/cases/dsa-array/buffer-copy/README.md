@@ -71,15 +71,15 @@ node main.mjs
 python main.py
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/buffer-copy/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/buffer-copy/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/dsa-array/buffer-copy/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/dsa-array/buffer-copy/cp3/src/index.cp3
 ```
 
-The oracle value is re-derived independently by `../../runner/oracle.py`
+The oracle value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`buffer_copy_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the tier with `python benchmarks/custom/runner/run_benchmark.py --only buffer-copy`.
+Rerun the tier with `./cp3dev bench custom --only buffer-copy`.

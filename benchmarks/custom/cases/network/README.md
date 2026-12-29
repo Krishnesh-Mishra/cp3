@@ -14,7 +14,7 @@ runner multiplies `--concurrency` by `--clients` for the multicore HTTP case and
 by `--single-clients` for the other HTTP and WebSocket cases. For example:
 
 ```powershell
-python benchmarks/custom/runner/run_suite.py --only health-server,health-server-multi --seconds 30 --concurrency 32
+./cp3dev bench custom --only health-server,health-server-multi --seconds 30 --concurrency 32
 ```
 
 `latency-rss` keeps its 120-second soak with eight warmed connections.

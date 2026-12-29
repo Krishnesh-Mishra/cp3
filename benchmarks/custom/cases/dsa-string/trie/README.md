@@ -31,4 +31,4 @@ spell the 0/1 found flag with an if instead of a ternary.
 Constants: `WORDS = 50000`, `LEN = 8`, `MOD = 65521`.
 
 Expected stdout (2 lines): `264534` then `25805`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only trie`
+Run: `./cp3dev bench custom --only trie`

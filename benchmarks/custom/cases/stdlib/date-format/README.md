@@ -55,15 +55,15 @@ node main.mjs
 python main.py
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/date-format/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/date-format/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/date-format/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/stdlib/date-format/cp3/src/index.cp3
 ```
 
-The oracle value is re-derived by `../../runner/oracle.py`
+The oracle value is re-derived by `scripts/benchmarks/custom/oracle.py`
 (`date_format_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the tier with `python benchmarks/custom/runner/run_benchmark.py --only date-format`.
+Rerun the tier with `./cp3dev bench custom --only date-format`.

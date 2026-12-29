@@ -54,7 +54,7 @@ Expected stdout (2 lines):
 40484
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only char-iteration`
+Run: `./cp3dev bench custom --only char-iteration`
 
 ## Deviations
 

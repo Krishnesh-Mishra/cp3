@@ -146,20 +146,20 @@ is needed or invoked** — this runner contains no Docker code path at
 all and works with Docker completely absent:
 
 ```sh
-python runner.py --selftest --lang go
+./cp3dev bench industry --case tech-empower/plain -- --selftest --lang go
 # quicker smoke test:
-python runner.py --selftest --lang js --seconds 2 --warmup 10 --concurrency 4
+./cp3dev bench industry --case tech-empower/plain -- --selftest --lang js --seconds 2 --warmup 10 --concurrency 4
 ```
 
 Via the suite:
 
 ```sh
-python benchmarks/industry/runner/run_benchmark.py --only tech-empower/plain
+./cp3dev bench industry --only tech-empower/plain
 ```
 
 ### Measurement
 
-The shared [k6 driver](../../../runner/http_load.js) measures `/plaintext` and `/json`.
+The shared [k6 driver](../../../../../scripts/benchmarks/industry/http_load.js) measures `/plaintext` and `/json`.
 Each route gets its own warmup and constant-VU load. Throughput and latency
 come from that same timed load. k6 is required. Set K6_PATH or put k6 on PATH.
 The runner rotates the entry order between rounds and boots a new server

@@ -164,6 +164,5 @@ cp3c build src/index.cp3
 ./.cp3/out/index.exe
 ```
 
-Rerun the row through the suite with `python
-benchmarks/custom/runner/run_benchmark.py --only dag-scheduler --reps 3` and
+Rerun the row through the suite with `./cp3dev bench custom --only dag-scheduler --reps 3` and
 compare the `output` and `match` columns.

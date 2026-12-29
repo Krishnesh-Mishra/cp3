@@ -137,11 +137,11 @@ java Main
 
 # cp3 (build/windows-release/bin/cp3c.exe is the compiler at the repo root;
 # run inside cp3/, i.e. `cp3c build src/index.cp3` there)
-../../../../../build/windows-release/bin/cp3c.exe build src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/stdlib/state-hibernate-resume/cp3/src/index.cp3
 ./.cp3/out/index.exe
 
-# goose (vendored compiler under benchmarks/custom/runner/goose/)
-../../../../../benchmarks/custom/runner/goose/goose.exe build -o state-hibernate-resume.exe main.goose
+# goose (vendored compiler under scripts/benchmarks/custom/goose/)
+../../../../../scripts/benchmarks/custom/goose/goose.exe build -o state-hibernate-resume.exe main.goose
 ./state-hibernate-resume.exe
 ```
 

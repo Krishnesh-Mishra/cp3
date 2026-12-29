@@ -1,16 +1,16 @@
 # CP3 documentation site
 
-Run `npm ci` in this directory with Node.js 24 and a full Git checkout including tags.
-Use `npm run dev` for the local preview. The normal production command is
-`npm run build`. Set `CP3_BASE_PATH` to override the default production prefix
-`/cp3`. Run `node scripts/verify-docs.mjs` after exporting with the same prefix.
+Run `./cp3dev docs install` from the repository root with Node.js 24 and a full Git checkout including tags.
+Use `./cp3dev docs dev` for the local preview. The normal production command is
+`./cp3dev docs build`. Set `CP3_BASE_PATH` to override the default production prefix
+`/cp3`. Run `./cp3dev docs verify` after exporting with the same prefix.
 
 ## Editing and releases
 
 Edit the repository README to change the introduction. The preparation step
 parses Markdown, rewrites repository links and refreshes the checked-in
 `docs/content/introduction.md` used by offline documentation. Run
-`node scripts/prepare.mjs` to refresh it without regenerating benchmarks.
+`./cp3dev docs prepare-docs` to refresh it without regenerating benchmarks.
 
 The default `/latest/docs/`, `/latest/api-reference/` and `/latest/benchmarks/`
 routes follow the highest stable release in the archive. Choose **Next** in

@@ -134,4 +134,4 @@ goose build -o embedding-cosine-search.exe main.goose
 ./embedding-cosine-search.exe
 ```
 
-Rerun the row with `python benchmarks/custom/runner/run_benchmark.py --only embedding-cosine-search`.
+Rerun the row with `./cp3dev bench custom --only embedding-cosine-search`.

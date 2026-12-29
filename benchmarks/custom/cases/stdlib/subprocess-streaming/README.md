@@ -117,7 +117,7 @@ awaits them before returning.
 ### Goose: omitted
 
 Inspected rather than assumed: the vendored goose stdlib
-(`benchmarks/custom/runner/goose/stdlib/`) contains `base64, binary, csv,
+(`scripts/benchmarks/custom/goose/stdlib/`) contains `base64, binary, csv,
 dictionary, exception, json, math, os, regex, std, vec` - and
 `os.goose` covers only files, directories, stdio, argv/env and time. There
 is no `process` module and no spawn/pipe surface. A natural probe
@@ -126,7 +126,7 @@ is no `process` module and no spawn/pipe surface. A natural probe
 ```text
 error: cannot find the module process, looked for
     .../subprocess-streaming/goose/process.goose
-    .../benchmarks/custom/runner/goose/stdlib/process.goose
+    .../scripts/benchmarks/custom/goose/stdlib/process.goose
 ```
 
 So goose is omitted in `runner.py` (`omit`) with that reason, and no

@@ -10,7 +10,7 @@ valid,missing,type,enum,range,item
 35232,937,923,994,966,948
 ```
 
-`benchmarks/custom/runner/benchlib.py:compute_case_main` gates every runnable entry
+`scripts/benchmarks/custom/benchlib.py:compute_case_main` gates every runnable entry
 against that exact string; the counts sum to 40,000.
 
 ## Valid document shape
@@ -143,7 +143,7 @@ standalone). The class counts are just the LCG stream's outcomes:
   (`Null/Bool/Int/Float/Str/Arr/Obj`), same design as the Java entry.
   Schema is a `Vec<FieldSpec>`.
 - **goose**: the vendored goose stdlib JSON parser
-  (`benchmarks/custom/runner/goose/stdlib/json.goose`) parses each text into its
+  (`scripts/benchmarks/custom/goose/stdlib/json.goose`) parses each text into its
   document `Node` pool; the validator walks it with `json::member`,
   `json::as_i64`/`json::as_string`/`json::as_bool` and the node
   `first`/`next` sibling chain for `tags` items. The schema is a flattened
@@ -222,7 +222,7 @@ rustc -O -o json-schema-validation.exe main.rs
 ./json-schema-validation.exe
 
 # goose
-benchmarks/custom/runner/goose/goose.exe build -o json-schema-validation.exe main.goose
+scripts/benchmarks/custom/goose/goose.exe build -o json-schema-validation.exe main.goose
 ./json-schema-validation.exe
 
 # cp3 (from the cp3/ folder: build, then run .cp3/out/index.exe;

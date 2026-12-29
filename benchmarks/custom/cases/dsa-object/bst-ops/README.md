@@ -38,4 +38,4 @@ with `long`, `>>>` and `Long.remainderUnsigned`, and JavaScript
 reproduces it with `BigInt` masked to 64 bits.
 
 Expected stdout (2 lines): `46406` then `45716`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only bst-ops`
+Run: `./cp3dev bench custom --only bst-ops`

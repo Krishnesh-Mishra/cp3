@@ -7,7 +7,7 @@ Expected stdout (2 lines, in every entry):
 117037
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only worker-transfer`
+Run: `./cp3dev bench custom --only worker-transfer`
 
 ## Workload (identical in every entry)
 

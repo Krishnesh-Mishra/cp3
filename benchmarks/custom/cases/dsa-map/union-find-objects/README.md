@@ -25,4 +25,4 @@ afterwards, with identity by `Rc::ptr_eq`; cp3 declares `parent!: Elem`
 sets `node.parent = node` through the bare local right after creation.
 
 Expected stdout (2 lines): `10779` then `856`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only union-find-objects`
+Run: `./cp3dev bench custom --only union-find-objects`

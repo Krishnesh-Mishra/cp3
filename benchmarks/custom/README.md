@@ -29,7 +29,6 @@ same recorded results.
 ```text
 benchmarks/custom/
   cases/      # <category>/<case>/runner.py and per-language sources
-  runner/     # suite conductor, shared engine, tools, setup scripts
   results.md
   README.md
 ```
@@ -48,14 +47,14 @@ report failures through the suite gate. They have no C++ or Rust reference
 timing. Additional SDK headers stay outside the compiler distribution.
 
 ```sh
-python benchmarks/custom/runner/run_benchmark.py --only native-install/speed,native-install/compatibility --results build/native-report
+./cp3dev bench custom --only native-install/speed,native-install/compatibility --local
 ```
 
 A case is a folder `cases/<category>/<case>/` containing:
 
 - `runner.py` — declares the case config (languages present, expected
   output, omissions) and calls the shared engine in
-  `runner/benchlib.py`. Case-specific logic (extra arguments, file
+  `scripts/benchmarks/custom/benchlib.py`. Case-specific logic (extra arguments, file
   edits, wire contracts, load shapes) lives in this file or in helpers
   it imports from benchlib; the conductor never learns any of it.
 - one subfolder per language (`cp3/`, `cpp/`, `rust/`, `go/`, `java/`,
@@ -69,15 +68,15 @@ is needed anywhere.
 
 ## How cases are run
 
-The conductor (`runner/run_suite.py`, reached through the thin
-`runner/run_benchmark.py` wrapper) works as follows:
+The conductor (`scripts/benchmarks/custom/run_suite.py`, reached through the thin
+`scripts/benchmarks/custom/run_benchmark.py` wrapper) works as follows:
 
 1. **Discovery.** It scans the selected suite's `cases/` directory for `runner.py`
    files (max depth: `<category>/<case>/runner.py`). A case is
    identified by its relative path (`<category>/<case>`); `--only`
    accepts that path or the bare case name.
 2. **Per-run cache.** Each suite invocation creates
-   `runner/.cache/<timestamp-random>/`, copies the resolved `cp3c`
+   `build/cache/benchmarks/custom/<timestamp-random>/`, copies the resolved `cp3c`
    binary to `compiler/` inside it (so editing or rebuilding the
    compiler never disturbs a running suite), and seeds each case's
    cache copy from the previous run's directory (hardlinks), then syncs
@@ -87,13 +86,13 @@ The conductor (`runner/run_suite.py`, reached through the thin
    directories are pruned at the end of the run (current + seed kept).
    Committed sources are never written to; all build artifacts live in
    the cache copy. Framework dependencies live persistently in
-   `runner/.cache/deps/`.
+   `build/cache/benchmarks/deps/`.
 3. **Spawn.** Each case runner runs as a subprocess with its cache copy
    as the working directory and this environment: `BENCH_RUN_ID`,
    `BENCH_CACHE_DIR` (the run's cache root), `BENCH_CASE_DIR` /
    `BENCH_CASE_CACHE` (the case's cache copy), `BENCH_CP3C` (the
    snapshot), `BENCH_GOOSE`, `BENCH_DEPS`, plus `PYTHONPATH` pointing
-   at `benchmarks/custom/runner/` so runners can `import benchlib`.
+   at `scripts/benchmarks/custom/` so runners can `import benchlib`.
    Suite flags (`--reps`, `--seconds`, `--concurrency`, `--latency`,
    `--warmup`, `--clients`, `--single-clients`, `--hello-reps`,
    `--churn-scale`) are forwarded to the case runner.
@@ -111,18 +110,17 @@ The conductor (`runner/run_suite.py`, reached through the thin
 Single entry point (Python 3 only, stdlib, no packages):
 
 ```bash
-python benchmarks/custom/runner/run_benchmark.py                  # everything, defaults
-python benchmarks/custom/runner/run_benchmark.py --list           # list discovered cases
-python benchmarks/custom/runner/run_benchmark.py --only <category>/<case>
-python benchmarks/custom/runner/run_benchmark.py --only <case-name>[,<case-name>...]
-python benchmarks/custom/runner/run_benchmark.py --reps 10        # compute and HTTP trials
-python benchmarks/custom/runner/run_benchmark.py --cp3c <path-to-cp3c>
-python benchmarks/custom/runner/run_benchmark.py --strict         # exit 1 on any performance WARN or BIG WARN (CP3002 always fails)
-python benchmarks/custom/runner/run_benchmark.py --results DIR    # tee raw output to DIR
+./cp3dev bench custom                  # everything, defaults
+./cp3dev bench custom --list           # list discovered cases
+./cp3dev bench custom --only <category>/<case>
+./cp3dev bench custom --only <case-name>[,<case-name>...]
+./cp3dev bench custom --reps 10        # compute and HTTP trials
+./cp3dev bench custom --cp3c <path-to-cp3c>
+./cp3dev bench custom --strict         # exit 1 on any performance WARN or BIG WARN (CP3002 always fails)
+./cp3dev bench custom --results DIR    # tee raw output to DIR
 ```
 
-From `benchmarks/custom/runner` in PowerShell, `.\run.ps1 --only <case>` does
-the same. The compiler test runner is independent of the benchmark suite.
+In PowerShell use `.\cp3dev.cmd bench custom --only <case>` from the repository root. The compiler test runner is independent of the benchmark suite.
 
 Servers are launched with `subprocess.Popen` by the case runners,
 measured, and stopped by exact process id together with the process
@@ -204,7 +202,7 @@ they should only ever become shorter and quieter.
   comparison must be of languages, not of libraries.
 - Pinned release configurations per language (optimized builds only,
   no debug builds anywhere); the exact configurations are documented
-  in `runner/benchlib.py` and each case's README where they differ.
+  in `scripts/benchmarks/custom/benchlib.py` and each case's README where they differ.
 - The conductor never scales a workload behind a language's back:
   sizes live in the case sources as constants and are stated in each
   case's README. Any scale substitution a case performs happens in
@@ -270,7 +268,7 @@ The recorded benchmark tables live in [`results.md`](results.md).
 * The historical labeled runs in `results.md` are kept as recorded.
 * Raw output can additionally be kept with `--results DIR`
   (`run.txt` + `meta.txt` provenance, incl. the cp3c SHA-256).
-  Per-run caches under `runner/.cache/` are machine state and
+  Per-run caches under `build/cache/benchmarks/custom/` are machine state and
   gitignored; only the newest two run directories are kept.
 * The root `README.md` links to `results.md` for the recorded
   numbers. Update its short headline prose only when the headline

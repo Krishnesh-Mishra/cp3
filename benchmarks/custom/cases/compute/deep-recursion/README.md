@@ -83,15 +83,15 @@ javac -d . Main.java
 java Main
 
 # cp3
-build/bin/cp3c.exe build benchmarks/cases/deep-recursion/cp3/src/index.cp3
-build/bin/cp3c.exe run benchmarks/cases/deep-recursion/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/compute/deep-recursion/cp3/src/index.cp3
+./cp3dev compiler -- run benchmarks/custom/cases/compute/deep-recursion/cp3/src/index.cp3
 ```
 
-The value is re-derived independently by `../../runner/oracle.py`
+The value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`deep_recursion_checksum`):
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the row with `python benchmarks/custom/runner/run_benchmark.py --only deep-recursion`.
+Rerun the row with `./cp3dev bench custom --only deep-recursion`.

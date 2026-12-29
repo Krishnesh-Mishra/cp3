@@ -55,15 +55,15 @@ node main.mjs
 python main.py
 
 # cp3 - expected to fail until the collections wave lands
-build/bin/cp3c.exe build benchmarks/cases/word-frequency/cp3/src/index.cp3
+./cp3dev compiler -- build benchmarks/custom/cases/dsa-string/word-frequency/cp3/src/index.cp3
 ```
 
-The expected value is re-derived independently by `../../runner/oracle.py`
+The expected value is re-derived independently by `scripts/benchmarks/custom/oracle.py`
 (`word_frequency_checksum`), which uses a plain Python dict and the same LCG:
 
 ```bash
-python benchmarks/custom/runner/oracle.py
+./cp3dev tool benchmark-oracle
 ```
 
-Rerun the tier with `python benchmarks/custom/runner/run_benchmark.py --only word-frequency`
+Rerun the tier with `./cp3dev bench custom --only word-frequency`
 and compare the `output` and `match` columns.

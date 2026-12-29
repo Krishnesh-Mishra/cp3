@@ -33,7 +33,7 @@ stay in range (`norm * 1e12` is about `2.6e14`, below `2^53`), so the
 truncating conversions are exact in every entry.
 
 Expected stdout (exactly 2 lines): `400` then `31062`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only spectral-norm`
+Run: `./cp3dev bench custom --only spectral-norm`
 
 ## Language notes
 

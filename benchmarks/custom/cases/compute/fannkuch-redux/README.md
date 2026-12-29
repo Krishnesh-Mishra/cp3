@@ -33,4 +33,4 @@ indexing. There are no other deviations: the generation order, flip
 counting and folds are identical everywhere.
 
 Expected stdout (2 lines): `51` then `1648`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only fannkuch-redux`
+Run: `./cp3dev bench custom --only fannkuch-redux`

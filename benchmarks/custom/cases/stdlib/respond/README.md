@@ -2,7 +2,7 @@
 
 10000 records, names with one-in-eight quote/backslash escapes, manual JSON render. Emit text length and FNV-1a hash.
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only respond`
+Run: `./cp3dev bench custom --only respond`
 
 ## CP3 status
 

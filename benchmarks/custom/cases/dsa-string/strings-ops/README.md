@@ -54,7 +54,7 @@ first `"the"` index 48197, overlapping occurrences 3, replacements 4831.
 29925
 ```
 
-Run: `python benchmarks/custom/runner/run_benchmark.py --only strings-ops`
+Run: `./cp3dev bench custom --only strings-ops`
 
 ## Deviations
 

@@ -35,7 +35,7 @@ loop) is measured as-is. Products and sums fit in `i64`
 exceeds the `i32` range, so all entries use a 64-bit integer type.
 
 Expected stdout (exactly 2 lines): `128` then `12922`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only matrix`
+Run: `./cp3dev bench custom --only matrix`
 
 ## Language notes
 

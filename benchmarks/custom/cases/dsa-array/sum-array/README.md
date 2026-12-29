@@ -12,4 +12,4 @@ CP3, C++, Rust, Go, Java, and JavaScript store 32-bit elements and use a
 64-bit or exact numeric accumulator for this checksum.
 
 Expected stdout (2 lines): `N` then `total`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only sum-array`
+Run: `./cp3dev bench custom --only sum-array`

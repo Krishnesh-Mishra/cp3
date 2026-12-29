@@ -26,7 +26,7 @@ then repeat `total = (total * 31 + foldEval(eval(root))) % MOD`
 2000 times and print `total`.
 
 Expected stdout (2 lines): `742` then `35079`.
-Run: `python benchmarks/custom/runner/run_benchmark.py --only ast-interp`
+Run: `./cp3dev bench custom --only ast-interp`
 
 Unavoidable deviations: eval normalizes with `foldEval` at every node
 instead of carrying the raw mathematical value, because that value
