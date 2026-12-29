@@ -16,6 +16,10 @@ title: "Arrays, maps and sets"
 | Single-copy Set keys | Set uses the ordered table with an empty payload and compacts its order vector in place. String Set entries grow in fixed-size blocks, with the first value block allocated on insertion. Scalar Sets keep contiguous entry storage. |
 | Counted Map and Set reservation | An eligible counted `while` loop with one `set` or `add` site can reserve space for the remaining iterations. Repeated keys are allowed. A literal remainder divisor can lower the estimate. |
 
+## Windows bucket seed
+
+`src/runtime/src/core/bucket_hash.cpp` initializes the collection bucket seed once per process. On Windows it looks up an already loaded `bcryptprimitives.dll` by its full system path, holds a module reference while calling `ProcessPrng` and releases the reference afterwards. A missing module or export, a failed call or a zero seed takes the existing libsodium path. The bucket hash algorithms and public `std/crypto` and `std/hash` APIs are unchanged.
+
 ## Insertion order and dense slots
 
 Each position in an ordered Map or Set stores a 32-bit index into the dense table. This halves the order vector's element size on 64-bit targets. Each live entry keeps its position in that vector as `size_t` because deleted entries leave tombstones and the vector can outgrow the live table.
