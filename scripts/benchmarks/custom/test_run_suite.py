@@ -17,6 +17,15 @@ import live_results
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_tcp_capacity_wait_is_bounded_and_outside_the_sample(self):
+        with patch("os.name", "nt"), patch.object(runner, "time_wait_count",
+                side_effect=[16000, 8000, 16000]), patch.object(runner.time, "sleep") as sleep, \
+                redirect_stdout(io.StringIO()):
+            runner.wait_for_tcp_capacity(2500)
+            sleep.assert_called_once()
+            with self.assertRaises(TimeoutError):
+                runner.wait_for_tcp_capacity(2500, timeout=0)
+
     def test_windows_rust_server_uses_short_run_cache_for_build_and_launch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -472,6 +472,30 @@ def time_wait_count() -> int | None:
     return sum(1 for line in result.stdout.splitlines() if "TIME_WAIT" in line)
 
 
+def wait_for_tcp_capacity(connections: int, timeout: float = 260) -> None:
+    """Let earlier connection-heavy trials drain before starting the timer.
+
+    Windows commonly has 16,384 ephemeral TCP ports. Leave headroom for
+    other local traffic and the driver's own probes. Never retry a measured
+    trial or silently discard its errors.
+    """
+    if os.name != "nt":
+        return
+    deadline = time.monotonic() + timeout
+    announced = False
+    while True:
+        waiting = time_wait_count()
+        if waiting is None or waiting + connections <= 15000:
+            return
+        if not announced:
+            print(f"  waiting for TCP ports ({waiting} in TIME_WAIT, {connections} needed)", flush=True)
+            announced = True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"TCP port pressure persisted ({waiting} in TIME_WAIT)")
+        time.sleep(min(remaining, 2))
+
+
 def probe_version(argv: list[str]) -> str:
     try:
         result = run_command(argv, timeout=20)
@@ -1624,6 +1648,8 @@ def run_server_trial(language: str, task: str, latency_count: int, warmup: int,
         return row
     try:
         driver = prepare_keepalive_driver() if task == "keepalive-connections" else None
+        if driver is not None:
+            wait_for_tcp_capacity(10000)
         if driver is None and not find_k6():
             raise ValueError("k6 required (set K6_PATH or install it on PATH)")
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:

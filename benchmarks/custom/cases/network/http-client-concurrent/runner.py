@@ -249,23 +249,40 @@ def _build_argv(language, case_dir, row):
     return None
 
 
-def run_trial(language, case_dir, port, reps):
+def measure_client(argv_base):
+    benchlib.wait_for_tcp_capacity(REQUESTS)
+    # Bind a new destination for every sample. TIME_WAIT from earlier waves
+    # must not consume the same client/port pairs in a later repetition.
+    with Server(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever,
+                                  kwargs={"poll_interval": 0.05}, daemon=True)
+        thread.start()
+        try:
+            argv = [*argv_base, str(server.server_address[1])]
+            return benchlib.run_measured(argv, timeout=300)
+        finally:
+            server.shutdown()
+            thread.join(timeout=10)
+
+
+def run_trial(language, case_dir, reps):
     row = {"language": language, "build_ms": None, "runs_ms": [],
            "output": None, "note": "", "peak_rss_mb": None,
            "binary_kb": None, "match": False}
     argv_base = _build_argv(language, case_dir, row)
     if argv_base is None:
         return row
-    argv = [*argv_base, str(port)]
     for sample in range(reps):
-        result, wall_ms, peak = benchlib.run_measured(argv, timeout=300)
+        result, wall_ms, peak = measure_client(argv_base)
         if result.returncode != 0:
+            row["match"] = False
             row["note"] = (f"run failed: "
                            f"{benchlib.first_diagnostic(result.stderr or result.stdout)}")
             row["runs_ms"].clear()
             return row
         out = (result.stdout or "").replace("\r\n", "\n").replace("\r", "\n").strip()
         if out != EXPECTED:
+            row["match"] = False
             row["output_error"] = f"run {sample + 1}: output {out!r}; expected {EXPECTED!r}"
             row["runs_ms"].clear()
             return row
@@ -283,6 +300,7 @@ def main(argv=None) -> int:
         parser = argparse.ArgumentParser()
         parser.add_argument("--reps", type=int, default=1)
     parser.description = "http-client-concurrent: runner-owned mock server, waves of concurrent clients"
+    parser.add_argument("--lang", action="append", choices=CONFIG["languages"])
     args, _unknown = parser.parse_known_args(argv)
     reps = getattr(args, "reps", 1) or 1
 
@@ -293,45 +311,24 @@ def main(argv=None) -> int:
 
     rows = []
     omit_list = []
-    try:
-        for language in CONFIG["languages"]:
-            if language in CONFIG["omit"]:
-                reason = CONFIG["omit"][language]
-                print(f"state:omit-lang:{language}:{reason}", flush=True)
-                omit_list.append({"language": language, "reason": reason,
-                                  "kind": "omit"})
-                continue
-            if not _lang_ok(language):
-                print(f"state:skip-lang:{language}", flush=True)
-                omit_list.append({"language": language,
-                                  "reason": "toolchain not available",
-                                  "kind": "skip"})
-                continue
-            print(f"state:running-lang:{language}", flush=True)
-            # Fresh mock server (new ephemeral port) per language: closed
-            # sockets from earlier trials sit in TIME_WAIT against the old
-            # destination port only, so sequential trials cannot exhaust
-            # each other's ephemeral ports (see README).
-            server = Server(("127.0.0.1", 0), Handler)
-            port = server.server_address[1]
-            thread = threading.Thread(
-                target=server.serve_forever, kwargs={"poll_interval": 0.05},
-                daemon=True)
-            thread.start()
-            try:
-                try:
-                    row = run_trial(language, case_dir, port, reps)
-                except Exception as exc:  # never lose the server shutdown
-                    row = {"language": language, "build_ms": None, "runs_ms": [],
-                           "output": None, "note": f"run failed: {exc}",
-                           "peak_rss_mb": None, "binary_kb": None, "match": False}
-            finally:
-                server.shutdown()
-                server.server_close()
-                thread.join(timeout=10)
-            rows.append(row)
-    finally:
-        pass  # server lifecycle is per-language now (see loop body)
+    for language in args.lang or CONFIG["languages"]:
+        if language in CONFIG["omit"]:
+            reason = CONFIG["omit"][language]
+            print(f"state:omit-lang:{language}:{reason}", flush=True)
+            omit_list.append({"language": language, "reason": reason, "kind": "omit"})
+            continue
+        if not _lang_ok(language):
+            print(f"state:skip-lang:{language}", flush=True)
+            omit_list.append({"language": language, "reason": "toolchain not available", "kind": "skip"})
+            continue
+        print(f"state:running-lang:{language}", flush=True)
+        try:
+            row = run_trial(language, case_dir, reps)
+        except Exception as exc:
+            row = {"language": language, "build_ms": None, "runs_ms": [],
+                   "output": None, "note": f"run failed: {exc}",
+                   "peak_rss_mb": None, "binary_kb": None, "match": False}
+        rows.append(row)
 
     print("state:done", flush=True)
     payload = {"task": RELPATH, "name": NAME, "table": "compute",

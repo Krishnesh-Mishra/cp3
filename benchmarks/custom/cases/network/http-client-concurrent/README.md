@@ -49,7 +49,12 @@ fold     = sum(chk(N) for successful N) % 1000000007
   The runner derives this at import (`EXPECTED`) rather than trusting
   the literal; `runner.py` and every client carry the same constants.
 
-### Why 2500 (and a fresh mock port per language)
+### Why 2500 and a fresh mock port per repetition
+
+On Windows, the runner checks TCP port pressure before each sample.
+It waits outside the timer if earlier connections are still in TIME_WAIT
+and there is insufficient headroom for 2,500 more connections. A timeout
+is a failed run. No sample is retried.
 
 The workload was first authored at REQUESTS=6000, then reduced to
 5000 when the hand-framed C++ client took 21.7 s for one rep while
@@ -61,9 +66,9 @@ failures in the later trials (js/cp3 `ERR` counts in suite runs,
 despite clean standalone passes). REQUESTS was therefore reduced
 5000 -> 2500 in all entries and in the runner (WAVE kept at 256),
 and the runner now starts a fresh mock server on a new ephemeral
-port for each language trial: TIME_WAIT sockets are bound to the
-old destination port, so trials cannot exhaust each other's client
-ports (harness isolation only; nothing inside any measured client
+port for each repetition of each language. TIME_WAIT sockets are bound to the
+old destination port. Starting and stopping the mock takes place
+outside the timer (harness isolation only; nothing inside any measured client
 run changes). WAVE was subsequently reduced 256 -> 32 after diagnostics showed 256-connect bursts overflowing the loopback listen backlog (intermittent connect refusals with zero server handler errors). The expected output above is for 2500.
 
 ## Mock server (runner-owned, in-process)
