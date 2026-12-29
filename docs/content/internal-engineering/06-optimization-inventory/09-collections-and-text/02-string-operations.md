@@ -15,6 +15,14 @@ title: "String operations"
 | Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `f64` arithmetic, and native lengths use `usize`. |
 | Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `f64` can represent. |
 
+## Template interpolation and append
+
+When a template contains one interpolation and both surrounding text segments are empty, the formatter already produces the complete string. The compiler returns that result directly, retaining the usual type checks and evaluating the expression once.
+
+In `s = s + suffix`, a template suffix can append in place when `s` is a plain string binding outside a shared cell. Every interpolation must be an identifier other than `s` with type `string`, `bool`, `f64` or a native integer. Calls, property reads and references to `s` keep the original prefix snapshot. For a chain of eligible additions, the compiler evaluates the suffixes in order before changing `s`.
+
+The CLI case `template-primitive-append.json` checks the generated append, a template that reads its destination and a call that changes the prefix during interpolation.
+
 ## Decimal number methods
 
 For finite values, `toFixed`, `toExponential`, `toPrecision` and base-10 `toString` use `std::to_chars` in `src/runtime/include/cp3/core/number.hpp`. The formatter writes into a local array and constructs the result string from the written bytes. Requested precision is capped at 100 digits. Fixed notation in `toPrecision` can require 105 fractional places at exponent −6. The array has room for those places, a sign, a decimal point and all 309 integer digits of a double.
