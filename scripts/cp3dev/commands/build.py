@@ -71,6 +71,8 @@ def build(target, config="release", *, jobs=None, scratch=None, fresh=False, cxx
     if directory.exists() and not fresh:
         verify_cache(directory, sig)
     if fresh:
+        if directory.exists() and any(directory.iterdir()) and not (directory / ".cp3dev.json").is_file():
+            raise w.DevError(f"Refusing to replace unmanaged compiler tree: {directory}")
         print(f"Fresh build: {directory}")
         if not dry_run and directory.exists():
             w.safe_remove(directory, w.BUILD)

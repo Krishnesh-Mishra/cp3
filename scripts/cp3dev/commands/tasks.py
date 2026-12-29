@@ -42,7 +42,11 @@ TOOLS = {
 
 def docs_actions():
     package = SITE / "package.json"
-    scripts = w.read_json(package)["scripts"] if package.is_file() else {}
+    try:
+        scripts = w.read_json(package)["scripts"]
+    except (OSError, ValueError, KeyError, TypeError):
+        # Unrelated commands must also work in a partial checkout.
+        scripts = {}
     return ("install", *scripts, "verify", "typecheck")
 
 
@@ -50,7 +54,7 @@ def docs(args):
     if args.action == "verify":
         cmd = ["node", "scripts/verify-docs.mjs"]
     elif args.action == "typecheck":
-        cmd = ["node", "node_modules/typescript/bin/tsc", "--noEmit"]
+        cmd = ["node", "node_modules/typescript/bin/tsc", "--noEmit", "--incremental", "false"]
     elif args.action == "install":
         cmd = ["npm", "ci"]
     else:

@@ -133,8 +133,9 @@ def clean(args, confirm=confirm):
                 raise w.DevError(f"Unmanaged compiler tree: {directory}")
             paths.append(directory)
     if category in {"cache", "all-generated"}:
-        for child in ("python", "benchmarks"):
-            path = w.managed("cache", child)
+        # Preserve installed dependencies between runs.
+        for child in (("python",), ("benchmarks", "custom"), ("benchmarks", "industry")):
+            path = w.managed("cache", *child)
             if path.exists(): paths.append(path)
     if category in {"scratch", "all-generated"}:
         base = w.managed("scratch")
