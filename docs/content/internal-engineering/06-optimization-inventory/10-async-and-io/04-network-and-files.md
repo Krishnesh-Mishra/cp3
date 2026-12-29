@@ -18,7 +18,7 @@ With `trust proxy` set to `None`, the settings layer skips forwarded header look
 
 For requests with neither `Content-Length` nor `Transfer-Encoding`, the server tracks the empty body inline. It allocates the shared stream state and completion promise only when a reader needs them or the request is copied. Copies share the reader claim and end event. A reader started during dispatch waits for the parser's final empty chunk. A later reader sees the recorded completion or abort.
 
-Either framing header, including `Content-Length: 0`, selects the streaming path. The server creates the body state at headers time so chunks can arrive while the handler runs.
+Either framing header, including `Content-Length: 0`, selects the streaming path. The server creates the body state at headers time so chunks can arrive while the handler runs. The data and abort callbacks each capture only the pending request, which holds the shared body state. Chunk processing keeps the request alive through subscriber callbacks. An abort detaches the native response and wakes waiting readers with an error.
 
 The server builds `req.originalUrl` by appending the query to the path only when present. It formats the peer address directly from socket bytes, writing IPv4 and IPv4-mapped IPv6 as dotted quads and preserving expanded IPv6 text. The default `200 OK` status uses a literal. Custom status messages and other codes still use the status formatter.
 
@@ -33,9 +33,21 @@ The server builds `req.originalUrl` by appending the query to the path only when
 
 ## Connection reuse
 
-The HTTP server keeps one entry per tracked socket. Its count goes to zero when the last response finishes, so the next keep-alive request reuses the entry. The first request on a new entry enables `TCP_NODELAY`. Aborts remove the entry. `closeIdleConnections()` selects only zero-count entries and remains best effort because a peer can close an idle socket between requests.
+Each HTTP response stores its server reference and socket key directly. The first terminal write completion or abort takes the reference and calls `noteRequestFinished`. A reentrant callback cannot decrement the in-flight count twice. During graceful shutdown, the last completion schedules the close notification.
+
+The HTTP server keeps one entry per tracked socket. Its count goes to zero when the last response finishes, so the next keep-alive request reuses the entry. The first request on a new entry enables `TCP_NODELAY`. Aborts remove the entry. A uWebSockets disconnect filter also removes idle entries when peers close after a successful response. `closeIdleConnections()` remains best effort and selects only zero-count entries.
 
 Plain HTTP fetch pools idle connections by origin. Explicit connection-close requests and streaming uploads bypass the pool. A stale connection can be retried once for an idempotent request.
+
+## Shared HTTP and WebSocket listener
+
+`wss.mountHttp(app)` snapshots the HTTP routes and settings on a live WebSocket listener. The HTTP app must be unbound, open and free of TLS options. The WebSocket server owns the listener, TLS context and event-loop retain. A second mount fails. Routes added to the original app after mounting stay outside the snapshot.
+
+The upgrade handler copies request fields and headers only for `verifyClient`, `handleProtocols` or a connection listener that receives the request. A snapshot survives until open only when the connection listener needs the request or a subprotocol was selected. The open handler moves it out of the socket before calling user code and transfers the protocol to the connection.
+
+Text and binary messages use the connection reference in the socket's user data directly. Dispatch holds a local reference through the callback, so the handler can close its own socket. The server still tracks handles for the connection lifetime.
+
+The network suite checks text and binary echo, pong and close acknowledgement in D6. D7 checks that the mounted route serves `200 ready` on the same port and a later route returns `404`. The fixture also checks duplicate mount rejection.
 
 ## Local database client patches
 
