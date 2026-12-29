@@ -803,13 +803,16 @@ def prepare_server_entry(language: str, task: str, port: int,
         if cargo_file.exists():
             binary_name = SERVER_RUST_BIN[task]
             target = rust_target()
-            target_dir = (rust_dir / "target" / target if target
+            # Windows dlltool cannot create import libraries under deep case
+            # paths. Keep Cargo's artifacts inside the same run's short cache.
+            cargo_root = (CACHE_ROOT / "cargo" if os.name == "nt" and os.environ.get("CP3DEV_BENCH_CACHE")
                           else rust_dir / "target")
+            target_dir = cargo_root / target if target else cargo_root
             output = target_dir / "release" / f"{binary_name}{EXE}"
             inputs = [cargo_file, source, rust_dir / "Cargo.lock"]
             if not output_current(output, inputs):
                 start = time.perf_counter()
-                argv = ["cargo", "build", "--release", *rust_target_args()]
+                argv = ["cargo", "build", "--release", "--target-dir", str(cargo_root), *rust_target_args()]
                 result = run_command(argv, cwd=rust_dir, timeout=900)
                 row["build_ms"] = (time.perf_counter() - start) * 1000.0
                 if result.returncode != 0:
@@ -3188,17 +3191,19 @@ def compute_case_main(config: dict) -> int:
 
 
 def server_case_main(config: dict) -> int:
-    args = _case_parser().parse_args()
+    parser = _case_parser()
+    parser.add_argument("--lang", action="append", choices=config["languages"])
+    args = parser.parse_args()
     name = config["name"]
     print("state:started", flush=True)
     BUILD.mkdir(parents=True, exist_ok=True)
     # Network/server trials always run once, whatever --reps says.
     reps_eff = 1
     global CURRENT_LANGUAGES
-    CURRENT_LANGUAGES = list(config["languages"])
+    CURRENT_LANGUAGES = args.lang or list(config["languages"])
     rows: list[dict] = []
     omit_list: list[dict] = []
-    for language in config["languages"]:
+    for language in CURRENT_LANGUAGES:
         if not _lang_ok(language, server=bool(config.get("server"))):
             print(f"state:skip-lang:{language}", flush=True)
             omit_list.append({"language": language, "reason": "toolchain not available",

@@ -17,6 +17,27 @@ import live_results
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_windows_rust_server_uses_short_run_cache_for_build_and_launch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            case = root / "deep" / "cases" / "health-server"
+            (case / "rust").mkdir(parents=True)
+            (case / "rust/Cargo.toml").touch()
+            cache = root / "cache"
+            with patch.object(runner, "_find_task_dir", return_value=case), \
+                 patch.object(runner, "_REGISTRY_OK", True), \
+                 patch.object(runner, "CACHE_ROOT", cache), \
+                 patch.dict("os.environ", CP3DEV_BENCH_CACHE=str(cache)), \
+                 patch("os.name", "nt"), \
+                 patch.object(runner, "rust_target", return_value="target-triple"), \
+                 patch.object(runner, "run_command", return_value=subprocess.CompletedProcess([], 0)) as build, \
+                 patch.object(runner, "stripped_size_kb", return_value=1):
+                ok, command, _, _ = runner.prepare_server_entry("rust", "health-server", 1234, {})
+            self.assertTrue(ok)
+            argv = build.call_args.args[0]
+            self.assertEqual(argv[argv.index("--target-dir") + 1], str(cache / "cargo"))
+            self.assertEqual(Path(command[0]).parent, cache / "cargo/target-triple/release")
+
     def test_live_rows_include_failures_without_dumping_raw_logs(self):
         events, output = io.StringIO(), io.StringIO()
         with patch.dict("os.environ", CP3_INDUSTRY_ROWS="1"), redirect_stdout(events):
