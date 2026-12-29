@@ -27,6 +27,10 @@
 # =============================================================================
 cmake_minimum_required(VERSION 3.20)
 
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+    message(FATAL_ERROR "In-source builds leave generated files in src/. Use ./cp3dev build.")
+endif()
+
 project(cp3c
     VERSION 0.4.1
     DESCRIPTION "C+++ (.cp3) reference compiler (transpiles to C++20)"
