@@ -4,12 +4,6 @@ import process from "std/process";
 
 // keepalive-connections (cp3 entry) -- std/network only.
 //
-// STATUS: FAILED at link time with cp3c 0.3.1 -- see ../README.md for the
-// exact diagnostic (undefined symbol tcpClientStart, referenced by
-// runtime_tcp_socket.o; a minimal server-only createTcpServer program
-// fails identically, so this is a compiler/runtime-selection bug, not
-// this program). The program passes `cp3c check` and is left as-is.
-//
 // DEVIATION from the health-server cp3 entry: createServer() (HttpServer)
 // exposes no connection lifecycle hook -- neither a "connection" event
 // nor a live-connection count (see src/std/network/include/cp3/std/
@@ -81,7 +75,7 @@ server.on("connection", (socket) => {
       if (first.length > 2) {
         version = first[2];
       }
-      let contentLength: isize = 0;
+      let contentLength: usize = 0;
       let connectionHeader = "";
       let i: usize = 1;
       while (i < lines.length) {
@@ -92,7 +86,7 @@ server.on("connection", (socket) => {
           const value: string = line.substring(parseTo<f64>(colon + 1), parseTo<f64>(line.length)).trim();
           if (name == "content-length") {
             try {
-              contentLength = parseTo<isize>(value);
+              contentLength = parseTo<usize>(value);
             } catch (error) {
               contentLength = 0;
             }
@@ -102,11 +96,12 @@ server.on("connection", (socket) => {
         }
         i += 1;
       }
-      const total: isize = headEnd + 4 + contentLength;
-      if (buf.length < total) {
+      const bodyStart: usize = parseTo<usize>(headEnd) + 4;
+      if (buf.length - bodyStart < contentLength) {
         break;
       }
-      buf = buf.substring(parseTo<f64>(total), buf.length);
+      const total = bodyStart + contentLength;
+      buf = buf.substring(parseTo<f64>(total), parseTo<f64>(buf.length));
 
       let path: string = target;
       const q: isize = target.indexOf("?");

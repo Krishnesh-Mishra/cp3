@@ -1,5 +1,4 @@
 import { createServer } from "std/network";
-import { Buffer } from "std/data";
 import console from "std/console";
 import process from "std/process";
 
@@ -65,9 +64,7 @@ app.get("/static/hello.txt", (req, res) => {
 
 app.get("/static/data.bin", (req, res) => {
   res.header("content-type", "application/octet-stream");
-  res.header("content-length", "65536");
-  res.write(DATA_BIN);
-  res.end();
+  res.send(DATA_BIN);
 });
 
 // Anything that matched no route above: unknown paths, unknown /static/

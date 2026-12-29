@@ -76,7 +76,7 @@ node js/main.mjs 18146
 # python
 python python/main.py 18147
 
-# cp3 (currently fails to link, see Deviations)
+# cp3
 ./cp3dev compiler -- build benchmarks/custom/cases/network/keepalive-connections/cp3/src/index.cp3   # from cp3/
 ./.cp3/out/index.exe 18141
 
@@ -112,34 +112,10 @@ were open was exactly 2000 on the six working rows. The runner scale
 
 ## Deviations / FAILED
 
-* **cp3 - FAILED at link (compiler bug), and a createServer deviation.**
-  The prescribed natural cp3 form (`createServer()` as in
-  `../health-server/cp3/src/index.cp3`) cannot express this contract:
-  `HttpServer` exposes no connection lifecycle hook — no `"connection"`
-  event and no live-connection count (`src/std/network/include/cp3/std/
-  network.hpp`, class `HttpServer`) — so open/close accounting for
-  `/count` is impossible on that API. The entry therefore uses
-  `createTcpServer` from the same `std/network` module, which has
-  `"connection"`/`"close"` events, and frames HTTP/1.1 itself like the
-  C++/Rust hand-rolled entries (the only `std/network` surface that can
-  implement the contract). `cp3c check` passes, but the full build with
-  the runner's compiler (`build/windows-release/bin/cp3c.exe build
-  src/index.cp3`, cp3c 0.3.1; `--show-runtime` fails identically) stops
-  at link:
-
-  ```
-  ld.lld: error: undefined symbol: cp3::runtime::network::tcp::detail::tcpClientStart(std::shared_ptr<cp3::runtime::network::tcp::detail::TcpSocketImpl> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char>> const&, int, double)
-  >>> referenced by C:\Users\Krishnesh\dev\cp3\src/std/network/tcp/runtime_tcp_socket.cpp
-  clang++: error: linker command failed with exit code 1 (use -v to see invocation)
-  cp3c: linking failed (exit 1)
-  ```
-
-  A minimal 8-line server-only `createTcpServer` scratch probe fails
-  with the identical undefined symbol (the socket TU references the
-  client-start helper, whose TU is not selected for a server-only
-  program), while a minimal `createServer` scratch probe builds and
-  links cleanly. Per the entry rule the cp3 source is left as-is;
-  no compiler fix was made.
+* **CP3** uses `createTcpServer` to count accepted sockets and their close
+  events. It parses HTTP/1.1 frames and consumes the declared body before
+  starting another request on the same connection. The earlier CP3 0.3.1
+  linker failure no longer reproduces with the current compiler.
 * **goose - FAILED: no networking in the standard library.** Checked
   against `scripts/benchmarks/custom/goose/stdlib` (base64, binary, csv,
   dictionary, exception, json, math, os, regex, std, vec): there is no
