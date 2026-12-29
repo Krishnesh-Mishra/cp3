@@ -247,6 +247,21 @@ std::string nativeLinkInput(const NativeModule& module, const std::string& name)
 
 }  // namespace
 
+bool staticArchiveBindings(const std::vector<NativeBinding>& bindings) {
+    for (const auto& binding : bindings) {
+        const auto& module = binding.module;
+        if (!module.sharedLibraries.empty() || !module.runtimeDlls.empty() ||
+            !module.isolatedRuntime.empty() || module.linkNames.empty()) return false;
+        for (const auto& name : module.linkNames) {
+            const auto path = nativeLinkInput(module, name);
+            if (!path.ends_with(".a") || path.ends_with(".dll.a") ||
+                std::find(module.staticLibraries.begin(), module.staticLibraries.end(),
+                          path) == module.staticLibraries.end()) return false;
+        }
+    }
+    return true;
+}
+
 bool applyNativeBindings(const std::vector<NativeBinding>& bindings,
                          const Toolchain& toolchain, BuildLayout& layout,
                          NativeBuildFlags& flags) {

@@ -30,6 +30,9 @@ struct NativeBuildFlags {
     std::vector<std::string> link;
 };
 
+// True only when every SDK link resolves to an explicit static GNU archive.
+bool staticArchiveBindings(const std::vector<NativeBinding>& bindings);
+
 // Adds every binding's include roots, defines, library directories and link
 // names to the build, and copies the recorded runtime DLLs next to the
 // executable (unless package.json's "build" section sets
