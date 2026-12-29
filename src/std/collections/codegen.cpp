@@ -2129,7 +2129,12 @@ std::string Generator::emitCollectionsMemberCall(const CallExpr& c,
     const std::string& prop = m.property;
     const auto args = [&]() {
         std::string out;
-        for (const std::string& a : emitPlainArgs(c)) {
+        // Only methods whose arguments follow the key/value type parameters.
+        const bool keyed =
+            ((isMap || isLru) && (prop == "set" || prop == "get" ||
+                                  prop == "has" || prop == "delete")) ||
+            (isSetType(recv) && (prop == "add" || prop == "has" || prop == "delete"));
+        for (const std::string& a : emitPlainArgs(c, keyed ? &recv.parts : nullptr)) {
             if (!out.empty()) out += ", ";
             out += a;
         }

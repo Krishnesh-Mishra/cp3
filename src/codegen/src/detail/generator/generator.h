@@ -383,6 +383,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     // --- expressions (emit_expr.cpp) -----------------------------------------
     std::string exprPlain(const Expr& e);
     std::string expr(const Expr& e);
+    std::string exprWithIntegerLiteralTarget(const Expr& e, const Type& target);
     std::string exprCmp(const Expr& e);
     std::string emitIdentifier(const Identifier& id);
     std::string emitMemberRead(const MemberExpr& m);
@@ -920,7 +921,8 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string networkArg(const Type& receiver, const std::string& property,
                            const CallExpr& c, const Expr& arg, std::size_t index);
     std::string networkArgs(const Type& receiver, const std::string& property, const CallExpr& c);
-    std::vector<std::string> emitPlainArgs(const CallExpr& c);
+    std::vector<std::string> emitPlainArgs(
+        const CallExpr& c, const std::vector<Type>* literalTargets = nullptr);
     // The argument list of a class method / constructor call: a rest parameter
     // takes the trailing arguments as one array (spec 15).
     std::vector<std::string> classRestArgs(const std::vector<std::string>& args,

@@ -1,0 +1,34 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "fused-map-update-preserves-i64-width",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport { Map, Set } from \"std/collections\";\nfunction update(rows: Map<i64, i64>, key: i64): i64 {\n  const previous = rows.get(key) ?? 0;\n  rows.set(key, previous + 1);\n  return previous;\n}\nconst rows = new Map<i64, i64>();\nrows.set(1, 9007199254740992);\nconsole.log(update(rows, 1), rows.get(1));\nconsole.log(update(rows, 2), rows.get(2));\nrows.set(3, 9007199254740993);\nconsole.log(rows.get(3) ?? 0, rows.get(4) ?? 9007199254740993);\nconsole.log(update(rows, 3), rows.get(3));\nrows.set(5, 9223372036854775807);\ntry {\n  update(rows, 5);\n} catch (err) {\n  console.log(\"overflow\", rows.get(5));\n}\nconst wide = new Map<u64, i64>();\nwide.set(9007199254740993, -9007199254740993);\nwide.set(9007199254740992, 4);\nconst held = wide.get(9007199254740993) ?? -1;\nwide.set(9007199254740993, held + 1);\nconsole.log(held, wide.get(9007199254740992), wide.get(9007199254740993));\nconst keys = new Set<u64>();\nkeys.add(9007199254740993);\nconsole.log(keys.has(9007199254740992), keys.has(9007199254740993));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "9007199254740992 9007199254740993\n0 1\n9007199254740993 9007199254740993\n9007199254740993 9007199254740994\noverflow 9223372036854775807\n-9007199254740993 4 -9007199254740992\nfalse true\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "findRef(",
+              "checked::add<std::int64_t>(previous,"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

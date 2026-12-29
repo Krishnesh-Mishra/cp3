@@ -410,6 +410,11 @@ Type Analyzer::inferLogical(LogicalExpr& le) {
                 t = isPermissive(r) ? ambient() : widen(r);
             } else if (isPermissive(left) || isPermissive(r)) {
                 t = ambient();
+            } else if (isNativeInteger(left) && isNumberLiteralValue(r) &&
+                       nativeCanRepresentLiteral(left, r)) {
+                // Widening the literal first loses its exact spelling and
+                // makes an otherwise native join (e.g. i64 ?? 0) an error.
+                t = left;
             } else {
                 t = unify(widen(left), widen(r));
             }

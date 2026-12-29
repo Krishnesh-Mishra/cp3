@@ -47,11 +47,18 @@ bool plainElements(const ArrayLiteral& lit) {
 // splices the elements of an array into the argument list: the elements must
 // be known at compile time (an array literal), because a fixed-arity C++ call
 // cannot take a runtime array's elements.
-std::vector<std::string> Generator::emitPlainArgs(const CallExpr& c) {
+std::vector<std::string> Generator::emitPlainArgs(
+    const CallExpr& c, const std::vector<Type>* literalTargets) {
     std::vector<std::string> args;
     std::vector<bool> isUndefined;
     args.reserve(c.arguments.size());
     isUndefined.reserve(c.arguments.size());
+    const auto emitArgument = [&](const Expr& arg) {
+        if (literalTargets && args.size() < literalTargets->size()) {
+            return exprWithIntegerLiteralTarget(arg, (*literalTargets)[args.size()]);
+        }
+        return expr(arg);
+    };
     for (const auto& argPtr : c.arguments) {
         const Expr* arg = argPtr.get();
         if (!arg) continue;
@@ -78,7 +85,7 @@ std::vector<std::string> Generator::emitPlainArgs(const CallExpr& c) {
                 continue;
             }
             for (const auto& elementPtr : lit.elements) {
-                args.push_back(expr(*elementPtr));
+                args.push_back(emitArgument(*elementPtr));
                 isUndefined.push_back(false);
             }
             continue;
@@ -94,7 +101,7 @@ std::vector<std::string> Generator::emitPlainArgs(const CallExpr& c) {
             isUndefined.push_back(true);
             continue;
         }
-        args.push_back(expr(*arg));
+        args.push_back(emitArgument(*arg));
         isUndefined.push_back(false);
     }
     while (!args.empty() && isUndefined.back()) {

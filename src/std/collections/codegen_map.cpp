@@ -379,15 +379,25 @@ bool Generator::emitFusedMapUpdate(const StmtList& body, std::size_t& index,
     // lowering.
     if (isCell(shape.declName)) return false;
     const std::string obj = expr(*shape.receiver);
-    const std::string key = expr(*shape.key);
-    if (obj != expr(*shape.getReceiver) || key != expr(*shape.getKey)) {
+    const Type receiver = effectiveType(*shape.receiver);
+    if (receiver.parts.empty()) return false;
+    const Type& keyType = receiver.parts.front();
+    const std::string key = exprWithIntegerLiteralTarget(*shape.key, keyType);
+    if (obj != expr(*shape.getReceiver) ||
+        key != exprWithIntegerLiteralTarget(*shape.getKey, keyType)) {
         return false;
     }
     const CppInfo ci = bindingCpp(*shape.declarator);
     if (!ci.representable || !isPrimitiveShape(ci.shape)) return false;
     needsCollections_ = true;
     const std::string binding = mapIdent(shape.declName);
-    const std::string fallback = expr(*shape.fallback);
+    // Match the literal context of emitNullish. A double on the miss
+    // branch would round a wide integer on the hit branch as well.
+    const std::string fallback = exprWithIntegerLiteralTarget(*shape.fallback, ci.type);
+    // Only the second statement sees the new binding. Register it before
+    // lowering the update so native arithmetic sees the same type as in
+    // the ordinary two-statement form.
+    declareBinding(*shape.declarator);
     const std::string valueText = expr(*shape.value);
     // The lambda opens a new C++ scope, so a user binding that happens to
     // share a generated name is shadowed, not redeclared. Pick a suffix none
@@ -421,7 +431,6 @@ bool Generator::emitFusedMapUpdate(const StmtList& body, std::size_t& index,
     line(out, indent + 1, "*" + slotVar + " = " + valueVar + ";");
     line(out, indent + 1, "return " + binding + ";");
     line(out, indent, "})(" + obj + ");");
-    declareBinding(*shape.declarator);
     ++index;
     return true;
 }

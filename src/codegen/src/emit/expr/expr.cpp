@@ -1704,11 +1704,31 @@ std::string Generator::emitLogical(const LogicalExpr& l) {
            "); }())";
 }
 
+// Keep the source spelling of a literal until the target width is known.
+// A contextual type must not leak into operands of compound expressions.
+std::string Generator::exprWithIntegerLiteralTarget(const Expr& e, const Type& target) {
+    if (!isNativeInteger(target)) return expr(e);
+    if (e.kind == NodeKind::UnaryExpr) {
+        const auto& unary = static_cast<const UnaryExpr&>(e);
+        if (unary.op != UnaryOp::Negate || !unary.operand ||
+            unary.operand->kind != NodeKind::NumberLiteral) return expr(e);
+    } else if (e.kind != NodeKind::NumberLiteral) {
+        return expr(e);
+    }
+    const auto saved = expected_;
+    expected_ = target;
+    const std::string text = expr(e);
+    expected_ = saved;
+    return text;
+}
+
 std::string Generator::emitNullish(const LogicalExpr& l) {
     const CppInfo L = info(*l.left);
     const CppInfo R = info(*l.right);
     const std::string lhs = expr(*l.left);
-    const std::string rhs = expr(*l.right);
+    // A floating-point fallback would promote the entire C++ conditional,
+    // rounding even a present 64-bit value. Use the joined integer width.
+    const std::string rhs = exprWithIntegerLiteralTarget(*l.right, effectiveType(l));
 
     // A statically nullish left side (`null ?? x`) never produces a value: the
     // result is the right operand; the left is evaluated only for side effects.
