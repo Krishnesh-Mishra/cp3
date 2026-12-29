@@ -1299,6 +1299,21 @@ std::string AssignEmitter::loopInt64Accumulate(const AssignmentExpr& a,
 std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Identifier& id,
                                             const std::string& target) {
     if (a.op != AssignOp::Assign) return {};
+    // A primitive identifier inside a template needs no user formatter
+    // and cannot mutate the destination. Leave calls, getters, captures
+    // through objects and self references on the snapshot path.
+    const auto safeTemplate = [&](const Expr& suffix) {
+        if (suffix.kind != NodeKind::TemplateLiteral) return false;
+        const auto& tl = static_cast<const TemplateLiteral&>(suffix);
+        for (const auto& part : tl.expressions) {
+            if (!part || part->kind != NodeKind::Identifier ||
+                static_cast<const Identifier&>(*part).name == id.name) return false;
+            const auto type = g.effectiveType(*part);
+            if (type.kind != TypeKind::String && type.kind != TypeKind::Boolean &&
+                type.kind != TypeKind::F64 && !isNativeInteger(type)) return false;
+        }
+        return true;
+    };
     const Expr* first = a.value.get();
     std::vector<const Expr*> tail;
     while (first && first->kind == NodeKind::BinaryExpr) {
@@ -1306,7 +1321,7 @@ std::string AssignEmitter::stringSelfAppend(const AssignmentExpr& a, const Ident
         if (add.op != BinaryOp::Add || !add.left || !add.right ||
             g.info(*add.left).shape != Shape::String ||
             g.info(*add.right).shape != Shape::String ||
-            !safeAppendOperand(*add.right)) return {};
+            (!safeAppendOperand(*add.right) && !safeTemplate(*add.right))) return {};
         tail.push_back(add.right.get());
         first = add.left.get();
     }

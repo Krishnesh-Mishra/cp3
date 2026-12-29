@@ -1,0 +1,34 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "template-primitive-append-and-snapshot",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nfunction format(n: i64, flag: bool): string {\n    let result = \"prefix\";\n    result = result + `${n}`;\n    result = result + `:${flag}:${n}`;\n    result = result + `${result}`;\n    return result;\n}\nlet prefix = \"initial\";\nlet calls: i64 = 0;\nfunction change(): string {\n    calls = calls + 1;\n    prefix = \"mutated\";\n    return \"end\";\n}\nprefix = prefix + `${change()}`;\nconsole.log(format(23, true), prefix, calls);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "prefix23:true:23prefix23:true:23 initialend 1\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "result.append(cp3_ts(n))",
+              "appendPair("
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

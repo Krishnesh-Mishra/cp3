@@ -122,6 +122,13 @@ protected:
 }  // namespace
 
 std::string Generator::emitTemplate(const TemplateLiteral& tl) {
+    // With no surrounding text the formatter already produces the entire
+    // owning result. Keep its normal type checks and single evaluation.
+    if (tl.expressions.size() == 1 && tl.expressions.front() &&
+        tl.quasis.size() == 2 && tl.quasis.front() && tl.quasis.back() &&
+        tl.quasis.front()->cooked.empty() && tl.quasis.back()->cooked.empty()) {
+        return tsCall(*tl.expressions.front());
+    }
     // With two or more interpolations the parts cannot stay a chain of `+`:
     // C++ leaves an operator's operand order unspecified (`${c()} ${c()} ${c()}`
     // could run right-to-left). A chain of `append` calls is ordered by the
