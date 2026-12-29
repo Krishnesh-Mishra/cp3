@@ -7,7 +7,7 @@
 # built by it carry no third-party MinGW runtime DLLs.
 #
 # Usage (from the repository root on Windows):
-#   cmake -S . -B build/out/windows-arm64/build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+#   cmake -S . -B build/release/matrix/windows-arm64/build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
 #         -DCMAKE_TOOLCHAIN_FILE=vendor/tools/cmake/windows-aarch64-llvm-mingw.cmake
 
 set(CMAKE_SYSTEM_NAME Windows)

@@ -24,6 +24,12 @@ RESERVED = {
 }
 BENCHMARKS = w.ROOT / "benchmarks"
 OLD_RUNNERS = ("custom/runner", "industry/runner")
+LAYOUT = {
+    "retired": ("dagcheck", "jsdoc-audit", "linux-release", "windows-release", "shared-test",
+                "tech-empower-041", "v040", "windows-v0.2.6-src", "native-paths"),
+    "packages": ("release-v0.2.6", "release-v0.3.0"),
+    "benchmark-inputs": ("game-official-fixtures", "industry-windows-gmp", "redis-8.12.2-windows"),
+}
 
 
 def loose_files(cutoff):
@@ -64,6 +70,15 @@ def benchmark_files():
 
 def locations(root, group, name):
     path = Path(name)
+    if group in LAYOUT:
+        if name not in LAYOUT[group]:
+            raise w.DevError("Unknown migration entry")
+        original = w.managed(name)
+        if group == "packages":
+            return original, w.managed("release", name.removeprefix("release-"), "archive")
+        if group == "benchmark-inputs":
+            return original, w.managed("cache", "benchmarks", "deps", name)
+        return original, w.within(root / group / name, root)
     if group == "benchmark-cache":
         if path.as_posix() not in OLD_RUNNERS and path.name not in {
             "__pycache__", ".cp3", "main.exe", "bin", "obj", "publish"
@@ -108,7 +123,8 @@ def move_plans():
     for manifest in w.managed("legacy").glob("*/moves.json"):
         root = manifest.parent
         entries = w.read_json(w.within(manifest, root))["files"]
-        if any((root / group / name).exists() for group, name in entries if group != "dependencies"):
+        if any((locations(root, group, name)[1] if group in LAYOUT else root / group / name).exists()
+               for group, name in entries if group != "dependencies"):
             plans.append(w.named(root.name))
     return sorted(plans, reverse=True)
 
@@ -133,6 +149,8 @@ def organize(args):
         entries = [("workspaces", name) for name in dict.fromkeys(args.archive)]
     elif args.benchmark_cache:
         entries = list(benchmark_files())
+    elif args.layout:
+        entries = [(group, name) for group, names in LAYOUT.items() for name in names if w.managed(name).exists()]
     else:
         entries = list(loose_files(cutoff)) if w.BUILD.exists() else []
 
@@ -161,7 +179,7 @@ def organize(args):
         plan.append((source, destination))
         counts[group] += 1
         sizes[group] += size
-        if args.verbose or group == "workspaces":
+        if args.verbose or group == "workspaces" or args.layout:
             print(f"{source.relative_to(w.ROOT)} -> {destination.relative_to(w.ROOT)}")
     for group in sorted(counts):
         if args.benchmark_cache and group == "benchmark-cache":
@@ -191,6 +209,7 @@ def register(sub):
     p = sub.add_parser("organize", help="Group old loose build files or archive selected experiments")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true", help="List saved move plans and their original entry counts")
+    mode.add_argument("--layout", action="store_true", help="Group reviewed old workspaces, releases and benchmark inputs")
     mode.add_argument("--restore", metavar="ID", help="Reverse a build/legacy move plan")
     mode.add_argument("--archive", nargs="+", metavar="NAME", help="Archive reviewed inactive build directories")
     mode.add_argument("--benchmark-cache", action="store_true", help="Migrate ignored benchmark artifacts")

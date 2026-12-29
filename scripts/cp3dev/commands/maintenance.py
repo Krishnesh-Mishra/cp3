@@ -50,6 +50,9 @@ def clean(args, confirm=confirm):
         raise w.DevError("--test-root requires clean tests")
     if getattr(args, "plan", None) is not None and category != "archived-cache":
         raise w.DevError("--plan requires clean archived-cache")
+    if category in {"legacy-builds", "benchmarks"}:
+        from cp3dev.commands.retired import clean_outputs
+        return clean_outputs(args, confirm)
     if category == "archived-cache":
         from cp3dev.commands.organize import locations
         if not args.plan:
@@ -107,7 +110,7 @@ def clean(args, confirm=confirm):
         base = w.managed("scratch")
         if base.exists():
             print("Active scratch workspaces are never bulk-deleted; use scratch finish NAME.")
-    if category in {"benchmarks", "all-generated"}:
+    if category == "all-generated":
         # Runs may contain unique performance evidence. Keep results, prune cache only.
         print("Benchmark result receipts are protected; use cache prune for generated cache.")
     if category == "all-generated":
@@ -137,7 +140,9 @@ def cache(args, confirm):
 
 def register(sub):
     p = sub.add_parser("clean", help="Preview narrowly scoped cleanup; --apply executes it")
-    p.add_argument("category", choices=("tests", "compiler", "cache", "scratch", "benchmarks", "legacy-scripts", "all-generated", "archived-cache"), nargs="?", default="all-generated")
+    p.add_argument("category", choices=("tests", "compiler", "cache", "scratch", "benchmarks", "legacy-scripts",
+                                        "all-generated", "archived-cache", "legacy-builds"),
+                   nargs="?", default="all-generated")
     p.add_argument("--test-root", help="For clean tests, a tests or cp3-cli-tests directory relative to build")
     p.add_argument("--plan", help="For clean archived-cache, the benchmark cache migration ID")
     p.add_argument("--target", choices=TARGETS, default=w.host_target())

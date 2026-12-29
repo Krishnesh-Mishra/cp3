@@ -5,23 +5,23 @@
 # Asks which targets to build (checkbox UI), builds the compiler for each
 # selected (OS, ARCH), then stages and packages it. Outputs:
 #
-#   build/out/windows-x64/raw/cp3c.exe
-#   build/out/windows-x64/stage/cp3/          relocatable install tree
-#   build/out/windows-x64/msi/cp3-<ver>-windows-x64.msi
-#   build/out/windows-arm64/raw/cp3c.exe
-#   build/out/windows-arm64/stage/cp3/
-#   build/out/windows-arm64/msi/cp3-<ver>-windows-arm64.msi
-#   build/out/linux-x64/raw/cp3
-#   build/out/linux-x64/stage/cp3/
-#   build/out/linux-x64/tarball/cp3-<ver>-linux-x64.tar.gz
-#   build/out/linux-arm64/raw/cp3
-#   build/out/linux-arm64/stage/cp3/
-#   build/out/linux-arm64/tarball/cp3-<ver>-linux-arm64.tar.gz
+#   build/release/matrix/windows-x64/raw/cp3c.exe
+#   build/release/matrix/windows-x64/stage/cp3/          relocatable install tree
+#   build/release/matrix/windows-x64/msi/cp3-<ver>-windows-x64.msi
+#   build/release/matrix/windows-arm64/raw/cp3c.exe
+#   build/release/matrix/windows-arm64/stage/cp3/
+#   build/release/matrix/windows-arm64/msi/cp3-<ver>-windows-arm64.msi
+#   build/release/matrix/linux-x64/raw/cp3
+#   build/release/matrix/linux-x64/stage/cp3/
+#   build/release/matrix/linux-x64/tarball/cp3-<ver>-linux-x64.tar.gz
+#   build/release/matrix/linux-arm64/raw/cp3
+#   build/release/matrix/linux-arm64/stage/cp3/
+#   build/release/matrix/linux-arm64/tarball/cp3-<ver>-linux-arm64.tar.gz
 #
 # Combinations that cannot be built on this host are reported with the exact
 # missing prerequisite, never silently skipped or half-staged.
 #
-# Layout is per-target; `build/out/<target>/build` is the fresh CMake tree
+# Layout is per-target; `build/release/matrix/<target>/build` is the fresh CMake tree
 # used to produce it (safe to delete between runs).
 #
 # Usage:
@@ -42,7 +42,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]          # repository root
-OUT = ROOT / "build" / "out"
+OUT = ROOT / "build" / "release" / "matrix"
 VERSION = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
 
 IS_WINDOWS = os.name == "nt"
@@ -491,7 +491,7 @@ def package_windows_x64(t: Target) -> int:
 
 def build_linux_x64_wsl(t: Target) -> int:
     rp = _wsl_path()
-    rp_build = f"{rp}/build/out/{t.key}/build"
+    rp_build = f"{rp}/build/release/matrix/{t.key}/build"
     cmd = (f"cmake -S {rp} -B {rp_build} -G Ninja -DCMAKE_BUILD_TYPE=Release && "
            f"cmake --build {rp_build} --parallel {os.environ.get('CP3_BUILD_PARALLEL', '20')}")
     if _wsl_sh(cmd) != 0:
@@ -529,7 +529,7 @@ def build_linux_native(t: Target) -> int:
 def package_linux_x64(t: Target) -> int:
     exe = OUT / t.key / "raw" / "cp3"
     if IS_WINDOWS:
-        _wsl_sh(f"{_wsl_path()}/build/out/{t.key}/raw/cp3 --version", quiet=True)
+        _wsl_sh(f"{_wsl_path()}/build/release/matrix/{t.key}/raw/cp3 --version", quiet=True)
     else:
         _smoke(exe, "linux-x64")
     # --out-dir must be visible inside WSL as the repo mount; use a repo-relative
@@ -538,8 +538,8 @@ def package_linux_x64(t: Target) -> int:
     stage_out.mkdir(parents=True, exist_ok=True)
     if IS_WINDOWS:
         cmd = (f"bash dist/packaging/linux/package.sh "
-               f"--build-dir build/out/{t.key}/build "
-               f"--out-dir build/out/{t.key}/stage "
+               f"--build-dir build/release/matrix/{t.key}/build "
+               f"--out-dir build/release/matrix/{t.key}/stage "
                f"--third-party-dir vendor/third_party "
                f"--no-vsix --clean")
         if _wsl_sh(cmd) != 0:
@@ -565,7 +565,7 @@ def build_linux_arm64(t: Target) -> int:
     parallel = os.environ.get("CP3_BUILD_PARALLEL", "20")
     if IS_WINDOWS:
         rp = _wsl_path()
-        rp_build = f"{rp}/build/out/{t.key}/build"
+        rp_build = f"{rp}/build/release/matrix/{t.key}/build"
         cmd = (f"cmake -S '{rp}' -B '{rp_build}' -G Ninja -DCMAKE_BUILD_TYPE=Release "
                f"-DCMAKE_TOOLCHAIN_FILE='{rp}/vendor/tools/cmake/linux-aarch64-toolchain.cmake' && "
                f"cmake --build '{rp_build}' --parallel {parallel}")
@@ -604,8 +604,8 @@ def package_linux_arm64(t: Target) -> int:
         if _wsl_command_ok("command -v qemu-aarch64-static"):
             runner = "qemu-aarch64-static -L /usr/aarch64-linux-gnu"
         cmd = (f"bash dist/packaging/linux/package.sh "
-               f"--build-dir build/out/{t.key}/build "
-               f"--out-dir build/out/{t.key}/stage "
+               f"--build-dir build/release/matrix/{t.key}/build "
+               f"--out-dir build/release/matrix/{t.key}/stage "
                f"--arch arm64 --no-vsix --clean")
         if not (ROOT / "build" / "toolchains" / "linux-arm64" / "version.txt").is_file():
             cmd += " --system-toolchain"
@@ -650,7 +650,7 @@ def package_linux_arm64(t: Target) -> int:
         print(f"  note: no cp3-*.tar.gz found in {stage_out}")
     if IS_WINDOWS:
         if runner:
-            _wsl_sh(f"{_wsl_path()}/build/out/{t.key}/raw/cp3 --version")
+            _wsl_sh(f"{_wsl_path()}/build/release/matrix/{t.key}/raw/cp3 --version")
         else:
             print("  note: the linux-arm64 compiler cannot be executed on this host "
                   "(no qemu-aarch64-static in WSL); it was recorded as unverified")

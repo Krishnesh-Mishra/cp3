@@ -4,7 +4,7 @@ Build the compiler once, then stage a relocatable distribution for the host
 OS/arch:
 
 ```text
-build/out/
+build/release/packages/
   windows-x64/
     cp3/                                  relocatable install tree
     cp3-<version>-windows-x64.msi         per-user MSI (no admin)
@@ -36,8 +36,8 @@ packaging defaults, and current docs from it. `vendor/tools/build.ps1` and
 
 The script first syncs `version.txt`, then configures `build/` (D55), builds
 `build\bin\cp3c.exe`, runs `packaging\windows\package.ps1` into
-`build\out\windows-x64`, and builds
-`build\out\windows-x64\cp3-<version>-windows-x64.msi` with WiX 5. The staged tree is
+`build\release\packages\windows-x64`, and builds
+`build\release\packages\windows-x64\cp3-<version>-windows-x64.msi` with WiX 5. The staged tree is
 smoke-tested with a hello-world program before the MSI is written.
 
 ```powershell
@@ -77,7 +77,7 @@ resulting MSI is self-contained.
 
 The script first syncs `version.txt`, then configures `build/`, builds
 `build/bin/cp3c`, and runs `dist/packaging/linux/package.sh`, producing
-`build/out/linux-<arch>/` with the tree, `install.sh`, and
+`build/release/packages/linux-<arch>/` with the tree, `install.sh`, and
 `cp3-<version>-linux-<arch>.tar.gz`.
 
 ```sh
@@ -88,7 +88,7 @@ The script first syncs `version.txt`, then configures `build/`, builds
 ./vendor/tools/build.sh --clean
 
 # package an existing build only
-dist/packaging/linux/package.sh --build-dir build --out-dir build/out/linux-x64
+dist/packaging/linux/package.sh --build-dir build --out-dir build/release/packages/linux-x64
 ```
 
 The tarball installs per-user:

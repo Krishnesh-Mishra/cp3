@@ -11,12 +11,12 @@
 #   <out-dir>/cp3-<version>-linux-<arch>.tar.gz
 #   <out-dir>/SHA256SUMS.txt
 #
-# The default out-dir is <repo>/build/out/linux-<arch>. Run vendor/tools/build.sh to build
+# The default out-dir is <repo>/build/release/packages/linux-<arch>. Run vendor/tools/build.sh to build
 # and package in one command.
 #
 # Usage:
 #   dist/packaging/linux/package.sh
-#   dist/packaging/linux/package.sh --build-dir build --out-dir build/out/linux-x64
+#   dist/packaging/linux/package.sh --build-dir build --out-dir build/release/packages/linux-x64
 #   dist/packaging/linux/package.sh --skip-smoke
 #
 # Third-party archives: the checked-in vendor/third_party/*/lib/*.a files are the
@@ -65,7 +65,7 @@ usage() {
 Usage: dist/packaging/linux/package.sh [options]
 
   --build-dir <dir>       build tree containing bin/cp3c (default: build)
-  --out-dir <dir>         output directory (default: build/out/linux-<arch>)
+  --out-dir <dir>         output directory (default: build/release/packages/linux-<arch>)
   --third-party-dir <dir> vendored trees to stage (default: vendor/third_party)
   --toolchain-dir <dir>   private toolchain (default: build/toolchains/linux-<arch>)
   --system-toolchain     stage a development package using system Clang
@@ -123,7 +123,7 @@ absolute_path() {
 BUILD_DIR=$(absolute_path "$BUILD_DIR")
 THIRD_PARTY=$(absolute_path "$THIRD_PARTY")
 if [ -z "$OUT_DIR" ]; then
-    OUT_DIR="$ROOT/build/out/linux-$ARCH"
+    OUT_DIR="$ROOT/build/release/packages/linux-$ARCH"
 else
     OUT_DIR=$(absolute_path "$OUT_DIR")
 fi

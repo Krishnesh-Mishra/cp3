@@ -25,6 +25,30 @@ class WorkspaceTests(unittest.TestCase):
             context.__enter__()
             self.addCleanup(context.__exit__, None, None, None)
 
+    def test_finished_run_cleanup_requires_explicit_discard(self):
+        for name, metadata in [("old", {}), ("active", {"keep_output": False}),
+                               ("keep", {"finished": "now", "keep_output": True}),
+                               ("discard", {"finished": "now", "keep_output": False})]:
+            run = self.build / "benchmarks" / "runs" / name
+            (run / "work").mkdir(parents=True)
+            w.write_json(run / "cp3dev.json", metadata)
+        self.assertEqual(cli.main(["clean", "benchmarks"]), 0)
+        self.assertTrue((run / "work").exists())
+        self.assertEqual(cli.main(["clean", "benchmarks", "--apply", "--yes"]), 0)
+        for folder in run.parent.iterdir():
+            self.assertEqual((folder / "work").exists(), folder.name != "discard")
+            self.assertTrue((folder / "cp3dev.json").exists())
+
+    def test_layout_round_trip(self):
+        old = self.build / "game-official-fixtures"
+        old.mkdir()
+        (old / "sample").write_text("fixture")
+        self.assertEqual(cli.main(["organize", "--layout", "--apply"]), 0)
+        self.assertTrue((self.build / "cache/benchmarks/deps" / old.name / "sample").exists())
+        plan, = organize.move_plans()
+        self.assertEqual(cli.main(["organize", "--restore", plan, "--apply"]), 0)
+        self.assertEqual((old / "sample").read_text(), "fixture")
+
     def test_preview_move_and_restore(self):
         log = self.build / "probe.log"
         log.write_bytes(b"test output")

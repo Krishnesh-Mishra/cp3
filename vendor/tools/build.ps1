@@ -275,7 +275,7 @@ if (-not (Test-Path -LiteralPath $versionFile)) {
 }
 $version = (Get-Content -LiteralPath $versionFile -Raw).Trim()
 
-if (-not $OutDir) { $OutDir = "build/out/windows-$Arch" }
+if (-not $OutDir) { $OutDir = "build/release/packages/windows-$Arch" }
 $OutDir = if ([System.IO.Path]::IsPathRooted($OutDir)) {
     [System.IO.Path]::GetFullPath($OutDir)
 } else {

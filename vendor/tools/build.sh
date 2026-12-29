@@ -7,13 +7,13 @@
 #   1. configures build/ (or --build-dir);
 #   2. builds bin/cp3c;
 #   3. runs dist/packaging/linux/package.sh, producing
-#      build/out/linux-<arch>/cp3, install.sh and cp3-<version>-linux-<arch>.tar.gz.
+#      build/release/packages/linux-<arch>/cp3, install.sh and cp3-<version>-linux-<arch>.tar.gz.
 #
 # Usage:
 #   ./vendor/tools/build.sh
 #   ./vendor/tools/build.sh --config Debug --no-package
 #   ./vendor/tools/build.sh --clean
-#   ./vendor/tools/build.sh --out-dir build/out/linux-x64
+#   ./vendor/tools/build.sh --out-dir build/release/packages/linux-x64
 # =============================================================================
 set -euo pipefail
 
@@ -33,7 +33,7 @@ usage() {
 Usage: vendor/tools/build.sh [options]
 
   --build-dir <dir>   build tree (default: build)
-  --out-dir <dir>     package output (default: build/out/linux-<arch>)
+  --out-dir <dir>     package output (default: build/release/packages/linux-<arch>)
   --config <type>     Debug, Release or RelWithDebInfo (default: Release)
   --generator <name>  CMake generator (default: Ninja when available)
   --jobs <n>          parallel build jobs (default: CPU count)

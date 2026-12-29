@@ -78,7 +78,7 @@ if ($numericVersion -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 # --- inputs ------------------------------------------------------------------
-if (-not $StageDir) { $StageDir = Join-Path $RepoRoot "build\out\windows-$Arch\cp3" }
+if (-not $StageDir) { $StageDir = Join-Path $RepoRoot "build\release\packages\windows-$Arch\cp3" }
 $StageDir = [System.IO.Path]::GetFullPath($StageDir).TrimEnd('\')
 if (-not (Test-Path -LiteralPath (Join-Path $StageDir 'bin\cp3c.exe'))) {
     Fail "no staged compiler at '$StageDir\bin\cp3c.exe'; run package.ps1 first"

@@ -3,7 +3,7 @@
 Stages the Linux distribution and writes a per-user tarball:
 
 ```text
-build/out/linux-x64/
+build/release/packages/linux-x64/
   cp3/                                  relocatable install tree
   install.sh                            per-user installer (no root)
   cp3-0.4.1-linux-x64.tar.gz
@@ -19,10 +19,10 @@ the bundled VS Code extension. Use `--no-vscode` to skip this step.
 vendor/tools/build.sh                  sync version.txt, cmake configure + build
   |                             -> build/bin/cp3c
   v
-dist/packaging/linux/package.sh      stage build/out/linux-<arch>/cp3, manifest.json,
+dist/packaging/linux/package.sh      stage build/release/packages/linux-<arch>/cp3, manifest.json,
   |                             smoke test, install.sh, tar.gz
   v
-build/out/linux-<arch>/         artifact + SHA256SUMS.txt
+build/release/packages/linux-<arch>/         artifact + SHA256SUMS.txt
 ```
 
 From the repository root:
@@ -32,7 +32,7 @@ From the repository root:
 ./vendor/tools/build.sh
 
 # package an existing build only
-dist/packaging/linux/package.sh --build-dir build --out-dir build/out/linux-x64
+dist/packaging/linux/package.sh --build-dir build --out-dir build/release/packages/linux-x64
 
 # skip the staged networking smoke test
 dist/packaging/linux/package.sh --skip-smoke
