@@ -32,8 +32,18 @@ The compiler omits the hint for fewer than 128 possible remainders. At runtime t
 
 `modulo-reserve.json` checks the generated limits and resulting sizes for signed `% 100` (199 keys) and unsigned `% 200` (200 elements). The native collection case in `push-reserve-lowering.json` checks ordinary counted fills and the skipped hint for `% 7`.
 
+## Native integer arguments
+
+`Map` and `LRUCache` use their key and value types for fitting integer literals in `set`, `get`, `has` and `delete`. `Set` uses its element type in `add`, `has` and `delete`. This keeps adjacent `u64` keys such as `9007199254740992` and `9007199254740993` distinct. The rule also covers a directly negated literal and literals in a statically expanded argument list.
+
 ## Fused Map updates
 
 For an eligible adjacent pair `const before = m.get(k) ?? fallback;` followed by `m.set(k, value)`, where the value reads `before`, the compiler uses one lookup on a hit and updates the slot directly. Repeatability and effect checks cover the receiver, key, fallback and new value. The fallback executes only on a miss, the new value is computed before mutation, and the binding retains its pre-update value. Unsupported types, cell bindings or overlapping rewrites retain both operations.
+
+Both key expressions use the Map's key type. A [native integer fallback](../07-loops-and-arithmetic/01-range-and-induction.md#native-integer-fallbacks) keeps the value width. The generator registers the type of `before` when it reaches the second statement, so `before + 1` retains the ordinary checked addition. If evaluating the fallback or update throws, an existing value stays intact and a missing key stays absent.
+
+For string keys in maps with at most 16 entries, `findRef` scans the entries directly and hashes only on a miss. Larger maps hash the key for lookup and reuse that hash on a miss. In both cases `setProbed` inserts the computed value directly. Scalar keys keep the existing `getOrInsert` path with no extra hash variable.
+
+The CLI case `fused-map-width.json` checks wide keys and values, literal fallbacks, checked addition and overflow on a hit. `fused-map-string-hash.json` checks hash reuse in generated code, growth, reinsertion and overflow on a miss.
 
 Source: `src/std/collections/codegen_map.cpp`, `src/std/collections/codegen.cpp`, `src/std/collections/include/cp3/std/collections.hpp`, `src/language/typed-arrays/include/cp3/array_sort.hpp` and `src/runtime/include/cp3/core/array_storage.hpp`.
