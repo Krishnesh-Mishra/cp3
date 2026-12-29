@@ -104,7 +104,13 @@ def inspect_tree(path, cutoff=None):
 
 
 def move_plans():
-    return sorted((p.parent.name for p in w.managed("legacy").glob("*/moves.json")), reverse=True)
+    plans = []
+    for manifest in w.managed("legacy").glob("*/moves.json"):
+        root = manifest.parent
+        entries = w.read_json(w.within(manifest, root))["files"]
+        if any((root / group / name).exists() for group, name in entries if group != "dependencies"):
+            plans.append(w.named(root.name))
+    return sorted(plans, reverse=True)
 
 
 def organize(args):
@@ -179,3 +185,15 @@ def organize(args):
         source.rename(destination)
     print(f"Moved {len(plan)} entries.")
     return 0
+
+
+def register(sub):
+    p = sub.add_parser("organize", help="Group old loose build files or archive selected experiments")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="List saved move plans and their original entry counts")
+    mode.add_argument("--restore", metavar="ID", help="Reverse a build/legacy move plan")
+    mode.add_argument("--archive", nargs="+", metavar="NAME", help="Archive reviewed inactive build directories")
+    mode.add_argument("--benchmark-cache", action="store_true", help="Migrate ignored benchmark artifacts")
+    p.add_argument("--verbose", action="store_true", help="Show every path")
+    p.add_argument("--apply", action="store_true", help="Move the files after reviewing the preview")
+    p.set_defaults(handler=organize)

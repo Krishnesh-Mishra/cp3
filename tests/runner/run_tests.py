@@ -104,7 +104,7 @@ from cp3dev.commands.build import (
     find_release_compiler as _find_compiler,
     try_build_release_compiler as _try_build_compiler,
 )
-from cp3dev.commands.maintenance import discard_outputs
+from cp3dev.output_cleanup import discard_outputs
 from cp3dev import workspace as dev_workspace
 from functools import lru_cache
 

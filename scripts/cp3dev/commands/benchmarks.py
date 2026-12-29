@@ -1,20 +1,20 @@
-"""Run benchmark suites and inspect published sections or local receipts."""
+"""Run benchmark suites and preserve their result files."""
 from __future__ import annotations
 
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 
 from cp3dev import workspace as w
-from cp3dev.commands import tasks
 from cp3dev.commands.build import cache_values
+from cp3dev.commands.compiler import compiler_for, compiler_option
+from cp3dev.options import build_options, positive
+from cp3dev.process import environment, run_python
 
 RUNNERS = w.ROOT / "scripts/benchmarks"
 STANDALONE = {"pcm-gain": ("cp3",), "string-list": ("fresh", "named")}
 PEERS = ("cpp", "go", "rust", "python", "java")
-SECTION = re.compile(r"<!-- test:([^:]+):start -->\s*(.*?)\s*<!-- test:\1:end -->", re.S)
 
 
 def launcher(suite):
@@ -27,37 +27,6 @@ def cases(suite):
     return subprocess.check_output(
         [sys.executable, launcher(suite), "--list"], cwd=w.ROOT, text=True, encoding="utf-8"
     ).splitlines()
-
-
-def sections(suite):
-    if suite == "runs":
-        root = w.managed("benchmarks", "runs")
-        if not root.exists():
-            return {}
-        return {p.name: p for p in sorted(root.iterdir(), reverse=True) if p.is_dir()}
-    path = w.ROOT / "benchmarks" / suite / "results.md"
-    return dict(SECTION.findall(path.read_text(encoding="utf-8")))
-
-
-def results(args):
-    entries = sections(args.suite)
-    if not args.name:
-        print("\n".join(entries) or "No results recorded.")
-        return 0
-    if args.name not in entries:
-        raise w.DevError(f"Unknown result. List available names with cp3dev results {args.suite}")
-    if args.suite != "runs":
-        print(entries[args.name])
-        return 0
-    directory = w.managed("benchmarks", "runs", w.named(args.name))
-    print(directory)
-    for name in ("cp3dev.json", "results.md", "run.json", "meta.txt", "artifacts/actual.txt",
-                 "artifacts/run.json", "artifacts/meta.txt"):
-        file = w.within(directory / name, directory)
-        if file.is_file():
-            print(file.read_text(encoding="utf-8"))
-    print("Files:", ", ".join(sorted(p.name for p in directory.iterdir())))
-    return 0
 
 
 def compiler_details(binary):
@@ -107,7 +76,7 @@ def command(args, run_dir):
         argv = [args.case, args.language, output]
         binary = None
         if args.language in STANDALONE[args.case]:
-            binary = tasks.compiler_for(args)
+            binary = compiler_for(args)
             argv.extend(["--cp3c", binary])
         return [*argv, *extra], binary
 
@@ -143,7 +112,7 @@ def command(args, run_dir):
     if not option_value(extra, "--results"):
         argv.extend(["--results", output])
     if not compiler:
-        compiler = tasks.compiler_for(args)
+        compiler = compiler_for(args)
         argv.extend(["--cp3c", compiler])
     return [*argv, *options, *extra], compiler
 
@@ -183,14 +152,14 @@ def run(args):
         return 0
     run_dir = w.managed("benchmarks", "runs", w.run_id())
     runner = launcher(suite)
-    env = tasks.environment()
+    argv, binary = command(args, run_dir)
+    env = environment(binary)
     env["CP3DEV_BENCH_CACHE"] = str(run_dir / "work" / "cache")
     env["BENCH_DEPS"] = str(w.managed("cache", "benchmarks", "deps"))
-    argv, binary = command(args, run_dir)
     if args.dry_run:
-        return tasks.python(runner, *argv, dry_run=True)
+        return run_python(runner, *argv, dry_run=True)
     if args.list or any(flag in args.extra for flag in ("--list", "-h", "--help")):
-        return tasks.python(runner, *argv, env=env, quiet=True)
+        return run_python(runner, *argv, env=env, quiet=True)
     receipt = run_dir / "cp3dev.json"
     if args.local:
         env["CP3DEV_RESULTS_MD"] = str(run_dir / "results.md")
@@ -203,10 +172,30 @@ def run(args):
     (run_dir / "work").mkdir()
     print(f"Benchmark run {run_dir.name}", flush=True)
     try:
-        code = tasks.python(runner, *argv, env=env)
+        code = run_python(runner, *argv, env=env)
         record["exit_code"] = code
         return code
     finally:
         record["finished"] = w.now()
         w.write_json(receipt, record)
         finish_work(run_dir, args)
+
+
+def register(sub):
+    p = sub.add_parser("benchmark", aliases=["bench"], help="Run benchmark suites", allow_abbrev=False,
+                       epilog="Full suite options: bench custom -- --help. Upstream launchers: bench industry -- kostya --help")
+    build_options(p)
+    p.add_argument("suite", nargs="?", choices=("custom", "industry", "standalone"), default="custom")
+    p.add_argument("--only", help="Comma-separated benchmark cases/suites")
+    p.add_argument("--reps", type=positive)
+    p.add_argument("--seconds", type=float)
+    p.add_argument("--except", dest="exclude")
+    compiler_option(p)
+    p.add_argument("--results", help="Override the generated run directory")
+    p.add_argument("--local", action="store_true", help="Write Markdown results only to the local run")
+    p.add_argument("--keep-output", action="store_true", help="Keep benchmark work files and compiler caches")
+    p.add_argument("--strict", action="store_true")
+    p.add_argument("--list", action="store_true")
+    p.add_argument("--case", help="Standalone case or a custom / TechEmpower case driver")
+    p.add_argument("--language")
+    p.set_defaults(handler=run)

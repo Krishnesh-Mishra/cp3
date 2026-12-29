@@ -1,2 +1,2 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/scripts/cp3dev/__main__.py" "$@"
+exec "${CP3DEV_PYTHON:-python3}" -B "$(dirname "$0")/scripts/cp3dev/__main__.py" "$@"

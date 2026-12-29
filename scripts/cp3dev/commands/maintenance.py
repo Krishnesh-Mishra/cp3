@@ -1,13 +1,14 @@
-"""Workspace lifecycle, non-destructive inspection, and guarded cleanup."""
-from __future__ import annotations
+"""Preview and apply explicit cleanup operations."""
 
-import os
+import hashlib
 from pathlib import Path
-import shutil
 import sys
 import zipfile
 
 from cp3dev import workspace as w
+from cp3dev.commands.diagnostics import human_path
+from cp3dev.options import TARGETS, CONFIGS
+from cp3dev.output_cleanup import clean_tests
 
 
 def confirm(prompt, yes=False):
@@ -16,85 +17,6 @@ def confirm(prompt, yes=False):
     if not sys.stdin.isatty():
         raise w.DevError("Destructive operations require --yes in non-interactive mode.")
     return input(prompt + " [y/N] ").strip().lower() in {"y", "yes"}
-
-
-def scratch(args, confirm=confirm):
-    base = w.managed("scratch")
-    if args.action == "list":
-        if base.exists():
-            for path in sorted(base.iterdir()):
-                marker = path / ".cp3dev.json"
-                if marker.is_file():
-                    value = w.read_json(marker)
-                    print(f"{path.name:30} {value['created']}  {w.human(w.size_of(path))}  {value.get('purpose', '')}")
-        return 0
-    if not args.name:
-        raise w.DevError("Scratch operations require a workspace name.")
-    path = w.managed("scratch", w.named(args.name))
-    if args.action == "create":
-        if path.exists():
-            raise w.DevError(f"Scratch already exists: {path}")
-        if not args.dry_run:
-            path.mkdir(parents=True)
-            w.write_json(path / ".cp3dev.json", {"name": args.name, "created": w.now(), "purpose": args.purpose or "", "owner": os.getenv("USERNAME") or os.getenv("USER") or "unknown", "revision": w.git("rev-parse", "HEAD")})
-        print(path)
-        return 0
-    marker = path / ".cp3dev.json"
-    if not marker.is_file():
-        raise w.DevError(f"Not a managed scratch workspace: {path}")
-    if args.action == "path":
-        print(path)
-        return 0
-    print(f"Finish {path}: {w.human(w.size_of(path))}. This discards the workspace; promote important files first.")
-    if args.dry_run or not confirm("Discard this scratch workspace?", args.yes):
-        return 0
-    receipt = w.read_json(marker)
-    receipt.update(finished=w.now(), discarded_bytes=w.size_of(path))
-    w.safe_remove(path, base)
-    w.write_json(w.managed(".cp3dev", "history", "scratch-" + w.run_id() + ".json"), receipt)
-    return 0
-
-
-def test_outputs(root):
-    if not root.is_dir():
-        return []
-    found = []
-    for directory, dirs, files in os.walk(root, followlinks=False):
-        if ".git" in dirs or ".git" in files:
-            dirs.clear()
-            continue
-        if os.name == "nt" and hasattr(os.path, "isjunction"):
-            dirs[:] = [name for name in dirs if not os.path.isjunction(os.path.join(directory, name))]
-        if ".cp3" in dirs:
-            dirs.remove(".cp3")
-            state = Path(directory) / ".cp3"
-            if state.resolve() != state:
-                continue
-            for child in ("build", "cache", "out"):
-                path = state / child
-                if path.is_dir() and path.resolve() == path:
-                    found.append(path)
-    return found
-
-
-def discard_outputs(paths, root, *, worktrees=None):
-    if worktrees is None:
-        worktrees = w.protected_worktrees()
-    for path in paths:
-        w.safe_remove(path, root, worktrees=worktrees)
-    for state in {path.parent for path in paths}:
-        if state.is_dir() and not any(state.iterdir()):
-            state.rmdir()
-
-
-def clean_tests(apply=False, root=None):
-    root = root or w.ROOT / "tests" / "areas"
-    paths = test_outputs(root)
-    total = sum(w.size_of(path) for path in paths)
-    print(f"Generated test outputs: {len(paths)} directories, {w.human(total)}")
-    if apply:
-        discard_outputs(paths, root)
-    return total
 
 
 def legacy_scripts():
@@ -112,7 +34,6 @@ def archive_legacy_scripts(paths):
     with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in paths:
             archive.write(path, path.name)
-    import hashlib
     with zipfile.ZipFile(destination) as archive:
         if archive.testzip() is not None or any(hashlib.sha256(archive.read(name)).hexdigest() != digest for name, digest in hashes.items()):
             raise w.DevError("Archive verification failed; original scripts retained.")
@@ -204,54 +125,29 @@ def clean(args, confirm=confirm):
     return 0
 
 
-def status(args):
-    print(f"CP3 {(w.ROOT / 'version.txt').read_text().strip()}  |  {w.host_target()}")
-    print(f"Repository: {w.ROOT}")
-    if args.disk:
-        print("Logical sizes (hard-linked files counted at each path)", flush=True)
-        if w.BUILD.is_dir() and w.BUILD.resolve() == w.BUILD:
-            sizes = {}
-            for path in w.BUILD.iterdir():
-                name = path.name if path.is_dir() else "(loose files)"
-                sizes[name] = sizes.get(name, 0) + w.size_of(path)
-            print(f"{w.human(sum(sizes.values())):>12}  build")
-            for name in sorted(sizes, key=sizes.get, reverse=True)[:10]:
-                print(f"  {w.human(sizes[name]):>12}  {name}")
-        for root in (w.ROOT / "tests", w.ROOT / "benchmarks", w.ROOT / "docs", w.ROOT / "dist"):
-            if root.exists(): print(f"{human_path(root)}")
-    for directory in (w.managed("compiler"), w.managed("scratch")):
-        if directory.exists():
-            for marker in directory.glob("*/*/.cp3dev.json" if directory.name == "compiler" else "*/.cp3dev.json"):
-                value = w.read_json(marker)
-                print(f"{marker.parent.relative_to(w.ROOT)}: {value.get('state', 'active')}")
-    print("Registered secondary worktrees:")
-    for path in w.protected_worktrees(): print(f"  {path}")
-    return 0
+def cache(args, confirm):
+    if args.action == "stats":
+        path = w.managed("cache")
+        for child in sorted(path.iterdir()) if path.exists() else []:
+            print(human_path(child))
+        return 0
+    args.category = "cache"
+    return clean(args, confirm)
 
 
-def human_path(path):
-    return f"{w.human(w.size_of(path)):>12}  {path.relative_to(w.ROOT)}"
+def register(sub):
+    p = sub.add_parser("clean", help="Preview narrowly scoped cleanup; --apply executes it")
+    p.add_argument("category", choices=("tests", "compiler", "cache", "scratch", "benchmarks", "legacy-scripts", "all-generated", "archived-cache"), nargs="?", default="all-generated")
+    p.add_argument("--test-root", help="For clean tests, a tests or cp3-cli-tests directory relative to build")
+    p.add_argument("--plan", help="For clean archived-cache, the benchmark cache migration ID")
+    p.add_argument("--target", choices=TARGETS, default=w.host_target())
+    p.add_argument("--config", choices=tuple(CONFIGS), default="release")
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(handler=clean, needs_confirm=True)
 
-
-def doctor(args):
-    print(f"Python {sys.version.split()[0]} | {w.host_target()}")
-    missing = []
-    for name in ("git", "cmake", "ninja", "g++" if os.name == "nt" else "c++", "clang++"):
-        path = shutil.which(name)
-        if name == "clang++" and not path and os.name == "nt":
-            llvm = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "LLVM/bin/clang++.exe"
-            if llvm.is_file():
-                path = str(llvm)
-        print(f"{'OK' if path else 'MISSING':8} {name:10} {path or ''}")
-        if not path: missing.append(name)
-    for marker in w.managed("compiler").glob("*/*/CMakeCache.txt"):
-        from cp3dev.commands.build import signature, verify_cache
-        try:
-            verify_cache(marker.parent, signature(marker.parent.parent.name, marker.parent.name))
-            print(f"OK       {marker.parent.relative_to(w.ROOT)}")
-        except w.DevError as exc:
-            print(f"WARNING  {exc}")
-            missing.append(str(marker))
-    for old in (w.BUILD / "CMakeCache.txt", w.BUILD / "windows-release", w.BUILD / "linux-release"):
-        if old.exists(): print(f"LEGACY   {old.relative_to(w.ROOT)} (not used by cp3dev)")
-    return int(bool(missing))
+    p = sub.add_parser("cache", help="Inspect or prune managed caches")
+    p.add_argument("action", choices=("stats", "prune"), nargs="?", default="stats")
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--yes", action="store_true")
+    p.set_defaults(handler=cache, needs_confirm=True)

@@ -11,6 +11,8 @@
   command before finishing. Keep each benchmark's `runner.py` beside its
   inputs under `benchmarks/<suite>/cases/` for automatic discovery.
   Keep shared launchers and tooling in `scripts/benchmarks/`.
+  Follow the [tooling structure](scripts/README.md) for command registration
+  and run `.\cp3dev.cmd tool workspace-tests` after changing the launcher.
 - Run `.\cp3dev.cmd status` before working with generated directories.
   Check `git worktree list` before moving or cleaning anything under `build/`.
   This directory contains live Git worktrees. Never delete it wholesale.

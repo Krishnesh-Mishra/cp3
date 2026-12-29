@@ -87,7 +87,9 @@ keep the requested binaries. Explicit external output paths are yours to manage.
 ```
 
 Builds use `build/compiler/<target>/<config>`. Tests and benchmarks rebuild the
-managed compiler as needed. Use `--cp3c PATH` to pin an existing binary.
+managed compiler as needed. Use `--cp3c PATH` to pin an existing binary
+or set `CP3C` for the session. An explicit flag takes precedence.
+See [developer tooling](../scripts/README.md) for environment settings.
 Use `--dry-run` to inspect a build command. A fresh build discards the
 selected compiler tree, so review the target and configuration first.
 Options after `--` go to the underlying command.

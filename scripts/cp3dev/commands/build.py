@@ -8,9 +8,7 @@ import subprocess
 import sys
 
 from cp3dev import workspace as w
-
-
-CONFIGS = {"release": "Release", "debug": "Debug", "relwithdebinfo": "RelWithDebInfo"}
+from cp3dev.options import CONFIGS, build_options
 
 
 def cache_values(path):
@@ -138,3 +136,16 @@ def try_build_release_compiler():
     except (w.DevError, OSError, ValueError) as exc:
         print(f"cp3dev: {exc}", file=sys.stderr)
         return None
+
+
+def run(args):
+    return build(args.target, args.config, scratch=args.scratch, jobs=args.jobs,
+                 fresh=args.fresh, cxx=args.cxx, dry_run=args.dry_run)
+
+
+def register(sub):
+    p = sub.add_parser("build", help="Build the native compiler in a validated workspace")
+    build_options(p)
+    p.add_argument("--fresh", action="store_true", help="Discard and rebuild only the selected compiler tree")
+    p.add_argument("--cxx", help="Explicit C++ compiler path; changing it requires --fresh")
+    p.set_defaults(handler=run)
