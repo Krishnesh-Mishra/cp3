@@ -390,7 +390,10 @@ class MapData {
         [[no_unique_address]] V value;
         std::size_t orderIndex = 0;
     };
-    static constexpr std::size_t erasedSlot = static_cast<std::size_t>(-1);
+    // Slots address the dense table. Positions in the insertion log stay
+    // size_t because that log can contain both live entries and tombstones.
+    using DenseSlot = std::uint32_t;
+    static constexpr DenseSlot erasedSlot = static_cast<DenseSlot>(-1);
     static constexpr bool segmentedStringKeys =
         KeepOrderCapacity && std::is_same_v<K, std::string>;
 
@@ -435,7 +438,7 @@ public:
                 return;
             }
             try {
-                order_.push_back(static_cast<std::size_t>(it - values_.begin()));
+                order_.push_back(static_cast<DenseSlot>(it - values_.begin()));
             } catch (...) {
                 values_.erase(it);
                 throw;
@@ -538,7 +541,7 @@ public:
                 values_.try_emplace(probe, ValueEntry{fallback, orderIndex});
             if (!inserted) return it->second.value;
             try {
-                order_.push_back(static_cast<std::size_t>(it - values_.begin()));
+                order_.push_back(static_cast<DenseSlot>(it - values_.begin()));
                 return it->second.value;
             } catch (...) {
                 values_.erase(it);
@@ -561,7 +564,8 @@ public:
             order_[removedOrder] = erasedSlot;
             // unordered_dense moves its last entry into the hole on erase.
             if (denseSlot < values_.size()) {
-                order_[values_.values()[denseSlot].second.orderIndex] = denseSlot;
+                order_[values_.values()[denseSlot].second.orderIndex] =
+                    static_cast<DenseSlot>(denseSlot);
             }
             ++tombstones_;
             compactOrderIfNeeded();
@@ -589,9 +593,7 @@ public:
                       "order is not tracked for this instantiation)");
         std::vector<K> keys;
         keys.reserve(values_.size());
-        for (const auto slot : order_) {
-            if (slot != erasedSlot) keys.push_back(values_.values()[slot].first.key);
-        }
+        forLiveSlot([&](DenseSlot slot) { keys.push_back(values_.values()[slot].first.key); });
         return makeArray<K>(std::move(keys));
     }
 
@@ -601,9 +603,7 @@ public:
                       "order is not tracked for this instantiation)");
         std::vector<V> values;
         values.reserve(values_.size());
-        for (const auto slot : order_) {
-            if (slot != erasedSlot) values.push_back(values_.values()[slot].second.value);
-        }
+        forLiveSlot([&](DenseSlot slot) { values.push_back(values_.values()[slot].second.value); });
         return makeArray<V>(std::move(values));
     }
 
@@ -613,11 +613,10 @@ public:
                       "order is not tracked for this instantiation)");
         std::vector<std::pair<K, V>> entries;
         entries.reserve(values_.size());
-        for (const auto slot : order_) {
-            if (slot == erasedSlot) continue;
+        forLiveSlot([&](DenseSlot slot) {
             const auto& entry = values_.values()[slot];
             entries.emplace_back(entry.first.key, entry.second.value);
-        }
+        });
         return makeArray<std::pair<K, V>>(std::move(entries));
     }
 
@@ -627,14 +626,26 @@ public:
         static_assert(TrackOrder,
                       "MapData iteration requires TrackOrder (insertion "
                       "order is not tracked for this instantiation)");
-        for (const auto slot : order_) {
-            if (slot == erasedSlot) continue;
+        forLiveSlot([&](DenseSlot slot) {
             const auto& entry = values_.values()[slot];
             fn(entry.second.value, entry.first.key);
-        }
+        });
     }
 
 private:
+    template <class F>
+    void forLiveSlot(F visit) const {
+        for (std::size_t i = 0, end = order_.size(); i < end && i < order_.size(); ++i) {
+            const auto slot = order_[i];
+            // At exactly 2^32 live keys the final index shares the erased
+            // marker. Only its back-reference identifies the live occurrence.
+            if (slot != erasedSlot ||
+                (values_.size() > erasedSlot && values_.values()[slot].second.orderIndex == i)) {
+                visit(slot);
+            }
+        }
+    }
+
     // Reads on a tiny map scan the dense entry vector instead of hashing:
     // entries live in one contiguous `values_` array and keys are unique
     // by construction (every insert goes through the hash index), so a
@@ -681,6 +692,8 @@ private:
 
     void compactOrderIfNeeded() {
         if constexpr (!TrackOrder) return;
+        // Called only immediately after erase, so the table cannot be
+        // full and every erasedSlot is unambiguously a tombstone.
         // Rebuild only after tombstones outnumber live entries, so the linear
         // compaction cost is amortized over the deletions that triggered it.
         if (tombstones_ <= values_.size() || order_.size() <= 64) return;
@@ -689,7 +702,7 @@ private:
             // without allocating a replacement vector or growing it again.
             order_.erase(std::remove(order_.begin(), order_.end(), erasedSlot), order_.end());
         } else {
-            std::vector<std::size_t> compact;
+            std::vector<DenseSlot> compact;
             compact.reserve(values_.size());
             for (const auto slot : order_) {
                 if (slot != erasedSlot) compact.push_back(slot);
@@ -704,12 +717,13 @@ private:
         tombstones_ = 0;
     }
 
-    std::vector<std::size_t> order_;
+    std::vector<DenseSlot> order_;
     // Grow string Set entries in blocks so table growth does not replace
     // their entire contiguous value buffer.
     using Index = std::conditional_t<segmentedStringKeys,
         ankerl::unordered_dense::segmented_map<CachedKey<K>, ValueEntry, CachedKeyHash<K>, CachedKeyEqual<K>>,
         ankerl::unordered_dense::map<CachedKey<K>, ValueEntry, CachedKeyHash<K>, CachedKeyEqual<K>>>;
+    static_assert(Index::max_size() - 1 <= erasedSlot);
     Index values_;
     std::size_t tombstones_ = 0;
 };
