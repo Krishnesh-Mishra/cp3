@@ -16,6 +16,7 @@ const INDUSTRY_SRC = path.join(BENCH, 'industry', 'cases');
 const RESULTS_FILE = path.join(BENCH, 'custom', 'results.md');
 const INDUSTRY_RESULTS_FILE = path.join(BENCH, 'industry', 'results.md');
 const OUT = path.join(repoRoot, 'docs', 'content', 'benchmarks');
+const INDUSTRY_TEMPLATES = path.join(siteDir, 'benchmark-templates', 'industry');
 
 // Internal-only cases that must never appear anywhere on the site
 // (pages, listings, or aggregated overview figures).
@@ -593,7 +594,7 @@ function industrySummary(ind) {
   };
 }
 
-export function generateBenchmarks() {
+export function generateBenchmarks({ checkGenerated = false } = {}) {
   const sections = parseResults();
   const industry = parseIndustryResults();
   const files = new Map(); // absolute path -> content
@@ -721,13 +722,8 @@ export function generateBenchmarks() {
     },
     industry: industrySummary(industry),
   };
-  const dataFile = path.join(siteDir, 'components', 'benchmark-data.json');
-  const dataContent = JSON.stringify(benchData, null, 1) + '\n';
-  if (!fs.existsSync(dataFile) || fs.readFileSync(dataFile, 'utf8') !== dataContent) {
-    const tmp = `${dataFile}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, dataContent, 'utf8');
-    fs.renameSync(tmp, dataFile);
-  }
+  files.set(path.join(siteDir, 'components', 'benchmark-data.json'),
+    JSON.stringify(benchData, null, 1) + '\n');
   const healthSection = sections.get('health-server');
   files.set(path.join(siteDir, 'components', 'home-highlights.json'),
     JSON.stringify(homeHighlights(allCases, sections), null, 2) + '\n');
@@ -743,13 +739,8 @@ export function generateBenchmarks() {
       };
     }),
   };
-  const homeHttpFile = path.join(siteDir, 'components', 'home-http-results.json');
-  const homeHttpContent = JSON.stringify(homeHttp, null, 2) + '\n';
-  if (!fs.existsSync(homeHttpFile) || fs.readFileSync(homeHttpFile, 'utf8') !== homeHttpContent) {
-    const tmp = `${homeHttpFile}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, homeHttpContent, 'utf8');
-    fs.renameSync(tmp, homeHttpFile);
-  }
+  files.set(path.join(siteDir, 'components', 'home-http-results.json'),
+    JSON.stringify(homeHttp, null, 2) + '\n');
 
   const catListing = cats.map((cat) => {
     const n = fs.readdirSync(path.join(SRC, cat), { withFileTypes: true })
@@ -886,6 +877,30 @@ export function generateBenchmarks() {
     }
   }
 
+  // Keep authored navigation and report pages outside the generated trees.
+  for (const name of fs.readdirSync(INDUSTRY_TEMPLATES)) {
+    if (!name.endsWith('.mdx')) continue;
+    const rel = path.join('industry', name);
+    if (files.has(path.join(OUT, rel))) throw new Error('Duplicate benchmark page ' + rel);
+    put(rel, fs.readFileSync(path.join(INDUSTRY_TEMPLATES, name), 'utf8'));
+  }
+
+  // Audit both ignored trees without changing a running site's inputs.
+  if (checkGenerated) {
+    const pages = [];
+    const stale = [];
+    for (const [file, content] of files) {
+      if (!['custom', 'industry'].includes(path.relative(OUT, file).split(path.sep)[0])) continue;
+      const name = path.relative(repoRoot, file).split(path.sep).join('/');
+      pages.push(name);
+      if (!fs.existsSync(file) ||
+          fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== content.replaceAll('\r\n', '\n')) {
+        stale.push(name);
+      }
+    }
+    return { pages, stale };
+  }
+
   // write only changed files; delete stale generated files
   let written = 0;
   for (const [file, content] of files) {
@@ -937,7 +952,7 @@ export function watchBenchmarks(onRegen) {
     if (!filename) return true;
     return !String(filename).split(/[\\/]/).some((part) => IGNORED.has(part));
   };
-  const watchers = [];
+  const watchers = [fs.watch(INDUSTRY_TEMPLATES, trigger)];
   if (fs.existsSync(SRC)) {
     watchers.push(fs.watch(SRC, { recursive: true }, (_e, filename) => {
       if (relevant(filename)) trigger();
@@ -962,7 +977,14 @@ export function watchBenchmarks(onRegen) {
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+if (isMain && process.argv.includes('--check-generated')) {
+  const { pages, stale } = generateBenchmarks({ checkGenerated: true });
+  console.log(pages.join('\n'));
+  if (stale.length) {
+    console.error('Missing or outdated pages:\n' + stale.join('\n'));
+    process.exitCode = 1;
+  }
+} else if (isMain) {
   const stats = generateBenchmarks();
   console.log(`[benchmarks] generated: ${stats.cases} cases (${stats.withResults} with results), ${stats.written} written, ${stats.removed} removed`);
   if (process.argv.includes('--watch')) {

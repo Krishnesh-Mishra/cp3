@@ -76,6 +76,9 @@ tests/areas/executions/cases/network/http-server-routing-and-requests/public/
 benchmarks/custom/network/health-server/cp3/merged.txt
 
 # ---- documentation site (fumadocs / Next.js static export) ----
+# Recreated by docs dev/build. Keep hand-written overview pages tracked.
+/docs/content/benchmarks/custom/
+/docs/content/benchmarks/industry/
 docs/site/.next/
 docs/site/public/llms.txt
 docs/site/lib/generated/

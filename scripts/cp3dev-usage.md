@@ -183,7 +183,11 @@ Ctrl+C before building the export.
 ```
 
 For individual generation steps use `docs prepare-docs`, `docs generate-benchmarks`
-or `docs generate-llms`. Review regenerated content before committing.
+or `docs generate-llms`. Both dev and build regenerate the ignored
+`docs/content/benchmarks/custom/` and `docs/content/benchmarks/industry/` trees.
+Edit benchmark inputs under `benchmarks/` and hand-written industry pages in
+`docs/site/benchmark-templates/industry/`. To check the generated files without
+writing, use `docs generate-benchmarks -- --check-generated`.
 
 ## Releases
 
