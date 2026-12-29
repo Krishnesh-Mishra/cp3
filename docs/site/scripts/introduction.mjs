@@ -7,7 +7,8 @@ const repo = 'https://github.com/Krishnesh-Mishra/cp3';
 const markdown = remark().use(gfm);
 
 export function introduction(text, revision = 'master') {
-  const tree = markdown.parse(text);
+  // Fenced code retains the source line endings on Windows.
+  const tree = markdown.parse(text.replaceAll('\r\n', '\n'));
   tree.children = tree.children.filter(node =>
     node.type !== 'html' || !/^<\/?div\b/i.test(node.value));
   visit(tree, ['link', 'definition', 'image'], node => {
