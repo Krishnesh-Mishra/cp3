@@ -1,0 +1,150 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "numeric-dot-exact",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-dot\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst x: f64[] = [];\nx.push(2.0);\nx.push(-3.0);\nx.push(4.0);\nconst y: f64[] = [];\ny.push(2.0);\ny.push(-3.0);\ny.push(4.0);\nlet total: f64 = 0.0;\nlet i: i64 = 0;\nwhile (i < 3) {\n  total = total + x[i] * y[i];\n  i = i + 1;\n}\nconsole.log(total);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "29\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "contains": [
+              "#pragma clang fp reassociate(on)",
+              "!std::signbit(total)"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "numeric-dot-too-wide",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-dot\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst x: f64[] = [];\nx.push(134217728.0);\nx.push(1.0);\nx.push(-134217728.0);\nconst y: f64[] = [];\ny.push(134217728.0);\ny.push(1.0);\ny.push(134217728.0);\nlet total: f64 = 0.0;\nlet i: i64 = 0;\nwhile (i < 3) {\n  total = total + x[i] * y[i];\n  i = i + 1;\n}\nconsole.log(total);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "0\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "#pragma clang fp reassociate(on)",
+              "!std::signbit(total)"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "numeric-dot-fraction",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-dot\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst x: f64[] = [];\nx.push(0.5);\nx.push(0.125);\nx.push(-0.75);\nconst y: f64[] = [];\ny.push(0.5);\ny.push(0.125);\ny.push(-0.75);\nlet total: f64 = 0.0;\nlet i: i64 = 0;\nwhile (i < 3) {\n  total = total + x[i] * y[i];\n  i = i + 1;\n}\nconsole.log(total);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "0.828125\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "#pragma clang fp reassociate(on)",
+              "!std::signbit(total)"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "numeric-dot-fill-alias",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-dot\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst x: f64[] = [];\nx.push(2.0);\nx.push(-3.0);\nx.push(4.0);\nconst y: f64[] = [];\ny.push(2.0);\ny.push(-3.0);\ny.push(4.0);\nconst alias = x.fill(1.0);\nalias[0] = 0.25;\nlet total: f64 = 0.0;\nlet i: i64 = 0;\nwhile (i < 3) {\n  total = total + x[i] * y[i];\n  i = i + 1;\n}\nconsole.log(total);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "1.5\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "#pragma clang fp reassociate(on)",
+              "!std::signbit(total)"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "numeric-dot-signed-fill",
+      "argv": [
+        "run",
+        "src/index.cp3"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-dot\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst x: f64[] = [];\nx.push(2.0);\nx.push(-3.0);\nx.push(4.0);\nconst y: f64[] = [];\ny.push(2.0);\ny.push(-3.0);\ny.push(4.0);\nlet j: i32 = -1;\nwhile (j < 1) {\n  x[0] = parseTo<f64>(j);\n  j = j + 1;\n}\nlet total: f64 = 0.0;\nlet i: i64 = 0;\nwhile (i < 3) {\n  total = total + x[i] * y[i];\n  i = i + 1;\n}\nconsole.log(total);\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "25\n"
+        },
+        "files": {
+          ".cp3/build/src/index.cpp": {
+            "not_contains": [
+              "#pragma clang fp reassociate(on)",
+              "!std::signbit(total)"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -5621,6 +5621,7 @@ public:
         : sema_(sema), receiverBinding_(receiverBinding) {}
 
     bool ok = true;
+    bool constantReceiver = false;
     std::unordered_set<std::uint32_t> allowedIds;
     std::vector<const Expr*> writes;
     std::vector<const WhileStatement*> loops;
@@ -5633,6 +5634,12 @@ public:
 protected:
     bool onNode(const Node& node) override {
         switch (node.kind) {
+            case NodeKind::expressionstatement: {
+                const auto& statement = static_cast<const expressionstatement&>(node);
+                if (statement.expression && statement.expression->kind == NodeKind::CallExpr)
+                    discardedCalls_.insert(statement.expression->nodeId);
+                break;
+            }
             case NodeKind::VariableDeclaration: {
                 const auto& declaration =
                     static_cast<const VariableDeclaration&>(node);
@@ -5644,6 +5651,7 @@ protected:
                             continue;
                         }
                         const auto value = exactConstNumber(item->init.get());
+                        if (item->nodeId == receiverBinding_) constantReceiver = true;
                         if (!value) continue;
                         const std::string& name =
                             static_cast<const Identifier&>(*item->id).name;
@@ -5809,7 +5817,10 @@ protected:
                     }
                 } else if (member.property == "fill") {
                     allowedIds.insert(object->nodeId);
-                    if (call.arguments.empty() ||
+                    // fill returns the receiver. A retained result would
+                    // permit writes through an untracked alias.
+                    if (!discardedCalls_.contains(call.nodeId) ||
+                        call.arguments.empty() ||
                         !call.arguments.front() ||
                         call.arguments.front()->kind ==
                             NodeKind::SpreadElement) {
@@ -5870,6 +5881,8 @@ protected:
     }
 
 private:
+    std::unordered_set<std::uint32_t> discardedCalls_;
+
     bool resolvesToReceiver(const Identifier* id) const {
         if (id == nullptr) return false;
         const auto binding = exactResolvedBinding(sema_, id->nodeId);
@@ -5880,230 +5893,40 @@ private:
     std::uint32_t receiverBinding_;
 };
 
-// Per-while-loop context for induction evaluation: the counter may range
-// over [0, bound) at a write lexically inside the body only when the body
-// cannot move it outside that range -- no other counter write than a unit
-// increment, no counter-rooted member/index write, no counter argument to
-// any call (a `ref` callee could write it), no nested loop, closure, class
-// or pattern target, and no nested frame at all (a closure capturing the
-// counter executes after the loop). Receiver writes of the recorded shapes
-// are collected by value node id.
-class ExactLoopContextScan final : public detail::StructuralWalk {
-public:
-    ExactLoopContextScan(const SemaResult& sema,
-                         std::uint32_t receiverBinding,
-                         std::uint32_t counterBinding)
-        : sema_(sema),
-          receiverBinding_(receiverBinding),
-          counterBinding_(counterBinding) {}
-
-    bool violation = false;
-    std::unordered_set<std::uint32_t> writeValueIds;
-
-protected:
-    bool onNode(const Node& node) override {
-        switch (node.kind) {
-            case NodeKind::WhileStatement:
-            case NodeKind::DoWhileStatement:
-            case NodeKind::ForStatement:
-            case NodeKind::ForOfStatement:
-            case NodeKind::ForInStatement:
-            case NodeKind::ArrowFunction:
-            case NodeKind::FunctionDeclaration:
-            case NodeKind::ClassDeclaration:
-            case NodeKind::ArrayPattern:
-            case NodeKind::ObjectPattern:
-                violation = true;
-                break;
-            case NodeKind::UnaryExpr:
-                if (static_cast<const UnaryExpr&>(node).op ==
-                    UnaryOp::Delete) {
-                    violation = true;
-                }
-                break;
-            case NodeKind::AssignmentExpr: {
-                const auto& assignment =
-                    static_cast<const AssignmentExpr&>(node);
-                const Expr* target = assignment.target.get();
-                if (target == nullptr) {
-                    violation = true;
-                    break;
-                }
-                const Identifier* targetId = identifier(target);
-                const auto targetBinding =
-                    targetId ? exactResolvedBinding(sema_, targetId->nodeId)
-                             : std::nullopt;
-                if (targetBinding &&
-                    *targetBinding == counterBinding_) {
-                    bool increment = false;
-                    if (assignment.op == AssignOp::Add &&
-                        numberIs(assignment.value.get(), 1.0)) {
-                        increment = true;
-                    } else if (assignment.op == AssignOp::Assign &&
-                               assignment.value &&
-                               assignment.value->kind ==
-                                   NodeKind::BinaryExpr) {
-                        const auto& add = static_cast<const BinaryExpr&>(
-                            *assignment.value);
-                        const Identifier* left =
-                            identifier(add.left.get());
-                        const auto leftBinding =
-                            left ? exactResolvedBinding(sema_, left->nodeId)
-                                 : std::nullopt;
-                        increment = add.op == BinaryOp::Add && leftBinding &&
-                                    *leftBinding == counterBinding_ &&
-                                    numberIs(add.right.get(), 1.0);
-                    }
-                    if (increment) {
-                        allowedCounterWrites_.insert(targetId->nodeId);
-                    } else {
-                        violation = true;
-                    }
-                    break;
-                }
-                const Identifier* root = exactRootIdentifier(target);
-                const auto rootBinding =
-                    root ? exactResolvedBinding(sema_, root->nodeId)
-                         : std::nullopt;
-                if (rootBinding && *rootBinding == counterBinding_) {
-                    violation = true;
-                    break;
-                }
-                if (target->kind == NodeKind::IndexExpr) {
-                    const auto& index =
-                        static_cast<const IndexExpr&>(*target);
-                    const Identifier* object =
-                        identifier(index.object.get());
-                    const auto objectBinding =
-                        object ? exactResolvedBinding(sema_, object->nodeId)
-                               : std::nullopt;
-                    if (objectBinding &&
-                        *objectBinding == receiverBinding_) {
-                        if (assignment.op == AssignOp::Assign &&
-                            !index.optional && assignment.value) {
-                            writeValueIds.insert(
-                                assignment.value->nodeId);
-                        } else {
-                            violation = true;
-                        }
-                    }
-                }
-                break;
-            }
-            case NodeKind::UpdateExpr: {
-                const auto& update = static_cast<const UpdateExpr&>(node);
-                const Expr* operand = update.operand.get();
-                const Identifier* operandId = identifier(operand);
-                const auto operandBinding =
-                    operandId
-                        ? exactResolvedBinding(sema_, operandId->nodeId)
-                        : std::nullopt;
-                if (operandBinding &&
-                    *operandBinding == counterBinding_) {
-                    if (update.op == UpdateOp::Increment) {
-                        allowedCounterWrites_.insert(operandId->nodeId);
-                    } else {
-                        violation = true;
-                    }
-                    break;
-                }
-                const Identifier* root = exactRootIdentifier(operand);
-                const auto rootBinding =
-                    root ? exactResolvedBinding(sema_, root->nodeId)
-                         : std::nullopt;
-                if (rootBinding &&
-                    (*rootBinding == counterBinding_ ||
-                     *rootBinding == receiverBinding_)) {
-                    violation = true;
-                }
-                break;
-            }
-            case NodeKind::CallExpr: {
-                const auto& call = static_cast<const CallExpr&>(node);
-                for (const ExprPtr& argument : call.arguments) {
-                    const Expr* unwrapped =
-                        argument &&
-                                argument->kind == NodeKind::SpreadElement
-                            ? static_cast<const SpreadElement&>(*argument)
-                                  .argument.get()
-                            : argument.get();
-                    const Identifier* argumentId = identifier(unwrapped);
-                    const auto argumentBinding =
-                        argumentId
-                            ? exactResolvedBinding(sema_, argumentId->nodeId)
-                            : std::nullopt;
-                    if (argumentBinding &&
-                        *argumentBinding == counterBinding_) {
-                        violation = true;
-                    }
-                }
-                if (!call.callee ||
-                    call.callee->kind != NodeKind::MemberExpr) {
-                    break;
-                }
-                const auto& member =
-                    static_cast<const MemberExpr&>(*call.callee);
-                const Identifier* object = identifier(member.object.get());
-                const auto objectBinding =
-                    object ? exactResolvedBinding(sema_, object->nodeId)
-                           : std::nullopt;
-                if (!objectBinding ||
-                    *objectBinding != receiverBinding_) {
-                    break;
-                }
-                if (call.optional || member.optional) {
-                    violation = true;
-                    break;
-                }
-                if (member.property == "push") {
-                    for (const ExprPtr& argument : call.arguments) {
-                        if (!argument ||
-                            argument->kind == NodeKind::SpreadElement) {
-                            violation = true;
-                        } else {
-                            writeValueIds.insert(argument->nodeId);
-                        }
-                    }
-                } else if (member.property == "fill") {
-                    if (!call.arguments.empty() &&
-                        call.arguments.front() &&
-                        call.arguments.front()->kind !=
-                            NodeKind::SpreadElement) {
-                        writeValueIds.insert(
-                            call.arguments.front()->nodeId);
-                    } else {
-                        violation = true;
-                    }
-                } else {
-                    violation = true;
-                }
-                break;
-            }
-            default:
-                break;
-        }
-        return false;
+// Only the first write can rely on the counter range established by the
+// loop condition. Match the direct store, not a nested call after other
+// expressions that might have changed the counter. The caller separately
+// verifies the entire value expression with the range evaluator.
+const Expr* firstArrayFillValue(const BlockStatement& body, const SemaResult& sema,
+                                std::uint32_t receiverBinding) {
+    if (body.body.empty() || !body.body.front() ||
+        body.body.front()->kind != NodeKind::expressionstatement) return nullptr;
+    const auto* expr =
+        static_cast<const expressionstatement&>(*body.body.front()).expression.get();
+    if (!expr) return nullptr;
+    const auto isReceiver = [&](const Expr* object) {
+        const auto* id = identifier(object);
+        return id && exactResolvedBinding(sema, id->nodeId) == receiverBinding;
+    };
+    if (expr->kind == NodeKind::AssignmentExpr) {
+        const auto& store = static_cast<const AssignmentExpr&>(*expr);
+        if (store.op != AssignOp::Assign || !store.target ||
+            store.target->kind != NodeKind::IndexExpr) return nullptr;
+        const auto& index = static_cast<const IndexExpr&>(*store.target);
+        if (index.optional || !isReceiver(index.object.get()) || !index.index ||
+            (index.index->kind != NodeKind::NumberLiteral &&
+             index.index->kind != NodeKind::Identifier)) return nullptr;
+        return store.value.get();
     }
-
-    void writeIdentifier(const Identifier& id) override {
-        const auto binding = exactResolvedBinding(sema_, id.nodeId);
-        if (binding && *binding == counterBinding_ &&
-            allowedCounterWrites_.count(id.nodeId) == 0) {
-            violation = true;
-        }
-    }
-
-    void enterFrame(const Node&, const ParamList*) override {
-        violation = true;
-    }
-    void leaveFrame() override {}
-
-private:
-    const SemaResult& sema_;
-    std::uint32_t receiverBinding_;
-    std::uint32_t counterBinding_;
-    std::unordered_set<std::uint32_t> allowedCounterWrites_;
-};
+    if (expr->kind != NodeKind::CallExpr) return nullptr;
+    const auto& call = static_cast<const CallExpr&>(*expr);
+    if (call.optional || !call.callee || call.callee->kind != NodeKind::MemberExpr ||
+        call.arguments.size() != 1) return nullptr;
+    const auto& member = static_cast<const MemberExpr&>(*call.callee);
+    if (member.optional || !isReceiver(member.object.get()) ||
+        (member.property != "push" && member.property != "fill")) return nullptr;
+    return call.arguments.front().get();
+}
 
 // --- Binding-aware range evaluation for numeric array fills ----------------
 // The DataView and regular-array proofs share this evaluator. A conversion
@@ -6239,9 +6062,11 @@ private:
     }
 
     std::optional<ExactRange> rangeOf(const Expr& expression) {
-        if (expression.kind == NodeKind::NumberLiteral) {
-            const double value =
-                static_cast<const NumberLiteral&>(expression).value;
+        // Negative literals are represented by a unary operation. Treat
+        // the literal and its sign as one value, never fold arbitrary
+        // unary expressions or assume a negated variable is nonnegative.
+        if (const auto literal = exactConstNumber(&expression)) {
+            const double value = *literal;
             const auto bits = exactFractionalBits(value);
             // A native integer just beyond 2^53 can round to 2^53 in
             // NumberLiteral::value while the emitter keeps its exact digits.
@@ -6419,8 +6244,9 @@ struct ExactBindingWrites {
 class ExactBindingWriteScan final : public detail::StructuralWalk {
 public:
     ExactBindingWriteScan(const SemaResult& sema, std::uint32_t binding,
-                          bool parseToShadowed)
-        : sema_(sema), binding_(binding), parseToShadowed_(parseToShadowed) {}
+                          const std::string& name, bool parseToShadowed)
+        : sema_(sema), binding_(binding), name_(name),
+          parseToShadowed_(parseToShadowed) {}
 
     ExactBindingWrites writes;
 
@@ -6552,11 +6378,14 @@ private:
     bool resolvesToBinding(const Identifier* id) const {
         if (id == nullptr) return false;
         const auto binding = exactResolvedBinding(sema_, id->nodeId);
-        return binding && *binding == binding_;
+        // Sema can omit the binding of an assignment target. Include
+        // every unresolved write to the same name in the range proof.
+        return binding ? *binding == binding_ : id->name == name_;
     }
 
     const SemaResult& sema_;
     std::uint32_t binding_;
+    const std::string& name_;
     bool parseToShadowed_;
 };
 
@@ -9362,7 +9191,9 @@ bool proveExactF64ElementBound(const Program& program,
     for (const StmtPtr& statement : program.body) {
         if (statement) scan.walk(*statement);
     }
-    if (!scan.ok) return false;
+    // A mutable binding may acquire entirely new storage through an
+    // assignment with no resolved target id. Only trust the tracked store.
+    if (!scan.ok || !scan.constantReceiver) return false;
     const auto declaratorEntry = scan.declarators.find(receiverBinding);
     if (declaratorEntry == scan.declarators.end()) return false;
     const VariableDeclarator* declaration = declaratorEntry->second;
@@ -9561,7 +9392,11 @@ bool proveExactF64ElementBound(const Program& program,
         for (std::size_t next = 0; next < queue.size(); ++next) {
             const std::uint32_t binding = queue[next];
             if (!wantedVariables.insert(binding).second) continue;
-            ExactBindingWriteScan writeScan(sema, binding, parseToShadowed);
+            const auto* variable = scan.declarators.at(binding);
+            if (!variable || !variable->id ||
+                variable->id->kind != NodeKind::Identifier) continue;
+            const auto& name = static_cast<const Identifier&>(*variable->id).name;
+            ExactBindingWriteScan writeScan(sema, binding, name, parseToShadowed);
             for (const StmtPtr& statement : program.body) {
                 if (statement) writeScan.walk(*statement);
             }
@@ -9806,16 +9641,22 @@ bool proveExactF64ElementBound(const Program& program,
         const FamilyClass* family =
             constructor ? familyClass(constructor->name) : nullptr;
         if (family == nullptr || family->tag[0] == '\0') return false;
-        if (construction.arguments.size() != 1) return false;
-        // A fresh typed array is zero-filled; only the literal-elements
-        // constructor contributes values to bound.
-        if (construction.arguments.front() &&
-            construction.arguments.front()->kind ==
-                NodeKind::ArrayLiteral) {
-            if (!foldLiteralElements(static_cast<const ArrayLiteral&>(
-                    *construction.arguments.front()))) {
+        if (receiverInfo.shape != Shape::TypedArray ||
+            construction.arguments.size() != 1 ||
+            !construction.arguments.front()) return false;
+        const Expr& argument = *construction.arguments.front();
+        if (argument.kind == NodeKind::ArrayLiteral) {
+            if (!foldLiteralElements(static_cast<const ArrayLiteral&>(argument)))
                 return false;
-            }
+        } else {
+            // Only a numeric length guarantees zero initialization. A
+            // copied array or a buffer view may contain arbitrary values.
+            const Type* type = sema.typeOf(argument.nodeId);
+            if (!type) return false;
+            const Type base = type->literalBaseType();
+            if (base.kind != TypeKind::F64 && !isNativeInteger(base) &&
+                !(base.kind == TypeKind::Native &&
+                  (base.name == "f32" || base.name == "f64"))) return false;
         }
         initialized = true;
     }
@@ -9824,8 +9665,7 @@ bool proveExactF64ElementBound(const Program& program,
         std::string counterName;
         std::uint32_t counterBinding = 0;
         long double boundMaximum = 0.0L;
-        bool valid = false;
-        std::unordered_set<std::uint32_t> writeValueIds;
+        const Expr* writeValue = nullptr;
     };
     std::vector<LoopContext> contexts;
     for (const WhileStatement* loop : scan.loops) {
@@ -9868,13 +9708,19 @@ bool proveExactF64ElementBound(const Program& program,
                 parsed = true;
             }
         }
-        if (!parsed || !loop->body) continue;
-        ExactLoopContextScan contextScan(sema, receiverBinding,
-                                         context.counterBinding);
-        contextScan.walk(*loop->body);
-        context.valid = !contextScan.violation;
-        context.writeValueIds = std::move(contextScan.writeValueIds);
-        contexts.push_back(std::move(context));
+        if (!parsed || !loop->body || loop->body->kind != NodeKind::BlockStatement)
+            continue;
+        // The strict upper bound alone proves [0, bound) only for an
+        // unsigned integer. Signed and floating counters can enter with a
+        // negative or fractional value. Independent writes are still
+        // evaluated without an induction hypothesis below.
+        const Type* counterType = sema.typeOf(context.counterBinding);
+        if (!counterType || !isNativeInteger(*counterType)) continue;
+        const auto* native = nativeById(counterType->name);
+        if (!native || native->isSigned) continue;
+        const auto& body = static_cast<const BlockStatement&>(*loop->body);
+        context.writeValue = firstArrayFillValue(body, sema, receiverBinding);
+        if (context.writeValue) contexts.push_back(std::move(context));
     }
     for (const Expr* value : scan.writes) {
         if (value == nullptr) return false;
@@ -9885,10 +9731,7 @@ bool proveExactF64ElementBound(const Program& program,
         }
         bool proven = false;
         for (const LoopContext& context : contexts) {
-            if (!context.valid ||
-                context.writeValueIds.count(value->nodeId) == 0) {
-                continue;
-            }
+            if (context.writeValue != value) continue;
             ExactRange contextRange;
             if (evaluate(*value, context.counterName, context.boundMaximum,
                          context.counterBinding, contextRange)) {

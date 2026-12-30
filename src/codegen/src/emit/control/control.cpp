@@ -3716,12 +3716,21 @@ std::string Generator::emitWhile(const WhileStatement& w,
             return continueLabel;
         }
     }
-    const std::vector<ArraySnapshotPlan> snapshotPlans = [&]() {
-        if (int64Loops_.count(w.nodeId) != 0 || !w.condition || !w.body ||
+    const auto counter = int64Loops_.find(w.nodeId);
+    const TopInt64Binding* const entryCounter =
+        counter != int64Loops_.end() ? counter->second : nullptr;
+    std::string dotGuard;
+    std::vector<ArraySnapshotPlan> snapshotPlans = [&]() {
+        if (!w.condition || !w.body ||
             w.body->kind != NodeKind::BlockStatement) {
             return std::vector<ArraySnapshotPlan>{};
         }
         const auto& block = static_cast<const BlockStatement&>(*w.body);
+        // The entry-counter pass already owns these loops' increments.
+        // Consider only possible unit-step dot products for versioning.
+        if (entryCounter && (entryCounter->step != 1 || entryCounter->start != 0 ||
+                             block.body.size() != 2 || fastScope))
+            return std::vector<ArraySnapshotPlan>{};
         // Reverse dual-counter interception, tried FIRST: `up < down`
         // (or `down > up`) over two plain identifiers with a sole `+1`
         // step for `up` and a sole `-1` step for `down` (distinct
@@ -4407,8 +4416,102 @@ std::string Generator::emitWhile(const WhileStatement& w,
             plans.push_back(std::move(plan));
             plannedReceivers.insert(receiver.binding);
         }
+        // Only the gated, raw-pointer version may regroup a dot product.
+        // Exactly two statements leave no other floating-point operations
+        // in the pragma's scope except the snapshot indices and unit step.
+        if (plans.size() != 2 || useRelaxed || block.body.size() != 2 ||
+            !block.body.front() ||
+            block.body.front()->kind != NodeKind::expressionstatement ||
+            !currentProgram_) return plans;
+        const auto& test = conditions->front();
+        if (!test.literalBound || test.condOffset != 0 || test.boundValue <= 0 ||
+            test.boundValue > 1000000000) return plans;
+        // A promoted counter already has a precomputed for header. Keep
+        // its original lowering for folded bases: hoisting a checked base
+        // would otherwise evaluate it even on an empty repeat visit.
+        if (entryCounter && (plans[0].hasBase || plans[1].hasBase ||
+            entryCounter->bound != test.boundValue - (entryCounter->inclusive ? 1 : 0)))
+            return plans;
+        const auto counterEnv = lookup(test.counter->name);
+        if (!counterEnv || counterEnv->cell || counterEnv->type.kind != TypeKind::Native ||
+            !isNativeInteger(counterEnv->type)) return plans;
+        const auto* native = nativeById(counterEnv->type.name);
+        if (!native || native->bits < 32) return plans;
+        const auto& first =
+            static_cast<const expressionstatement&>(*block.body.front());
+        if (!first.expression || first.expression->kind != NodeKind::AssignmentExpr)
+            return plans;
+        const auto& store = static_cast<const AssignmentExpr&>(*first.expression);
+        if (store.op != AssignOp::Assign || !store.target ||
+            store.target->kind != NodeKind::Identifier || !store.value ||
+            store.value->kind != NodeKind::BinaryExpr) return plans;
+        const auto& acc = static_cast<const Identifier&>(*store.target);
+        const auto& sum = static_cast<const BinaryExpr&>(*store.value);
+        if (sum.op != BinaryOp::Add || !sum.left ||
+            sum.left->kind != NodeKind::Identifier ||
+            static_cast<const Identifier&>(*sum.left).name != acc.name ||
+            !sum.right || sum.right->kind != NodeKind::BinaryExpr) return plans;
+        const auto accBinding = snapshotBindingOf(sema_, sum.left->nodeId);
+        const auto accEnv = lookup(acc.name);
+        if (!accBinding || *accBinding == test.counterBinding ||
+            !snapshotIsCounter(acc, sema_, *accBinding, acc.name) ||
+            !accEnv || accEnv->cell || accEnv->type.kind != TypeKind::F64)
+            return plans;
+        const auto& product = static_cast<const BinaryExpr&>(*sum.right);
+        if (product.op != BinaryOp::Multiply) return plans;
+        // Each plan already proves a matching read and rejects writes to
+        // its base. Match both sites explicitly, including the folded base.
+        const auto matches = [&](const Expr* term, const ArraySnapshotPlan& plan) {
+            if (!term || term->kind != NodeKind::IndexExpr || plan.hasWrite ||
+                plan.volatileRefresh || plan.hasSecondCounter ||
+                plan.elemCpp != "double" || plan.counterBinding != test.counterBinding)
+                return false;
+            const auto& read = static_cast<const IndexExpr&>(*term);
+            if (read.optional || !read.object || read.object->kind != NodeKind::Identifier ||
+                snapshotBindingOf(sema_, read.object->nodeId) != plan.receiverBinding)
+                return false;
+            const auto form = snapshotIndexForm(read.index.get(), sema_, test.counterBinding);
+            if (!form || form->offset != 0 || form->hasBase != plan.hasBase) return false;
+            for (const auto& item : items) {
+                if (item.candidate.binding == plan.receiverBinding)
+                    return snapshotExprEqual(form->base, item.candidate.base, sema_);
+            }
+            return false;
+        };
+        if (!((matches(product.left.get(), plans[0]) && matches(product.right.get(), plans[1])) ||
+              (matches(product.left.get(), plans[1]) && matches(product.right.get(), plans[0]))))
+            return plans;
+        // Every subset sum, including a vector lane or a fused multiply-add,
+        // is integral with magnitude <= 2^53. Divide the budget in integers
+        // so a product just above the limit cannot round down to it.
+        std::uint64_t budget = (std::uint64_t{1} << 53) / test.boundValue;
+        for (const auto& plan : plans) {
+            double bound = 0.0;
+            if (!detail::proveExactF64ArrayReduction(*currentProgram_, sema_,
+                    plan.receiverBinding, test.boundValue, bound)) return plans;
+            const auto magnitude = static_cast<std::uint64_t>(bound);
+            if (magnitude > budget) return plans;
+            if (magnitude != 0) budget /= magnitude;
+        }
+        // A while loop has no initializer. Guard both the trip cap and
+        // the positive-zero seed at entry, including on repeated visits.
+        const std::string seed = expr(*sum.left);
+        dotGuard = plans.front().counterText + " == 0 && " + seed +
+                   " == 0.0 && !std::signbit(" + seed + ")";
+        // Constant folding and native integer division need not agree.
+        // Check the actual trip limit before relying on the proof.
+        if (test.boundExpr) {
+            const auto sameBound = "(" + expr(*test.boundExpr) + ") == " +
+                std::to_string(test.boundValue - (test.inclusive ? 1 : 0));
+            // A promoted loop tests its folded bound even on fallback.
+            // Disable raw accesses there too if the actual bound differs.
+            for (auto& plan : plans) {
+                plan.gateText = sameBound + " && (" + plan.gateText + ")";
+            }
+        }
         return plans;
     }();
+    if (entryCounter && dotGuard.empty()) snapshotPlans.clear();
     // String-receiver loop snapshot (worker-transfer fix 1): the while
     // twin of the array proof above. The entry gate re-checks the counter
     // start (this node carries no init) and, for an identifier/literal
@@ -4864,16 +4967,16 @@ std::string Generator::emitWhile(const WhileStatement& w,
     // A proven entry-body counter: the increment is the body's last statement
     // (skipped by emitBranch), so the `for` header performs it. The proof
     // rejected a `continue` in this loop, so the header step is never skipped.
-    const auto counter = int64Loops_.find(w.nodeId);
-    if (counter != int64Loops_.end()) {
+    const auto entryHeader = [](const TopInt64Binding& b) {
+        const std::string op = b.inclusive ? " <= " : " < ";
+        return "for (; " + b.alias + op + std::to_string(b.bound) +
+               "; " + b.alias + " += " + std::to_string(b.step) + ") {";
+    };
+    if (entryCounter && dotGuard.empty()) {
         const std::string breakLabel = freshLabel("while_end_");
         const std::string continueLabel = freshLabel("while_next_");
         pushFlowFrame(true, breakLabel, continueLabel, jsLabel);
-        const TopInt64Binding& b = *counter->second;
-        const std::string op = b.inclusive ? " <= " : " < ";
-        line(out, indent, "for (; " + b.alias + op + std::to_string(b.bound) +
-                              "; " + b.alias + " += " +
-                              std::to_string(b.step) + ") {");
+        line(out, indent, entryHeader(*entryCounter));
         if (w.body) {
             line(out, indent + 1, "{");
             emitBranch(*w.body, out, indent + 2);
@@ -4983,6 +5086,7 @@ std::string Generator::emitWhile(const WhileStatement& w,
         snapshotScope && !fastScope && rollingInitPlan == nullptr &&
         rollingOuterPlan == nullptr && !versionCondition.empty() &&
         !anyVolatilePlan && bodyStmtCount <= 64;
+    if (canVersion && !dotGuard.empty()) versionCondition += " && " + dotGuard;
     const auto emitNormalLoop = [&](bool versioned, int baseIndent) -> std::string {
         registerSnapshots(versioned);
         const std::string breakLabel = freshLabel("while_end_");
@@ -5005,7 +5109,8 @@ std::string Generator::emitWhile(const WhileStatement& w,
         line(out, baseIndent, "#pragma clang loop vectorize(enable)");
         line(out, baseIndent, "#endif");
     }
-    if (snapshotExactReduction) {
+    const bool exactLoop = snapshotExactReduction || (versioned && !dotGuard.empty());
+    if (exactLoop) {
         // Exact-reduction vectorize extension (probe-verified clang 23):
         // width 4 is the conservative double width. Exact plans already
         // require double elements; the all-plans check keeps any mixed
@@ -5051,13 +5156,14 @@ std::string Generator::emitWhile(const WhileStatement& w,
                             (plan.literalBound && plan.boundValue >= 64 &&
                              !plan.exactReduction);
         }
-        if (partialUnroll) {
+        if (partialUnroll && !exactLoop) {
             line(out, baseIndent, "#if defined(__clang__) && __clang_major__ >= 19");
             line(out, baseIndent, "#pragma clang loop unroll_count(4)");
             line(out, baseIndent, "#endif");
         }
     }
-    line(out, baseIndent, "while (" + condition + ") {");
+    line(out, baseIndent, entryCounter ? entryHeader(*entryCounter)
+                                      : "while (" + condition + ") {");
     if (w.body) {
         // The body is one scope deeper than the continue label: a `goto` to
         // that label must not jump over an initialized declaration in the
@@ -5122,6 +5228,11 @@ std::string Generator::emitWhile(const WhileStatement& w,
     std::string resultLabel;
     if (canVersion) {
         line(out, indent, "if (" + versionCondition + ") {");
+        if (!dotGuard.empty()) {
+            line(out, indent + 1, "#if defined(__clang__)");
+            line(out, indent + 1, "#pragma clang fp reassociate(on)");
+            line(out, indent + 1, "#endif");
+        }
         resultLabel = emitNormalLoop(true, indent + 1);
         line(out, indent, "} else {");
         emitNormalLoop(false, indent + 1);
