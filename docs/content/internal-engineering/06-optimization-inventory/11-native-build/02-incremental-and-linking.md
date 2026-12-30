@@ -6,6 +6,10 @@ Independent native translation-unit jobs execute concurrently. The compiler's pe
 
 All application profiles emit separate C++ and object files that mirror the source modules, including modules shared with workers. A clean release compiles every unit. On an incremental build, a body-only edit can reuse other modules' objects when the shared generated header stays identical. Shared worker graphs bypass the generated fragment cache but still qualify for native object reuse.
 
+For each runtime translation unit, `runtimeSourceHash` in `src/cli/src/pkg/cache/cache.cpp` follows literal quoted includes relative to the file containing each directive. It records each local header's canonical path and content hash once per unit, including nested headers. Public include roots retain their shared fingerprint.
+
+For example, editing the private `runtime_ws.hpp` invalidates the objects for `runtime_ws.cpp`, `runtime_ws_client.cpp` and `runtime_ws_frames.cpp`. Unrelated runtime objects remain eligible for reuse. This keeps the client and server on the same declarations when a shared signature changes.
+
 Each reusable unit fragment keeps its own guarded object and interface definitions. During program assembly, `appendProgramGlobals` in `src/codegen/src/emit/decl/program.cpp` compares complete blocks and emits the first occurrence of each distinct definition in source order. Forward declarations, unfamiliar text and different definitions with the same guard stay in place.
 
 The generated program selects runtime and standard-library components according to use. Console printing alone does not require the Windows window-control source and GUI dependency; window-control calls select that component.

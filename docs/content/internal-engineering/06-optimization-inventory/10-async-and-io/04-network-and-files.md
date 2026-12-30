@@ -28,6 +28,8 @@ With `trust proxy` set to `None`, the settings layer skips forwarded header look
 
 For requests with neither `Content-Length` nor `Transfer-Encoding`, the server tracks the empty body inline. It allocates the shared stream state and completion promise only when a reader needs them or the request is copied. Copies share the reader claim and end event. A reader started during dispatch waits for the parser's final empty chunk. A later reader sees the recorded completion or abort.
 
+`HttpRequest::BodySlot::materialize` and `bodyStateHandle` live in `runtime_fetch.cpp`. WebSocket upgrade requests use the same lazy body state. A standalone WebSocket client already links this transport and can resolve the request copy operation without linking the HTTP server dispatcher.
+
 Either framing header, including `Content-Length: 0`, selects the streaming path. The server creates the body state at headers time so chunks can arrive while the handler runs. The data and abort callbacks each capture only the pending request, which holds the shared body state. Chunk processing keeps the request alive through subscriber callbacks. An abort detaches the native response and wakes waiting readers with an error.
 
 The server builds `req.originalUrl` by appending the query to the path only when present. It formats the peer address directly from socket bytes, writing IPv4 and IPv4-mapped IPv6 as dotted quads and preserving expanded IPv6 text. The default `200 OK` status uses a literal. Custom status messages and other codes still use the status formatter.
@@ -40,6 +42,12 @@ The server builds `req.originalUrl` by appending the query to the path only when
 | Bulk synchronous file reads | Large `fs.readFileSync` reads use bulk I/O. Async file work is a separate scheduling question. |
 | Fetch connection pooling | Plain-HTTP `fetch` reuses idle connections per origin from a bounded pool (64 idle per origin), retrying idempotent requests once on a stale pooled connection. Interleaved head-to-head runs place `http-client-concurrent` ahead of the JavaScript client on this host. |
 | Accepted-socket `TCP_NODELAY` | Sockets accepted by the uWS server run with `TCP_NODELAY`, matching cp3's own socket paths. With Nagle on, a small header write followed by body chunks stalls behind the peer's delayed ACKs whenever the peer reads slowly; on `large-response` (1 MiB bodies) this was the difference between 479 req/s at 14.5 ms p95 and 1871 req/s at 1.3 ms p95. |
+
+### Buffered responses under backpressure
+
+For a non-chunked body, `sendBuffered` borrows the payload for the first `tryEnd`. If the socket accepts the whole body, the response keeps no copy. On a partial write, the response copies only the bytes after `getWriteOffset()` so the handler can release its original buffer.
+
+uWebSockets reports each writable offset from the start of the original body. The retry subtracts the retained suffix's starting position (`totalSize - retainedBody.size()`) and passes a view of the remaining bytes to `tryEnd` with the original total size. This keeps the same allocation across retries. Completion or abort releases it. In `http-round-trip.cp3`, B19 checks status 200 and compares the entire received body against a repeating 23-byte pattern.
 
 ## Connection reuse
 
