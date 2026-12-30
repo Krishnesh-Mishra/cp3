@@ -4380,6 +4380,10 @@ std::string Generator::emitWhile(const WhileStatement& w,
                         : "static_cast<double>((" + plan.receiverText +
                               " ? (*" + plan.receiverText +
                               ").size() : 0))";
+                // Even outside intOn(), native arithmetic in a base can
+                // throw. Test the entire loop condition (including both
+                // sides of a conjunction) before touching the base.
+                plan.gateText += " && (" + condCondition(*w.condition) + ")";
                 plan.gateText +=
                     " && (static_cast<double>((" + plan.baseText +
                     ")) >= 0.0 && static_cast<double>((" + plan.baseText +
@@ -5948,8 +5952,12 @@ std::string Generator::emitFor(const ForStatement& f,
                         : "static_cast<double>((" + plan.receiverText +
                               " ? (*" + plan.receiverText +
                               ").size() : 0))";
+                // The header's counter is not in scope yet. Compare the
+                // known start against the strict bound before evaluating
+                // a potentially trapping base on an empty loop.
                 const std::string baseCheck =
-                    "(static_cast<double>((" + plan.baseText +
+                    "(" + std::to_string(*start + condition->condOffset) +
+                    " < " + boundDouble + ") && (static_cast<double>((" + plan.baseText +
                     ")) >= 0.0 && static_cast<double>((" + plan.baseText +
                     ")) + " +
                     boundDouble +

@@ -115,7 +115,13 @@ std::optional<double> constValue(
                 case BinaryOp::Subtract: v = *l - *r; break;
                 case BinaryOp::Multiply: v = *l * *r; break;
                 case BinaryOp::Divide:
-                    if (*r == 0.0) return std::nullopt;
+                    // A fractional quotient can change a later integral
+                    // result: native division truncates, double division
+                    // does not. Fold only when both agree exactly.
+                    if (!integralInRange(*l) || !integralInRange(*r) ||
+                        *r == 0.0 || std::fmod(*l, *r) != 0.0) {
+                        return std::nullopt;
+                    }
                     v = *l / *r;
                     break;
                 default:
