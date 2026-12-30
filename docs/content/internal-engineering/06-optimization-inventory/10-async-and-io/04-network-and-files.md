@@ -18,7 +18,11 @@ For a string path and one synchronous arrow with two distinct plain parameters, 
 
 On a direct match, the runtime skips the pending request, parsed request fields and settings scope. It copies the handler before invoking it on every request, so registering another route cannot invalidate the callback. The response retains HEAD handling, [completion accounting](#connection-reuse) and abort handling. A writable retry locks the weak reference set at response construction for the duration of the callback. An exception before the response is sent produces a 500.
 
-In `http-round-trip.cp3`, B15 and B16 check that the first registered handler produces fresh replies with status 201. B17 checks a POST with a body and B18 checks a handler that reads `request.path`.
+`bindReply` captures only the shared response state in the abort listener, avoiding a copy of the public handle and its status string. An abort cancels writable retries, releases any retained bytes and finishes the request once.
+
+For a response-only route with neither a body filter nor an explicit `Content-Type`, `startHead` writes the default type directly during the synchronous cork callback. Ordinary dispatch and filtered responses keep an owned default header. An explicit type always takes precedence, regardless of the header name's casing.
+
+In `http-round-trip.cp3`, B15 and B16 check that the first registered handler produces fresh replies with status 201. B17 checks a POST with a body and B18 checks a handler that reads `request.path`. B20t checks the default text type alongside `X-Mode` and verifies that a lowercase `content-type` overrides the default without changing the body.
 
 ## HTTP request and response work
 
@@ -46,6 +50,10 @@ The server builds `req.originalUrl` by appending the query to the path only when
 ### Buffered responses under backpressure
 
 For a non-chunked body, `sendBuffered` borrows the payload for the first `tryEnd`. If the socket accepts the whole body, the response keeps no copy. On a partial write, the response copies only the bytes after `getWriteOffset()` so the handler can release its original buffer.
+
+On plain sockets, the vendored `uWebSockets/include/AsyncSocket.h` can submit the buffered headers and body together with `us_socket_write2`. This scatter/gather write requires a nonempty corked prefix, no outstanding buffered bytes and an optional body that exceeds the remaining cork space. Smaller writes still fit in the cork buffer. TLS, a combined length above `INT_MAX` or a write that makes no progress uses the ordinary uncork path.
+
+Only accepted body bytes advance the HTTP write offset. If the write stops inside the prefix, the socket queues the rest of the prefix and reports zero body bytes. Once the entire prefix is accepted, the socket subtracts its length from the accepted count. This keeps header retries separate from body retries.
 
 uWebSockets reports each writable offset from the start of the original body. The retry subtracts the retained suffix's starting position (`totalSize - retainedBody.size()`) and passes a view of the remaining bytes to `tryEnd` with the original total size. This keeps the same allocation across retries. Completion or abort releases it. In `http-round-trip.cp3`, B19 checks status 200 and compares the entire received body against a repeating 23-byte pattern.
 
