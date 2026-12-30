@@ -194,9 +194,9 @@ void onConnected(uv_connect_t* req, int status) {
 }
 
 void onResolved(uv_getaddrinfo_t* req, int status, struct addrinfo* res) {
-    std::unique_ptr<std::shared_ptr<TcpSocketImpl>> holder(
-        static_cast<std::shared_ptr<TcpSocketImpl>*>(req->data));
-    const std::shared_ptr<TcpSocketImpl> impl = *holder;
+    std::unique_ptr<std::shared_ptr<TcpClientImpl>> holder(
+        static_cast<std::shared_ptr<TcpClientImpl>*>(req->data));
+    const auto& impl = *holder;
     if (impl->finished) {
         if (res != nullptr) uv_freeaddrinfo(res);
         return;
@@ -290,22 +290,26 @@ void TcpSocketImpl::emitEndThenFinish() {
 void TcpSocketImpl::emitClose() {
     if (closedEmitted) return;
     closedEmitted = true;
-    const auto it = slots.find("close");
-    if (it != slots.end() && it->second.none) it->second.none();
+    // uv_close delivers this after the last read/write callback. A listener
+    // can own the socket it acts on, so retire all listener captures after
+    // the terminal callback, even if it throws or calls close() again.
+    auto finalSlots = std::move(slots);
+    const auto it = finalSlots.find("close");
+    if (it != finalSlots.end() && it->second.none) it->second.none();
 }
 
 // =============================================================================
 // Lifecycle
 // =============================================================================
-std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idleTimeoutMs) {
-    auto impl = std::make_shared<TcpSocketImpl>();
+static bool initializeSocket(const std::shared_ptr<TcpSocketImpl>& impl,
+                             double maxWriteBuffer, double idleTimeoutMs) {
     impl->maxWriteBuffer = maxWriteBuffer;
     impl->idleTimeoutMs = idleTimeoutMs;
     ensureLoop();
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
     if (loop == nullptr) {
         impl->emitError("ENOTCONN", "could not create the libuv loop");
-        return nullptr;
+        return false;
     }
     retainNetwork();
     impl->retained = true;
@@ -326,6 +330,18 @@ std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idle
         attachImpl(reinterpret_cast<uv_handle_t*>(&impl->idleTimer), impl);
         impl->idleTimerReady = true;
     }
+    return true;
+}
+
+std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idleTimeoutMs) {
+    auto impl = std::make_shared<TcpSocketImpl>();
+    if (!initializeSocket(impl, maxWriteBuffer, idleTimeoutMs)) return nullptr;
+    return impl;
+}
+
+std::shared_ptr<TcpClientImpl> makeClientImpl(double maxWriteBuffer, double idleTimeoutMs) {
+    auto impl = std::make_shared<TcpClientImpl>();
+    if (!initializeSocket(impl, maxWriteBuffer, idleTimeoutMs)) return nullptr;
     return impl;
 }
 
@@ -338,10 +354,7 @@ std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idle
 // undefined tcpClientStart symbol. The socket TU's marker
 // ("TcpSocket|TcpServer|createTcpServer(|connectTcp(") is a superset of the
 // client TU's, so every program that links it also links this definition.
-// Behavior is unchanged: this is the former runtime_tcp_client.cpp body,
-// moved verbatim (its attachImpl/implOf/onConnectTimeout helpers already
-// lived here in identical form).
-void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::string& host,
+void tcpClientStart(const std::shared_ptr<TcpClientImpl>& impl, const std::string& host,
                     int port, double timeoutMs) {
     impl->connectTimeoutMs = timeoutMs;
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
@@ -352,10 +365,10 @@ void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::strin
     // Default connect timeout: a one-shot timer, stopped by onConnected.
     // timeoutMs == 0 disables it (fetch's "no timeout" spelling).
     if (timeoutMs > 0.0) {
-        uv_timer_init(loop, &impl->connectTimer);
-        attachImpl(reinterpret_cast<uv_handle_t*>(&impl->connectTimer), impl);
-        impl->connectTimerReady = true;
-        uv_timer_start(&impl->connectTimer, onConnectTimeout,
+        impl->connectTimer = &impl->timeout;
+        uv_timer_init(loop, impl->connectTimer);
+        attachImpl(reinterpret_cast<uv_handle_t*>(impl->connectTimer), impl);
+        uv_timer_start(impl->connectTimer, onConnectTimeout,
                        static_cast<std::uint64_t>(timeoutMs), 0);
     }
     struct sockaddr_in addr{};
@@ -384,12 +397,12 @@ void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::strin
     struct addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    impl->dns.data = new std::shared_ptr<TcpSocketImpl>(impl);
+    impl->dns.data = new std::shared_ptr<TcpClientImpl>(impl);
     const std::string portText = std::to_string(port);
     const int rc = uv_getaddrinfo(loop, &impl->dns, onResolved, host.c_str(),
                                   portText.c_str(), &hints);
     if (rc != 0) {
-        delete static_cast<std::shared_ptr<TcpSocketImpl>*>(impl->dns.data);
+        delete static_cast<std::shared_ptr<TcpClientImpl>*>(impl->dns.data);
         impl->dns.data = nullptr;
         failSocket(impl, "ENOTFOUND", "DNS lookup could not start");
     }
@@ -402,11 +415,17 @@ void armIdleTimer(const std::shared_ptr<TcpSocketImpl>& impl) {
 }
 
 void stopIdleTimer(TcpSocketImpl& impl) {
-    if (impl.idleTimerReady) uv_timer_stop(&impl.idleTimer);
+    if (!impl.idleTimerReady) return;
+    impl.idleTimerReady = false;
+    uv_close(reinterpret_cast<uv_handle_t*>(&impl.idleTimer), detachImpl);
 }
 
 void stopConnectTimer(TcpSocketImpl& impl) {
-    if (impl.connectTimerReady) uv_timer_stop(&impl.connectTimer);
+    // Stopping the timer alone leaves its owning shared_ptr attached to
+    // the loop. Its storage must stay alive until the libuv close callback.
+    if (!impl.connectTimer) return;
+    uv_close(reinterpret_cast<uv_handle_t*>(impl.connectTimer), detachImpl);
+    impl.connectTimer = nullptr;
 }
 
 void refreshAddresses(TcpSocketImpl& impl) {
@@ -513,41 +532,39 @@ namespace cp3::runtime::network::tcp {
 
 TcpSocket::TcpSocket() : impl_(std::make_shared<detail::TcpSocketImpl>()) {}
 
-TcpSocket::TcpSocket(std::string host, double port, double timeoutMs)
-    : impl_(detail::makeSocketImpl(detail::kDefaultMaxWriteBuffer, 0.0)) {
-    if (impl_ == nullptr) throw Thrown::make("std/network: could not create the libuv loop");
+TcpSocket::TcpSocket(std::string host, double port, double timeoutMs) {
     const int p = detail::validatedPort(port);
     if (p <= 0) throw Thrown::make("std/network: connectTcp port must be an integer in 1..65535");
     if (host.empty()) throw Thrown::make("std/network: connectTcp host must not be empty");
     if (!(timeoutMs >= 0.0) || !std::isfinite(timeoutMs)) {
         throw Thrown::make("std/network: connectTcp timeout must be a non-negative number");
     }
-    impl_->connectTimeoutMs = timeoutMs;
-    detail::tcpClientStart(impl_, host, p, timeoutMs);
+    auto client = detail::makeClientImpl(detail::kDefaultMaxWriteBuffer, 0.0);
+    if (!client) throw Thrown::make("std/network: could not create the libuv loop");
+    impl_ = client;
+    detail::tcpClientStart(client, host, p, timeoutMs);
 }
 
 TcpSocket TcpSocket::adopt(const std::shared_ptr<detail::TcpSocketImpl>& impl) {
-    TcpSocket socket;
-    socket.impl_ = impl;
-    return socket;
+    return TcpSocket(impl);
 }
 
 void TcpSocket::on(const std::string& event, std::function<void()> handler) const {
-    if (impl_) impl_->slots[event].none = std::move(handler);
+    if (impl_ && !impl_->closedEmitted) impl_->slots[event].none = std::move(handler);
 }
 
 void TcpSocket::on(const std::string& event,
                    std::function<void(const std::string&)> handler) const {
-    if (impl_) impl_->slots[event].text = std::move(handler);
+    if (impl_ && !impl_->closedEmitted) impl_->slots[event].text = std::move(handler);
 }
 
 void TcpSocket::on(const std::string& event,
                    std::function<void(const buffer::Buffer&)> handler) const {
-    if (impl_) impl_->slots[event].binary = std::move(handler);
+    if (impl_ && !impl_->closedEmitted) impl_->slots[event].binary = std::move(handler);
 }
 
 void TcpSocket::on(const std::string& event, std::function<void(Thrown)> handler) const {
-    if (impl_) impl_->slots[event].thr = std::move(handler);
+    if (impl_ && !impl_->closedEmitted) impl_->slots[event].thr = std::move(handler);
 }
 
 bool TcpSocket::write(const std::string& data) const {

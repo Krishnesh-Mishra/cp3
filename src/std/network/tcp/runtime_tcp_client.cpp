@@ -14,7 +14,7 @@
 // this one, which left tcpClientStart undefined at link time. The socket
 // TU's marker is a superset of this TU's, so tcpClientStart always rides
 // along. connectTcp here only validates options, creates the impl via
-// detail::makeSocketImpl and delegates to detail::tcpClientStart.
+// detail::makeClientImpl and delegates to detail::tcpClientStart.
 // =============================================================================
 #include "cp3/std/network/tcp.hpp"
 
@@ -43,9 +43,8 @@ TcpSocket connectTcp(const TcpConnectOptions& options) {
     if (detail::validatedCount(options.idleTimeout, 1099511627776.0) < 0.0) {
         throw Thrown::make("std/network: connectTcp idleTimeout must be a non-negative integer");
     }
-    auto impl = detail::makeSocketImpl(options.maxWriteBuffer, options.idleTimeout);
+    auto impl = detail::makeClientImpl(options.maxWriteBuffer, options.idleTimeout);
     if (impl == nullptr) throw Thrown::make("std/network: could not create the libuv loop");
-    impl->connectTimeoutMs = options.timeout;
     detail::tcpClientStart(impl, options.host, port, options.timeout);
     return TcpSocket::adopt(impl);
 }

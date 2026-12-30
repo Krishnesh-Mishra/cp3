@@ -1,0 +1,43 @@
+import console from "std/console";
+import { createTcpServer, connectTcp } from "std/network";
+
+const server = createTcpServer({ idleTimeout: 5000 });
+let peers = 0;
+let clients = 0;
+let replies = 0;
+const done = () => {
+  if (peers === 8 && clients === 8) {
+    console.log(`${peers}|${clients}|${replies}`);
+    server.close();
+  }
+};
+server.on("connection", (peer) => {
+  peer.on("data", (text) => {
+    peer.end("x");
+  });
+  peer.on("close", () => {
+    peer.close();
+    peers += 1;
+    done();
+  });
+});
+server.listen(48607);
+
+let i = 0;
+while (i < 8) {
+  const socket = connectTcp({ host: "127.0.0.1", port: 48607,
+                              timeout: 5000, idleTimeout: 5000 });
+  socket.on("connect", () => {
+    socket.write("x");
+  });
+  socket.on("data", (text) => {
+    if (text === "x") replies += 1;
+  });
+  socket.on("close", () => {
+    socket.on("close", () => { console.log("duplicate"); });
+    socket.close();
+    clients += 1;
+    done();
+  });
+  i += 1;
+}

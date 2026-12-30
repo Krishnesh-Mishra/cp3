@@ -710,7 +710,11 @@ std::string Generator::networkArg(const Type& receiver, const std::string& prope
         text = "[&](" + joinStrings(params, ", ") + ") -> " + signature +
                " {\n" + body + "}";
     } else {
-        text = emitArrow(arrow, context);
+        // TCP listeners run after the registering scope may have returned.
+        // In particular, a connect callback must keep the handle from its
+        // own loop iteration. Captured mutable bindings still share Cells.
+        const bool storedTcpListener = receiver.name == kTcpSocket && property == "on";
+        text = emitArrow(arrow, context, storedTcpListener);
     }
     popScope();
     return text;

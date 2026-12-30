@@ -62,10 +62,8 @@ struct TcpSlots {
 
 struct TcpSocketImpl {
     uv_tcp_t tcp{};
-    uv_connect_t connect{};
-    uv_getaddrinfo_t dns{};
     uv_timer_t idleTimer{};
-    uv_timer_t connectTimer{};
+    uv_timer_t* connectTimer = nullptr;  // borrowed from a connecting client
     bool tcpReady = false;
     bool connected = false;
     bool finished = false;     // retired: released the runtime loop once
@@ -79,7 +77,6 @@ struct TcpSocketImpl {
     bool drainPending = false; // write() returned false; "drain" owed
     bool retained = false;     // retainNetwork() held (balanced in finish)
     bool idleTimerReady = false;
-    bool connectTimerReady = false;
     bool shutdownStarted = false;
 
     double maxWriteBuffer = kDefaultMaxWriteBuffer;  // 0 = unbounded
@@ -111,6 +108,14 @@ struct TcpSocketImpl {
     void emitClose();
 };
 
+// Only outgoing connections perform DNS and connect. A shared_ptr converted
+// to the base keeps the full allocation alive for asynchronous libuv close.
+struct TcpClientImpl final : TcpSocketImpl {
+    uv_connect_t connect{};
+    uv_getaddrinfo_t dns{};
+    uv_timer_t timeout{};
+};
+
 // Socket lifecycle shared by the client and server TUs.
 void armIdleTimer(const std::shared_ptr<TcpSocketImpl>& impl);
 void stopIdleTimer(TcpSocketImpl& impl);
@@ -133,12 +138,13 @@ void refreshAddresses(TcpSocketImpl& impl);
 /// Creates the impl, its tcp handle and idle timer; retainNetwork() once.
 /// Returns nullptr when the loop cannot be created (impl already failed).
 std::shared_ptr<TcpSocketImpl> makeSocketImpl(double maxWriteBuffer, double idleTimeoutMs);
+std::shared_ptr<TcpClientImpl> makeClientImpl(double maxWriteBuffer, double idleTimeoutMs);
 
 // Client entry point (runtime_tcp_socket.cpp - defined there, not in
 // runtime_tcp_client.cpp, because the TcpSocket constructor in the socket
 // TU calls it unconditionally while the client TU is only selected for
 // programs that mention "connectTcp("; see runtime_tcp_socket.cpp).
-void tcpClientStart(const std::shared_ptr<TcpSocketImpl>& impl, const std::string& host,
+void tcpClientStart(const std::shared_ptr<TcpClientImpl>& impl, const std::string& host,
                     int port, double timeoutMs);
 
 // =============================================================================

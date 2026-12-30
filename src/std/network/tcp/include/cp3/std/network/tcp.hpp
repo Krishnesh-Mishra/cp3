@@ -203,6 +203,7 @@ public:
     double localPort() const;
 
 private:
+    explicit TcpSocket(const std::shared_ptr<detail::TcpSocketImpl>& impl) : impl_(impl) {}
     std::shared_ptr<detail::TcpSocketImpl> impl_;
 };
 
