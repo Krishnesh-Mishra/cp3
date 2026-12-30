@@ -3149,7 +3149,9 @@ def _compute_header(name: str, expected, reps: int, churn_info=None) -> str:
 
 
 def compute_case_main(config: dict) -> int:
-    args = _case_parser().parse_args()
+    parser = _case_parser()
+    parser.add_argument("--lang", action="append", choices=config["languages"])
+    args = parser.parse_args()
     name = config["name"]
     expected = config.get("expected")
     omits = config.get("omit") or {}
@@ -3171,10 +3173,10 @@ def compute_case_main(config: dict) -> int:
                       label, iterations)
     header = _compute_header(name, expected, reps, churn_info)
     global CURRENT_LANGUAGES
-    CURRENT_LANGUAGES = list(config["languages"])
+    CURRENT_LANGUAGES = args.lang or list(config["languages"])
     rows: list[dict] = []
     omit_list: list[dict] = []
-    for language in config["languages"]:
+    for language in CURRENT_LANGUAGES:
         if language in omits:
             print(f"state:omit-lang:{language}:{omits[language]}", flush=True)
             omit_list.append({"language": language, "reason": omits[language], "kind": "omit"})

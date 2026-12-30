@@ -117,6 +117,24 @@ class BenchmarkTrialsTest(unittest.TestCase):
                 run.assert_called_once()
                 self.assertEqual(run.call_args.args[:3], ("rust", "sample", reps))
 
+    def test_compute_language_selection_preserves_oracle_and_default_suite(self):
+        config = {"name": "sample", "relpath": "compute/sample",
+                  "languages": ["cpp", "cp3"], "expected": "42"}
+        for options, selected in [([], ["cpp", "cp3"]), (["--lang", "cp3"], ["cp3"])]:
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as directory, \
+                 patch.dict("os.environ", BENCH_CASE_DIR=directory), \
+                 patch.object(runner, "BUILD", Path(directory)), \
+                 patch.object(runner, "CURRENT_LANGUAGES", []), \
+                 patch.object(runner, "_lang_ok", return_value=True), \
+                 patch.object(sys, "argv", ["runner", "--reps", "7", *options]), \
+                 patch.object(runner, "run_compute_trial", return_value={}) as run, \
+                 redirect_stdout(io.StringIO()):
+                self.assertEqual(runner.compute_case_main(config), 0)
+                self.assertEqual([call.args[0] for call in run.call_args_list], selected)
+                for call in run.call_args_list:
+                    self.assertEqual(call.args[1:3], ("sample", 7))
+                    self.assertEqual(call.kwargs["expected"], "42")
+
     def test_http_repetitions_keep_route_medians_separate(self):
         def trial(rps, latencies, route, index):
             return {"variant": route, "boot_ms": 5, "rps": rps,
