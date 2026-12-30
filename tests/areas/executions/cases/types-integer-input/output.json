@@ -1,0 +1,1 @@
+{"mode":"run","stdout":"42\n-9223372036854775808\nRangeError\n0\nRangeError\n18446744073709551615\nRangeError\n-255\n9\n10\n123456\nRangeError\nRangeError\nSyntaxError\nSyntaxError\nSyntaxError\nSyntaxError\nSyntaxError\nRangeError\n18446744073709551616\n","exitCode":0}

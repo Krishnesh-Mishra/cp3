@@ -1,0 +1,39 @@
+import console from "std/console";
+
+function signedText(text: string): string {
+  try {
+    return parseTo<i64>(text).toString();
+  } catch (error) {
+    return error.name;
+  }
+}
+
+function unsignedText(text: string): string {
+  try {
+    return parseTo<u64>(text).toString();
+  } catch (error) {
+    return error.name;
+  }
+}
+
+console.log(signedText("  +00042\t"));
+console.log(signedText("-9223372036854775808"));
+console.log(signedText("9223372036854775808"));
+console.log(unsignedText("-0"));
+console.log(unsignedText("-1"));
+console.log(unsignedText("18446744073709551615"));
+console.log(unsignedText("18446744073709551616"));
+console.log(signedText("-0xFF"));
+console.log(signedText("0b10_01"));
+console.log(signedText("+0o12"));
+console.log(signedText("123_456"));
+console.log(signedText("123.0"));
+console.log(signedText("123e2"));
+console.log(signedText("123e+"));
+console.log(signedText("123 4"));
+console.log(signedText("123" + String.fromCharCode(0) + "4"));
+console.log(signedText("+"));
+console.log(signedText("18446744073709551616x"));
+console.log(signedText("340282366920938463463374607431768211456x"));
+const wide = "18446744073709551616";
+console.log(parseTo<u128>(wide).toString());

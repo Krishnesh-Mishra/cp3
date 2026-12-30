@@ -450,6 +450,19 @@ T integerFromText(const std::string& text, const char* target) {
     bool sawDigit = false;
     unsigned __int128 value = 0;
     const unsigned __int128 kMax128 = ~(static_cast<unsigned __int128>(0));
+    // Consume a decimal prefix without a 128-bit division per digit. Resume
+    // at any suffix for the usual separator, whitespace and error handling.
+    // On uint64 overflow, restart at the first digit with full precision.
+    if (base == 10) {
+        std::uint64_t magnitude = 0;
+        const char* begin = text.data();
+        const auto parsed = std::from_chars(begin + i, begin + text.size(), magnitude);
+        if (parsed.ec == std::errc{}) {
+            value = magnitude;
+            sawDigit = true;
+            i = static_cast<std::size_t>(parsed.ptr - begin);
+        }
+    }
     for (; i < text.size(); ++i) {
         const char c = text[i];
         if (isSpace(c)) {
