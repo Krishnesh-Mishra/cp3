@@ -10,11 +10,23 @@ title: "Arrays, maps and sets"
 | Raw backing for typed arrays | `Uint8Array`, `Float64Array`, and other typed views use a contiguous `ArrayBuffer`. Element loads and stores use fixed-width copies, including views whose byte offset requires unaligned access. |
 | Capacity and representation proofs | Counted pushes can reserve a bounded capacity. Proven local arrays of eligible classes store values directly, with read-only specializations for some small closed interface sets. See [Escape analysis](/internal-engineering/06-optimization-inventory/01-escape-analysis). |
 | Sparse counted pushes | A native integer loop that pushes only when its counter is divisible by a literal reserves for those indices. The count widens both endpoints and handles signed counters, inclusive or exclusive bounds, and empty ranges. Other eligible loops keep the ordinary upper-bound reservation. |
-| Stable native sorting | Default ascending sort can use counting sort when a native integer range is narrow enough. Other shapes use the regular stable sort path. `parallelSort` uses the oneTBB backend for eligible work. |
+| Native integer sorting | Numeric ordering can use counting sort on narrow ranges or SIMD on mixed wide ranges. Custom predicates keep stable ordering. `parallelSort` uses the oneTBB backend for eligible work. |
 | Dense Map/Set tables | Tables use per-process seeded bucket hashing with insertion order maintained separately. Keys up to 16 bytes hash inline (seed read plus a splitmix64 avalanche over xor-folded key bytes, same domain tags as before); longer keys keep the XXH3 path. The seed initializes on first use. Map grows its hash index on demand. Stored keys cache their hash alongside the entry (in the key half of the dense entry pair), so growth, rehash, compaction, and erase-backfill never recompute a stored key's hash; probes still hash the external key once. Sets allocate their index lazily on first insert. |
 | Single-copy Map keys | Map keeps each key in the dense table and stores its entry position in insertion order. Deletion repairs the position of the entry moved into the empty slot. Compaction allocates its replacement order vector before updating entry positions. Ordered enumeration reads entries directly. |
 | Single-copy Set keys | Set uses the ordered table with an empty payload and compacts its order vector in place. String Set entries grow in fixed-size blocks, with the first value block allocated on insertion. Scalar Sets keep contiguous entry storage. |
 | Counted Map and Set reservation | An eligible counted `while` loop with one `set` or `add` site can reserve space for the remaining iterations. Repeated keys are allowed. A literal remainder divisor can lower the estimate. |
+
+## Adaptive integer sorting
+
+For `i32[]`, `u32[]`, `i64[]` and `u64[]`, the compiler selects the integer path for default numeric order or a recognized ascending or descending comparison. Equal integers are indistinguishable. A custom predicate can group distinct values, so it keeps the stable sort. `toSorted` copies the input before sorting.
+
+On Windows and Linux x64, the CLI adds `integer_sort.cpp` only when generated code uses the integer path and the SDK supplies the source and SIMD headers. The target must already enable AVX2 and POPCNT. Other builds use the ordinary counting sort and stable sort paths.
+
+The SIMD path requires at least 4,096 elements. Each of four 32-element samples must contain at least five rises and five falls between adjacent values. The samples start at the beginning, one third, halfway and 32 elements from the end. This leaves ordered runs available to Timsort. Counting sort still takes priority when the range is narrow enough. Otherwise, qualifying mixed inputs use `x86-simd-sort`.
+
+All three `numeric-sorting` CLI cases passed. They check native and `--no-native` ordering, copy semantics and stable grouping by parity.
+
+A temporary cp3dev release probe on this AVX2 host checked order and checksum for five calls to `toSorted((a,b) => a < b)` on a pseudo-random 500,000-element `i32[]` spanning a wide range. Each batch included all five copies. The three batch times were 230, 254 and 235 ms before the change and 13, 11 and 24 ms afterward. These measurements come from the local probe only.
 
 ## Windows bucket seed
 

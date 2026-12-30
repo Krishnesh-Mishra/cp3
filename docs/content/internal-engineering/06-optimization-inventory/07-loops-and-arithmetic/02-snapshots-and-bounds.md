@@ -16,6 +16,14 @@ Snapshot plans also admit **loop-invariant identifier bounds** (`while (p < hi)`
 
 The snapshot planner hoists stable data and size reads before a loop under its entry guard. Volatile plans refresh their facts and unsupported accesses retain checks. The index analysis recognizes selected forward and reverse counters, constant offsets, and some invariant-base expressions. A folded base must itself be valid before the loop forms the pointer. Selected stable for-loop plans with a proved literal start emit guarded `__builtin_prefetch` under Clang or GCC. Volatile plans and while-loop prefetches are excluded.
 
+### Integer bounds and empty loops
+
+The top-level `i64` loop analysis folds division only for in-range integral operands with a nonzero divisor and no remainder. A fractional intermediate could change a later integer bound. For example, native `5 / 2` truncates to 2, so `10 - half * 2` gives 6.
+
+A snapshot gate checks whether the loop can enter before evaluating a checked index base. For `while`, the gate tests the full condition, including both sides of a conjunction. For a counted `for` loop, it compares the known start plus the condition offset against the strict bound before the counter comes into scope. An empty loop therefore skips arithmetic that could overflow in the body.
+
+Both `numeric-loop` CLI cases passed. They check the quotient-derived limit, iteration count and sum, and an overflowing base on an empty `while` revisit and an empty `for` loop.
+
 ## DataView analysis
 
 For a counted `while` loop starting at zero, the compiler checks that the bound fits the backing array and that a single read uses a matching `new DataView(array.buffer)`. Explicit view offsets, aliases, exports and reassignments block this proof. A reference hidden in a class method or type assertion disqualifies the affected binding.
