@@ -97,6 +97,7 @@ struct ObjectJob {
     std::vector<std::string> extraFlags;
     // Phase A decides these single-threaded.
     bool needsCompile = false;
+    bool runtimeSource = false;
     std::string hash;
     bool objReusable = false;
     // Filled by the pool (or -2 when phase A fails before compiling).
@@ -299,7 +300,8 @@ bool inspectTU(BuildState& st, ObjectJob& job) {
         std::fprintf(stderr, "cp3c: cannot read '%s'\n", job.cpp.string().c_str());
         return false;
     }
-    job.hash = std::to_string(fnv1a64(content));
+    job.hash = job.runtimeSource ? runtimeSourceHash(job.cpp, content)
+                                 : std::to_string(fnv1a64(content));
     std::error_code ec;
     CacheEntry* existing = findEntry(st.manifest, job.obj.string());
     // The object on disk must also match what this toolchain produces - the
@@ -684,6 +686,7 @@ bool buildJobs(BuildState& st, const BuildRequest& request,
     const fs::path runtimeRoot = repositoryRoot();
     for (const fs::path& rt : st.layout.runtimeSources) {
         ObjectJob rtJob;
+        rtJob.runtimeSource = true;
         rtJob.sourceKey = rt.string();
         rtJob.cpp = rt;
         std::error_code relEc;

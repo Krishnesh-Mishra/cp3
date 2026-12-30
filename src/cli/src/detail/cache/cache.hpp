@@ -89,6 +89,10 @@ const char* profileNameOf(BuildProfile profile) noexcept;
 // and hashed in a deterministic order. Empty includeDirs fingerprint to "".
 std::string headerFingerprintOf(const std::vector<fs::path>& includeDirs);
 
+// Source-relative quoted includes in the runtime live outside public
+// include roots. Include their contents in the owning object's source key.
+std::string runtimeSourceHash(const fs::path& source, const std::string& content);
+
 // Fingerprint of the unconditional base include roots only (the always-
 // available std families plus the runtime/common/language trees). The dev
 // PCH precompiles only the frozen core/async headers, so validating it

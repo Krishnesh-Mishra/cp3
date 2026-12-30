@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <fstream>
+#include <set>
 #include <sstream>
+#include <string_view>
 #include <system_error>
 
 #include "detail/core/util.hpp"
@@ -114,6 +116,52 @@ void saveManifest(const fs::path& manifestPath,
 
 std::string pchFingerprintOf() {
     return headerFingerprintOf(compilerIncludeRoots());
+}
+
+namespace {
+// The preprocessor tries the including file's directory first for quotes.
+// Public -I roots already have a shared fingerprint. Walk literal, local
+// includes separately so a private edit only invalidates its consumers.
+void appendLocalIncludes(const fs::path& directory, std::string_view text,
+                         std::set<fs::path>& visited, std::string& material) {
+    const auto trim = [](std::string_view& line) {
+        const auto start = line.find_first_not_of(" \t");
+        line.remove_prefix(start == line.npos ? line.size() : start);
+    };
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        auto line = text.substr(0, end);
+        text.remove_prefix(end == text.npos ? text.size() : end + 1);
+        trim(line);
+        if (!line.starts_with('#')) continue;
+        line.remove_prefix(1);
+        trim(line);
+        if (!line.starts_with("include")) continue;
+        line.remove_prefix(7);
+        trim(line);
+        if (!line.starts_with('"')) continue;
+        const auto close = line.find('"', 1);
+        if (close == line.npos) continue;
+        const fs::path name(line.substr(1, close - 1));
+        if (name.empty() || name.has_root_path()) continue;
+        std::error_code ec;
+        const auto path = directory / name;
+        if (!fs::is_regular_file(path, ec)) continue;
+        const auto file = fs::canonical(path, ec);
+        if (ec || !visited.insert(file).second) continue;
+        std::string header;
+        if (!readTextFile(file, header)) continue;
+        material += '\n' + file.generic_string() + '\t' + std::to_string(fnv1a64(header));
+        appendLocalIncludes(file.parent_path(), header, visited, material);
+    }
+}
+}  // namespace
+
+std::string runtimeSourceHash(const fs::path& source, const std::string& content) {
+    std::set<fs::path> visited;
+    std::string material = std::to_string(fnv1a64(content));
+    appendLocalIncludes(source.parent_path(), content, visited, material);
+    return visited.empty() ? material : std::to_string(fnv1a64(material));
 }
 
 std::string headerFingerprintOf(const std::vector<fs::path>& includeDirs) {
