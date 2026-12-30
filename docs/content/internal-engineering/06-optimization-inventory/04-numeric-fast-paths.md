@@ -12,6 +12,10 @@ Range and induction proofs specialize arithmetic. See [Range and induction-varia
 
 When a range check proves that every partial sum fits, the generated reduction can use SIMD. Otherwise, checked addition runs in source order. See [SIMD and reduction loops](./07-loops-and-arithmetic/04-vectorization.md).
 
+## Exact dot products
+
+When every product and partial sum fits exactly in `f64`, a guarded loop can regroup the additions. See [Exact dot products](./07-loops-and-arithmetic/04-vectorization.md#exact-dot-products).
+
 ## Numeric callback fusion
 
 Eligible numeric map, filter and reduce callbacks run in one traversal without creating intermediate arrays, with errors reported in eager phase order. See [Loop fusion and source streaming](./07-loops-and-arithmetic/03-fusion-and-streaming.md).
