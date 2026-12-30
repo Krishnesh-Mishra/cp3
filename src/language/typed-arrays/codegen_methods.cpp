@@ -665,7 +665,13 @@ std::string Generator::arraySortCallText(const CallExpr& c, const MemberExpr& m,
     const bool parallel = m.property == "parallelSort" &&
                           (noComparator || ascending.has_value());
     needsArrayParallelSort_ |= parallel;
+    // Only indistinguishable integer ties may use an unstable numeric backend.
+    // A user predicate must still observe the original stable comparison path.
+    const bool integerOrder = (ascending.has_value() || (noComparator && !sortsByText(elem))) &&
+        isNativeInteger(elem) && (ec.cpp == "std::int32_t" || ec.cpp == "std::uint32_t" ||
+                                  ec.cpp == "std::int64_t" || ec.cpp == "std::uint64_t");
     const char* name = parallel ? "arrayParallelSort" :
+                       integerOrder ? (m.property == "toSorted" ? "arrayToSortedIntegers" : "arraySortIntegers") :
                        m.property == "toSorted" ? "arrayToSorted" : "arraySort";
     std::string out = "::cp3::runtime::" + std::string(name) + "<" + ec.cpp +
                       ">(" + familyReceiverText(*m.object, elem, c);

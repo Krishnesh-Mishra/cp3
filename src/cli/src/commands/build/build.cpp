@@ -1087,6 +1087,19 @@ std::optional<NativeBuildFlags> applyNativePackages(
 #  endif
 #endif
     }
+    // Keep the SIMD implementation and its intrinsic headers out of every
+    // other program. Older SDK layouts retain the normal stable sort.
+    if ((targetPlatform == "windows-x64" || targetPlatform == "linux-x64") &&
+        (programText.find("::cp3::runtime::arraySortIntegers<") != std::string::npos ||
+         programText.find("::cp3::runtime::arrayToSortedIntegers<") != std::string::npos)) {
+        const auto source = repo / "src/language/typed-arrays/integer_sort.cpp";
+        const auto includes = resolveIncludeRoot(repo, "src/language/typed-arrays/include");
+        if (fs::is_regular_file(source, ec) &&
+            fs::is_regular_file(includes / "cp3/third_party/x86-simd-sort/x86simdsort-static-incl.h", ec)) {
+            layout.runtimeSources.push_back(source);
+            flags.compile.push_back("-DCP3_X86_INTEGER_SORT");
+        }
+    }
     // Only string-to-float conversions select this header-only backend.
     // Older SDK layouts without the headers retain the checked CRT parser.
     if (programText.find("::cp3::runtime::checked::floatingFromText<") !=

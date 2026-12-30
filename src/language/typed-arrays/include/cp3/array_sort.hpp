@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cp3/core/value.hpp"
+#include "cp3/integer_sort.hpp"
 // gfx::timsort, MIT, upstream commit 3f5ebd06264297b8a754ac14b2ba9bad85b8c651.
 #include "cp3/third_party/timsort.hpp"
 
@@ -88,6 +89,29 @@ Array<E> arraySort(const Array<E>& array, Compare compare = {}) {
 template <class E, class Compare = ArraySortLess<E>>
 Array<E> arrayToSorted(const Array<E>& array, Compare compare = {}) {
     return arraySort(makeArray<E>(*array), std::move(compare));
+}
+
+// Selected by codegen only for plain 32/64-bit integer ordering. Counting
+// sort keeps priority on narrow ranges, even on SIMD-capable targets.
+template <class E, class Compare = ArraySortLess<E>>
+Array<E> arraySortIntegers(const Array<E>& array, Compare compare = {}) {
+    static_assert(std::is_same_v<Compare, ArraySortLess<E>> ||
+                  std::is_same_v<Compare, std::greater<E>>);
+#if defined(CP3_INTEGER_SORT_AVAILABLE)
+    if (detail::hasMixedRuns(array->data(), array->size())) {
+        if (!tryArrayCountingSort<E, Compare>(array)) {
+            detail::sortWideIntegers(array->data(), array->size(),
+                                     std::is_same_v<Compare, std::greater<E>>);
+        }
+        return array;
+    }
+#endif
+    return arraySort(array, std::move(compare));
+}
+
+template <class E, class Compare = ArraySortLess<E>>
+Array<E> arrayToSortedIntegers(const Array<E>& array, Compare compare = {}) {
+    return arraySortIntegers(makeArray<E>(*array), std::move(compare));
 }
 
 }  // namespace cp3::runtime

@@ -1,0 +1,80 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "numeric-sorting-native",
+      "argv": [
+        "run",
+        "src/index.cp3",
+        "--verbose",
+        "--release"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-sorting\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst signed: i32[] = [];\nconst unsigned: u32[] = [];\nconst wide: i64[] = [];\nconst high: u64[] = [];\nlet i: i64 = 0;\nwhile (i < 8192) {\n  const v = (i * 5003 + 19) % 8192;\n  signed.push(parseTo<i32>((v - 4096) * 524288));\n  unsigned.push(parseTo<u32>(v * 524288));\n  wide.push((v - 4096) * 1099511627776);\n  high.push(parseTo<u64>(v) * 1125899906842624);\n  i = i + 1;\n}\nconst asc = signed.toSorted((a, b) => a < b);\nconst desc = unsigned.toSorted((a, b) => b < a);\nwide.sort((a, b) => a > b);\nhigh.sort();\nif (signed[0] !== -2137522176 || unsigned[0] !== 9961472) throw new Error(\"copy\");\ni = 0;\nwhile (i < 8192) {\n  if (asc[i] !== parseTo<i32>((i - 4096) * 524288)) throw new Error(\"i32\");\n  if (desc[i] !== parseTo<u32>((8191 - i) * 524288)) throw new Error(\"u32\");\n  if (wide[i] !== (4095 - i) * 1099511627776) throw new Error(\"i64\");\n  if (high[i] !== parseTo<u64>(i) * 1125899906842624) throw new Error(\"u64\");\n  i = i + 1;\n}\nconsole.log(\"all sorted\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "all sorted\n"
+        }
+      }
+    },
+    {
+      "name": "numeric-sorting-portable",
+      "argv": [
+        "run",
+        "src/index.cp3",
+        "--verbose",
+        "--release",
+        "--no-native"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-sorting\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst signed: i32[] = [];\nconst unsigned: u32[] = [];\nconst wide: i64[] = [];\nconst high: u64[] = [];\nlet i: i64 = 0;\nwhile (i < 8192) {\n  const v = (i * 5003 + 19) % 8192;\n  signed.push(parseTo<i32>((v - 4096) * 524288));\n  unsigned.push(parseTo<u32>(v * 524288));\n  wide.push((v - 4096) * 1099511627776);\n  high.push(parseTo<u64>(v) * 1125899906842624);\n  i = i + 1;\n}\nconst asc = signed.toSorted((a, b) => a < b);\nconst desc = unsigned.toSorted((a, b) => b < a);\nwide.sort((a, b) => a > b);\nhigh.sort();\nif (signed[0] !== -2137522176 || unsigned[0] !== 9961472) throw new Error(\"copy\");\ni = 0;\nwhile (i < 8192) {\n  if (asc[i] !== parseTo<i32>((i - 4096) * 524288)) throw new Error(\"i32\");\n  if (desc[i] !== parseTo<u32>((8191 - i) * 524288)) throw new Error(\"u32\");\n  if (wide[i] !== (4095 - i) * 1099511627776) throw new Error(\"i64\");\n  if (high[i] !== parseTo<u64>(i) * 1125899906842624) throw new Error(\"u64\");\n  i = i + 1;\n}\nconsole.log(\"all sorted\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "all sorted\n"
+        }
+      }
+    },
+    {
+      "name": "numeric-sorting-comparator",
+      "argv": [
+        "run",
+        "src/index.cp3",
+        "--verbose"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-sorting\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nconst values: i32[] = [5, 2, 4, 8, 1, 7];\nconst ordered = values.toSorted((a, b) => a % 2 < b % 2);\nconsole.log(ordered.join(\",\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "equals": "2,4,8,5,1,7\n"
+        },
+        "stderr": {
+          "not_contains": [
+            "runtime TU: integer_sort.cpp",
+            "-DCP3_X86_INTEGER_SORT"
+          ]
+        }
+      }
+    }
+  ]
+}
