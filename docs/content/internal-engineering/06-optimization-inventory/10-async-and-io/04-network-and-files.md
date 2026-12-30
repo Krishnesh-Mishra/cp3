@@ -75,6 +75,16 @@ Text and binary messages use the connection reference in the socket's user data 
 
 The network suite checks text and binary echo, pong and close acknowledgement in D6. D7 checks that the mounted route serves `200 ready` on the same port and a later route returns `404`. The fixture also checks duplicate mount rejection.
 
+## TCP socket ownership and timers
+
+Only outbound sockets carry the DNS request, connect request and connect timeout storage in `TcpClientImpl`. Both accepted and outbound sockets allocate an idle timer only when `idleTimeout` is positive. Closing either timer with `uv_close` keeps its socket state alive until libuv releases the attached reference in the close callback.
+
+The server stores each accepted `TcpSocket` in one table keyed by its implementation pointer. References to the stored handles survive rehashing. The socket retains its accepting server through the close callback, so `connectionCount()` still includes that peer while its listener runs. Server shutdown walks the table directly and schedules each close. The runtime removes the entry after the close listener returns.
+
+The compiler emits by-value captures for `TcpSocket.on` listeners so each loop iteration keeps its own socket handle. Mutable bindings still share cells. After the last read or write callback, `emitClose` marks the socket closed and moves its listeners into local storage before invoking the close listener. This releases captures when the callback exits, even when a listener holds its own socket. Repeated closes and late listener registrations have no effect.
+
+The `tcp-timer-close` fixture checks eight clients with connect and idle timeouts enabled. Each client receives a reply, each side observes one close per connection and the server still counts the closing peer during its callback.
+
 ## Local database client patches
 
 These changes live in local copies of the `postgres` 0.4.1 and `redis` 0.3.1 packages. They ship separately from the CP3 compiler.
