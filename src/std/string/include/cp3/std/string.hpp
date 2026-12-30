@@ -81,7 +81,11 @@
 #include <utility>
 #include <vector>
 
-#if defined(__AVX2__)
+#if defined(__x86_64__) && (defined(__clang__) || defined(__GNUC__)) && !defined(_MSC_VER)
+#define CP3_STRING_DISPATCH_AVX2 1
+#endif
+
+#if defined(__AVX2__) || defined(CP3_STRING_DISPATCH_AVX2)
 #include <immintrin.h>
 #endif
 
@@ -114,16 +118,46 @@ namespace cp3::runtime::strings {
 
 namespace detail {
 
-// True for a UTF-8 continuation byte (0b10xxxxxx): every other byte starts a
-// codepoint. Input is assumed well-formed.
+// Every byte except a UTF-8 continuation byte (0b10xxxxxx) counts as a
+// code-point start, even on malformed input or a partial string view.
 inline bool isCodePointStart(unsigned char c) {
     return (static_cast<unsigned char>(c) & 0xC0u) != 0x80u;
 }
+
+#if defined(CP3_STRING_DISPATCH_AVX2)
+inline bool canScanCodePointsAvx2() {
+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("popcnt");
+}
+
+// Scan complete blocks only. When seeking a position, leave the block
+// that may contain it for the word and byte loops below.
+template <bool Seek>
+__attribute__((target("avx2,popcnt")))
+inline std::size_t scanCodePointBlocks(std::string_view text, std::size_t& offset,
+                                       std::size_t index = 0) {
+    std::size_t starts = 0;
+    std::size_t i = offset;
+    for (; text.size() - i >= 32 && (!Seek || index - starts > 32); i += 32) {
+        __m256i bytes;
+        std::memcpy(&bytes, text.data() + i, sizeof(bytes));
+        // As signed bytes, exactly 0x80..0xbf are less than -64.
+        const auto continuation = _mm256_cmpgt_epi8(_mm256_set1_epi8(-64), bytes);
+        const auto mask = static_cast<unsigned>(_mm256_movemask_epi8(continuation));
+        starts += 32u - __builtin_popcount(mask);
+    }
+    offset = i;
+    return starts;
+}
+#endif
 
 inline std::size_t countCodePointStarts(std::string_view text) {
     constexpr std::uint64_t highBits = 0x8080808080808080ull;
     std::size_t count = 0;
     std::size_t offset = 0;
+#if defined(CP3_STRING_DISPATCH_AVX2)
+    if (text.size() >= 32 && canScanCodePointsAvx2())
+        count = scanCodePointBlocks<false>(text, offset);
+#endif
     while (text.size() - offset >= sizeof(std::uint64_t)) {
         std::uint64_t word;
         std::memcpy(&word, text.data() + offset, sizeof(word));
@@ -143,6 +177,10 @@ inline std::size_t codePointOffset(std::string_view text, std::size_t index) {
     if (index == 0 || text.empty()) return 0;
 
     std::size_t offset = 1;
+#if defined(CP3_STRING_DISPATCH_AVX2)
+    if (index > 32 && text.size() > 32 && canScanCodePointsAvx2())
+        index -= scanCodePointBlocks<true>(text, offset, index);
+#endif
     constexpr std::uint64_t highBits = 0x8080808080808080ull;
     while (index > sizeof(std::uint64_t) &&
            text.size() - offset >= sizeof(std::uint64_t)) {
@@ -161,6 +199,8 @@ inline std::size_t codePointOffset(std::string_view text, std::size_t index) {
     }
     return offset;
 }
+
+#undef CP3_STRING_DISPATCH_AVX2
 
 inline bool isTrimSpace(unsigned char c) {
     // '\t'..'\r' are 9..13 contiguous, plus ' ' (32): one range test

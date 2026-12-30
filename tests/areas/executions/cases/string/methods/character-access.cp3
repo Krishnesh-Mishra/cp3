@@ -24,4 +24,26 @@ export function checkCharacterAccess(): undefined {
     const byte = "héllo"[1];
     console.log(byte);
     console.log("hello".indexOf("l"));
+
+    // Move a 27-byte, nine-code-point suffix across every 32-byte boundary.
+    const mixed = "x".repeat(64) + "é界😀".repeat(3) + "!";
+    let skip: i64 = 0;
+    while (skip <= 64) {
+        const start = parseTo<f64>(skip);
+        const expected = parseTo<isize>(73 - skip);
+        if (mixed.slice(start).indexOf("!") !== expected ||
+            mixed.slice(start).lastIndexOf("!") !== expected ||
+            mixed.slice(start).charAt(parseTo<usize>(expected)) !== "!") {
+            throw new Error("incorrect code-point position after slicing");
+        }
+        skip = skip + 1;
+    }
+
+    // Only 0x80..0xbf are continuation bytes. A leading continuation run
+    // is a separate group for charAt but contributes no starts to indexOf.
+    const edge = String.fromCharCode(0x80, 0xbf, 0xc0, 0xff, 0, 0x7f);
+    const malformed = edge.repeat(16) + "!";
+    if (malformed.indexOf("!") !== 64 || malformed.charAt(65) !== "!") {
+        throw new Error("incorrect code-point position in malformed UTF-8");
+    }
 }
