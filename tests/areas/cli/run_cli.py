@@ -12,14 +12,20 @@ if __name__ == "__main__":
     options = argparse.ArgumentParser(add_help=False)
     options.add_argument("--stage", type=Path)
     options.add_argument("--run-watch", action="store_true")
+    options.add_argument("--command-filter", help="Run matching command cases, including slow ones")
     args, remaining = options.parse_known_args()
     cases = HERE / "cases"
+    commands = cases / "commands/cli_tests.py"
+    if args.command_filter:
+        commands = (commands, "--full", "--filter", args.command_filter)
+        if not any(arg == "--filter" or arg.startswith("--filter=") for arg in remaining):
+            remaining.extend(["--filter", "commands"])
     scenarios = cases / "packages/scenarios"
     package_runner = scenarios / "v0.2.5/runner.py"
     distribution = cases / "distribution/verify_distribution.py"
     watch = cases / "development/run_watch.py"
     sys.exit(run_checks({
-        "commands": cases / "commands/cli_tests.py",
+        "commands": commands,
         "run-command": (
             HERE.parents[1] / "runner/run_tests.py", "--cases", cases / "run-command",
             "--no-package-tests",

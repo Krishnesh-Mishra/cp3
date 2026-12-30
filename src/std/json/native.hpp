@@ -9,9 +9,8 @@
 // (vendor/third_party/simdjson, v5.1.1, Apache-2.0), reached through
 // src/std/json/parse.cpp - the single engine TU. This row compiles BOTH it
 // and vendor/third_party/simdjson/src/simdjson.cpp, once per consumer program
-// that names the `std/json` parse/verify surface (the markers below; a
-// program that only stringifies still links them because the generated
-// headers transitively reach the engine even in stringify-only paths). The
+// that needs a reader (the markers below). Writer-only programs use the
+// same public header but need neither of the two engine objects. The
 // marker is preferred over an import-only gate because the family's headers
 // carry the parse machinery into generated text without importing "std/json"
 // (e.g. `fetch<T>()` through std/network); applyNativePackages in
@@ -58,6 +57,15 @@ namespace cp3::cli::detail {
 //   link    (the file API): -luv -lws2_32 -luserenv -liphlpapi -lole32
 //   -ldbghelp -lsynchronization   (windows)
 //   -luv -pthread -ldl -lrt      (linux)
+// Keep both reader objects together. All direct readers, including file
+// and numeric forms, start with parse or verify. Network .json<T>() wraps
+// parseRecord inside a template, so match the instantiation, too. The
+// last three markers mirror the shared body-parse TU in network/codegen/native.hpp.
+inline constexpr char kJsonReaderMarkers[] =
+    "::cp3::runtime::json::parse|::cp3::runtime::json::verify|"
+    "::cp3::runtime::json::StreamParser|.json<|"
+    "makeJsonMiddleware(|makeUrlEncodedMiddleware(|body_parse::";
+
 inline const NativePackage kJsonNativePackage{
     "std/json",
     {"src/std/json/include", "vendor/third_party/fast_float/include",
@@ -83,16 +91,10 @@ inline const NativePackage kJsonNativePackage{
     // Marker-gated, parallel to runtimeSources: the fs TU matches only when
     // the generated text names the file API (the emitted call spells
     // ::cp3::runtime::json::parseFile(Sync) / stringifyToFile(Sync) and
-    // nothing else does); the engine TUs match whenever the generated text
-    // includes "cp3/std/json.hpp" itself (the same content cue that pulls
-    // this row for facade/`fetch<T>()` uses without an import). Programs
-    // that only stringify pay for the vendored engine TUs worth two compile
-    // jobs; the alternative (marker-gating those TUs on parse/verify spellings)
-    // cannot see across the callback templates the network family expands
-    // inline to reach the engine. A stringify-only path therefore links them.
+    // nothing else does). A writer can still select fs independently.
     {"::cp3::runtime::json::parseFile|::cp3::runtime::json::parseFileSync|::cp3::runtime::json::stringifyToFile|::cp3::runtime::json::stringifyToFileSync",
-     "cp3/std/json.hpp",
-     "cp3/std/json.hpp"},
+     kJsonReaderMarkers,
+     kJsonReaderMarkers},
     // Parallel to std/fs's row: when the file API names the fs runtime the
     // selectRuntimeSources marker ("cp3/std/fs.hpp" in the generated text)
     // pulls uv_loop.cpp in; libuv is a hard link dependency then. Same

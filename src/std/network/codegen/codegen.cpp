@@ -1161,9 +1161,8 @@ std::string Generator::emitNetworkIdentifier(const CallExpr& c, const std::strin
     if (name == "json" || name == "urlencoded" || name == "text" || name == "raw" ||
         name == "multipart") {
         needsNetwork_ = true;
-        // The body-parse TU references the std/json parse machinery; naming
-        // the header here selects that row/TU (it is marker-gated on the
-        // include spelling, which a parser-only program otherwise lacks).
+        // Select the std/json row. Its reader markers follow the body-parse
+        // TU even when the program has no explicit JSON.parse call.
         needsJson_ = true;
         std::string opts;
         // Options object literal: limit (number -> limitBytes, string ->

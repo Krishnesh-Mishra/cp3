@@ -1,0 +1,106 @@
+{
+  "group": "performance-lowering",
+  "cases": [
+    {
+      "name": "numeric-backend-writer",
+      "argv": [
+        "run",
+        "src/index.cp3",
+        "--verbose"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-backend\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport JSON from \"std/json\";\nconsole.log(JSON.stringify({age: 42}));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "{\"age\":42}"
+          ]
+        },
+        "stderr": {
+          "contains": [
+            "runtime TU: runtime.cpp"
+          ],
+          "not_contains": [
+            "runtime TU: parse.cpp",
+            "runtime TU: simdjson.cpp",
+            "-DCP3_CHECKED_FAST_FLOAT"
+          ]
+        }
+      }
+    },
+    {
+      "name": "numeric-backend-reader",
+      "argv": [
+        "run",
+        "src/index.cp3",
+        "--verbose"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-backend\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nimport JSON from \"std/json\";\nconsole.log(JSON.parse<f64>(\"1.125\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "1.125"
+          ]
+        },
+        "stderr": {
+          "contains": [
+            "runtime TU: parse.cpp",
+            "runtime TU: simdjson.cpp"
+          ],
+          "not_contains": [
+            "-DCP3_CHECKED_FAST_FLOAT"
+          ]
+        }
+      }
+    },
+    {
+      "name": "numeric-backend-decimal",
+      "argv": [
+        "run",
+        "src/index.cp3",
+        "--verbose"
+      ],
+      "requires": "compiler",
+      "slow": true,
+      "setup": {
+        "files": {
+          "package.json": "{\"name\":\"numeric-backend\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "src/index.cp3": "import console from \"std/console\";\nfunction convert(s: string): f64 { return parseTo<f64>(s); }\nconsole.log(convert(\"1.125\"));\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "1.125"
+          ]
+        },
+        "stderr": {
+          "contains": [
+            "runtime TU: runtime.cpp",
+            "-DCP3_CHECKED_FAST_FLOAT"
+          ],
+          "not_contains": [
+            "runtime TU: parse.cpp",
+            "runtime TU: simdjson.cpp"
+          ]
+        }
+      }
+    }
+  ]
+}
