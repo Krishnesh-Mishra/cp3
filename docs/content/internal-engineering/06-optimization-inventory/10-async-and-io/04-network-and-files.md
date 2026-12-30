@@ -10,6 +10,16 @@ The base HTTP dispatcher skips mismatched methods before matching paths. For str
 
 Single handlers registered as `(req, res)` skip allocation of the `next()` continuation and its progress flag. Middleware and handler lists retain the continuation. The request context holds the settings scope inline, keeping it alive across async continuations without a separate allocation.
 
+### Synchronous response-only routes
+
+For a string path and one synchronous arrow with two distinct plain parameters, `replyOnlyHandler` checks that the request is unused and the response appears only in direct writes. Simple local declarations and `status` or `header` calls may precede a final `text`, `send` or `json` call. Initializers and arguments may use literals, identifiers, member reads and calls independent of both parameters. Branches, nested closures, destructuring and unrecognized expressions keep ordinary dispatch.
+
+`dispatchReply` checks only the leading sequence of eligible routes, in registration order. It compares the method and exact path without the query. A path containing `:` or `*`, a subrouter mounted with `use`, middleware or any other unmarked route ends the scan. Ordinary dispatch resumes at the first untried route. A match with `Content-Length` or `Transfer-Encoding` resumes at that same route. Configured apps and servers with an error handler skip the scan entirely.
+
+On a direct match, the runtime skips the pending request, parsed request fields and settings scope. It copies the handler before invoking it on every request, so registering another route cannot invalidate the callback. The response retains HEAD handling, [completion accounting](#connection-reuse) and abort handling. A writable retry locks the weak reference set at response construction for the duration of the callback. An exception before the response is sent produces a 500.
+
+In `http-round-trip.cp3`, B15 and B16 check that the first registered handler produces fresh replies with status 201. B17 checks a POST with a body and B18 checks a handler that reads `request.path`.
+
 ## HTTP request and response work
 
 uWebSockets lowercases field names in place while parsing the request. The server copies those names into `req.headers` without a second lowercase pass. Repeated `Accept-Encoding` values still combine in arrival order.
