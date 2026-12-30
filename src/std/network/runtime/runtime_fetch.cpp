@@ -1056,6 +1056,25 @@ void finishOnEof(const std::shared_ptr<FetchOp>& op) {
 // FormData, Request, Response (moved here from runtime_web.cpp).
 // =============================================================================
 namespace cp3::runtime::network {
+
+// Upgrade requests use the same body state as HTTP. WebSocket-only clients
+// link the fetch transport but do not pull in the HTTP server dispatcher.
+void HttpRequest::BodySlot::materialize() const {
+    state = std::make_shared<detail::FetchBodyState>();
+    if (empty == Empty::Aborted) {
+        state->finishError("request aborted");
+    } else if (empty != Empty::Pending) {
+        // Hand-built and upgrade requests also start with an empty body.
+        state->complete = true;
+        state->donePromise.fulfill();
+    }
+}
+
+std::shared_ptr<detail::FetchBodyState> HttpRequest::bodyStateHandle() const {
+    if (!bodySlot_.state) bodySlot_.materialize();
+    return bodySlot_.state;
+}
+
 namespace {
 
 constexpr const char* kBodyUsedMessage = "TypeError: Body is unusable: body already used";

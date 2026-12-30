@@ -1247,22 +1247,6 @@ bool parseRequestFormData(const std::string& body, const std::string& contentTyp
 
 }  // namespace detail
 
-void HttpRequest::BodySlot::materialize() const {
-    state = std::make_shared<detail::FetchBodyState>();
-    if (empty == Empty::Aborted) {
-        state->finishError("request aborted");
-    } else if (empty != Empty::Pending) {
-        // Hand-built and upgrade requests also start with an empty body.
-        state->complete = true;
-        state->donePromise.fulfill();
-    }
-}
-
-std::shared_ptr<detail::FetchBodyState> HttpRequest::bodyStateHandle() const {
-    if (!bodySlot_.state) bodySlot_.materialize();
-    return bodySlot_.state;
-}
-
 void HttpRequest::setCachedFormData(FormData form) const {
     formCache_ = std::make_shared<FormData>(std::move(form));
 }
