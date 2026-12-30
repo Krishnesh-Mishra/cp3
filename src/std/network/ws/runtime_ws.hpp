@@ -33,10 +33,10 @@ namespace cp3::runtime::network::detail {
 /// ignore the payload, which lands in `none`.
 struct WsSlots {
     std::function<void()> none;
-    std::function<void(const std::string&)> text;
+    std::function<void(std::string)> text;
     std::function<void(const buffer::Buffer&)> binary;
-    std::function<void(double, const std::string&)> pair;
-    std::function<void(const Thrown&)> thr;
+    std::function<void(double, std::string)> pair;
+    std::function<void(Thrown)> thr;
 };
 
 /// The client transport state (`runtime_ws_client.cpp` owns the definition).
@@ -77,14 +77,14 @@ struct WsImpl {
     /// Shared payload delivery keyed by event name ("message", "ping",
     /// "pong"): `isBinary` picks the Buffer slot over the string one, with
     /// the same cross-slot conversion `emitMessage` has always had.
-    void emitKeyed(const std::string& event, const std::string& data, bool isBinary);
+    void emitKeyed(const std::string& event, std::string_view data, bool isBinary);
     /// A `(code, reason)` pair event ("unexpected-response" on a non-101
     /// handshake answer): the pair slot (`(double, string)`), else `none`.
     void emitKeyed(const std::string& event, double code, const std::string& reason);
     /// A message frame: `isBinary` picks the Buffer slot over the string one.
-    void emitMessage(const std::string& data, bool isBinary = false);
-    void emitPing(const std::string& data, bool isBinary = false);
-    void emitPong(const std::string& data, bool isBinary = false);
+    void emitMessage(std::string_view data, bool isBinary = false);
+    void emitPing(std::string_view data, bool isBinary = false);
+    void emitPong(std::string_view data, bool isBinary = false);
     void emitClose(double code, const std::string& reason);
     void emitError(const std::string& message);
 };

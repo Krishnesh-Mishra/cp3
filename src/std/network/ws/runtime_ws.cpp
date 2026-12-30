@@ -120,7 +120,7 @@ void WsImpl::emitOpen() {
     if (it != slots.end() && it->second.none) it->second.none();
 }
 
-void WsImpl::emitKeyed(const std::string& event, const std::string& data, bool isBinary) {
+void WsImpl::emitKeyed(const std::string& event, std::string_view data, bool isBinary) {
     if (closed) return;
     const auto it = slots.find(event);
     if (it == slots.end()) return;
@@ -128,20 +128,12 @@ void WsImpl::emitKeyed(const std::string& event, const std::string& data, bool i
     // matching slot when the handler registered one, otherwise the payload
     // converts so a single handler still sees every frame (the pre-buffer
     // behavior for text handlers).
-    if (isBinary) {
-        if (it->second.binary) {
-            it->second.binary(buffer::from(data));
-        } else if (it->second.text) {
-            it->second.text(data);
-        } else if (it->second.none) {
-            it->second.none();
-        }
-        return;
-    }
-    if (it->second.text) {
-        it->second.text(data);
-    } else if (it->second.binary) {
-        it->second.binary(buffer::from(data));
+    // uWS owns the frame until this callback returns. Materialize only
+    // the selected listener's payload, before it can close the socket.
+    if (it->second.binary && (isBinary || !it->second.text)) {
+        it->second.binary(buffer::from(std::string(data)));
+    } else if (it->second.text) {
+        it->second.text(std::string(data));
     } else if (it->second.none) {
         it->second.none();
     }
@@ -158,15 +150,15 @@ void WsImpl::emitKeyed(const std::string& event, double code, const std::string&
     }
 }
 
-void WsImpl::emitMessage(const std::string& data, bool isBinary) {
+void WsImpl::emitMessage(std::string_view data, bool isBinary) {
     emitKeyed("message", data, isBinary);
 }
 
-void WsImpl::emitPing(const std::string& data, bool isBinary) {
+void WsImpl::emitPing(std::string_view data, bool isBinary) {
     emitKeyed("ping", data, isBinary);
 }
 
-void WsImpl::emitPong(const std::string& data, bool isBinary) {
+void WsImpl::emitPong(std::string_view data, bool isBinary) {
     emitKeyed("pong", data, isBinary);
 }
 
@@ -753,7 +745,7 @@ void onServerMessage(const WsUserData& data, std::string_view message, uWS::OpCo
     // A handler may close its own socket and destroy the native extension.
     const auto connection = data.connection;
     if (connection != nullptr) {
-        connection->emitMessage(std::string(message), opCode == uWS::OpCode::BINARY);
+        connection->emitMessage(message, opCode == uWS::OpCode::BINARY);
     }
 }
 
@@ -768,7 +760,7 @@ void onServerPing(const std::shared_ptr<WssImpl>& impl, void* native,
     if (it == impl->connections.end() || it->second == nullptr) return;
     const std::shared_ptr<detail::WsImpl> connection = WebSocket::sharedImpl(*it->second);
     if (connection != nullptr) {
-        connection->emitPing(std::string(payload), false);
+        connection->emitPing(payload, false);
     }
 }
 
@@ -778,7 +770,7 @@ void onServerPong(const std::shared_ptr<WssImpl>& impl, void* native,
     if (it == impl->connections.end() || it->second == nullptr) return;
     const std::shared_ptr<detail::WsImpl> connection = WebSocket::sharedImpl(*it->second);
     if (connection != nullptr) {
-        connection->emitPong(std::string(payload), false);
+        connection->emitPong(payload, false);
     }
 }
 
