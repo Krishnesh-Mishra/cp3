@@ -24,6 +24,7 @@
  * to unsigned length for everything to/from uSockets - this would however remove the opportunity
  * to signal error with -1 (which is how the entire UNIX syscalling is built). */
 
+#include <climits>
 #include <cstring>
 #include <iostream>
 
@@ -299,7 +300,30 @@ protected:
                         return {written + (int) stripped, failed};
                     }
 
-                    /* For non-SSL we take the penalty of two syscalls */
+                    /* CP3: an optional body write can return a partial count.
+                     * With no older backpressure (drained above), submit the
+                     * corked prefix and the body together, just like the
+                     * WebSocket scatter/gather path. Only the prefix is
+                     * mandatory. tryEnd owns retries for the remaining body. */
+                    if constexpr (!SSL) {
+                        const int prefix = (int) loopData->corkOffset;
+                        if (optionally && prefix > 0 && length <= INT_MAX - prefix) {
+                            int accepted = us_socket_write2(0, (us_socket_t *) this,
+                                loopData->corkBuffer, prefix, src, length);
+                            if (accepted > 0) {
+                                loopData->corkedSocket = nullptr;
+                                loopData->corkOffset = 0;
+                                if (accepted < prefix) {
+                                    asyncSocketData->buffer.append(loopData->corkBuffer + accepted,
+                                        (size_t) (prefix - accepted));
+                                    return {0, true};
+                                }
+                                return {accepted - prefix, accepted < prefix + length};
+                            }
+                            /* No progress: the ordinary write path can still
+                             * buffer the prefix and arm writable notification. */
+                        }
+                    }
                     return uncork(src, length, optionally);
                 }
             } else {
