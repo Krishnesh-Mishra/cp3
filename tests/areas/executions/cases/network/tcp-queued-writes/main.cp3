@@ -1,0 +1,32 @@
+import console from "std/console";
+import { createTcpServer, connectTcp } from "std/network";
+
+// The first write is in flight while two more are queued. Neither the
+// high-water mark nor the final FIN may ignore those first bytes.
+const block = "0123456789abcdef".repeat(4096);
+const server = createTcpServer({ maxWriteBuffer: 65540 });
+let drains = 0;
+let remaining: f64 = -1;
+server.on("connection", (socket) => {
+  socket.on("drain", () => {
+    drains += 1;
+    remaining = socket.bufferedBytes();
+  });
+  const first = socket.write(block);
+  const second = socket.write(Buffer.from(block));
+  socket.write("last");
+  console.log(`${first}|${second}|${socket.bufferedBytes()}`);
+  socket.end();
+});
+server.listen(48249);
+
+let received = "";
+const client = connectTcp("127.0.0.1", 48249);
+client.on("data", (chunk) => {
+  received += chunk;
+});
+client.on("end", () => {
+  console.log(`${drains}|${remaining}|${received === block + block + "last"}`);
+  client.close();
+  server.close();
+});
