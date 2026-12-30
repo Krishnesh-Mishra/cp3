@@ -2,6 +2,12 @@
 title: "Incremental JSON path matching"
 ---
 
+## JSON reader selection
+
+The native build selects `parse.cpp` and `simdjson.cpp` together when generated code contains a reader marker from `src/std/json/native.hpp`. These markers cover parsing, verification, streaming, network response decoding and the shared request body parser for JSON and URL-encoded middleware. A writer-only program uses the header-only serializer and skips both object files. Checked decimal input selects `fast_float` independently.
+
+All three CLI cases passed with `.\cp3dev.cmd test cli -- --command-filter numeric-backend`. The verbose build output showed neither backend for `numeric-backend-writer`, both reader objects alone for `numeric-backend-reader` and only the floating-point backend for `numeric-backend-decimal`. The `stdlib/json` and `network/http-client-and-server-integration` cases also passed.
+
 ## Match one segment per value
 
 In `src/std/json/include/cp3/std/json_stream.hpp`, every open container stores one flag indicating whether its path matches the corresponding prefix. The stack size gives the depth. A child checks only the next segment when its parent matches. Closing a container restores the parent's match state automatically.
