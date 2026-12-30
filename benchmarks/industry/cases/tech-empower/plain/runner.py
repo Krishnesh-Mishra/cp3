@@ -281,9 +281,12 @@ def _build_rust_axum(row: dict, case_dir: Path):
     manifest = axum_dir / "Cargo.toml"
     source = axum_dir / "src" / "main.rs"
     target_dir = benchlib.BUILD / "tech-empower-plain-rust-axum-target"
-    if os.name == "nt" and os.environ.get("BENCH_CACHE_DIR"):
-        # MinGW dlltool cannot write Cargo import libraries past MAX_PATH.
-        target_dir = Path(os.environ["BENCH_CACHE_DIR"]) / "axum-plain"
+    if os.name == "nt":
+        # The case cache can be several directories deeper than the managed
+        # run cache. MinGW dlltool needs room for Cargo's import library names.
+        cache = os.environ.get("CP3DEV_BENCH_CACHE") or os.environ.get("BENCH_CACHE_DIR")
+        if cache:
+            target_dir = Path(cache) / "axum-plain"
     target_dir.mkdir(parents=True, exist_ok=True)
     inputs = [p for p in (manifest, source, axum_dir / "Cargo.lock")
               if p.exists()]
