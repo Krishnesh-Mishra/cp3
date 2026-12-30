@@ -17,6 +17,13 @@ import live_results
 
 
 class BenchmarkTrialsTest(unittest.TestCase):
+    def test_keepalive_does_not_wait_again_with_a_live_server(self):
+        with patch.object(runner, "time_wait_count") as counters, \
+                patch.object(runner, "run_network_driver", return_value="{}") as run:
+            runner.keepalive_load(8080, Path("driver"))
+            counters.assert_not_called()
+            run.assert_called_once_with(["driver", "8080", "10000"], 150)
+
     def test_tcp_capacity_wait_is_bounded_and_outside_the_sample(self):
         with patch("os.name", "nt"), patch.object(runner, "time_wait_count",
                 side_effect=[16000, 8000, 16000]), patch.object(runner.time, "sleep") as sleep, \

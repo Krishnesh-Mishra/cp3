@@ -1546,21 +1546,7 @@ def prepare_keepalive_driver() -> Path:
 
 
 def keepalive_load(port: int, driver: Path, count: int = 10000) -> dict:
-    # Give Windows ephemeral ports from earlier trials time to drain.
-    tw = time_wait_count()
-    if tw is not None and tw >= 2000:
-        wait_start = time.perf_counter()
-        first_tw = tw
-        while tw is not None and tw >= 2000 and time.perf_counter() - wait_start < 30.0:
-            time.sleep(2.0)
-            tw = time_wait_count()
-        waited_s = time.perf_counter() - wait_start
-        drained = tw is not None and tw < 2000
-        msg = (f"waited for TIME_WAIT drain before opening {count} conns: "
-               f"{first_tw} -> {tw} in {waited_s:.1f}s"
-               + ("" if drained else " (bounded wait exhausted; proceeding anyway)"))
-        print(f"[runner] keepalive_load: {msg}", flush=True)
-
+    # run_server_trial already waited for capacity before starting the server.
     return json.loads(run_network_driver([str(driver), str(port), str(count)], 150))
 
 
