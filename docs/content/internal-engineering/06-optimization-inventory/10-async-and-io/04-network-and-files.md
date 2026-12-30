@@ -51,7 +51,9 @@ The server builds `req.originalUrl` by appending the query to the path only when
 
 For a non-chunked body, `sendBuffered` borrows the payload for the first `tryEnd`. If the socket accepts the whole body, the response keeps no copy. On a partial write, the response copies only the bytes after `getWriteOffset()` so the handler can release its original buffer.
 
-On plain sockets, the vendored `uWebSockets/include/AsyncSocket.h` can submit the buffered headers and body together with `us_socket_write2`. This scatter/gather write requires a nonempty corked prefix, no outstanding buffered bytes and an optional body that exceeds the remaining cork space. Smaller writes still fit in the cork buffer. TLS, a combined length above `INT_MAX` or a write that makes no progress uses the ordinary uncork path.
+On plain sockets, the vendored `uWebSockets/include/AsyncSocket.h` can submit the buffered headers and body together. Windows uses one synchronous `WSASend` with two spans on the nonblocking socket. Other platforms use `us_socket_write2`. This scatter/gather write requires a nonempty corked prefix, no outstanding buffered bytes and an optional body that exceeds the remaining cork space. Smaller writes still fit in the cork buffer. TLS, a combined length above `INT_MAX` or a write that makes no progress uses the ordinary uncork path.
+
+On a short Windows send, the socket moves any unsent prefix to the start of the cork buffer and uncorks it with the original body. If the prefix went through, the socket clears the cork state and writes only the remaining body. Both paths return to uSockets for writable notifications and backpressure.
 
 Only accepted body bytes advance the HTTP write offset. If the write stops inside the prefix, the socket queues the rest of the prefix and reports zero body bytes. Once the entire prefix is accepted, the socket subtracts its length from the accepted count. This keeps header retries separate from body retries.
 
@@ -73,7 +75,9 @@ The upgrade handler copies request fields and headers only for `verifyClient`, `
 
 Text and binary messages use the connection reference in the socket's user data directly. Dispatch holds a local reference through the callback, so the handler can close its own socket. The server still tracks handles for the connection lifetime.
 
-The network suite checks text and binary echo, pong and close acknowledgement in D6. D7 checks that the mounted route serves `200 ready` on the same port and a later route returns `404`. The fixture also checks duplicate mount rejection.
+For messages, pings and pongs, the server borrows the frame bytes through listener selection. When both text and binary listeners are registered, the frame kind selects the listener. A single payload listener receives either kind. The runtime constructs only the selected string or buffer before invoking the callback. A listener that takes no payload needs neither.
+
+All 66 network checks in groups B, C, D and Z passed, including B19. D6 checks text and binary echo, pong and close acknowledgement. D7 checks that the mounted route serves `200 ready` on the same port and a later route returns `404`. The fixture also checks duplicate mount rejection. Four execution cases passed under `network` covering `websocket-client-and-server`, `websocket-per-message-deflate`, `http-and-websocket-threads` and `secure-websocket-connection-error`.
 
 ## TCP socket ownership and timers
 
