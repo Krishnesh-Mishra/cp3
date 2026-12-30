@@ -178,11 +178,10 @@ struct ResponseImpl {
     void* accountingSocket = nullptr;
     bool finishNotified = false;
     // Optional-write retention (sendBuffered's non-chunked path): an owned
-    // copy of the body kept while a backpressured tryEnd waits for
+    // copy of the unsent suffix kept while a backpressured tryEnd waits for
     // onWritable retries. Empty on the zero-copy fast path (first tryEnd
     // completes); released on completion or abort (bindNative(nullptr)).
     std::string retainedBody;
-    std::size_t retainedOffset = 0;
     bool optionalWritePending = false;
     bool nativeAborted = false;
     // Weak self-reference (set at construction) so the

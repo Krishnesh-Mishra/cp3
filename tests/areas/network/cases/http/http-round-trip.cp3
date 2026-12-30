@@ -29,6 +29,11 @@ app.get("/visits", (request, response) => {
 });
 app.get("/visits", (request, response) => { response.text("wrong route"); });
 app.post("/visits", (request, response) => { response.text("posted"); });
+// The handler's temporary expires even when the client is still draining.
+// A non-power-of-two period catches offsets rounded to the socket buffer.
+app.get("/bulk", (request, response) => {
+  response.text("0123456789abcdefghijklm".repeat(196613));
+});
 app.get("/read", (request, response) => { response.text(request.path); });
 
 // Middleware without next(): answering stops the chain; answering nothing
@@ -134,4 +139,7 @@ const framed = await fetch(`${B}/visits`, { method: "POST", body: "still consume
 console.log(`B17|${framed.status}|${await framed.text()}`);
 const readVisit = await fetch(`${B}/read?q=hello`);
 console.log(`B18|${readVisit.status}|${await readVisit.text()}`);
+const largeReply = await fetch(`${B}/bulk`);
+const complete = (await largeReply.text()) === "0123456789abcdefghijklm".repeat(196613);
+console.log(`B19|${largeReply.status}|${complete}`);
 app.close();

@@ -70,6 +70,7 @@ PHASE_B_SPEC = {
     "B16": ("handler executes again on the next request", exact("201", "seen-2")),
     "B17": ("framed request uses normal dispatch", exact("200", "posted")),
     "B18": ("request-dependent handler observes the parsed path", exact("200", "/read")),
+    "B19": ("temporary large body arrives byte-for-byte across retries", exact("200", "true")),
 }
 
 # phase G: cp3 server hardening/surface not otherwise covered in-process

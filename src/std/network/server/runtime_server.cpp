@@ -366,7 +366,6 @@ void notifyResponseFinished(ResponseImpl& impl, bool aborted) {
 /// releases the buffer instead of leaving its capacity in the impl.
 void releaseRetainedBody(ResponseImpl& impl) {
     impl.optionalWritePending = false;
-    impl.retainedOffset = 0;
     std::string().swap(impl.retainedBody);
 }
 
@@ -415,7 +414,7 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     // a partial write reports the accepted byte count and copies nothing,
     // where end() copies the remainder into the socket BackPressure buffer
     // and AsyncSocket::erase() re-copies it on every drain. Only when the
-    // first tryEnd backpressures do we retain an owned copy of the body
+    // first tryEnd backpressures do we retain an owned copy of its unsent tail
     // (the caller's view can die with the handler) and retry the remainder
     // from onWritable; the finish notifications then fire from that retry
     // (finishBufferedWrite), exactly once. HEAD / forbids-body / chunked
@@ -445,19 +444,14 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
             }
             const auto firstTry = res->tryEnd(body, body.size());
             if (firstTry.second) return;  // responded: offset == totalSize
-            // Backpressured (partial counts only, no copy in uWS): retain
-            // the body and retry its remainder on each writable event. The
-            // retry runs uncorked, like the canonical uWS sendfile pattern,
+            // uWS reports absolute offsets into the original body. Keep only
+            // the suffix it has not accepted, with a fixed origin even after
+            // multiple partial retries. Each retry runs uncorked
             // and returns tryEnd's ok so the writable handler skips its own
             // BackPressure drain (our retry already attempted it).
             deferred = true;
-            if (!body.empty()) {
-                impl.retainedBody.assign(body.data(), body.size());
-            } else {
-                impl.retainedBody.clear();
-            }
-            impl.retainedOffset =
-                static_cast<std::size_t>(res->getWriteOffset());
+            const auto accepted = static_cast<std::size_t>(res->getWriteOffset());
+            impl.retainedBody.assign(body.substr(accepted));
             impl.optionalWritePending = true;
             const std::weak_ptr<ResponseImpl> weakSelf = impl.weakSelf;
             const std::size_t totalSize = body.size();
@@ -479,15 +473,14 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
                     finishBufferedWrite(pendingImpl);
                     return true;
                 }
-                pendingImpl.retainedOffset =
-                    static_cast<std::size_t>(writableOffset);
+                const auto origin = totalSize - pendingImpl.retainedBody.size();
+                const auto offset = static_cast<std::size_t>(writableOffset) - origin;
                 bool retryOk = false;
                 bool retryResponded = false;
                 withNativeResponse(pendingImpl.native, pendingImpl.ssl,
                                    [&](auto* retryRes) {
                     const auto retry = retryRes->tryEnd(
-                        std::string_view(pendingImpl.retainedBody)
-                            .substr(static_cast<std::size_t>(writableOffset)),
+                        std::string_view(pendingImpl.retainedBody).substr(offset),
                         totalSize);
                     retryOk = retry.first;
                     retryResponded = retry.second;
