@@ -71,6 +71,8 @@ PHASE_B_SPEC = {
     "B17": ("framed request uses normal dispatch", exact("200", "posted")),
     "B18": ("request-dependent handler observes the parsed path", exact("200", "/read")),
     "B19": ("temporary large body arrives byte-for-byte across retries", exact("200", "true")),
+    "B20t": ("synchronous replies preserve default and explicit content types",
+             exact("text/plain; charset=utf-8", "live", "application/custom", "value")),
 }
 
 # phase G: cp3 server hardening/surface not otherwise covered in-process

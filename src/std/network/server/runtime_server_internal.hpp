@@ -167,6 +167,7 @@ struct ResponseImpl {
     bool headStarted = false;
     bool finished = false;
     bool headRequest = false;
+    bool replyOnly = false; // no middleware, response reads or escaping handler arguments
     std::vector<std::pair<std::string, std::string>> headers;
     std::unique_ptr<ResponseBodyFilter> bodyFilter;
     std::string statusMessage;  // `res.statusMessage` ("" = default phrase)

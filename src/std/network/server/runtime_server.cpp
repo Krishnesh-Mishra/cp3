@@ -285,7 +285,7 @@ bool hasHeader(const ResponseImpl& impl, const char* name) {
 }
 
 /// Writes the status line and the buffered headers exactly once.
-void startHead(ResponseImpl& impl) {
+void startHead(ResponseImpl& impl, std::string_view implicitType = {}) {
     if (impl.native == nullptr || impl.headStarted) return;
     impl.headStarted = true;
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
@@ -312,6 +312,7 @@ void startHead(ResponseImpl& impl) {
             if (asciiEqualIgnoreCase(name, "content-length")) continue;  // `end()` owns it
             res->writeHeader(name, value);
         }
+        if (!implicitType.empty()) res->writeHeader("Content-Type", implicitType);
     });
 }
 
@@ -392,8 +393,13 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
         notifyResponseFinished(impl, true);
         return;
     }
+    std::string_view implicitType;
     if (!contentType.empty() && !hasHeader(impl, "content-type")) {
-        impl.headers.emplace_back("Content-Type", contentType);
+        // A reply-only handler cannot read back or transform the header.
+        // Borrow the default through the synchronous cork callback. All
+        // middleware and ordinary responses still get the owned header.
+        if (impl.replyOnly && !impl.bodyFilter) implicitType = contentType;
+        else impl.headers.emplace_back("Content-Type", contentType);
     }
     const bool chunked = impl.headStarted;
     prepareBody(response, impl, body.size());
@@ -424,7 +430,7 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     bool deferred = false;
     withNativeResponse(impl.native, impl.ssl, [&](auto* res) {
         res->cork([&] {
-            startHead(impl);
+            startHead(impl, implicitType);
             if (!chunked && forbidsBody(impl.status)) {
                 res->endWithoutBody(impl.status == 205 ? std::optional<std::size_t>(0) : std::nullopt);
                 return;
@@ -494,6 +500,15 @@ void sendBuffered(HttpResponse& response, ResponseImpl& impl, std::string_view c
     finishBufferedWrite(impl);
 }
 
+void abortResponse(ResponseImpl& impl) {
+    // Cancel optional-write retries and release the in-flight slot once.
+    impl.native = nullptr;
+    impl.nativeAborted = true;
+    releaseRetainedBody(impl);
+    impl.bodyFilter.reset();
+    notifyResponseFinished(impl, true);
+}
+
 }  // namespace
 
 HttpResponse::HttpResponse() : impl_(std::make_shared<detail::ResponseImpl>()) {
@@ -505,18 +520,18 @@ void HttpResponse::bindNative(void* native, bool ssl, bool headRequest) {
         impl_->native = native;
         impl_->ssl = ssl;
         impl_->headRequest = headRequest;
-        if (native == nullptr) {
-            // Abort/drop: cancel any pending optional-write retry and drop
-            // its retained body before the finished hook fires (the native
-            // response is gone; onWritable checks this flag first).
-            impl_->nativeAborted = true;
-            releaseRetainedBody(*impl_);
-            impl_->bodyFilter.reset();
-            // The connection dropped before a terminal write (onAborted):
-            // release the in-flight slot exactly once.
-            notifyResponseFinished(*impl_, true);
-        }
+        if (native == nullptr) abortResponse(*impl_);
     }
+}
+
+void HttpResponse::bindReply(void* native, bool ssl, bool headRequest) {
+    bindNative(native, ssl, headRequest);
+    impl_->replyOnly = true;
+    // Only the shared state must survive a blocked write. Capturing the
+    // public handle would also copy its status string into every callback.
+    withNativeResponse(native, ssl, [&](auto* res) {
+        res->onAborted([state = impl_] { abortResponse(*state); });
+    });
 }
 
 void HttpResponse::bindAccounting(const std::shared_ptr<detail::ServerImpl>& server, void* socket) {
@@ -907,10 +922,9 @@ bool dispatchReply(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* re
         // runChain before invoking it, and keep response state for tryEnd.
         auto handler = route.handler;
         HttpResponse response;
-        response.bindNative(res, Ssl, method == "HEAD");
+        response.bindReply(res, Ssl, method == "HEAD");
         if (detail::noteRequestStarted(server, res)) ensureNoDelay<Ssl>(res);
         response.bindAccounting(server, res);
-        res->onAborted([response]() mutable { response.bindNative(nullptr); });
         try {
             HttpRequest unused;
             Next next;

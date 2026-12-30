@@ -828,6 +828,9 @@ public:
 
     /// Internal: the server binds the native response for this request.
     void bindNative(void* native, bool ssl = false, bool headRequest = false);
+    /// Internal: bind the native response and abort listener for a proven
+    /// response-only handler. No request or middleware can inspect its headers.
+    void bindReply(void* native, bool ssl, bool headRequest);
     /// Internal: bind the request this response answers (jsonp reads the
     /// `callback` query parameter from it).
     void bindRequest(HttpRequest* request);

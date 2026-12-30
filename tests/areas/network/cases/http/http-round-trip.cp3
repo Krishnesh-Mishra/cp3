@@ -29,6 +29,9 @@ app.get("/visits", (request, response) => {
 });
 app.get("/visits", (request, response) => { response.text("wrong route"); });
 app.post("/visits", (request, response) => { response.text("posted"); });
+app.get("/explicit", (request, response) => {
+  response.header("content-type", "application/custom").text("value");
+});
 // The handler's temporary expires even when the client is still draining.
 // A non-power-of-two period catches offsets rounded to the socket buffer.
 app.get("/bulk", (request, response) => {
@@ -142,4 +145,6 @@ console.log(`B18|${readVisit.status}|${await readVisit.text()}`);
 const largeReply = await fetch(`${B}/bulk`);
 const complete = (await largeReply.text()) === "0123456789abcdefghijklm".repeat(196613);
 console.log(`B19|${largeReply.status}|${complete}`);
+const explicitReply = await fetch(`${B}/explicit`);
+console.log(`B20t|${firstVisit.headers.get("content-type")}|${firstVisit.headers.get("x-mode")}|${explicitReply.headers.get("content-type")}|${await explicitReply.text()}`);
 app.close();
