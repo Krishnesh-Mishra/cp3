@@ -10,6 +10,7 @@
 #include "detail/generator/generator.h"
 
 #include <algorithm>
+#include <bit>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -563,6 +564,7 @@ private:
     }
 
     void walkClassMembers(const ClassDeclaration& decl) {
+        if (decl.extendsExpr) walk(*decl.extendsExpr);
         for (const ExprPtr& decorator : decl.decorators) {
             if (decorator) walk(*decorator);
         }
@@ -5041,6 +5043,7 @@ struct ProvenLoop {
     const MemberExpr* callee = nullptr;
     const Expr* offset = nullptr;
     const Expr* bound = nullptr;
+    const Expr* accumulator = nullptr;
     std::string receiver;
     std::size_t width = 0;
     bool float64 = false;
@@ -5073,57 +5076,6 @@ bool exactAtRange(const ExactRange& range) {
                                          static_cast<int>(range.fractionalBits));
     return std::max(std::fabs(range.minimum), std::fabs(range.maximum)) * scale <=
            9007199254740992.0L;
-}
-
-bool sideEffectFreeValue(const Expr& expression) {
-    switch (expression.kind) {
-        case NodeKind::NumberLiteral:
-        case NodeKind::StringLiteral:
-        case NodeKind::BoolLiteral:
-        case NodeKind::NullLiteral:
-        case NodeKind::UndefinedLiteral:
-        case NodeKind::Identifier:
-        case NodeKind::ThisExpr:
-            return true;
-        case NodeKind::MemberExpr: {
-            const auto& member = static_cast<const MemberExpr&>(expression);
-            return !member.optional && member.object &&
-                   sideEffectFreeValue(*member.object);
-        }
-        case NodeKind::IndexExpr: {
-            const auto& index = static_cast<const IndexExpr&>(expression);
-            return index.object && index.index &&
-                   sideEffectFreeValue(*index.object) &&
-                   sideEffectFreeValue(*index.index);
-        }
-        case NodeKind::UnaryExpr: {
-            const auto& unary = static_cast<const UnaryExpr&>(expression);
-            return unary.op != UnaryOp::Delete && unary.operand &&
-                   sideEffectFreeValue(*unary.operand);
-        }
-        case NodeKind::BinaryExpr: {
-            const auto& binary = static_cast<const BinaryExpr&>(expression);
-            return binary.left && binary.right &&
-                   sideEffectFreeValue(*binary.left) &&
-                   sideEffectFreeValue(*binary.right);
-        }
-        case NodeKind::LogicalExpr: {
-            const auto& logical = static_cast<const LogicalExpr&>(expression);
-            return logical.left && logical.right &&
-                   sideEffectFreeValue(*logical.left) &&
-                   sideEffectFreeValue(*logical.right);
-        }
-        case NodeKind::ConditionalExpr: {
-            const auto& conditional = static_cast<const ConditionalExpr&>(expression);
-            return conditional.condition && conditional.whenTrue &&
-                   conditional.whenFalse &&
-                   sideEffectFreeValue(*conditional.condition) &&
-                   sideEffectFreeValue(*conditional.whenTrue) &&
-                   sideEffectFreeValue(*conditional.whenFalse);
-        }
-        default:
-            return false;
-    }
 }
 
 std::optional<ExactRange> exactexpressionRange(
@@ -5193,11 +5145,36 @@ public:
     explicit IdentifierWrites(const SemaResult& sema) : sema_(sema) {}
 
     std::unordered_set<std::uint32_t> bindings;
+    std::unordered_set<std::string> unsafeNames;
 
 protected:
+    bool onNode(const Node& node) override {
+        // These subtrees are invisible to the array and view use scans.
+        // Disqualify each referenced binding, including aliases and writes
+        // in a method, without rejecting unrelated arrays in the unit.
+        if (node.kind == NodeKind::ClassDeclaration ||
+            node.kind == NodeKind::EnumDeclaration ||
+            node.kind == NodeKind::AsExpr || node.kind == NodeKind::NonNullExpr) {
+            FreshReturnScan hidden(sema_);
+            hidden.walk(node);
+            for (const auto& use : hidden.idents) {
+                if (use.resolved) bindings.insert(use.binding);
+                else unsafeNames.insert(use.name);
+            }
+        }
+        if (node.kind == NodeKind::ExportDeclaration) {
+            const auto& exported = static_cast<const ExportDeclaration&>(node);
+            for (const auto& spec : exported.specifiers) {
+                if (spec) unsafeNames.insert(spec->local.empty() ? spec->exported : spec->local);
+            }
+        }
+        return false;
+    }
+
     void writeIdentifier(const Identifier& id) override {
         const auto binding = sema_.resolvedBindings.find(id.nodeId);
         if (binding != sema_.resolvedBindings.end()) bindings.insert(binding->second);
+        else unsafeNames.insert(id.name);
     }
 
 private:
@@ -5351,7 +5328,8 @@ bool hasStableTypedArrayBacking(const Program& program, std::uint32_t binding,
         return false;
     }
     const VariableDeclarator* declaration = findDeclarator(program, binding);
-    if (!declaration || !declaration->init ||
+    if (!declaration || !declaration->init || !identifier(declaration->id.get()) ||
+        writes.unsafeNames.contains(identifier(declaration->id.get())->name) ||
         declaration->init->kind != NodeKind::NewExpr) return false;
     const auto& allocation = static_cast<const NewExpr&>(*declaration->init);
     if (!allocation.callee || allocation.callee->kind != NodeKind::Identifier ||
@@ -5388,36 +5366,25 @@ bool hasStableTypedArrayBacking(const Program& program, std::uint32_t binding,
     return !allowed.empty() && reads->second == allowed;
 }
 
+template <typename Evaluator>
 std::optional<ExactRange> proveExactArrayFill(
-    const WhileStatement& loop, const std::string& arrayName,
-    const std::string& indexName,
-    const std::unordered_set<std::string>& zeroIndices,
-    const std::unordered_map<std::string, double>& constants,
+    const WhileStatement& loop, const std::string& indexName,
     const SemaResult& sema, const ArrayIndexWriteScan& writes,
     const ArrayUseScan& uses, std::uint32_t arrayBinding,
-    const IndexExpr** fillTarget = nullptr) {
-    if (!zeroIndices.count(indexName) || !loop.condition ||
-        loop.condition->kind != NodeKind::BinaryExpr || !loop.body ||
-        loop.body->kind != NodeKind::BlockStatement) return std::nullopt;
-    const auto& condition = static_cast<const BinaryExpr&>(*loop.condition);
-    const Identifier* bound = identifier(condition.right.get());
-    if (condition.op != BinaryOp::LessThan ||
-        !isName(condition.left.get(), indexName) || !bound ||
-        !constants.count(bound->name)) return std::nullopt;
-    const double length = constants.at(bound->name);
-    if (!(length > 0.0) || std::floor(length) != length ||
-        length > 9007199254740991.0) return std::nullopt;
+    Evaluator& evaluator, const IndexExpr*& fillTarget) {
+    if (!loop.body || loop.body->kind != NodeKind::BlockStatement) return std::nullopt;
     const auto& body = static_cast<const BlockStatement&>(*loop.body);
-    if (body.body.size() != 3 || !body.body.back() ||
+    if (body.body.size() < 2 || !body.body.back() ||
         body.body.back()->kind != NodeKind::expressionstatement) return std::nullopt;
     const auto& incrementStmt = static_cast<const expressionstatement&>(*body.body.back());
     if (!incrementStmt.expression ||
         incrementStmt.expression->kind != NodeKind::AssignmentExpr) return std::nullopt;
     const auto& increment = static_cast<const AssignmentExpr&>(*incrementStmt.expression);
-    if (increment.op != AssignOp::Assign || !unitIncrement(increment, indexName)) {
+    if (increment.op != AssignOp::Assign || !isName(increment.target.get(), indexName) ||
+        !unitIncrement(increment, indexName)) {
         return std::nullopt;
     }
-    const AssignmentExpr* fill = nullptr;
+    std::optional<ExactRange> range;
     for (std::size_t i = 0; i + 1 < body.body.size(); ++i) {
         if (!body.body[i] || body.body[i]->kind != NodeKind::expressionstatement) {
             return std::nullopt;
@@ -5428,7 +5395,7 @@ std::optional<ExactRange> proveExactArrayFill(
         }
         const auto& assignment = static_cast<const AssignmentExpr&>(*statement.expression);
         if (assignment.op != AssignOp::Assign || !assignment.value ||
-            !sideEffectFreeValue(*assignment.value) || !assignment.target ||
+            !assignment.target ||
             assignment.target->kind != NodeKind::IndexExpr) return std::nullopt;
         const auto& target = static_cast<const IndexExpr&>(*assignment.target);
         const Identifier* targetArray = identifier(target.object.get());
@@ -5436,17 +5403,22 @@ std::optional<ExactRange> proveExactArrayFill(
         const detail::CppInfo targetInfo = targetType
             ? detail::classify(*targetType) : detail::CppInfo{};
         if (!targetArray || targetInfo.shape != detail::Shape::TypedArray ||
-            !isName(target.index.get(), indexName)) return std::nullopt;
-        if (!isName(target.object.get(), arrayName)) continue;
-        if (fill) return std::nullopt;
-        fill = &assignment;
+            target.optional || !isName(target.index.get(), indexName)) return std::nullopt;
+        // The evaluator accepts only pure expressions over the induction
+        // variable, proven constants and unshadowed numeric conversions.
+        const auto value = evaluator.evaluate(*assignment.value);
+        if (!value) return std::nullopt;
+        const auto binding = sema.resolvedBindings.find(targetArray->nodeId);
+        if (binding == sema.resolvedBindings.end()) return std::nullopt;
+        if (binding->second != arrayBinding) continue;
+        if (range) return std::nullopt;
+        range = value;
+        fillTarget = &target;
     }
-    if (!fill) return std::nullopt;
-    if (fillTarget) *fillTarget = &static_cast<const IndexExpr&>(*fill->target);
+    if (!range) return std::nullopt;
     const auto allWrites = writes.writes.find(arrayBinding);
     if (allWrites == writes.writes.end() || allWrites->second.size() != 1 ||
-        allWrites->second.front()->nodeId !=
-            static_cast<const IndexExpr&>(*fill->target).nodeId) return std::nullopt;
+        allWrites->second.front()->nodeId != fillTarget->nodeId) return std::nullopt;
     const auto indexReads = uses.indexReads.find(arrayBinding);
     const auto indexBaseReads = uses.indexBaseReads.find(arrayBinding);
     const auto bufferReads = uses.bufferReads.find(arrayBinding);
@@ -5461,29 +5433,16 @@ std::optional<ExactRange> proveExactArrayFill(
         indexBaseReads->second.front(), bufferReads->second.front()};
     if (allowedReads.size() != 2 || allReads->second != allowedReads ||
         uses.writes.count(arrayBinding) != 0) return std::nullopt;
-    const Type* indexType = sema.typeOf(condition.left->nodeId);
-    if (indexType == nullptr ||
-        (indexType->kind != TypeKind::Native && indexType->kind != TypeKind::F64)) {
-        return std::nullopt;
-    }
-    return exactexpressionRange(*fill->value, indexName,
-                                static_cast<long double>(length - 1.0), constants);
+    return range;
 }
 
+bool exactParseToBuiltinShape(const SemaResult& sema, const CallExpr& call,
+                              bool shadowed);
+
 bool proveDataViewLoop(const WhileStatement& loop, const std::string& index,
-                       const std::unordered_set<std::string>& zeroIndices,
-                       const std::unordered_map<std::string, double>& constants,
-                       const SemaResult& sema, ProvenLoop& proven) {
-    if (!zeroIndices.count(index) || !loop.condition ||
-        loop.condition->kind != NodeKind::BinaryExpr || !loop.body ||
-        loop.body->kind != NodeKind::BlockStatement) return false;
+                       const SemaResult& sema, bool parseToShadowed, ProvenLoop& proven) {
+    if (!loop.body || loop.body->kind != NodeKind::BlockStatement) return false;
     const auto& condition = static_cast<const BinaryExpr&>(*loop.condition);
-    if (condition.op != BinaryOp::LessThan || !isName(condition.left.get(), index)) return false;
-    const Identifier* boundName = identifier(condition.right.get());
-    if (!boundName || !constants.count(boundName->name)) return false;
-    if (constants.at(boundName->name) < 0.0 ||
-        std::floor(constants.at(boundName->name)) != constants.at(boundName->name) ||
-        constants.at(boundName->name) > 9007199254740991.0) return false;
 
     const auto& body = static_cast<const BlockStatement&>(*loop.body);
     if (body.body.size() != 2) return false;
@@ -5502,7 +5461,13 @@ bool proveDataViewLoop(const WhileStatement& loop, const std::string& index,
     const auto& sum = static_cast<const BinaryExpr&>(*reduce->value);
     if (sum.op != BinaryOp::Add || !isName(sum.left.get(), identifier(reduce->target.get())->name) ||
         !sum.right || sum.right->kind != NodeKind::CallExpr) return false;
-    const auto& call = static_cast<const CallExpr&>(*sum.right);
+    if (isName(sum.left.get(), index)) return false;
+    const auto& term = static_cast<const CallExpr&>(*sum.right);
+    const bool cast = exactParseToBuiltinShape(sema, term, parseToShadowed);
+    const Type* result = sema.typeOf(term.nodeId);
+    if (cast && (!result || !isNativeInteger(*result) ||
+                 term.arguments.front()->kind != NodeKind::CallExpr)) return false;
+    const auto& call = cast ? static_cast<const CallExpr&>(*term.arguments.front()) : term;
     if (!call.callee || call.callee->kind != NodeKind::MemberExpr || call.optional) return false;
     const auto& member = static_cast<const MemberExpr&>(*call.callee);
     const Identifier* receiver = identifier(member.object.get());
@@ -5511,7 +5476,8 @@ bool proveDataViewLoop(const WhileStatement& loop, const std::string& index,
     std::size_t width = 0;
     bool float64 = false;
     if (member.property == "getUint8" && call.arguments.size() == 1) width = 1;
-    if (member.property == "getFloat64" && call.arguments.size() == 2 &&
+    if (!cast && std::endian::native == std::endian::little &&
+        member.property == "getFloat64" && call.arguments.size() == 2 &&
         call.arguments[1] && call.arguments[1]->kind == NodeKind::BoolLiteral &&
         static_cast<const BoolLiteral&>(*call.arguments[1]).value) {
         width = 8;
@@ -5528,6 +5494,7 @@ bool proveDataViewLoop(const WhileStatement& loop, const std::string& index,
     proven.callee = &member;
     proven.offset = call.arguments[0].get();
     proven.bound = condition.right.get();
+    proven.accumulator = sum.left.get();
     proven.receiver = receiver->name;
     proven.width = width;
     proven.float64 = float64;
@@ -6138,16 +6105,9 @@ private:
     std::unordered_set<std::uint32_t> allowedCounterWrites_;
 };
 
-// --- Wrapper-local range evaluation for embedding-style fills --------------
-// exactexpressionRange above is shared with the DataView exact-reduction
-// proof (proveExactArrayFill) and is deliberately type-blind: its signature
-// carries no sema, so it cannot distinguish native integer division
-// (truncating, checked::div) from Number division (real), nor a builtin
-// `parseTo<f64>` conversion from a user function of the same name. Widening
-// it would widen the DataView proof by the same amount, so the rules below
-// live here instead, used only by proveExactF64ArrayReduction as a fallback
-// after the shared evaluator fails. Fail-closed throughout: any shape not
-// listed returns std::nullopt and the wrapper keeps today's rejection.
+// --- Binding-aware range evaluation for numeric array fills ----------------
+// The DataView and regular-array proofs share this evaluator. A conversion
+// requires an unshadowed intrinsic and an exactly representable operand.
 
 bool exactParseToBuiltinShape(const SemaResult& sema, const CallExpr& call,
                               bool shadowed) {
@@ -6235,7 +6195,7 @@ protected:
     }
 };
 
-// Type-aware twin of exactexpressionRange for the wrapper only. It mirrors
+// Type-aware twin of exactexpressionRange. It mirrors
 // the shared Add/Subtract/Multiply interval rules and adds:
 //   * Divide by a proven singleton positive integer, only when the sema
 //     result type is a native integer (so the emitter's truncating
@@ -6283,7 +6243,9 @@ private:
             const double value =
                 static_cast<const NumberLiteral&>(expression).value;
             const auto bits = exactFractionalBits(value);
-            if (!bits) return std::nullopt;
+            // A native integer just beyond 2^53 can round to 2^53 in
+            // NumberLiteral::value while the emitter keeps its exact digits.
+            if (!bits || std::abs(value) >= 9007199254740992.0) return std::nullopt;
             return ExactRange{value, value, *bits};
         }
         if (expression.kind == NodeKind::Identifier) {
@@ -6318,7 +6280,8 @@ private:
             const Type* targetType = sema_.typeOf(call.nodeId);
             if (targetType == nullptr) return std::nullopt;
             const Type target = targetType->literalBaseType();
-            if (target.kind != TypeKind::Native || target.name != "f64") {
+            const Type* source = sema_.typeOf(call.arguments.front()->nodeId);
+            if (target.kind != TypeKind::F64 || !source || !isNativeInteger(*source)) {
                 return std::nullopt;
             }
             const auto argument = rangeOf(*call.arguments.front());
@@ -6394,16 +6357,11 @@ private:
                 result.maximum =
                     std::min(left->maximum, divisor - 1.0L);
             } else {
+                // Even a strictly negative dividend can yield zero.
                 result.minimum =
                     std::max(left->minimum, -(divisor - 1.0L));
                 result.maximum =
-                    std::min(left->maximum, divisor - 1.0L);
-                if (result.minimum > result.maximum) {
-                    // Divisor 1 with a strictly negative dividend: the
-                    // true remainder is 0, outside this hull; reject
-                    // rather than clamp.
-                    return std::nullopt;
-                }
+                    std::min(std::max(left->maximum, 0.0L), divisor - 1.0L);
             }
             result.fractionalBits = 0;
         } else {
@@ -6611,11 +6569,8 @@ void Generator::analyzeDataViewLoops(const Program& program) {
     fastTypedArrayWriteSites_.clear();
     activeFastTypedArrays_.clear();
     activeFastDataViews_.clear();
-    std::unordered_set<std::uint32_t> fixedDataViews;
     std::unordered_set<std::uint32_t> exportedBindings;
     std::unordered_map<std::uint32_t, std::uint32_t> dataViewSources;
-    std::unordered_set<std::string> zeroIndices;
-    std::unordered_map<std::string, double> constants;
     IdentifierWrites writes(sema_);
     ArrayUseScan arrayUses(sema_);
     ArrayIndexWriteScan arrayWrites(sema_);
@@ -6649,7 +6604,7 @@ void Generator::analyzeDataViewLoops(const Program& program) {
             const auto& dv = static_cast<const NewExpr&>(*item->init);
             if (!identifier(dv.callee.get()) ||
                 static_cast<const Identifier&>(*dv.callee).name != "DataView" ||
-                dv.arguments.empty() || !dv.arguments[0] ||
+                dv.arguments.size() != 1 || !dv.arguments[0] ||
                 dv.arguments[0]->kind != NodeKind::MemberExpr) continue;
             const auto& buffer = static_cast<const MemberExpr&>(*dv.arguments[0]);
             const Type* sourceType = buffer.object ? sema_.typeOf(buffer.object->nodeId) : nullptr;
@@ -6664,63 +6619,102 @@ void Generator::analyzeDataViewLoops(const Program& program) {
                 if (source && resolvedSource != sema_.resolvedBindings.end() &&
                     exportedBindings.count(item->nodeId) == 0 &&
                     !writes.bindings.count(item->nodeId) &&
+                    !writes.unsafeNames.contains(identifier(item->id.get())->name) &&
                     hasStableTypedArrayBacking(program, resolvedSource->second,
                                                exportedBindings, writes,
                                                arrayUses, sema_)) {
-                    fixedDataViews.insert(item->nodeId);
                     dataViewSources[item->nodeId] = resolvedSource->second;
                 }
             }
         }
     }
 
+    if (dataViewSources.empty()) return;
+    ExactParseToShadowScan parseTo;
+    for (const auto& statement : program.body) {
+        if (statement) parseTo.walk(*statement);
+    }
     std::unordered_map<std::uint32_t, ExactRange> exactArrayContents;
+    const std::unordered_map<std::uint32_t, ExactRange> noVariableRanges;
+    struct Constants {
+        std::unordered_map<std::string, double> values;
+        std::unordered_map<std::string, std::uint32_t> bindings;
+    };
 
     const auto analyzeList = [&](const StmtList& statements, auto&& self,
-                                 std::unordered_set<std::string>& zero,
-                                 std::unordered_map<std::string, double>& numbers) -> void {
+                                 Constants constants) -> void {
+        const auto number = [&](const Expr* expr) -> std::optional<double> {
+            const auto* id = identifier(expr);
+            if (!id) return std::nullopt;
+            const auto binding = constants.bindings.find(id->name);
+            if (binding == constants.bindings.end() ||
+                exactResolvedBinding(sema_, id->nodeId) != binding->second) {
+                return std::nullopt;
+            }
+            return constants.values.at(id->name);
+        };
+        // Only consecutive literal declarations establish a zero entry.
+        // Calls, control flow and prior iterations can mutate a local.
+        std::unordered_set<std::uint32_t> zero;
         for (const StmtPtr& statement : statements) {
             if (!statement) continue;
             if (statement->kind == NodeKind::VariableDeclaration) {
                 const auto& declaration = static_cast<const VariableDeclaration&>(*statement);
                 for (const auto& item : declaration.declarations) {
-                    if (!item || !item->id || item->id->kind != NodeKind::Identifier || !item->init) continue;
-                    const std::string name = static_cast<const Identifier&>(*item->id).name;
-                    if (item->init->kind == NodeKind::NumberLiteral) {
-                        const double value = static_cast<const NumberLiteral&>(*item->init).value;
-                        if (declaration.kind == VarKind::Const) numbers[name] = value;
-                        if (value == 0.0) zero.insert(name);
-                        else zero.erase(name);
-                    } else {
-                        zero.erase(name);
+                    if (!item || !identifier(item->id.get()) || !item->init) {
+                        zero.clear();
+                        continue;
                     }
-                }
-                continue;
-            }
-            if (statement->kind == NodeKind::expressionstatement) {
-                const auto& es = static_cast<const expressionstatement&>(*statement);
-                if (es.expression && es.expression->kind == NodeKind::AssignmentExpr) {
-                    const auto& assignment = static_cast<const AssignmentExpr&>(*es.expression);
-                    const Identifier* target = identifier(assignment.target.get());
-                    if (target && assignment.op == AssignOp::Assign && numberIs(assignment.value.get(), 0.0)) {
-                        zero.insert(target->name);
-                    } else if (target) {
-                        zero.erase(target->name);
+                    const Type* type = sema_.typeOf(item->nodeId);
+                    auto value = exactConstNumber(item->init.get());
+                    if (!value && item->init->kind == NodeKind::CallExpr) {
+                        const auto& call = static_cast<const CallExpr&>(*item->init);
+                        const auto* cast = sema_.typeOf(call.nodeId);
+                        if (cast && isNativeInteger(*cast) &&
+                            exactParseToBuiltinShape(sema_, call, parseTo.shadowed)) {
+                            const auto source = number(call.arguments.front().get());
+                            if (source && nativeCanRepresentLiteral(*cast, *source)) {
+                                value = source;
+                            }
+                        }
                     }
+                    if (!value || !type ||
+                        (!isNativeInteger(*type) && type->literalBaseType().kind != TypeKind::F64) ||
+                        !std::isfinite(*value) || std::abs(*value) >= 9007199254740992.0) {
+                        zero.clear();
+                        continue;
+                    }
+                    if (declaration.kind == VarKind::Const) {
+                        const auto& name = identifier(item->id.get())->name;
+                        constants.values[name] = *value;
+                        constants.bindings[name] = item->nodeId;
+                    }
+                    if (*value == 0.0 && !std::signbit(*value)) zero.insert(item->nodeId);
                 }
                 continue;
             }
             if (statement->kind == NodeKind::BlockStatement) {
                 const auto& block = static_cast<const BlockStatement&>(*statement);
-                self(block.body, self, zero, numbers);
+                self(block.body, self, constants);
+            }
+            if (statement->kind != NodeKind::WhileStatement) {
+                zero.clear();
                 continue;
             }
-            if (statement->kind != NodeKind::WhileStatement) continue;
 
             const auto& loop = static_cast<const WhileStatement&>(*statement);
-            const Identifier* index = loop.condition && loop.condition->kind == NodeKind::BinaryExpr
-                ? identifier(static_cast<const BinaryExpr&>(*loop.condition).left.get()) : nullptr;
-            if (index) {
+            const auto* condition = loop.condition && loop.condition->kind == NodeKind::BinaryExpr
+                ? &static_cast<const BinaryExpr&>(*loop.condition) : nullptr;
+            const Identifier* index = condition ? identifier(condition->left.get()) : nullptr;
+            const auto binding = index ? exactResolvedBinding(sema_, index->nodeId) : std::nullopt;
+            const auto count = condition ? number(condition->right.get()) : std::nullopt;
+            const auto* counterType = index ? sema_.typeOf(index->nodeId) : nullptr;
+            if (binding && zero.contains(*binding) && condition->op == BinaryOp::LessThan &&
+                count && *count > 0.0 && *count == std::trunc(*count) && counterType &&
+                (isNativeInteger(*counterType) || counterType->kind == TypeKind::F64)) {
+                ExactLocalRangeEvaluator evaluator(
+                    sema_, *count - 1, *binding, constants.values, constants.bindings,
+                    noVariableRanges, parseTo.shadowed);
                 for (const auto& source : dataViewSources) {
                     const std::uint32_t sourceBinding = source.second;
                     if (exportedBindings.count(sourceBinding) != 0) continue;
@@ -6735,24 +6729,14 @@ void Generator::analyzeDataViewLoops(const Program& program) {
                     if (!family || family->tag[0] == '\0' ||
                         allocation.arguments.size() != 1 ||
                         !identifier(allocation.arguments.front().get())) continue;
-                    const std::string& lengthName = static_cast<const Identifier&>(
-                        *allocation.arguments.front()).name;
-                    const auto length = numbers.find(lengthName);
-                    if (length == numbers.end()) continue;
-                    const Identifier* arrayName = arrayDecl->id
-                        ? identifier(arrayDecl->id.get()) : nullptr;
+                    if (number(allocation.arguments.front().get()) != count) continue;
+                    const Identifier* arrayName = identifier(arrayDecl->id.get());
                     if (!arrayName) continue;
                     const IndexExpr* fillTarget = nullptr;
                     const auto exact = proveExactArrayFill(
-                        loop, arrayName->name, index->name, zero, numbers, sema_,
-                        arrayWrites, arrayUses, sourceBinding, &fillTarget);
+                        loop, index->name, sema_, arrayWrites, arrayUses, sourceBinding,
+                        evaluator, fillTarget);
                     if (!exact || !fillTarget) continue;
-                    const double rangeLength = length->second;
-                    const auto* condition = static_cast<const BinaryExpr*>(
-                        loop.condition.get());
-                    const Identifier* loopBound = identifier(condition->right.get());
-                    if (!loopBound || !numbers.count(loopBound->name) ||
-                        numbers.at(loopBound->name) != rangeLength) continue;
                     FastTypedArrayWrite write{
                         sourceBinding, arrayName->name, fillTarget->index.get(),
                         static_cast<std::size_t>(family->bytes), family->tag};
@@ -6770,13 +6754,13 @@ void Generator::analyzeDataViewLoops(const Program& program) {
                     }
                 }
                 ProvenLoop proof;
-                if (proveDataViewLoop(loop, index->name, zero, numbers, sema_, proof)) {
+                if (proveDataViewLoop(loop, index->name, sema_, parseTo.shadowed, proof)) {
                     const Identifier* viewUse = identifier(proof.callee->object.get());
                     const auto viewBinding = viewUse
                         ? sema_.resolvedBindings.find(viewUse->nodeId)
                         : sema_.resolvedBindings.end();
                     if (viewUse && viewBinding != sema_.resolvedBindings.end() &&
-                        fixedDataViews.count(viewBinding->second) != 0) {
+                        dataViewSources.contains(viewBinding->second)) {
                         const auto viewReads = dataViewUses.reads.find(viewBinding->second);
                         const auto viewCalls = dataViewUses.calls.find(viewBinding->second);
                         const bool isolatedRead =
@@ -6787,61 +6771,51 @@ void Generator::analyzeDataViewLoops(const Program& program) {
                             viewCalls->second.size() == 1 &&
                             viewCalls->second.front() == proof.read;
                         if (isolatedRead) {
-                            bool exactReduction = false;
-                            const auto sourceBinding =
-                                dataViewSources.find(viewBinding->second);
-                            if (sourceBinding != dataViewSources.end()) {
-                                const VariableDeclarator* sourceDecl =
-                                    findDeclarator(program, sourceBinding->second);
-                                const auto* allocation = sourceDecl && sourceDecl->init &&
-                                    sourceDecl->init->kind == NodeKind::NewExpr
-                                    ? static_cast<const NewExpr*>(sourceDecl->init.get())
-                                    : nullptr;
-                                const Identifier* sourceType = allocation
-                                    ? identifier(allocation->callee.get()) : nullptr;
-                                const bool matchingType = sourceType &&
-                                    ((proof.float64 && sourceType->name == "Float64Array") ||
-                                     (!proof.float64 && sourceType->name == "Uint8Array"));
-                                const auto values = exactArrayContents.find(
-                                    sourceBinding->second);
-                                const auto boundName = identifier(proof.bound);
-                                if (matchingType && values != exactArrayContents.end() &&
-                                    boundName && numbers.count(boundName->name)) {
-                                    const long double count =
-                                        numbers.at(boundName->name);
+                            const auto sourceBinding = dataViewSources.at(viewBinding->second);
+                            const auto* source = findDeclarator(program, sourceBinding);
+                            const auto& allocation = static_cast<const NewExpr&>(*source->init);
+                            const auto* sourceType = identifier(allocation.callee.get());
+                            const auto length = number(allocation.arguments.front().get());
+                            const bool matchingType = sourceType &&
+                                sourceType->name == (proof.float64 ? "Float64Array" : "Uint8Array");
+                            // Hoisting the bounds check must not turn an earlier
+                            // checked conversion or addition into a view panic.
+                            if (matchingType && length && *count <= *length) {
+                                bool exactReduction = false;
+                                const auto values = exactArrayContents.find(sourceBinding);
+                                const auto initial = exactResolvedBinding(
+                                    sema_, proof.accumulator->nodeId);
+                                const auto* accumulator = sema_.typeOf(proof.accumulator->nodeId);
+                                if (accumulator && accumulator->kind == TypeKind::F64 &&
+                                    values != exactArrayContents.end() && initial &&
+                                    zero.contains(*initial)) {
                                     const long double maxValue = std::max(
                                         std::fabs(values->second.minimum),
                                         std::fabs(values->second.maximum));
                                     const long double units = std::ldexp(
-                                        count * maxValue,
+                                        *count * maxValue,
                                         static_cast<int>(values->second.fractionalBits));
-                                    exactReduction =
-                                        std::isfinite(static_cast<double>(units)) &&
-                                        units <= 9007199254740992.0L;
+                                    exactReduction = units < 9007199254740992.0L;
                                 }
+                                fastDataViewLoops_[loop.nodeId] = {
+                                    proof.receiver, proof.bound, proof.width,
+                                    exactReduction};
+                                fastDataViewReads_[proof.read->nodeId] = {
+                                    loop.nodeId, proof.receiver, proof.offset,
+                                    proof.width, proof.float64};
                             }
-                            fastDataViewLoops_[loop.nodeId] = {
-                                proof.receiver, proof.bound, proof.width,
-                                exactReduction};
-                            fastDataViewReads_[proof.read->nodeId] = {
-                                loop.nodeId, proof.receiver, proof.offset,
-                                proof.width, proof.float64};
                         }
                     }
                 }
-                // A while may change its induction variable regardless of
-                // whether the fast-path proof succeeds.
-                zero.erase(index->name);
             }
+            zero.clear();
             if (loop.body && loop.body->kind == NodeKind::BlockStatement) {
-                auto nestedZero = zero;
-                auto nestedNumbers = numbers;
                 const auto& block = static_cast<const BlockStatement&>(*loop.body);
-                self(block.body, self, nestedZero, nestedNumbers);
+                self(block.body, self, constants);
             }
         }
     };
-    analyzeList(program.body, analyzeList, zeroIndices, constants);
+    analyzeList(program.body, analyzeList, {});
 }
 
 // -----------------------------------------------------------------------------
@@ -9782,10 +9756,7 @@ bool proveExactF64ElementBound(const Program& program,
             range = *evaluated;
             return true;
         }
-        // Wrapper-local fallback (shared evaluator untouched, so every
-        // verdict it already produced -- literal fills, induction fills,
-        // the DataView proof -- is preserved bit-for-bit above): only the
-        // shapes it cannot express are retried here, namely a builtin
+        // Retry shapes the type-blind evaluator cannot express: a builtin
         // `parseTo<f64>` of a proven integer range, native-integer
         // division by a literal, and identifiers with lemma-proven
         // variable ranges (the LCG state/component shape).
