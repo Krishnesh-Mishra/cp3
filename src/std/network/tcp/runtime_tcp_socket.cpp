@@ -59,8 +59,9 @@ void closeTcpHandle(const std::shared_ptr<TcpSocketImpl>& impl) {
         const std::shared_ptr<TcpSocketImpl> impl = implOf(closing);
         detachImpl(closing);
         if (impl != nullptr) {
+            auto owner = std::move(impl->acceptedBy);
             impl->emitClose();
-            tcpServerForget(impl.get());
+            if (owner) owner->live.erase(impl.get());
         }
     });
 }
@@ -305,6 +306,7 @@ static bool initializeSocket(const std::shared_ptr<TcpSocketImpl>& impl,
                              double maxWriteBuffer, double idleTimeoutMs) {
     impl->maxWriteBuffer = maxWriteBuffer;
     impl->idleTimeoutMs = idleTimeoutMs;
+    if (idleTimeoutMs > 0.0) impl->idleTimer = std::make_unique<uv_timer_t>();
     ensureLoop();
     uv_loop_t* loop = static_cast<uv_loop_t*>(loopHandle());
     if (loop == nullptr) {
@@ -325,9 +327,9 @@ static bool initializeSocket(const std::shared_ptr<TcpSocketImpl>& impl,
     (void)uv_tcp_nodelay(&impl->tcp, 1);
     attachImpl(reinterpret_cast<uv_handle_t*>(&impl->tcp), impl);
     impl->tcpReady = true;
-    if (idleTimeoutMs > 0.0) {
-        uv_timer_init(loop, &impl->idleTimer);
-        attachImpl(reinterpret_cast<uv_handle_t*>(&impl->idleTimer), impl);
+    if (impl->idleTimer) {
+        uv_timer_init(loop, impl->idleTimer.get());
+        attachImpl(reinterpret_cast<uv_handle_t*>(impl->idleTimer.get()), impl);
         impl->idleTimerReady = true;
     }
     return true;
@@ -410,14 +412,15 @@ void tcpClientStart(const std::shared_ptr<TcpClientImpl>& impl, const std::strin
 
 void armIdleTimer(const std::shared_ptr<TcpSocketImpl>& impl) {
     if (!impl->idleTimerReady || impl->finished) return;
-    uv_timer_start(&impl->idleTimer, onIdleTimeout,
+    uv_timer_start(impl->idleTimer.get(), onIdleTimeout,
                    static_cast<std::uint64_t>(impl->idleTimeoutMs), 0);
 }
 
 void stopIdleTimer(TcpSocketImpl& impl) {
     if (!impl.idleTimerReady) return;
     impl.idleTimerReady = false;
-    uv_close(reinterpret_cast<uv_handle_t*>(&impl.idleTimer), detachImpl);
+    // The timer's attached owner retains its storage through uv_close.
+    uv_close(reinterpret_cast<uv_handle_t*>(impl.idleTimer.get()), detachImpl);
 }
 
 void stopConnectTimer(TcpSocketImpl& impl) {

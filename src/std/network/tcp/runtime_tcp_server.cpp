@@ -29,10 +29,7 @@
 namespace cp3::runtime::network::tcp::detail {
 namespace {
 
-// serverSocketRegistry() (runtime_tcp.hpp) is the shared live registry; it
-// also serves the socket TU's close path. serverOfHandle maps the listener
-// handle's data pointer back to the owning server. Same-loop only, like
-// everything else in this module, so a plain map is safe (no locking).
+// A listener and its accepted sockets belong to the same loop.
 std::shared_ptr<TcpServerImpl> serverOfHandle(const uv_handle_t* handle) {
     auto* holder = static_cast<std::shared_ptr<TcpServerImpl>*>(handle->data);
     return holder == nullptr ? nullptr : *holder;
@@ -72,11 +69,8 @@ void tcpServerAccept(uv_stream_t* listener, int /*status*/) {
     (void)uv_tcp_nodelay(&impl->tcp, 1);
     impl->connected = true;
     refreshAddresses(*impl);
-    serverSocketRegistry()[impl.get()] = server;
-    server->live.insert(impl.get());
-    TcpSocket socket = TcpSocket::adopt(impl);
-    TcpSocket& stored = *server->handles.emplace(impl.get(), std::make_unique<TcpSocket>(socket))
-                             .first->second;
+    TcpSocket& stored = server->live.try_emplace(impl.get(), TcpSocket::adopt(impl)).first->second;
+    impl->acceptedBy = server;
     armIdleTimer(impl);
     startReading(impl);
     try {
@@ -264,15 +258,9 @@ void TcpServer::close() const {
     if (!impl_ || impl_->closed) return;
     impl_->closed = true;
     impl_->listening = false;
-    // Close every live connection first (handles erase themselves through
-    // tcpServerForget when their close callbacks run; copy the set because
-    // finishSocket mutates it on the same loop).
-    const std::unordered_set<detail::TcpSocketImpl*> live = impl_->live;
-    for (auto* raw : live) {
-        // The impl is reachable through the stored handle.
-        const auto it = impl_->handles.find(raw);
-        if (it != impl_->handles.end() && it->second != nullptr) it->second->close();
-    }
+    // close() only schedules uv_close. Erasure happens in the asynchronous
+    // close callback on this loop, after this traversal has returned.
+    for (const auto& entry : impl_->live) entry.second.close();
     for (auto& listener : impl_->listeners) {
         if (!listener.ready) continue;
         listener.ready = false;

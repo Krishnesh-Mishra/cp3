@@ -16,6 +16,7 @@ server.on("connection", (peer) => {
     peer.end("x");
   });
   peer.on("close", () => {
+    if (server.connectionCount() === 0) console.log("retired too early");
     peer.close();
     peers += 1;
     done();

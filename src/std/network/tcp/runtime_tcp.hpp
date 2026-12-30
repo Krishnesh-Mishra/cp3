@@ -21,7 +21,6 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include <uv.h>
@@ -62,7 +61,8 @@ struct TcpSlots {
 
 struct TcpSocketImpl {
     uv_tcp_t tcp{};
-    uv_timer_t idleTimer{};
+    // A disabled idle timeout needs no libuv timer storage.
+    std::unique_ptr<uv_timer_t> idleTimer;
     uv_timer_t* connectTimer = nullptr;  // borrowed from a connecting client
     bool tcpReady = false;
     bool connected = false;
@@ -91,6 +91,9 @@ struct TcpSocketImpl {
     double localPort = 0.0;
 
     std::map<std::string, TcpSlots> slots;
+    // Keep the accepting server and its stable socket handles alive through
+    // the close callback. The callback detaches this edge after emitClose.
+    std::shared_ptr<TcpServerImpl> acceptedBy;
 
     std::size_t pendingBytes() const { return outbox.size() - outboxOffset; }
     std::size_t highWater() const {
@@ -169,43 +172,14 @@ struct TcpServerImpl {
     std::function<void(TcpSocket&)> onConnection;
     std::function<void(Thrown)> onError;
 
-    // Live accepted sockets, keyed by impl so connection handlers that
-    // capture the TcpSocket handle stay valid for the connection's life
-    // (the WebSocketServer connections-map pattern).
-    std::unordered_set<TcpSocketImpl*> live;
-    std::map<TcpSocketImpl*, std::unique_ptr<TcpSocket>> handles;
+    // References to unordered_map elements survive rehash. Keep the actual
+    // callback handle in the node until the socket has emitted close.
+    std::unordered_map<TcpSocketImpl*, TcpSocket> live;
 
     void emitError(const std::string& code, const std::string& message);
     void emitError(const std::string& message);
-    /// Removes a retired socket from live/handles (called by finishSocket's
-    /// close path through tcpServerForget below). Inline so the socket TU
-    /// always links it.
-    inline void forget(TcpSocketImpl* raw) {
-        live.erase(raw);
-        handles.erase(raw);
-    }
 };
 
-/// Shared registry of accepted impls -> owning server, so finishSocket's
-/// close path can forget the entry without the socket knowing its server.
-/// Same-loop only, like everything else in this module, so a plain map is
-/// safe (no locking). Inline and header-resident so the socket TU always
-/// links tcpServerForget, even when the server TU is not selected.
-inline std::unordered_map<TcpSocketImpl*, std::shared_ptr<TcpServerImpl>>&
-serverSocketRegistry() {
-    static std::unordered_map<TcpSocketImpl*, std::shared_ptr<TcpServerImpl>> map;
-    return map;
-}
-
-/// Drops `impl` from its owning server's live set (no-op for client sockets,
-/// which have no server). Inline so a pure-client program always links.
-inline void tcpServerForget(TcpSocketImpl* raw) {
-    auto& map = serverSocketRegistry();
-    const auto it = map.find(raw);
-    if (it == map.end()) return;
-    it->second->forget(raw);
-    map.erase(it);
-}
 /// uv_listen connection callback for every REUSEPORT listener.
 void tcpServerAccept(uv_stream_t* listener, int status);
 
