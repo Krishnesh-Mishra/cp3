@@ -308,6 +308,34 @@ protected:
                     if constexpr (!SSL) {
                         const int prefix = (int) loopData->corkOffset;
                         if (optionally && prefix > 0 && length <= INT_MAX - prefix) {
+#ifdef _WIN32
+                            /* The Windows uSockets write2 implementation sends each
+                             * span separately. Submit both in one synchronous,
+                             * non-overlapped operation on this nonblocking socket.
+                             * Re-enter the normal path on a short send so uSockets
+                             * still owns writable registration and backpressure. */
+                            WSABUF spans[2] = {
+                                {static_cast<ULONG>(prefix), loopData->corkBuffer},
+                                {static_cast<ULONG>(length), const_cast<char *>(src)}
+                            };
+                            const SOCKET fd = reinterpret_cast<SOCKET>(
+                                us_socket_get_native_handle(0, (us_socket_t *) this));
+                            DWORD sent = 0;
+                            if (WSASend(fd, spans, 2, &sent, 0, nullptr, nullptr) == 0 && sent) {
+                                if (sent < static_cast<DWORD>(prefix)) {
+                                    loopData->corkOffset -= sent;
+                                    memmove(loopData->corkBuffer, loopData->corkBuffer + sent,
+                                            loopData->corkOffset);
+                                    return uncork(src, length, true);
+                                }
+                                loopData->corkOffset = 0;
+                                loopData->corkedSocket = nullptr;
+                                const int body = static_cast<int>(sent) - prefix;
+                                if (body == length) return {body, false};
+                                auto [extra, failed] = write(src + body, length - body, true);
+                                return {body + extra, failed};
+                            }
+#else
                             int accepted = us_socket_write2(0, (us_socket_t *) this,
                                 loopData->corkBuffer, prefix, src, length);
                             if (accepted > 0) {
@@ -320,6 +348,7 @@ protected:
                                 }
                                 return {accepted - prefix, accepted < prefix + length};
                             }
+#endif
                             /* No progress: the ordinary write path can still
                              * buffer the prefix and arm writable notification. */
                         }

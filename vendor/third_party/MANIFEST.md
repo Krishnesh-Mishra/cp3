@@ -319,7 +319,9 @@ above is the single libuv build used everywhere in the tree.
 
 CP3 carries a local change in `uWebSockets/include/AsyncSocket.h`. When a
 plain socket has a corked prefix and an optional body too large for the cork
-buffer, `write` tries `us_socket_write2` to send both together. Only body
+buffer, `write` tries `us_socket_write2` to send both together. On Windows
+the bundled implementation splits this into two sends, so use a synchronous
+two-span `WSASend` and route short writes through uSockets for polling. Only body
 bytes count toward the caller's write offset. Preserve the unsent prefix
 and the fallback for TLS, blocked sockets and oversized writes when updating
 the headers. The vendored archives are unchanged.
