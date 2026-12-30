@@ -16,6 +16,21 @@ import { fetch, createServer } from "std/network";
 
 const app = createServer();
 
+// These precede middleware. A terminal reply must still evaluate application
+// code on each invocation, preserve headers and respect registration order.
+let visits = 0;
+function nextReply(): string {
+  visits += 1;
+  return `seen-${visits}`;
+}
+app.get("/visits", (request, response) => {
+  const value = nextReply();
+  response.status(201).header("X-Mode", "live").text(value);
+});
+app.get("/visits", (request, response) => { response.text("wrong route"); });
+app.post("/visits", (request, response) => { response.text("posted"); });
+app.get("/read", (request, response) => { response.text(request.path); });
+
 // Middleware without next(): answering stops the chain; answering nothing
 // lets the chain continue to the routes (current lowered semantics).
 // The `: string` annotation is optional; the unannotated `req.path ===`
@@ -111,4 +126,12 @@ console.log(`B13|${b13.status}|${await b13.text()}`);
 let b14 = await fetch(`${B}/text`);
 console.log(`B14|${b14.status}|${await b14.text()}`);
 
+const firstVisit = await fetch(`${B}/visits?q=hello`);
+console.log(`B15|${firstVisit.status}|${await firstVisit.text()}`);
+const secondVisit = await fetch(`${B}/visits`);
+console.log(`B16|${secondVisit.status}|${await secondVisit.text()}`);
+const framed = await fetch(`${B}/visits`, { method: "POST", body: "still consumed" });
+console.log(`B17|${framed.status}|${await framed.text()}`);
+const readVisit = await fetch(`${B}/read?q=hello`);
+console.log(`B18|${readVisit.status}|${await readVisit.text()}`);
 app.close();

@@ -58,6 +58,7 @@ struct ServerImpl {
         std::string pattern;  // "*" = any path; else literal, `:name` segments
         std::function<Promise<void>(HttpRequest&, HttpResponse&, Next&)> handler;
         bool needsNext = true;
+        bool replyOnly = false;
     };
 
     uWS::App* app = nullptr;        // loop 0, plain HTTP (the listener on Windows)
@@ -184,7 +185,7 @@ struct ResponseImpl {
     std::size_t retainedOffset = 0;
     bool optionalWritePending = false;
     bool nativeAborted = false;
-    // Weak self-reference (set at construction and bindNative) so the
+    // Weak self-reference (set at construction) so the
     // onWritable retry can lock the impl for the callback's duration: the
     // tryEnd that completes the response markDone()s it, which can drop the
     // last strong owner (the socket's onAborted capture of the pending

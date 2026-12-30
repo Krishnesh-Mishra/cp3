@@ -285,6 +285,80 @@ bool isRegexRoutingVerb(const std::string& property) {
            property == "options" || property == "any" || property == "all";
 }
 
+// A response-only handler still runs for every request. Prove that neither
+// native argument can escape and that all normal paths end with a buffered
+// send. Decline closures, control flow, destructuring and unknown expressions.
+bool replyOnlyHandler(const Expr& expression) {
+    if (expression.kind != NodeKind::ArrowFunction) return false;
+    const auto& fn = static_cast<const ArrowFunction&>(expression);
+    if (fn.isAsync || fn.params.size() != 2 || !fn.body) return false;
+    for (const auto& param : fn.params) {
+        if (!param || !param->name || param->name->kind != NodeKind::Identifier ||
+            param->defaultValue || param->isRest || param->isRef) return false;
+    }
+    const auto& request = static_cast<const Identifier&>(*fn.params[0]->name).name;
+    const auto& response = static_cast<const Identifier&>(*fn.params[1]->name).name;
+    if (request == response) return false;
+    const auto independent = [&](const auto& self, const Node* node) -> bool {
+        if (!node) return false;
+        switch (node->kind) {
+            case NodeKind::StringLiteral:
+            case NodeKind::NumberLiteral:
+            case NodeKind::BoolLiteral:
+            case NodeKind::NullLiteral: return true;
+            case NodeKind::Identifier: {
+                const auto& name = static_cast<const Identifier&>(*node).name;
+                return name != request && name != response;
+            }
+            case NodeKind::MemberExpr:
+                return self(self, static_cast<const MemberExpr&>(*node).object.get());
+            case NodeKind::CallExpr: {
+                const auto& call = static_cast<const CallExpr&>(*node);
+                if (!self(self, call.callee.get())) return false;
+                for (const auto& arg : call.arguments) if (!self(self, arg.get())) return false;
+                return true;
+            }
+            default: return false;
+        }
+    };
+    const auto writesResponse = [&](const Node* node, bool terminal) {
+        while (node && node->kind == NodeKind::CallExpr) {
+            const auto& call = static_cast<const CallExpr&>(*node);
+            if (call.optional || !call.callee || call.callee->kind != NodeKind::MemberExpr) return false;
+            const auto& member = static_cast<const MemberExpr&>(*call.callee);
+            if (member.optional || !member.object) return false;
+            const auto& method = member.property;
+            if (terminal) {
+                if (method != "text" && method != "send" && method != "json") return false;
+                terminal = false;
+            } else if (method != "header" && method != "status") return false;
+            for (const auto& arg : call.arguments) if (!independent(independent, arg.get())) return false;
+            node = member.object.get();
+            if (node->kind == NodeKind::Identifier)
+                return static_cast<const Identifier&>(*node).name == response;
+        }
+        return false;
+    };
+    if (fn.expressionBody) return writesResponse(fn.body.get(), true);
+    if (fn.body->kind != NodeKind::BlockStatement) return false;
+    const auto& statements = static_cast<const BlockStatement&>(*fn.body).body;
+    for (const auto& stmt : statements) {
+        if (!stmt) return false;
+        const bool last = stmt == statements.back();
+        if (!last && stmt->kind == NodeKind::VariableDeclaration) {
+            for (const auto& decl : static_cast<const VariableDeclaration&>(*stmt).declarations) {
+                if (!decl || !decl->id || decl->id->kind != NodeKind::Identifier ||
+                    !independent(independent, decl->id.get()) ||
+                    !independent(independent, decl->init.get())) return false;
+            }
+        } else if (stmt->kind != NodeKind::expressionstatement ||
+                   !writesResponse(static_cast<const expressionstatement&>(*stmt).expression.get(), last)) {
+            return false;
+        }
+    }
+    return !statements.empty();
+}
+
 }  // namespace
 
 /// The documented field read behind an expression (`res.headers`,
@@ -1229,7 +1303,14 @@ std::string Generator::emitNetworkMemberCall(const CallExpr& c, const MemberExpr
                        "(cp3_path, " + handlerText + "); }()";
             }
             if (isStringPath && !hasHandlerList) {
-                // Keep today's call shape exactly for string paths.
+                if (replyOnlyHandler(*c.arguments[1])) {
+                    std::string verb = m.property;
+                    if (verb == "all" || verb == "any") verb = "*";
+                    for (auto& ch : verb) if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+                    return "(" + expr(*m.object) + ").addReplyRoute(\"" + verb + "\", " +
+                           networkArg(receiver, m.property, c, *first, 0) + ", " +
+                           networkArg(receiver, m.property, c, *c.arguments[1], 1) + ")";
+                }
                 return "(" + expr(*m.object) + ")." + methodName + "(" +
                        networkArg(receiver, m.property, c, *first, 0) + ", " +
                        networkArg(receiver, m.property, c, *c.arguments[1], 1) + ")";

@@ -66,6 +66,10 @@ PHASE_B_SPEC = {
     "B12": ("res.send(status) with empty body", exact("203", "")),
     "B13": ("middleware answering a path stops the chain", exact("418", "teapot")),
     "B14": ("server still serving after the whole run", exact("200", "hello")),
+    "B15": ("first registered synchronous route, query excluded", exact("201", "seen-1")),
+    "B16": ("handler executes again on the next request", exact("201", "seen-2")),
+    "B17": ("framed request uses normal dispatch", exact("200", "posted")),
+    "B18": ("request-dependent handler observes the parsed path", exact("200", "/read")),
 }
 
 # phase G: cp3 server hardening/surface not otherwise covered in-process

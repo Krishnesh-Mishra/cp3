@@ -512,9 +512,7 @@ void HttpResponse::bindNative(void* native, bool ssl, bool headRequest) {
         impl_->native = native;
         impl_->ssl = ssl;
         impl_->headRequest = headRequest;
-        if (native != nullptr) {
-            impl_->weakSelf = impl_;
-        } else {
+        if (native == nullptr) {
             // Abort/drop: cancel any pending optional-write retry and drop
             // its retained body before the finished hook fires (the native
             // response is gone; onWritable checks this flag first).
@@ -894,10 +892,51 @@ void ensureNoDelay(NativeRes<Ssl>* res) {
 #endif
 }
 
+// Preserve registration order. Any earlier applicable middleware or dynamic
+// pattern needs normal dispatch, including its parameter and error hooks.
+template <bool Ssl>
+bool dispatchReply(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
+                   NativeRequest* req, std::size_t& firstUntried) {
+    if (server->configuredApp || server->errorHandler || server->routes.empty() ||
+        !server->routes.front().replyOnly) return false;
+    const auto method = req->getCaseSensitiveMethod();
+    const auto path = req->getUrl();
+    // Pass the first untested index to ordinary dispatch. A miss in a long
+    // prefix of literal routes must not cause another scan of that prefix.
+    for (; firstUntried < server->routes.size(); ++firstUntried) {
+        const auto& route = server->routes[firstUntried];
+        if (!route.replyOnly) return false;
+        if (route.method != "*" && route.method != method) continue;
+        if (route.pattern != path) continue;
+        if (req->getHeader("content-length").data() || req->getHeader("transfer-encoding").data())
+            return false;
+        // A user callback may append routes. Take the same snapshot as
+        // runChain before invoking it, and keep response state for tryEnd.
+        auto handler = route.handler;
+        HttpResponse response;
+        response.bindNative(res, Ssl, method == "HEAD");
+        if (detail::noteRequestStarted(server, res)) ensureNoDelay<Ssl>(res);
+        response.bindAccounting(server, res);
+        res->onAborted([response]() mutable { response.bindNative(nullptr); });
+        try {
+            HttpRequest unused;
+            Next next;
+            handler(unused, response, next);
+        } catch (...) {
+            if (!response.sent()) response.status(500).text("internal server error");
+        }
+        return true;
+    }
+    return false;
+}
+
 template <bool Ssl>
 void onRequest(const std::shared_ptr<ServerImpl>& server, NativeRes<Ssl>* res,
                NativeRequest* req) {
+    std::size_t firstUntried = 0;
+    if (dispatchReply(server, res, req, firstUntried)) return;
     auto pending = std::make_shared<PendingRequest>();
+    pending->context.index = firstUntried;
     pending->server = server;
     pending->context.server = server.get();
     pending->context.request.method = std::string(req->getCaseSensitiveMethod());
@@ -1311,12 +1350,13 @@ HttpServer::HttpServer(double threads) {
 }
 
 void HttpServer::addRouteImpl(const char* method, const std::string& path,
-                              detail::RouteFn handler, bool needsNext) const {
+                              detail::RouteFn handler, bool needsNext, bool replyOnly) const {
     if (!impl_ || !handler) return;
     detail::ServerImpl::Route route;
     route.method = method;
     route.pattern = path;
     route.needsNext = needsNext;
+    route.replyOnly = replyOnly && path.find_first_of(":*") == std::string::npos;
     route.handler = std::move(handler);
     impl_->routes.push_back(std::move(route));
 }
@@ -1609,6 +1649,7 @@ void HttpServer::use(const std::string& prefix, const HttpServer& sub) const {
     const auto routes = sub.impl_->routes;  // mount-time snapshot (copy)
     for (const auto& route : routes) {
         detail::ServerImpl::Route copy = route;
+        copy.replyOnly = false; // mounted handlers observe rewritten request paths
         if (copy.pattern == "*" || copy.pattern == "/*") {
             // Wildcard/regex-wrapper routes match against the full path, so
             // strip the prefix for the handler and restore it afterwards.

@@ -101,6 +101,7 @@ Per-check timeout defaults to 120 s, hard overall bound 300 s, whole-suite targe
 | `res.send(status)` empty body | B12 | `203|` |
 | middleware answering stops the chain | B13 | `418|teapot` |
 | server alive after the whole run | B14 | `200|hello` |
+| synchronous replies, registration order, framed and request-dependent fallbacks | B15–B18 | two fresh replies, POST and path reads |
 | middleware `next()` continues the chain | B15 | `PB1|200|x12` |
 | async handler + `req.text()` body echo | B16 | `PB2|200|got:payload` |
 | `req.params` / `req.query` / `req.headers` Maps | B17 | `PB3|200|7|1|en|on` |

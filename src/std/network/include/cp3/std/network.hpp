@@ -1613,9 +1613,16 @@ public:
     /// RequestScope construction to the configured app's own dispatch.
     void markConfiguredApp() const;
 
+    /// Codegen only. The handler has no request reads and synchronously
+    /// terminates the response. Keep an ordinary route for fallback dispatch.
+    template <class F>
+    void addReplyRoute(const char* method, const std::string& path, F handler) const {
+        addRouteImpl(method, path, detail::makeRoute(std::move(handler)), false, true);
+    }
+
 private:
     void addRouteImpl(const char* method, const std::string& path,
-                      detail::RouteFn handler, bool needsNext = true) const;
+                      detail::RouteFn handler, bool needsNext = true, bool replyOnly = false) const;
     void addMiddlewareImpl(detail::RouteFn handler) const;
     void addParamImpl(const std::string& name, detail::ParamFn handler) const;
     void setErrorHandlerImpl(detail::ErrorFn handler) const;  // Ledger L
