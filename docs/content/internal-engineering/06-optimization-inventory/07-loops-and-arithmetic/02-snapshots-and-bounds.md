@@ -18,9 +18,13 @@ The snapshot planner hoists stable data and size reads before a loop under its e
 
 ## DataView analysis
 
-For recognized counted while loops over proven stable typed-array backing, the DataView lowering establishes the byte range before the loop and supplies a raw byte pointer. Matched `getUint8` reads use a direct byte load. Admitted `getFloat64` reads use a fixed-width `memcpy` so the C++ load does not require aligned backing. Other reads call the standard DataView helper.
+For a counted `while` loop starting at zero, the compiler checks that the bound fits the backing array and that a single read uses a matching `new DataView(array.buffer)`. Explicit view offsets, aliases, exports and reassignments block this proof. A reference hidden in a class method or type assertion disqualifies the affected binding.
 
-The typed-array write plan similarly moves the bounds check before admitted fills and emits direct stores. It verifies the receiving view, bounded indices and compatible expressions before selecting that form.
+The loop checks the byte range once before a direct `getUint8(i)` load or, on little-endian targets, a fixed-width `memcpy` for `getFloat64(i * 8, true)`. A byte read can feed a built-in integer conversion such as `parseTo<i64>`. Other reads keep the checked DataView helper.
+
+The typed-array fill proof follows resolved bindings and accepts unshadowed `parseTo` conversions when the operand range is exactly representable. A qualifying fill covers the full allocation at a single write site and uses direct stores. The reduction can reuse a proven element range for `Float64Array` or for integral `Uint8Array` values from 0 through 255.
+
+Reassociation requires a separate proof. The `f64` accumulator must start at positive zero and the bound on every partial sum's magnitude, scaled by the element's fractional precision, must stay below 2⁵³. The `data-view-reductions.cp3` fixture checks converted fills, a shifted view and a sum starting at 2⁵³ where each addition of `1.0` rounds back to the initial value.
 
 ## Unrolling
 

@@ -8,12 +8,18 @@ title: "String operations"
 | Private staging array after join | A compiler-proven private string staging array, filled by recognized push loops, may release its backing storage after a synchronous built-in join (including a supported literal concatenation). The joined string owns its result. Alias, capture, later use, or unknown effects keep ordinary storage and lifetime. Releasing allocations does not guarantee lower process RSS. |
 | Ordered string concatenation | String addition evaluates operands left to right. Chains of three or more emit one pre-sized result and use literal bytes directly. The runtime fills the result with a contiguous copy of each part where the standard library supports `resize_and_overwrite`. Before a later operand can change an earlier value, the compiler saves that value. A two-operand addition can grow its owned left buffer after evaluating the right operand. |
 | Borrowed substring length | Immediate `slice(...).length` and `substring(...).length` consume a byte view within the same C++ expression. The view also works with a temporary receiver, whose lifetime covers the length read. Stored results still own their bytes. |
-| Borrowed substring searches | Immediate `indexOf`, `lastIndexOf`, `includes`, `startsWith`, and `endsWith` on a slice or substring borrow its bytes when the needle is a string literal. Other needles keep the owned result because evaluating them can change the source. Index-producing searches count UTF-8 start bytes a machine word at a time. |
+| Borrowed substring searches | Immediate `indexOf`, `lastIndexOf`, `includes`, `startsWith`, and `endsWith` on a slice or substring borrow its bytes when the needle is a string literal. Other needles keep the owned result because evaluating them can change the source. Index-producing searches [count UTF-8 start bytes](#utf-8-code-point-positions) before the match. |
 | Joined text after a synchronous write | For a qualifying private join and adjacent built-in `fs.writeFileSync` proved to be the text's final use, only the joined text and the write are enclosed in the shortened scope. The write receives the same text, and errors still propagate through the original surrounding scope. Later reads or capture retain ordinary lifetime. |
 | String self-append reuse | Proven `s = s + part` shapes append directly to the destination. Reads from aliases or shapes with observable evaluation-order differences use ordinary lowering. |
 | Word-at-a-time ASCII scans | UTF-8 code-point scans can skip runs of ASCII bytes using word-sized checks. Multi-byte character boundaries still use the Unicode path. |
 | Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `f64` arithmetic, and native lengths use `usize`. |
 | Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `f64` can represent. |
+
+## UTF-8 code-point positions
+
+On x86-64 builds with GCC or Clang outside MSVC mode, `countCodePointStarts` checks for both AVX2 and POPCNT at runtime. For each complete 32-byte block it subtracts the number of continuation bytes (`0x80` through `0xbf`) from 32. This preserves the byte rule for malformed input and partial views.
+
+`codePointOffset` skips a block only when more than 32 positions remain. The existing word and byte loops locate the requested position, handle short tails and cover targets that lack either feature. The `character-access.cp3` fixture moves a multilingual suffix across block boundaries and checks how `indexOf` and `charAt` treat a leading run of continuation bytes.
 
 ## Template interpolation and append
 
