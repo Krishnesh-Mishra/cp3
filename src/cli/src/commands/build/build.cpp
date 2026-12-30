@@ -1087,6 +1087,17 @@ std::optional<NativeBuildFlags> applyNativePackages(
 #  endif
 #endif
     }
+    // Only string-to-float conversions select this header-only backend.
+    // Older SDK layouts without the headers retain the checked CRT parser.
+    if (programText.find("::cp3::runtime::checked::floatingFromText<") !=
+        std::string::npos) {
+        const auto dir = resolveIncludeRoot(repo, "vendor/third_party/fast_float/include");
+        std::error_code ec;
+        if (fs::is_regular_file(dir / "fast_float/fast_float.h", ec)) {
+            addUniqueIncludeDir(layout.includeDirs, dir);
+            flags.compile.push_back("-DCP3_CHECKED_FAST_FLOAT");
+        }
+    }
     // The allocator is independent of the program's imports and is compiled
     // only for the GNU-compatible Windows and Linux targets we ship archives for.
     if (!targetPlatform.empty() && triple.find("msvc") == std::string::npos) {

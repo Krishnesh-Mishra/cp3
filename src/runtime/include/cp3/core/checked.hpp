@@ -33,6 +33,11 @@
 #include <string_view>
 #include <type_traits>
 
+#ifdef CP3_CHECKED_FAST_FLOAT
+#include <cfenv>
+#include <fast_float/fast_float.h>
+#endif
+
 #include "cp3/core/error.hpp"
 
 namespace cp3::runtime::checked {
@@ -552,25 +557,37 @@ T floatingFromText(const std::string& text, const char* target) {
             return negative ? -value : value;
         }
     }
+    const auto last = text.find_last_not_of(" \t\n\r\f\v");
     const char* begin = text.c_str();
-    char* finish = nullptr;
-    errno = 0;
-    const double parsed = std::strtod(begin, &finish);
-    const bool underflow = parsed == 0.0 && errno == ERANGE;
-    if (finish == begin) detail::badText(text, target);
-    while (finish != begin + text.size() &&
-           std::string_view(" \t\n\r\f\v").find(*finish) != std::string_view::npos) {
-        ++finish;
+    double parsed = 0.0;
+#ifdef CP3_CHECKED_FAST_FLOAT
+    // Parse to double even for f32. The existing conversion rounds twice.
+    // Defer partial matches (including hex), zero/underflow and non-default
+    // rounding modes to the original parser and its error classification.
+    if (start <= last && ((text[start] >= '0' && text[start] <= '9') ||
+                          text[start] == '.') && std::fegetround() == FE_TONEAREST) {
+        const auto end = begin + last + 1;
+        const auto result = fast_float::from_chars(begin + (negative ? first : start),
+                                                   end, parsed);
+        if (result.ec != std::errc{} || result.ptr != end) parsed = 0.0;
     }
-    if (finish != begin + text.size()) detail::badText(text, target);
-    if (!std::isfinite(parsed) || underflow) detail::outOfRange(text, target);
+    if (parsed == 0.0)
+#endif
+    {
+        char* finish = nullptr;
+        errno = 0;
+        parsed = std::strtod(begin, &finish);
+        const bool underflow = parsed == 0.0 && errno == ERANGE;
+        if (finish == begin || finish != begin + last + 1) detail::badText(text, target);
+        if (underflow) detail::outOfRange(text, target);
+    }
+    if (!std::isfinite(parsed)) detail::outOfRange(text, target);
     const T narrowed = static_cast<T>(parsed);
     if (!std::isfinite(static_cast<double>(narrowed)) || (parsed != 0 && narrowed == 0)) {
         detail::outOfRange(text, target);
     }
     // A decimal integer can be compared exactly to the formatted floating
     // result. Decimal fractions use the usual rounding of the target width.
-    const auto last = text.find_last_not_of(" \t\n\r\f\v");
     if (start <= last && text.find_first_not_of("0123456789", start) > last) {
         auto nonzero = text.find_first_not_of('0', start);
         if (nonzero <= last) {

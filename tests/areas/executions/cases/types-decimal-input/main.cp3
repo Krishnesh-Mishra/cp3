@@ -1,0 +1,37 @@
+import console from "std/console";
+
+function doubleText(text: string): string {
+  try {
+    return parseTo<f64>(text).toString();
+  } catch (error) {
+    return error.name;
+  }
+}
+
+function singleText(text: string): string {
+  try {
+    return parseTo<f32>(text).toString();
+  } catch (error) {
+    return error.name;
+  }
+}
+
+console.log(doubleText("  +1.25e+2\t"));
+console.log(doubleText("-.125"));
+console.log(doubleText("0x1p3"));
+console.log(doubleText("0o17"));
+console.log(doubleText("-0b11"));
+console.log(doubleText("1e+"));
+console.log(doubleText("+-1.0"));
+console.log(doubleText("12.0 tail"));
+console.log(doubleText("1.25" + String.fromCharCode(0) + "ignored"));
+console.log(doubleText("1e500"));
+console.log(doubleText("1e-500"));
+console.log(doubleText("9007199254740993"));
+const exact = "  009007199254740992 ";
+console.log(parseTo<f64>(exact) == 9007199254740992.0);
+console.log(singleText("1.125"));
+console.log(singleText("16777217"));
+console.log(singleText("1e-80"));
+console.log(singleText("1e60"));
+console.log(singleText("1.000000059604644775390625"));
