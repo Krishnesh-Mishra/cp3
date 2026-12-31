@@ -961,8 +961,10 @@ std::optional<NativeBuildFlags> applyNativePackages(
         programText.find("::cp3::runtime::strings::includesView(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::indexOf(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::indexOfView(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::detail::indexOfAscii(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::lastIndexOf(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::lastIndexOfView(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::detail::lastIndexOfAscii(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::replace(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::replaceAll(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::split(") != std::string::npos) {

@@ -8,12 +8,22 @@ title: "String operations"
 | Private staging array after join | A compiler-proven private string staging array, filled by recognized push loops, may release its backing storage after a synchronous built-in join (including a supported literal concatenation). The joined string owns its result. Alias, capture, later use, or unknown effects keep ordinary storage and lifetime. Releasing allocations does not guarantee lower process RSS. |
 | Ordered string concatenation | String addition evaluates operands left to right. Chains of three or more emit one pre-sized result and use literal bytes directly. The runtime fills the result with a contiguous copy of each part where the standard library supports `resize_and_overwrite`. Before a later operand can change an earlier value, the compiler saves that value. A two-operand addition can grow its owned left buffer after evaluating the right operand. |
 | Borrowed substring length | Immediate `slice(...).length` and `substring(...).length` consume a byte view within the same C++ expression. The view also works with a temporary receiver, whose lifetime covers the length read. Stored results still own their bytes. |
-| Borrowed substring searches | Immediate `indexOf`, `lastIndexOf`, `includes`, `startsWith`, and `endsWith` on a slice or substring borrow its bytes when the needle is a string literal. Other needles keep the owned result because evaluating them can change the source. Index-producing searches [count UTF-8 start bytes](#utf-8-code-point-positions) before the match. |
+| Borrowed substring searches | Immediate `indexOf`, `lastIndexOf`, `includes`, `startsWith`, and `endsWith` on a slice or substring can borrow its bytes for a literal needle or when both operands are plain reads. A needle that can change the source requires an owned result. Index-producing searches [count UTF-8 start bytes](#utf-8-code-point-positions) before the match unless the compiler [proves the receiver is ASCII](#ascii-search-indices). |
 | Joined text after a synchronous write | For a qualifying private join and adjacent built-in `fs.writeFileSync` proved to be the text's final use, only the joined text and the write are enclosed in the shortened scope. The write receives the same text, and errors still propagate through the original surrounding scope. Later reads or capture retain ordinary lifetime. |
 | String self-append reuse | Proven `s = s + part` shapes append directly to the destination. Reads from aliases or shapes with observable evaluation-order differences use ordinary lowering. |
 | Word-at-a-time ASCII scans | UTF-8 code-point scans can skip runs of ASCII bytes using word-sized checks. Multi-byte character boundaries still use the Unicode path. |
 | Native indexed bytes | Integral subscripts keep exact bounds checks. The indexed result retains `f64` arithmetic, and native lengths use `usize`. |
 | Shortest floating-point formatting | Dragonbox provides the significand and exponent. CP3 renders them using its existing text rules for numbers. Native integer formatting stays exact for values larger than a `f64` can represent. |
+
+## ASCII search indices
+
+Each ASCII byte represents one code point. When the compiler proves the receiver is ASCII, `indexOfAscii` and `lastIndexOfAscii` return the first or last matching byte offset directly. This skips the scan that counts code points before the match. A borrowed `slice` or `substring` inherits the proof from its source, and the index starts at zero within the view.
+
+The compiler checks literal bytes at compile time. Repeating an ASCII literal with one ordinary argument preserves the proof even when the count is known only at runtime. The compiler tracks these values and their aliases through module-level `const` declarations by resolved binding. A parameter with the same name uses the ordinary search path.
+
+The shortcut requires a non-optional search with one needle. The needle can be a string literal, a plain string identifier or an eligible borrowed range. Its contents can include non-ASCII bytes. Searches with an explicit position, other argument forms or an unproven receiver use the ordinary code-point path.
+
+The CLI case `ascii-string-search.json` checks helper selection and results for repeated text, aliases, borrowed ranges, explicit positions, shadowed parameters and mutable strings. A miss returns `-1`. An empty needle matches at zero for `indexOf` and at the receiver's length for `lastIndexOf` when the position is omitted.
 
 ## UTF-8 code-point positions
 

@@ -8,6 +8,7 @@
 // =============================================================================
 #include "detail/generator/generator.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -189,6 +190,31 @@ std::string Generator::emitStringStaticCall(const CallExpr& c,
                "})";
     }
     return std::string();
+}
+
+bool Generator::isKnownAsciiString(const Expr& e) const {
+    if (e.kind == NodeKind::StringLiteral) {
+        const auto& value = static_cast<const StringLiteral&>(e).value;
+        return std::all_of(value.begin(), value.end(),
+                           [](unsigned char ch) { return ch < 0x80; });
+    }
+    if (e.kind == NodeKind::Identifier) {
+        const auto binding = sema_.resolvedBindings.find(e.nodeId);
+        return binding != sema_.resolvedBindings.end() &&
+               asciiStringBindings_.count(binding->second) != 0;
+    }
+    if (e.kind != NodeKind::CallExpr) return false;
+    const auto& call = static_cast<const CallExpr&>(e);
+    if (call.optional || !call.callee ||
+        call.callee->kind != NodeKind::MemberExpr ||
+        call.arguments.size() != 1 || !call.arguments.front() ||
+        call.arguments.front()->kind == NodeKind::SpreadElement) {
+        return false;
+    }
+    const auto& method = static_cast<const MemberExpr&>(*call.callee);
+    return !method.optional && method.property == "repeat" && method.object &&
+           method.object->kind == NodeKind::StringLiteral &&
+           isKnownAsciiString(*method.object);
 }
 
 std::string Generator::emitBorrowedStringRange(const Expr& e) {
@@ -588,6 +614,20 @@ std::string Generator::emitStringMethodCall(const CallExpr& c, const MemberExpr&
         borrowSlice || borrowedReceiver || borrowedNeedle
             ? std::string(fn) + "View"
             : fn;
+    // A byte range of an ASCII string is still ASCII. Only the receiver
+    // needs this proof, since the reported index is relative to it.
+    if (!c.optional && !m.optional && m.object && c.arguments.size() == 1 &&
+        (m.property == "indexOf" || m.property == "lastIndexOf") &&
+        (plainStringNeedle || borrowedNeedle)) {
+        const Expr* owner = m.object.get();
+        if (borrowedReceiver) {
+            const auto& range = static_cast<const CallExpr&>(*owner);
+            owner = static_cast<const MemberExpr&>(*range.callee).object.get();
+        }
+        if (isKnownAsciiString(*owner)) {
+            runtimeFn = "detail::" + m.property + "Ascii";
+        }
+    }
     // Chained-slice lane: a borrowed `slice`/`substring` on a receiver that
     // is itself a borrowed string view (its binding is in
     // `stringRefDecls_`) spells the FromView runtime helper, which

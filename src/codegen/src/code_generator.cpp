@@ -853,6 +853,7 @@ std::optional<double> evalNumericConstant(
 void Generator::collectNumericConstants(const Program& program) {
     numericConstBindings_.clear();
     constStringLiterals_.clear();
+    asciiStringBindings_.clear();
     std::unordered_map<std::string, double> values;
     std::unordered_map<std::string, std::string> stringValues;
     for (const StmtPtr& statement : program.body) {
@@ -869,6 +870,9 @@ void Generator::collectNumericConstants(const Program& program) {
             }
             const std::string& name =
                 static_cast<const Identifier&>(*item->id).name;
+            if (isKnownAsciiString(*item->init)) {
+                asciiStringBindings_.insert(item->nodeId);
+            }
             // ASCII string literals (and consts chained from them) feed
             // the append(charAt(...)) byte transform: byte index equals
             // code-point index only when every byte is ASCII.

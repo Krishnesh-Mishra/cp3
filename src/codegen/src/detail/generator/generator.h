@@ -821,6 +821,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitStringMethodCall(const CallExpr& c, const MemberExpr& m,
                                      bool borrowSlice = false);
     std::string emitBorrowedStringRange(const Expr& e);
+    bool isKnownAsciiString(const Expr& e) const;
     // `String.fromCharCode(...)` (src/std/string/codegen.cpp).
     std::string emitStringStaticCall(const CallExpr& c, const MemberExpr& m);
     // Language-level Number methods/statics (src/language/number/codegen.cpp).

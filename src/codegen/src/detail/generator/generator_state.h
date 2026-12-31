@@ -475,6 +475,9 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // the `append(charAt(CONST, i))` byte-append transform in
     // std/string/codegen.cpp (byte index == code-point index needs ASCII).
     std::unordered_map<std::uint32_t, std::string> constStringLiterals_;
+    // Immutable module strings with ASCII content, including repeats whose
+    // expanded value is unavailable at compile time.
+    std::unordered_set<std::uint32_t> asciiStringBindings_;
     const BinaryExpr* streamedPipelineRange_ = nullptr;
     std::unordered_set<std::string> asyncFunctions_;   // `async function` names
     std::vector<std::string> thrownBindings_;          // active `catch (e)` names

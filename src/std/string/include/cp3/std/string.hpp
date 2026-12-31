@@ -1348,6 +1348,12 @@ inline std::size_t codePointPositionByteOffset(std::string_view s,
     return codePointOffset(s, static_cast<std::size_t>(cp));
 }
 
+// For a proven ASCII receiver, the byte offset is the code-point index.
+inline std::int64_t indexOfAscii(std::string_view s, std::string_view needle) {
+    const std::size_t pos = ByteSearcher(s, needle).find(s);
+    return pos == std::string_view::npos ? -1 : static_cast<std::int64_t>(pos);
+}
+
 }  // namespace detail
 
 // Codepoint index of the first occurrence at or after the code-point
@@ -1370,28 +1376,16 @@ inline std::int64_t indexOfView(std::string_view s, std::string_view needle) {
     return indexOfView(s, needle, 0.0);
 }
 
-// Codepoint index of the last occurrence starting at or before the
-// code-point position `position`, or -1 (JS `lastIndexOf(search,
-// position)`). See `indexOfView` above for the exact width. The backward
-// search runs over the prefix view ending one needle-length past the
-// converted bound, so a match starting exactly at the position (and
-// extending past it, as JS allows) is found, and no match starting after
-// the position can be. The view borrows; nothing is allocated.
-inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle,
-                                    double position) {
-    const std::size_t bound =
-        detail::codePointPositionByteOffset(s, position, /*nanMeansEnd=*/true);
-    const std::size_t limit =
-        needle.size() > s.size() - bound ? s.size() : bound + needle.size();
-    const std::string_view window = s.substr(0, limit);
+namespace detail {
+
+inline std::size_t lastByteMatch(std::string_view window, std::string_view needle) {
     // Single-byte needles use the portable reverse memchr-block scan; the
     // Horspool searcher is forward-only, so multi-byte (and empty)
     // needles delegate to rfind -- no skip table is built for a search
     // that would not use it. With CP3_STRING_STRINGZILLA the non-empty
     // reverse searches dispatch to sz_rfind_byte / sz_rfind instead (a
     // true reverse SIMD/SWAR scan replacing both branches); the empty
-    // needle stays on rfind. An empty needle rfinds to `limit` == `bound`,
-    // the clamped position, as JS requires.
+    // needle stays on rfind, which returns the end of the window.
     std::size_t pos;
     if (needle.size() == 1) {
 #if defined(CP3_STRING_STRINGZILLA)
@@ -1400,7 +1394,7 @@ inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle,
         pos = hit ? static_cast<std::size_t>(hit - window.data())
                   : std::string_view::npos;
 #else
-        pos = detail::rfindSingleByte(
+        pos = rfindSingleByte(
             window, static_cast<unsigned char>(needle[0]));
 #endif
     } else if (needle.size() >= 2) {
@@ -1415,6 +1409,30 @@ inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle,
     } else {
         pos = window.rfind(needle);
     }
+    return pos;
+}
+
+inline std::int64_t lastIndexOfAscii(std::string_view s, std::string_view needle) {
+    const std::size_t pos = lastByteMatch(s, needle);
+    return pos == std::string_view::npos ? -1 : static_cast<std::int64_t>(pos);
+}
+
+}  // namespace detail
+
+// Codepoint index of the last occurrence starting at or before the
+// code-point position `position`, or -1 (JS `lastIndexOf(search,
+// position)`). See `indexOfView` above for the exact width. The backward
+// search runs over the prefix view ending one needle-length past the
+// converted bound, so a match starting exactly at the position (and
+// extending past it, as JS allows) is found, and no match starting after
+// the position can be. The view borrows; nothing is allocated.
+inline std::int64_t lastIndexOfView(std::string_view s, std::string_view needle,
+                                    double position) {
+    const std::size_t bound =
+        detail::codePointPositionByteOffset(s, position, /*nanMeansEnd=*/true);
+    const std::size_t limit =
+        needle.size() > s.size() - bound ? s.size() : bound + needle.size();
+    const std::size_t pos = detail::lastByteMatch(s.substr(0, limit), needle);
     if (pos == std::string_view::npos) return -1;
     return static_cast<std::int64_t>(detail::countCodePointStarts(s.substr(0, pos)));
 }
