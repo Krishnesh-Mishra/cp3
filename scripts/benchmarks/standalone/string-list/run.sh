@@ -12,7 +12,8 @@ export LD_LIBRARY_PATH="$2${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 case "$1" in
   fresh|named)
     cp "$here/$1.cp3" main.cp3
-    printf '%s\n' '{"name":"string-list","version":"1.0.0","main":"main.cp3"}' > package.json
+    mkdir -p config
+    printf '%s\n' '{"name":"string-list","version":"1.0.0","main":"main.cp3"}' > config/package.json
     export CP3_NO_UPDATE_CHECK=1
     "${CP3C:-cp3c}" native-install "$here/words.h" --name words --lib-dir "$2" --link words
     "${CP3C:-cp3c}" build main.cp3 --release

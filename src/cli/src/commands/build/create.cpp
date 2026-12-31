@@ -561,6 +561,20 @@ int cmdCreate(const std::vector<std::string>& args) {
             const JsonValue* scripts = commands.find("scripts");
             hasScripts = scripts != nullptr && scripts->isObject() &&
                          !scripts->keys.empty();
+            const fs::path buildPath = destAbs / "config/build.json";
+            JsonValue build;
+            std::string buildText, buildError;
+            if (readTextFile(buildPath, buildText) && JsonValue::parse(buildText, build, buildError)) {
+                auto* output = build.find("output");
+                auto* name = output ? output->stringField("name") : nullptr;
+                if (name && *name == packageName(manifest, destAbs)) {
+                    output->set("name", JsonValue::text(destBase));
+                    if (!writeTextFile(buildPath, build.dump(), nullptr)) {
+                        std::fprintf(stderr, "cp3c: could not update %s\n", buildPath.string().c_str());
+                        return kExitCompileError;
+                    }
+                }
+            }
             std::string rewritten;
             if (rewritePackageName(text, destBase, rewritten)) {
                 if (!writeTextFile(packageJson, rewritten, nullptr)) {

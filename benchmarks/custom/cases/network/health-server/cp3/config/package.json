@@ -1,0 +1,7 @@
+{
+  "name": "health-server",
+  "version": "1.0.0",
+  "description": "cp3 health-check HTTP server benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

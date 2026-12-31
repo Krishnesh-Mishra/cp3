@@ -1,0 +1,7 @@
+{
+  "name": "math-kernel",
+  "version": "1.0.0",
+  "description": "cp3 floating-point math kernel benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

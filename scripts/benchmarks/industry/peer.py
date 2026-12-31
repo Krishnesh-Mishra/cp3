@@ -113,7 +113,7 @@ def build_portable(case, languages, work, compiler, env, redis_package=None):
                         # The explicit override replaces the reference in this
                         # disposable copy only. Keep the source lock intact.
                         invoke([str(compiler.resolve()), "install", str(redis_package.resolve()), "--force"])
-                    elif (project / "lock.json").is_file():
+                    elif (project / "config/lock.json").is_file():
                         invoke([str(compiler.resolve()), "install"])
                     invoke([str(compiler.resolve()), "build", "src/index.cp3", "--release"])
                     exe = "index.exe" if os.name == "nt" else "index"

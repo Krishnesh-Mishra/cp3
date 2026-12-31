@@ -27,7 +27,7 @@ All entries are stdlib-only - no external frameworks or packages (unlike
 
 | row | entry | source |
 | --- | --- | --- |
-| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` |
+| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/config/package.json` |
 | `cpp` | hand-rolled sockets (Winsock2/BSD), one thread per connection | `cpp/main.cpp` |
 | `rust` | `std::net::TcpListener`, hand-rolled HTTP/1.1, one thread per connection | `rust/main.rs` |
 | `go` | `net/http` (plain `HandlerFunc`, no `ServeMux` path cleaning) | `go/main.go` |

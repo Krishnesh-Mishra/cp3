@@ -1,0 +1,7 @@
+{
+  "name": "regex-scan",
+  "version": "1.0.0",
+  "description": "cp3 regex-scan benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

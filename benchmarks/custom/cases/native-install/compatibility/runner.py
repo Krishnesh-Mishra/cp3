@@ -70,7 +70,8 @@ def measure(work, report):
     if not bl.CP3C or not bl.CP3C.is_file():
         report["failures"].append("Missing cp3c")
         return
-    (work / "package.json").write_text(
+    (work / "config").mkdir(parents=True, exist_ok=True)
+    (work / "config/package.json").write_text(
         '{"name":"native-compatibility","version":"0.1.0","main":"main.cp3"}')
     skipped = []
     sdks = list(profiles(skipped))

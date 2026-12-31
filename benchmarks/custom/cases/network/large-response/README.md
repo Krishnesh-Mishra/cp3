@@ -31,7 +31,7 @@ frameworks or packages anywhere.
 
 | row | entry | source |
 | --- | --- | --- |
-| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` |
+| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/config/package.json` |
 | `cpp` | hand-rolled sockets (Winsock2) | `cpp/main.cpp` |
 | `rust` | `std::net` TcpListener | `rust/main.rs` |
 | `go` | `net/http` | `go/main.go` |

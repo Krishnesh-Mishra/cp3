@@ -1,0 +1,13 @@
+{
+  "name": "hello-world",
+  "version": "1.0.0",
+  "description": "Print Hello, world! with CP3.",
+  "type": "application",
+  "main": "src/index.cp3",
+  "private": true,
+  "engines": {
+    "cp3": ">=0.4.1"
+  },
+  "license": "",
+  "author": ""
+}

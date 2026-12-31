@@ -494,7 +494,7 @@ def main() -> None:
     write(HERE / "python" / "src" / "lib" / "base" / "__init__.py", "")
     write(HERE / "python" / "src" / "lib" / "mid" / "__init__.py", "")
     write(HERE / "python" / "src" / "lib" / "app" / "__init__.py", "")
-    write(HERE / "cp3" / "package.json",
+    write(HERE / "cp3" / "config/package.json",
           '{ "name": "bench-giant-repo-dev-reload",\n'
           '  "version": "0.1.0",\n'
           '  "description": "edit -> rebuild -> rerun on a 300-file module graph (giant-repo-dev-reload)",\n'

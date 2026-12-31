@@ -1,0 +1,7 @@
+{
+  "name": "exception-cost",
+  "version": "1.0.0",
+  "description": "cp3 exception-cost benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

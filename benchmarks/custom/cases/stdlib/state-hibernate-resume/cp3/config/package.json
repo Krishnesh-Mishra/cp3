@@ -1,0 +1,7 @@
+{
+  "name": "state-hibernate-resume",
+  "version": "1.0.0",
+  "description": "cp3 state hibernate/resume NDJSON benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

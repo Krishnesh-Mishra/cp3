@@ -1,0 +1,7 @@
+{
+  "name": "deep-recursion",
+  "version": "1.0.0",
+  "description": "cp3 deep-recursion benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

@@ -33,7 +33,7 @@ connection indefinitely. The scaled verification used ports 18181-18188.
 
 | row | entry | stack |
 | --- | --- | --- |
-| `cp3` | `cp3/src/index.cp3` (+ `cp3/package.json`) | `std/network` `createServer()` (single event loop) |
+| `cp3` | `cp3/src/index.cp3` (+ `cp3/config/package.json`) | `std/network` `createServer()` (single event loop) |
 | `cpp` | `cpp/main.cpp` | hand-rolled Winsock/BSD sockets, thread per connection |
 | `rust` | `rust/main.rs` | `std::net::TcpListener`, thread per connection (`rustc -O`, no crates) |
 | `go` | `go/main.go` (+ `go/go.mod`) | `net/http` only |

@@ -31,7 +31,7 @@ HTTP service, with the dependency-free implementation kept as a fallback.
 | `js-fastify` | Fastify 5.12 | `js/fastify/server.mjs` |
 | `python` | FastAPI on Uvicorn | `python/fastapi/main.py` |
 | `java` | Undertow | `java/Main.java` |
-| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` |
+| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/config/package.json` |
 
 Fallbacks used only when a dependency is absent: `cpp/main.cpp` (raw sockets,
 `g++ -O2`), `rust/main.rs` (`std::net` when `Cargo.toml` is missing), `js/main.mjs`

@@ -1,0 +1,7 @@
+{
+  "name": "file-roundtrip",
+  "version": "1.0.0",
+  "description": "cp3 file write/read/stat round-trip benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

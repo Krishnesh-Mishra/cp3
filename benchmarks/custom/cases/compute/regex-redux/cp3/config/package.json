@@ -1,0 +1,7 @@
+{
+  "name": "regex-redux",
+  "version": "1.0.0",
+  "description": "cp3 regex-redux benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

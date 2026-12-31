@@ -1,0 +1,7 @@
+{
+  "name": "hello-world",
+  "version": "1.0.0",
+  "description": "cp3 hello-world benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

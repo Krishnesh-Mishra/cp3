@@ -56,7 +56,8 @@ def execute(work, *command, **env):
 def build(work, language, cc):
     if language == "cp3":
         shutil.copy(HERE / "cp3/main.cp3", work)
-        (work / "package.json").write_text(
+        (work / "config").mkdir(parents=True, exist_ok=True)
+        (work / "config/package.json").write_text(
             '{"name":"native-speed","version":"0.1.0","main":"main.cp3"}')
         execute(work, bl.CP3C, "native-install", "bridge.h", "--name", "bridge",
                 "--lib-dir", work, "--link", "bridge")

@@ -1,0 +1,7 @@
+{
+  "name": "union-find-objects",
+  "version": "1.0.0",
+  "description": "cp3 union-find-objects benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

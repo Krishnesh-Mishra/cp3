@@ -1,0 +1,7 @@
+{
+  "name": "fannkuch-redux",
+  "version": "1.0.0",
+  "description": "cp3 fannkuch-redux benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

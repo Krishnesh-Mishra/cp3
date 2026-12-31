@@ -1,0 +1,7 @@
+{
+  "name": "array-growth",
+  "version": "1.0.0",
+  "description": "cp3 growing-array benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

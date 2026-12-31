@@ -1,0 +1,7 @@
+{
+  "name": "runtime-soak",
+  "version": "1.0.0",
+  "description": "cp3 session runtime soak benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

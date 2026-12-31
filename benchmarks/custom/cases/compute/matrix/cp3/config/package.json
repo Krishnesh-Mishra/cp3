@@ -1,0 +1,7 @@
+{
+  "name": "matrix",
+  "version": "1.0.0",
+  "description": "cp3 matrix multiply benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

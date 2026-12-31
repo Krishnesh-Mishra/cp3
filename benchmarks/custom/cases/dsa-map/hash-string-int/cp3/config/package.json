@@ -1,0 +1,7 @@
+{
+  "name": "hash-string-int",
+  "version": "1.0.0",
+  "description": "cp3 hash-string-int benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

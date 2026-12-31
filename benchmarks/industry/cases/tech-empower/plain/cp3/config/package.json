@@ -1,0 +1,7 @@
+{
+  "name": "tech-empower-plain",
+  "version": "1.0.0",
+  "description": "cp3 TechEmpower FrameworkBenchmarks entry (plain, no database)",
+  "type": "application",
+  "main": "src/index.cp3"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "binary-serialization",
+  "version": "1.0.0",
+  "description": "cp3 binary serialization benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

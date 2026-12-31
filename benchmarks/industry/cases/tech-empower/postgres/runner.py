@@ -283,7 +283,7 @@ def _build_cp3(row: dict, case_dir: Path):
         local = os.environ.get("CP3_BENCH_PACKAGE_DIR")
         entry = benchlib.prepare_cp3_project(case_dir / "cp3", local)
         if local:
-            lock = json.loads((entry / "lock.json").read_text(encoding="utf-8"))
+            lock = json.loads((entry / "config/lock.json").read_text(encoding="utf-8"))
             package = lock["root"]["dependencies"]["postgres"]
             client = entry / ".cp3" / "packages" / package / "src" / "createclient.cp3"
             if "async queryMany(" in client.read_text(encoding="utf-8"):

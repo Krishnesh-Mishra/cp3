@@ -1,0 +1,33 @@
+{
+  "build": "release",
+  "run": "incremental",
+  "compiler": {
+    "maxMemory": "70%",
+    "jobs": "auto"
+  },
+  "output": {
+    "name": "hello-world",
+    "directory": ".cp3/out",
+    "bundleNativeLibraries": true
+  },
+  "profiles": {
+    "incremental": {
+      "optimization": 0,
+      "cache": true
+    },
+    "debug": {
+      "optimization": 0,
+      "debugSymbols": true,
+      "cache": true
+    },
+    "release": {
+      "optimization": 3,
+      "lto": true,
+      "nativeCPU": true,
+      "unrollLoops": true,
+      "strictFP": false,
+      "pgo": "auto",
+      "strip": true
+    }
+  }
+}

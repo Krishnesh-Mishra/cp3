@@ -49,7 +49,7 @@ multiple sequential WebSocket connections work on one server.
 
 | row | entry | source | notes |
 | --- | --- | --- | --- |
-| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/package.json` | HTTP routes and WebSocket upgrades on one listener |
+| `cp3` | `std/network` | `cp3/src/index.cp3`, `cp3/config/package.json` | HTTP routes and WebSocket upgrades on one listener |
 | `cpp` | raw Winsock sockets | `cpp/main.cpp` | hand SHA-1 + base64; thread per connection |
 | `rust` | `std::net`, plain `rustc` (no Cargo deps) | `rust/main.rs` | hand SHA-1 + base64; `--target x86_64-pc-windows-gnu` where `link.exe` is absent |
 | `go` | `net` + stdlib sha1/base64 | `go/main.go` | goroutine per connection |

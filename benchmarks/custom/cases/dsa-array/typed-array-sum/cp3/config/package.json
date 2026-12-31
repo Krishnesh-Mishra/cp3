@@ -1,0 +1,7 @@
+{
+  "name": "typed-array-sum",
+  "version": "1.0.0",
+  "description": "cp3 typed-array fill and sum benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

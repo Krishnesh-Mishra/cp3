@@ -101,7 +101,7 @@ run changes). WAVE was subsequently reduced 256 -> 32 after diagnostics showed 2
 | `js` | global `fetch` + `Promise.all(wave)`; no custom dispatcher (Node's default fetch dispatcher settings are the mechanism, as-is) | `js/main.mjs` |
 | `python` | `concurrent.futures.ThreadPoolExecutor(32)` + `http.client`, fresh connection per request. Python's stdlib has **no async HTTP client**, so threads are the concurrent mechanism (documented deviation from the async entries; workload identical) | `python/main.py` |
 | `java` | `java.net.http.HttpClient` `sendAsync` per request, futures joined per wave, pinned to `Version.HTTP_1_1` (see deviations) | `java/Main.java` |
-| `cp3` | `std/network` `fetch()` in a declared-typed `async fn ... : Promise<i64>` per request, waves joined with `await Promise.all(promises)` over a runtime-built array (see cp3 notes) | `cp3/src/index.cp3`, `cp3/package.json` |
+| `cp3` | `std/network` `fetch()` in a declared-typed `async fn ... : Promise<i64>` per request, waves joined with `await Promise.all(promises)` over a runtime-built array (see cp3 notes) | `cp3/src/index.cp3`, `cp3/config/package.json` |
 | `goose` | - **omitted, see below** (no entry file) | - |
 
 ### Deviations / notes per language

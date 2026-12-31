@@ -1,0 +1,7 @@
+{
+  "name": "tree-walk",
+  "version": "1.0.0",
+  "description": "cp3 tree-walk benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

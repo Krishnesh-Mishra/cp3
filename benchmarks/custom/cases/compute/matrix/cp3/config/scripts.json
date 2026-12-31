@@ -1,0 +1,6 @@
+{
+  "hooks": {},
+  "scripts": {
+    "start": "cp3c run src/index.cp3"
+  }
+}

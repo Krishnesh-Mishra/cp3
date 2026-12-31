@@ -1,0 +1,7 @@
+{
+  "name": "date-format",
+  "version": "1.0.0",
+  "description": "cp3 date formatting benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

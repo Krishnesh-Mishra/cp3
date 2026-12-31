@@ -1,0 +1,7 @@
+{
+  "name": "push",
+  "version": "1.0.0",
+  "description": "cp3 push",
+  "type": "application",
+  "main": "src/index.cp3"
+}

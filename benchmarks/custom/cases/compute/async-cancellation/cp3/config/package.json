@@ -1,0 +1,7 @@
+{
+  "name": "async-cancellation",
+  "version": "1.0.0",
+  "description": "cp3 async cancellation benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

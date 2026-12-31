@@ -1,0 +1,7 @@
+{
+  "name": "file-big",
+  "version": "1.0.0",
+  "description": "cp3 file-big benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

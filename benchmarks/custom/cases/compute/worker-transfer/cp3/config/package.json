@@ -1,0 +1,6 @@
+{
+  "name": "worker-transfer",
+  "version": "1.0.0",
+  "description": "CP3 worker transfer benchmark entry",
+  "main": "src/index.cp3"
+}

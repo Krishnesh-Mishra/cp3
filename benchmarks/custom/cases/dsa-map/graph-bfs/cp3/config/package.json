@@ -1,0 +1,7 @@
+{
+  "name": "graph-bfs",
+  "version": "1.0.0",
+  "description": "cp3 graph-bfs",
+  "type": "application",
+  "main": "src/index.cp3"
+}

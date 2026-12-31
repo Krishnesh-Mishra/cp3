@@ -1,0 +1,7 @@
+{
+  "name": "sse-stream-parser",
+  "version": "1.0.0",
+  "description": "cp3 sse-stream-parser benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

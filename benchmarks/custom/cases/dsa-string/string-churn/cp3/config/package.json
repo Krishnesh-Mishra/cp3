@@ -1,0 +1,7 @@
+{
+  "name": "string-churn",
+  "version": "1.0.0",
+  "description": "cp3 string allocation/churn benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

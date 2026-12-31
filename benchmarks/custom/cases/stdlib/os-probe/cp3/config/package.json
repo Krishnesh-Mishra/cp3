@@ -1,0 +1,7 @@
+{
+  "name": "os-probe",
+  "version": "1.0.0",
+  "description": "cp3 OS probe benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

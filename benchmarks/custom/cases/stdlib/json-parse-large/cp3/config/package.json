@@ -1,0 +1,7 @@
+{
+  "name": "json-parse-large",
+  "version": "1.0.0",
+  "description": "cp3 json-parse-large benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

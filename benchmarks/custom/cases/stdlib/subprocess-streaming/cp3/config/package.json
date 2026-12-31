@@ -1,0 +1,7 @@
+{
+  "name": "subprocess-streaming",
+  "version": "1.0.0",
+  "description": "cp3 subprocess streaming benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "strlist",
+  "version": "1.0.0",
+  "description": "cp3 strlist",
+  "type": "application",
+  "main": "src/index.cp3"
+}

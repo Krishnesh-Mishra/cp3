@@ -38,7 +38,7 @@ No external frameworks or packages anywhere: JS `node:http`, Go
 
 | row | entry | concurrency mechanism (its stdlib idiom) | counter hook |
 | --- | --- | --- | --- |
-| `cp3` | `cp3/src/index.cp3`, `cp3/package.json` | `std/network` `createTcpServer`: one shared libuv loop, handlers never concurrent (see Deviations) | plain counter `++` on `"connection"`, `--` on socket `"close"` |
+| `cp3` | `cp3/src/index.cp3`, `cp3/config/package.json` | `std/network` `createTcpServer`: one shared libuv loop, handlers never concurrent (see Deviations) | plain counter `++` on `"connection"`, `--` on socket `"close"` |
 | `cpp` | `cpp/main.cpp` | one detached `std::thread` per connection | `std::atomic` incremented on accept, RAII guard decrements on thread exit |
 | `rust` | `rust/main.rs` | one OS thread (`std::thread::spawn`) per connection | `AtomicUsize` incremented on accept, `Drop` guard decrements |
 | `go` | `go/main.go` | `net/http`: one goroutine per connection, keep-alive loop in the server | `atomic.Int64` driven by `http.Server.ConnState` (`StateNew`/`StateClosed`) |

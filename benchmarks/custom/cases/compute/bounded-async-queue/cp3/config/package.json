@@ -1,0 +1,7 @@
+{
+  "name": "bounded-async-queue",
+  "version": "1.0.0",
+  "description": "cp3 bounded async queue benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

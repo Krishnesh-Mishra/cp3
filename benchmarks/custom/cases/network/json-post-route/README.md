@@ -48,7 +48,7 @@ curl -X POST http://127.0.0.1:18136/echo -d '{}'
 
 | row | stack (standard library only) | entry |
 | --- | --- | --- |
-| `cp3` | `std/network` (`createServer`, `.get`/`.post`, `await req.text()`, `.use` 404 fallback) | `cp3/src/index.cp3`, `cp3/package.json` |
+| `cp3` | `std/network` (`createServer`, `.get`/`.post`, `await req.text()`, `.use` 404 fallback) | `cp3/src/index.cp3`, `cp3/config/package.json` |
 | `cpp` | hand-rolled HTTP/1.1 over Winsock2/BSD sockets, one thread per connection | `cpp/main.cpp` |
 | `rust` | hand-rolled HTTP/1.1 over `std::net::TcpListener`, one thread per connection | `rust/main.rs` |
 | `go` | `net/http` | `go/main.go` |

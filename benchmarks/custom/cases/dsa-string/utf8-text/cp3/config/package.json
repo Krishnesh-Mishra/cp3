@@ -1,0 +1,7 @@
+{
+  "name": "utf8-text",
+  "version": "1.0.0",
+  "description": "cp3 utf8-text benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

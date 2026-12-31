@@ -996,18 +996,18 @@ def prepare_cp3_project(source: Path, local: str | None = None) -> Path:
     if not local:
         # The root lock pins release identities and archive/snapshot hashes.
         # .cp3/lock.json belongs to development links and legacy installs.
-        if not (source / "lock.json").is_file():
-            raise ValueError(f"missing benchmark lockfile: {source / 'lock.json'}")
+        if not (source / "config/lock.json").is_file():
+            raise ValueError(f"missing benchmark lockfile: {source / 'config/lock.json'}")
         install(source)
         return source
 
-    manifest = json.loads((source / "package.json").read_text(encoding="utf-8"))
+    manifest = json.loads((source / "config/package.json").read_text(encoding="utf-8"))
     archives = [Path(local).resolve() / f"{name}.cp3pak"
-                for name in manifest.pop("dependencies")]
+                for name in json.loads((source / "config/lock.json").read_text())["root"]["requirements"]]
     # Keep local output inspectable and reusable without mixing two builds
     # of the same package version, or inheriting removed source modules.
     key = hashlib.sha256()
-    inputs = [source / "package.json", *sorted((source / "src").rglob("*"))]
+    inputs = [*sorted((source / "config").glob("*.json")), *sorted((source / "src").rglob("*"))]
     if (source / "pipeline.cp3").is_file():
         inputs.append(source / "pipeline.cp3")
     for path in inputs:
@@ -1019,8 +1019,9 @@ def prepare_cp3_project(source: Path, local: str | None = None) -> Path:
     entry = BUILD / ("cp3-local-" + key.hexdigest()[:16])
     entry.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source / "src", entry / "src", dirs_exist_ok=True)
-    if not (entry / "package.json").exists():
-        (entry / "package.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    if not (entry / "config/package.json").exists():
+        (entry / "config").mkdir(parents=True, exist_ok=True)
+        (entry / "config/package.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     for archive in archives:
         install(entry, str(archive))
     print(f"CP3 local benchmark project: {entry}", flush=True)
@@ -1911,9 +1912,9 @@ def prepare_cp3_churn_variant(entry: Path, iterations: int) -> Path:
     target = BUILD / "string-churn-cp3-variant"
     (target / "src").mkdir(parents=True, exist_ok=True)
     (target / "src" / "index.cp3").write_text(replaced, encoding="utf-8")
-    package = entry / "package.json"
+    package = entry / "config/package.json"
     if package.exists():
-        shutil.copyfile(package, target / "package.json")
+        shutil.copytree(entry / "config", target / "config", dirs_exist_ok=True)
     return target
 
 

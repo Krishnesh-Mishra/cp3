@@ -9,7 +9,7 @@ vendor or distribute its source or binary.
 
 ## Portable RESP2 comparison
 
-Run the same sequential workload on Windows or Linux with a local Redis executable. The runner restores the Redis release in `resp2/cp3/lock.json` in a copy under the output directory. To test a local package, supply `--redis-package` with a checkout or a `.cp3pak` file.
+Run the same sequential workload on Windows or Linux with a local Redis executable. The runner restores the Redis release in `resp2/cp3/config/lock.json` in a copy under the output directory. To test a local package, supply `--redis-package` with a checkout or a `.cp3pak` file.
 
 ```sh
 ./cp3dev bench industry -- memtier --portable --cp3c path/to/cp3c --cp3-root . --redis-server-bin path/to/redis-server --out /path/to/new/redis-portable

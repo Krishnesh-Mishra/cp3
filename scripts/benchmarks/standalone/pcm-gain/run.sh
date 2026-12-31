@@ -14,7 +14,8 @@ export LD_LIBRARY_PATH="$2${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 case "$1" in
   cp3)
     cp "$here/main.cp3" .
-    printf '%s\n' '{"name":"pcm-gain","version":"1.0.0","main":"main.cp3"}' > package.json
+    mkdir -p config
+    printf '%s\n' '{"name":"pcm-gain","version":"1.0.0","main":"main.cp3"}' > config/package.json
     export CP3_NO_UPDATE_CHECK=1
     "${CP3C:-cp3c}" native-install "$here/pcm.h" --name pcm --lib-dir "$2" --link pcm
     "${CP3C:-cp3c}" build main.cp3 --release

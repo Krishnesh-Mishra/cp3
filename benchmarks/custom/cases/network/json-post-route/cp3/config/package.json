@@ -1,0 +1,7 @@
+{
+  "name": "json-post-route",
+  "version": "1.0.0",
+  "description": "cp3 json-post-route HTTP server benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

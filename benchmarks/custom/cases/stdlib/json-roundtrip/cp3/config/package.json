@@ -1,0 +1,7 @@
+{
+  "name": "json-roundtrip",
+  "version": "1.0.0",
+  "description": "cp3 JSON parse/stringify round-trip benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

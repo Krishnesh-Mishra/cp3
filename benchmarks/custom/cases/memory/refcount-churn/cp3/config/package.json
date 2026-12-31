@@ -1,0 +1,7 @@
+{
+  "name": "refcount-churn",
+  "version": "1.0.0",
+  "description": "cp3 refcount churn benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

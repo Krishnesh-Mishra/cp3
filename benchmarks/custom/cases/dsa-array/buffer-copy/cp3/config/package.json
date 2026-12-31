@@ -1,0 +1,7 @@
+{
+  "name": "buffer-copy",
+  "version": "1.0.0",
+  "description": "cp3 buffer copy/reshape benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

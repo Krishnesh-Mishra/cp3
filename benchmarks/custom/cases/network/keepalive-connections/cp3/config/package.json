@@ -1,0 +1,7 @@
+{
+  "name": "keepalive-connections",
+  "version": "1.0.0",
+  "description": "cp3 keep-alive connections HTTP server benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

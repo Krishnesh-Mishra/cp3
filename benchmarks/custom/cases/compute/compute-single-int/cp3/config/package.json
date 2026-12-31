@@ -1,0 +1,7 @@
+{
+  "name": "compute-single-int",
+  "version": "1.0.0",
+  "description": "cp3 single-thread Collatz step-count benchmark entry (native i64 tier)",
+  "type": "application",
+  "main": "src/index.cp3"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "compute-single",
+  "version": "1.0.0",
+  "description": "cp3 single-thread Collatz step-count benchmark entry",
+  "type": "application",
+  "main": "src/index.cp3"
+}

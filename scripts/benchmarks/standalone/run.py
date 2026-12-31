@@ -59,7 +59,8 @@ def main() -> int:
     if language in cp3_clients:
         entry = "main.cp3" if language == "cp3" else f"{language}.cp3"
         shutil.copy2(source / entry, work / "main.cp3")
-        (work / "package.json").write_text(json.dumps({"name": args.case, "version": "1.0.0",
+        (work / "config").mkdir(parents=True, exist_ok=True)
+        (work / "config/package.json").write_text(json.dumps({"name": args.case, "version": "1.0.0",
                                                       "main": "main.cp3"}), encoding="utf-8")
         compiler = shutil.which(args.cp3c) or str(Path(args.cp3c).resolve())
         invoke([compiler, "native-install", str(source / f"{library}.h"), "--name", library,

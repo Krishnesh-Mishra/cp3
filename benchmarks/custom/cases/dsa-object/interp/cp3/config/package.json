@@ -1,0 +1,7 @@
+{
+  "name": "interp",
+  "version": "1.0.0",
+  "description": "cp3 interp",
+  "type": "application",
+  "main": "src/index.cp3"
+}
