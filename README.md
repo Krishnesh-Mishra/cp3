@@ -18,18 +18,15 @@ CP3 is a statically typed programming language for building services, command-li
 
 You can hand someone your program and they can run it without installing CP3, a JavaScript engine, or a virtual machine.
 
-## One numeric type system
+## “AI can write Rust for me. Why use CP3?”
 
-CP3 uses native scalar types in every file and package. Integer literals start at `i32` and widen when their exact value needs a larger type. Fractional literals default to `f64`, while APIs such as collection lengths retain their declared types such as `usize`.
+You can, and well-written Rust will probably match or beat CP3 on speed. If you already know Rust, C or C++, use it.
 
-```ts
-const count = 5;
-const ratio: f64 = 2.5;
-const ids: u64[] = [9007199254740993];
-const size = ids.length; // usize
-```
+But writing code is no longer the hard part. With AI, even a non-programmer can produce a working app. The hard part comes two months later, when something breaks and you have to find the bug, fix it and keep the project maintainable. If AI can't solve it and you can't read the code, you're stuck.
 
-Use `parseTo<T>(text)` for checked parsing and explicit types such as `u64` when integer precision matters. See [native scalar types](./docs/content/language/04-numbers/index.md).
+CP3 is built for that moment. If you know TypeScript, the code will look familiar: interfaces, classes, closures and `async/await`. There's no borrow checker to learn and most memory management is automatic, so you can follow what your app is doing and still ship a native executable.
+
+Some people, Elon Musk among them, predict that AI will one day write machine code directly. Maybe it will. Until you can trust it to fix every bug it creates, someone still has to understand the software, and that someone should be able to be you.
 
 ## Why three pluses?
 
@@ -39,9 +36,9 @@ There was C. Then came C++. And if you squint at the `#` in C#, you can see four
 
 That's the spot we wanted. We wanted to make everyday application code easier to write than C++, while keeping native compilation and avoiding the tracing garbage collector familiar to C# developers.
 
-**C+++ → CP3.** One letter, three pluses.
+**C+++ → CP3.** 
 
-We call CP3 a **surface-level language**. At the surface, you work with familiar objects, functions, and promises. When you need more control, you can specify the exact width of an integer, work with raw bytes, or call an existing C library from the same language.
+I would call CP3 a **surface-level language**. At the surface, you work with familiar objects, functions, and promises.
 
 ## A native web server in a few lines
 
@@ -80,6 +77,11 @@ cp3c build main.cp3
 You'll find it in `.cp3/out/`.
 
 **[Start your first project →](./docs/content/quick-start.md)**
+
+
+#### Slight Personal Adivce
+I would suggest to read the [Home Page](https://krishnesh-mishra.github.io/cp3/) because with better UI, You can understand features better way , if you want to continue here you're welcome to read.
+
 
 ## Why use CP3?
 
@@ -138,7 +140,7 @@ interface User {
 const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
 ```
 
-[Standard library](./docs/content/api-reference/standard-library/00-overview.md) · [Native libraries under the hood](./docs/content/internal-engineering/05-runtime-libraries.md)
+[Standard library](./docs/content/api-reference/standard-library/00-overview.md) · [Native libraries under the hood](./docs/content/internal-engineering/05-runtime-libraries/index.md)
 
 ### Use the whole machine
 
