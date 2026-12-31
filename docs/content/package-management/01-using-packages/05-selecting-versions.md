@@ -6,7 +6,7 @@ title: Selecting versions
 
 A **version requirement** specifies the releases a dependency can accept. A **resolved version** is the exact release chosen and recorded in the lockfile.
 
-CP3 uses semantic version numbers of the form `major.minor.patch`. In a manifest, the requested version is a string.
+CP3 uses semantic version numbers of the form `major.minor.patch`. In the lockfile, the requested version is a string.
 
 | Requirement | Eligible versions |
 | --- | --- |
@@ -20,20 +20,20 @@ CP3 uses semantic version numbers of the form `major.minor.patch`. In a manifest
 
 Malformed or unsupported version requirements are errors.
 
-## Requirements in package.json
+## Requirements in the lockfile root
 
 For example, a package might require an exact Logger version and permit compatible releases of Kafka.
 
 ```json
 {
-  "dependencies": {
+  "requirements": {
     "logger": "1.2.3",
     "kafka": "^2.1.0"
   }
 }
 ```
 
-The sources are chosen when the dependencies are installed. CP3 records those sources together with the exact resolved versions in `lock.json`.
+The sources are chosen when the dependencies are installed. CP3 records those sources together with the exact resolved versions in `config/lock.json`.
 
 ## Fresh resolution and restoration
 

@@ -38,8 +38,11 @@ The starter uses the binding name for its filenames.
 
 ```text
 application/
-├── package.json
-├── lock.json
+├── config/
+│   ├── package.json
+│   ├── build.json
+│   ├── scripts.json
+│   └── lock.json
 ├── src/
 └── native/
     └── sdk/
@@ -54,7 +57,7 @@ For a C project the implementation file has the `.c` extension. An external proj
 
 ## A first build
 
-The initializer registers `sdk` in the project's manifest and records its source origin. Its generated SDK begins with no validated compiled targets. After a successful native build, CP3 stores the binding under the owner's `.cp3/native/sdk/` directory and records the result.
+The initializer registers `sdk` and its source origin in `config/lock.json`. Its generated SDK begins with no validated compiled targets. After a successful native build, CP3 stores the binding under the owner's `.cp3/native/sdk/` directory and records the result.
 
 The editable source project stays under `native/sdk/`. Use this project to modify implementations and headers. The installed native metadata describes the verified result of that build.
 

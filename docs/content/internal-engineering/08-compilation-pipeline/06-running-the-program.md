@@ -20,7 +20,7 @@ cp3c app.cp3 extra words here
 
 ## Development loop
 
-`cp3c dev` automates this step: it runs the program, watches the module-graph files (plus `package.json`), and after a substantive save rebuilds through the complete pipeline. The replacement rules are as follows:
+`cp3c dev` automates this step: it runs the program, watches the module-graph files (plus `config/package.json`), and after a substantive save rebuilds through the complete pipeline. The replacement rules are as follows:
 
 - Saves within a 25 ms quiet window collapse into one rebuild.
 - A save with unchanged content (hash-verified) restarts nothing.

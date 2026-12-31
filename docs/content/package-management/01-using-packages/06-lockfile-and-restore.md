@@ -4,9 +4,11 @@ title: The lockfile and project restoration
 
 ## Definition
 
-The **lockfile** is the generated `lock.json` at the root of the project. It records the exact resolved dependencies, their origins, content integrity, and the edges between them. It also records native SDK snapshots.
+The **lockfile** is the generated `config/lock.json` in the project. It records the exact resolved dependencies, their origins, content integrity, and the edges between them. It also records native SDK snapshots.
 
-The version requirement lives in `package.json`. The version selected for that requirement lives in `lock.json`. Commit both files so every checkout shares the same requirements and resolutions.
+Direct version requirements live in `root.requirements`. Install development tools with `cp3c install ../tool --dev` to record them in `root.devDependencies` and leave them out of the published dependency graph. The resolved keys for both groups live in `root.dependencies`. Commit the lockfile. Deleting it loses declarations as well as resolutions.
+
+Use `cp3c install --frozen` in CI. It requires a lockfile, restores the recorded graph and fails if restoration would change the lock. A corrupt lock must be repaired or restored from Git.
 
 ## Read the graph
 
@@ -16,6 +18,8 @@ Consider an application that embeds a local logger and references a remote Kafka
 {
   "lockfileVersion": 2,
   "root": {
+    "requirements": { "logger": "1.2.3", "kafka": "^2.1.0" },
+    "devDependencies": {},
     "dependencies": {
       "logger": "embedded/logger/1.2.3",
       "kafka": "reference/G-67890/kafka/2.1.0"
@@ -68,8 +72,11 @@ The project is designed to be reproducible from its tracked files.
 
 ```text
 application/
-├── package.json
-├── lock.json
+├── config/
+│   ├── package.json
+│   ├── build.json
+│   ├── scripts.json
+│   └── lock.json
 ├── src/
 ├── native/
 └── .cp3/
@@ -92,7 +99,7 @@ CP3 checks the locked requirements and the tracked snapshots. It restores missin
 
 | Path | Keep in Git? |
 | --- | --- |
-| `package.json`, `lock.json`, `src/` | Yes |
+| `config/`, `src/` | Yes |
 | `native/` source projects | Yes |
 | `.cp3/native/` installed SDK snapshots | Yes |
 | `.cp3/packages/embedded/` | Yes |

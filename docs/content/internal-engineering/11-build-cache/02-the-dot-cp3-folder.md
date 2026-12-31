@@ -2,16 +2,19 @@
 title: "The .cp3 directory"
 ---
 
-The project root contains `package.json` and, for a resolved project, `lock.json`. Paths under `.cp3/` serve three distinct purposes. Some are build products, some are local development state and some are inputs that must accompany the source.
+The project root contains `config/package.json` and, for a resolved project, `config/lock.json`. Paths under `.cp3/` serve three distinct purposes. Some are build products, some are local development state and some are inputs that must accompany the source.
 
 ## Directory tree
 
-The compiler starts at the entry file's directory and looks upward for the nearest `package.json`. If it finds none, it uses the entry file's directory. For example, building `src/index.cp3` in a project with a library and a worker can produce the following layout. The tree combines optional paths from different commands and profiles.
+The compiler starts at the entry file's directory and looks upward for the nearest `config/package.json`. If it finds none, it uses the entry file's directory. For example, building `src/index.cp3` in a project with a library and a worker can produce the following layout. The tree combines optional paths from different commands and profiles.
 
 ```text
 application/
-├── package.json
-├── lock.json                         resolved project dependencies
+├── config/
+│   ├── package.json
+│   ├── build.json
+│   ├── scripts.json
+│   └── lock.json                         resolved project dependencies
 ├── src/
 │   ├── index.cp3
 │   ├── lib/state.cp3
@@ -85,7 +88,7 @@ The output keeps each package's identity, version and source tree. A dependency 
 
 An install can create package directories before any build has run. Incremental builds can add the three `_cp3_pch` files and, for eligible module graphs, the fragment cache. A release build recreates `build/` and `cache/`, including the removal of cached downloads. Run `cp3c build src/index.cp3 --show-runtime` to include the runtime source mirror. Runtime objects live under `cache/_runtime/` even when the mirror is absent. The mirror includes runtime and standard library sources and their vendored headers. Imported native SDKs stay with their owners. After a compiler upgrade, run `cp3c clean` from the project root to clear older generated layouts before rebuilding.
 
-Use the **root** `lock.json` to inspect dependencies. Under `root.dependencies`, the import name maps to a path relative to `.cp3/packages/`. An older checkout can still have a version-1 `.cp3/lock.json` and old package folders. The current installer uses the root graph when present and still reads local links. See [Lockfile and restoration](/package-management/01-using-packages/06-lockfile-and-restore/) before removing any project inputs.
+Use the **root** `config/lock.json` to inspect dependencies. Under `root.dependencies`, the import name maps to a path relative to `.cp3/packages/`. An older checkout can still have a version-1 `.cp3/lock.json` and old package folders. The current installer uses the root graph when present and still reads local links. See [Lockfile and restoration](/package-management/01-using-packages/06-lockfile-and-restore/) before removing any project inputs.
 
 ## Build products
 
@@ -114,7 +117,7 @@ The root lock and the [tracked snapshots](/package-management/01-using-packages/
 
 ## Native project from initialization to first run
 
-Start in the directory where you want to create the application. For an existing application, go to the directory containing its `package.json` and run only the last command.
+Start in the directory where you want to create the application. For an existing application, go to the directory containing its `config/package.json` and run only the last command.
 
 ```sh
 cp3c init sensor-app --yes
@@ -124,13 +127,16 @@ cp3c init-native --name sensor --language c --build-mode cp3 --bundle-source --n
 
 ### Files you edit
 
-`init-native` adds `sensor` to the manifest's `native` list and records `native/sensor` in `lock.json` under `root.native.sensor.origin.path`. At this point the list of validated targets is empty.
+`init-native` records `native/sensor` in `config/lock.json` under `root.native.sensor.origin.path`. At this point the list of validated targets is empty.
 
 ```text
 sensor-app/
 ├── .gitignore
-├── package.json
-├── lock.json
+├── config/
+│   ├── package.json
+│   ├── build.json
+│   ├── scripts.json
+│   └── lock.json
 ├── src/index.cp3
 └── native/
     └── sensor/
@@ -176,7 +182,7 @@ The root lock now records the target and integrity hashes. Edit the original hea
 
 ## Following an import through the package store
 
-Look up the import in `lock.json` under `root.dependencies`. Append the recorded value to `.cp3/packages/` to find the instance. The compiler reads the package's `cp3pak.json` there. Its `main` field identifies the entry file.
+Look up the import in `config/lock.json` under `root.dependencies`. Append the recorded value to `.cp3/packages/` to find the instance. The compiler reads the package's `cp3pak.json` there. Its `main` field identifies the entry file.
 
 ### Embedded package
 
@@ -191,7 +197,7 @@ Suppose `helper.cp3pak` contains version `1.0.0` of a package named `helper`. Ru
 └── cache/_packages/embedded/helper/1.0.0/src/index.o
 ```
 
-Commit the embedded snapshot with `package.json` and `lock.json`. The consumer can restore it without the author's local archive. The generated C++ and objects can be rebuilt.
+Commit the embedded snapshot with `config/package.json` and `config/lock.json`. The consumer can restore it without the author's local archive. The generated C++ and objects can be rebuilt.
 
 ### Referenced package with a native SDK
 
@@ -219,7 +225,6 @@ Here the inner `.cp3/native/` belongs to the installed PostgreSQL package. A pac
 `cmdClean` in `src/cli/src/commands/build/clean.cpp` uses the current directory. It does not walk up to the nearest manifest.
 
 1. `cp3 clean` removes `build/`, `cache/` and `out/` under `.cp3/`.
-2. With `--all` and a root `lock.json`, it also removes `.cp3/packages/reference/`. Run `cp3 install` to restore those references. The embedded store and native snapshots remain available.
-3. With `--all` and no root lock, the command also removes `.cp3/packages/`, `.cp3/native/` and `.cp3/lock.json`. Check for local files before using that form.
+2. With `--all`, it also removes `.cp3/packages/reference/`. Run `cp3 install` to restore those references. The embedded store and native snapshots remain available.
 
 Neither level removes the editable `native/` projects or the root manifest. The `pgo/` directory survives a clean, so an existing profile can still affect the next release build.

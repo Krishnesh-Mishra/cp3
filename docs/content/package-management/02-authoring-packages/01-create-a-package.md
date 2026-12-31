@@ -51,17 +51,15 @@ Install dependencies in the author's project the same way you install them in an
 cp3c install ../logger
 ```
 
-The author's manifest now declares a dependency import name and version requirement. The root lockfile records its exact source, integrity and resolved dependency graph. A local dependency is embedded. Remote references and full bundling are explained in [Distribution modes](./04-distribution-modes.md).
+The lockfile now declares a dependency import name and version requirement. The root lockfile records its exact source, integrity and resolved dependency graph. A local dependency is embedded. Remote references and full bundling are explained in [Distribution modes](./04-distribution-modes.md).
 
 ## Include files the package needs
 
-Use `build.files` for assets and other files outside its relative import graph. For example:
+Use `files` in `config/build.json` for assets and other files outside its relative import graph. For example:
 
 ```json
 {
-  "build": {
-    "files": ["data/units.json"]
-  }
+  "files": ["data/units.json"]
 }
 ```
 

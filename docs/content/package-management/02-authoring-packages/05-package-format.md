@@ -10,8 +10,8 @@ A `.cp3pak` is a portable package archive. CP3 generates `cp3pak.json` from the 
 
 | File | Consumer |
 | --- | --- |
-| `package.json` in the author project | Author and CP3 project commands. |
-| `lock.json` in the author project | Dependency resolution, restoration and packing. |
+| `config/package.json` in the author project | Author and CP3 project commands. |
+| `config/lock.json` in the author project | Dependency resolution, restoration and packing. |
 | `cp3pak.json` in the published archive | Package installer and compiler. |
 | `native.json` within a native binding | Native import and target selection. |
 
@@ -74,7 +74,7 @@ sdk.cp3pak
 
 In the consuming application, the installed SDK's directory contains its own native binding and embedded logger. The application resolves Kafka separately, from the graph edge supplied by SDK's generated manifest.
 
-Standard README, license and notice files are included when present. Tool entries declared under `bin` and additional files declared under `build.files` are included as well. Generated files such as editor caches, temporary output and the author's installed reference store are excluded. A native source project also travels when the author enables source bundling.
+Standard README, license and notice files are included when present. Tool entries declared under `bin` and additional files declared under `files` in `config/build.json` are included as well. Generated files such as editor caches, temporary output and the author's installed reference store are excluded. A native source project also travels when the author enables source bundling.
 
 ## The consumer's lockfile
 

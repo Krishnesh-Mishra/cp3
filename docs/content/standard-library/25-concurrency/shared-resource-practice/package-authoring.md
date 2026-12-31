@@ -30,7 +30,7 @@ Default posture: **`shared` defaults to off** (independent instance per caller).
 
 ## The canonical key
 
-Identity is `(package, type, key)`. Package (`name@version` of the nearest `package.json`) and type (the factory result type's stable spelling) are compiler-derived — including the pleasant consequences that two different packages, or a pool and a subscriber in the same package, never collide even under equal key strings, and that a version bump never adopts a stale resource. **You write only `key`.** The runtime hashes the triple (SHA-256, length-prefixed) and retains only the digest: credentials may ride in the key without the registry keeping plaintext — but *you* must still never log key strings or URLs ever.
+Identity is `(package, type, key)`. Package (`name@version` of the nearest `config/package.json`) and type (the factory result type's stable spelling) are compiler-derived — including the pleasant consequences that two different packages, or a pool and a subscriber in the same package, never collide even under equal key strings, and that a version bump never adopts a stale resource. **You write only `key`.** The runtime hashes the triple (SHA-256, length-prefixed) and retains only the digest: credentials may ride in the key without the registry keeping plaintext — but *you* must still never log key strings or URLs ever.
 
 | Component | In the key? | Rule |
 | --- | --- | --- |

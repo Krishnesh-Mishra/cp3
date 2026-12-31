@@ -31,7 +31,7 @@ cp3c: unknown option '--wat'
 usage: cp3c lsp [--stdio]
 ```
 
-Exit `2` in that case. There are no other flags — no `--port`, no `--verbose`. These commands **never run `package.json` scripts or hooks**: an editor-spawned server must not execute project code while opening a file.
+Exit `2` in that case. There are no other flags — no `--port`, no `--verbose`. These commands **never run `config/scripts.json` scripts or hooks**: an editor-spawned server must not execute project code while opening a file.
 
 `dap` likewise takes only `--stdio`; it builds with debug information for the debugging session.
 

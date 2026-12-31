@@ -28,13 +28,7 @@ cp3c run --verbose src/index.cp3
 
 ## Default file resolution
 
-`run`, `build`, `check`, `dev`, and `warm` may omit the file. The compiler then looks **in the current directory only**, in this exact order:
-
-1. `src/index.cp3`;
-2. the `main` field of `./package.json`, if that file exists (and only if the named file exists);
-3. `src/main.cp3`, `src/index.cp3`, `index.cp3`, `main.cp3`.
-
-The order is significant: the conventional `src/index.cp3` takes precedence **before** `package.json` is consulted. An explicit file argument overrides all default resolution; the manifest `main` field is a fallback only.
+`run`, `build`, `check`, `dev`, and `warm` may omit the file. The compiler searches upward for the nearest `config/package.json`. Its `main` is relative to the project root and defaults to `src/index.cp3`. A missing configured file is an error even if another conventional file exists. An explicit file wins. Outside a project CP3 tries `src/index.cp3`, `src/main.cp3`, `index.cp3` and `main.cp3` in the current directory.
 
 If no file is found, the command prints a hint to pass a file path or run `cp3c init`, and exits `2` (usage error).
 
@@ -42,6 +36,7 @@ If no file is found, the command prints a hint to pass a file path or run `cp3c 
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
+| `--profile NAME` | project default | Select one built-in or custom profile. |
 | `--release` | on for `build` | Optimized whole-program build. See [Build profiles and PGO](../11-build-profiles-and-pgo.md). |
 | `--incremental` | on for `run` (and forced by `warm`) | Cached incremental build. |
 | `--debug` | off | `-O0` plus debug information, for debuggers. |

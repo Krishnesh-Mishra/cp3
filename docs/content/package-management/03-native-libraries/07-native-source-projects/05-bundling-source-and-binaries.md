@@ -22,13 +22,11 @@ For source-bundled projects, the author can choose optional precompiled variants
 
 ```json
 {
-  "build": {
-    "cacheBinary": ["windows-x64", "linux-x64"]
-  }
+  "cacheBinary": ["windows-x64", "linux-x64"]
 }
 ```
 
-This fragment belongs to `package.json`.
+This fragment belongs to `config/build.json`.
 
 - `true` selects the current platform.
 - An array selects particular operating-system and architecture platforms.

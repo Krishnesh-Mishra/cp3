@@ -36,7 +36,7 @@ Each CP3 package compiles with the same native scalar type system. Exported type
 
 ## Build output locations
 
-All build outputs are stored under `.cp3/` in the project root (the nearest directory containing `package.json`, searching upward from the entry file):
+All build outputs are stored under `.cp3/` in the project root (the nearest directory containing `config/package.json`, searching upward from the entry file):
 
 | Entry | Contents |
 | --- | --- |
@@ -44,7 +44,7 @@ All build outputs are stored under `.cp3/` in the project root (the nearest dire
 | `.cp3/cache/` | Compiled objects, the build manifest, the link stamp. |
 | `.cp3/out/` | The linked executable, or a `.cp3pak` for package projects. |
 | `.cp3/packages/`, `.cp3/native/`, `.cp3/link/` | Installed packages, native bindings, extracted link caches. |
-| `lock.json` | Dependency edges, exact versions, source identities and native SDK records. |
+| `config/lock.json` | Dependency edges, exact versions, source identities and native SDK records. |
 | `.cp3/lock.json` | Workspace development links. |
 | `.cp3/pgo/` | The auto-detected profiling data for release builds. |
 

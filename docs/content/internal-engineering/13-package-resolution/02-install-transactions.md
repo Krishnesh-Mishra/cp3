@@ -15,7 +15,7 @@ The resolver records direct edges and follows the dependencies declared by each 
 1. The installer prepares new package files in a temporary workspace. It can reuse a verified instance already on disk.
 2. It validates the proposed graph and native target constraints. Embedded instances within a staged parent move with that parent.
 3. A dry run stops before promotion. Resolution can still read the network and populate a download cache.
-4. The installer stages `package.json` and `lock.json` and records the changes in `.cp3/tmp/package-transaction.json`. The transaction tracks which destinations already existed.
+4. The installer stages `config/lock.json` and records the changes in `.cp3/tmp/package-transaction.json`. The transaction tracks which destinations already existed.
 5. After successful promotion, the installer removes previously recorded top-level snapshots that have become unreachable. A reference still used through another edge remains available.
 
 ## Diagnose an interruption

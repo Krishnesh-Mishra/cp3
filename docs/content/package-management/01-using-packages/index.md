@@ -14,8 +14,8 @@ import { add } from "basickit";
 
 Three pieces of information make this import work.
 
-1. `package.json` declares which version of `basickit` the project requires.
-2. `lock.json` records the resolution of that requirement, including the precise package version, source, integrity and outgoing dependency edges.
+1. `config/lock.json` declares which version of `basickit` the project requires.
+2. `config/lock.json` records the resolution of that requirement, including the precise package version, source, integrity and outgoing dependency edges.
 3. The installed package contains the source and metadata of that resolution.
 
 A dependency of `basickit` itself can have a different version requirement from the application's own dependencies.

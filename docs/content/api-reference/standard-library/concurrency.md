@@ -161,7 +161,7 @@ Forwarding has a precise v1 boundary:
 
 `getOrCreate` sharing is keyed by the triple **`(package, type, key)`**:
 
-- **Package** and **type** are derived by the compiler automatically. The package half is the `name@version` of the nearest `package.json` above the calling file (a standalone file with no manifest above it falls back to `<unit>@0.0.0`), and the type half is the stable spelling of `T`. Package authors never write either half.
+- **Package** and **type** are derived by the compiler automatically. The package half is the `name@version` of the nearest `config/package.json` above the calling file (a standalone file with no manifest above it falls back to `<unit>@0.0.0`), and the type half is the stable spelling of `T`. Package authors never write either half.
 - **Key** is the one string the package author supplies.
 - The runtime **hashes** the `(package, type, key)` identity and keeps only the digest. A key may therefore carry credentials (a URL with a password, an auth token): the plaintext is never logged and never retained by the registry.
 

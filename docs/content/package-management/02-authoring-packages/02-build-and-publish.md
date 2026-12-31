@@ -64,7 +64,7 @@ The installed target variants and, when enabled, native source are part of the p
 
 ## Publish on GitHub
 
-1. Set `version` in `package.json`. Commit the source, root lockfile and required native and embedded snapshots you intend to release.
+1. Set `version` in `config/package.json`. Commit the source, root lockfile and required native and embedded snapshots you intend to release.
 2. Produce the archive with `cp3c publish` from that source.
 3. In GitHub's Releases page, create a release tag pointing at the source commit, for example `v1.0.0`.
 4. Attach `basickit.cp3pak` as a release asset. Add release notes and publish the GitHub release when ready.

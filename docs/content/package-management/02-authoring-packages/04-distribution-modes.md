@@ -50,20 +50,10 @@ Choose embedding only when you have permission to distribute the included packag
 
 ## Bundle the entire graph
 
-Sometimes a package should travel with all of its CP3 dependencies. Set the top-level `bundleDependencies` option in the author's manifest.
+Sometimes a package should travel with all of its CP3 dependencies. Set the top-level `bundleDependencies` option in `config/build.json`.
 
 ```json
-{
-  "name": "sdk",
-  "version": "1.0.0",
-  "type": "package",
-  "main": "src/index.cp3",
-  "bundleDependencies": true,
-  "dependencies": {
-    "logger": "1.2.3",
-    "kafka": "^2.1.0"
-  }
-}
+{ "bundleDependencies": true }
 ```
 
 The packer materializes the complete resolved graph as embedded snapshots. The resulting archive supplies the selected dependencies recursively. Each owner has the same effective import relationships it had in the resolved graph.

@@ -21,7 +21,7 @@ A project can keep editable C or C++ code under `native/<binding>/`. The native 
 
 ## Watched files
 
-`dev` watches every file the program depends on — the entry file, every local import, and shared prelude files — plus the project's `package.json`.
+`dev` watches every file the program depends on — the entry file, every local import, and shared prelude files — plus the project's `config/package.json`.
 
 Details that matter in practice:
 

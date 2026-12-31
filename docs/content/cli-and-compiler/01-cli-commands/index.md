@@ -70,7 +70,8 @@ Each lesson below states the default value of every flag it lists.
 | [Format and clean](./04-fmt-and-clean.md) | `fmt`, `clean` | Format the source text; remove build output. |
 | [Init](./05-init.md) | `init` | Create a new project with initial files. |
 | [Test](./06-test.md) | `test` | Discover test files, build and run each one, and report results. |
-| [Scripts and hooks](./07-scripts-and-hooks.md) | any script name | Run scripts stored in `package.json`. |
+| [Project configuration](../09-project-settings-and-cache/index.md) | `config show`, `config check` | Inspect and validate project settings. |
+| [Scripts and hooks](./07-scripts-and-hooks.md) | `script`, any script name | Run scripts stored in `config/scripts.json`. |
 | [Editor, LSP, and DAP](./08-editor-lsp-and-dap.md) | `editor-plugin`, `lsp`, `dap` | Connect editors: install the extension, serve language features, and support debugging. |
 | [Docs, version, help](./09-docs-version-help.md) | `docs`, `version`, `help` | Read the bundled guide; report the compiler version. |
 | [Create from an example](./05a-create.md) | `create` | Copy a starter into a project directory. |
@@ -92,7 +93,7 @@ This is equivalent to `cp3c run app.cp3 one two`: the compiler builds the file a
 
 ## Project scripts
 
-If a project defines a named script in `package.json`, entering its name runs the script: `cp3c start`. Built-in command words remain reserved; a script cannot shadow `run`. [Scripts and hooks](./07-scripts-and-hooks.md) states the exact rule, including the precedence of built-in commands.
+If a project defines a named script in `config/scripts.json`, entering its name runs the script: `cp3c start`. Built-in command words remain reserved; a script cannot shadow `run`. [Scripts and hooks](./07-scripts-and-hooks.md) states the exact rule, including the precedence of built-in commands.
 
 ## Related pages
 

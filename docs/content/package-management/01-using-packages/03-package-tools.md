@@ -6,7 +6,7 @@ A package can expose a library through `main` and a set of commands through `bin
 
 ## Declare a command
 
-Start with [the basickit package](../02-authoring-packages/01-create-a-package.md). Add a `bin` field to its `package.json`, alongside the existing entry point.
+Start with [the basickit package](../02-authoring-packages/01-create-a-package.md). Add a `bin` field to its `config/package.json`, alongside the existing entry point.
 
 ```json
 {

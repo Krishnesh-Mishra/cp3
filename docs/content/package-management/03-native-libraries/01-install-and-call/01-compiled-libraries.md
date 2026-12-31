@@ -109,7 +109,7 @@ if (version.status === cuda.CUDA_SUCCESS) {
 
 The return code is in `status`. Read `driverVersion` only after the call succeeds.
 
-If a vendor supplies just a DLL, a Windows GNU toolchain can link directly to its exports. For example, put `demo.dll` in `sdk/bin` and use `--lib-dir ./sdk/bin --link demo`. The loader must be able to find the DLL under the name recorded at link time. CP3 copies recorded runtime DLLs beside the executable by default. Set `"build": { "bundleNativeDlls": false }` in `package.json` when the machine already supplies them.
+If a vendor supplies just a DLL, a Windows GNU toolchain can link directly to its exports. For example, put `demo.dll` in `sdk/bin` and use `--lib-dir ./sdk/bin --link demo`. The loader must be able to find the DLL under the name recorded at link time. CP3 copies recorded runtime DLLs beside the executable by default. Set `"output": { "bundleNativeLibraries": false }` in `config/build.json` when the machine already supplies them.
 
 ## Next step
 

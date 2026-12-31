@@ -1,14 +1,17 @@
 ---
 title: Project settings
 ---
-A **project root** contains `package.json`. A program can also depend on tracked files under `.cp3/`. The directory name alone does not tell you whether a file can be regenerated.
+A **project root** contains `config/package.json`. A program can also depend on tracked files under `.cp3/`. The directory name alone does not tell you whether a file can be regenerated.
 
 ## Project layout
 
 ```text
 readings/
-  package.json              Project settings and dependency requirements
-  lock.json                 Exact resolutions and native binding records
+  config/
+    package.json            Identity, entry and compiler range
+    build.json              Build profiles and target settings
+    scripts.json            Custom commands and hooks
+    lock.json               Requirements, resolutions and native bindings
   src/index.cp3             Application entry
   native/                   Editable native source projects
   .cp3/
@@ -20,7 +23,7 @@ readings/
     out/                    Executable or package archive
 ```
 
-`cp3 init` creates the manifest, the entry and Git ignore rules. The other paths appear as the project acquires dependencies or produces build output. Commit the root lockfile, embedded snapshots and required native SDKs with the source. Use [`clean`](../01-cli-commands/04-fmt-and-clean.md) to discard build products and [`install`](../01-cli-commands/10-dependencies.md) to restore referenced packages.
+`cp3 init` creates these four files, the entry and Git ignore rules. The other paths appear as the project acquires dependencies or produces build output. Commit the configuration folder, embedded snapshots and required native SDKs with the source. Use [`clean`](../01-cli-commands/04-fmt-and-clean.md) to discard build products and [`install`](../01-cli-commands/10-dependencies.md) to restore referenced packages.
 
 ## Lessons in this chapter
 
@@ -29,12 +32,11 @@ readings/
 
 ## The project root rule
 
-Most commands find the project root by walking **upward** from the entry file (or the current directory) to the nearest folder containing `package.json`. Two exceptions are worth knowing now:
+Most commands find the project root by walking **upward** from the entry file (or the current directory) to the nearest folder containing `config/package.json`. Bare commands use the project entry. An explicit file selects another entry. `cp3c clean` operates on the current directory.
 
-- Bare commands with no file (`cp3c run` in a folder) look only in the **current** directory for `src/index.cp3`, `./package.json`, and the conventional names — see [Run, build, and warm](../01-cli-commands/01-run-build-and-warm.md).
-- `cp3c clean` works on `./.cp3/` in the current directory only.
+## Inspect configuration
 
-An explicit file argument always overrides manifest conveniences: `main` is a fallback for bare commands, never a lock on which file may be built.
+Run `cp3c config check` to validate project settings and the lock. Use `cp3c config show --profile debug` to see the merged settings on this machine. The VS Code extension associates the four files with bundled JSON schemas. Use completion to find optional keys and hover for their meanings. Diagnostics identify invalid values and unknown profile settings.
 
 ## Related pages
 

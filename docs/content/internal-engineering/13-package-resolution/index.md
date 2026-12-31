@@ -8,7 +8,7 @@ Two graphs participate in an application build. The **package graph** records wh
 
 Suppose an application imports `reports`. A module in `reports` imports `csv`.
 
-1. Find `reports` in `root.dependencies` of the application's `lock.json`. The value identifies one package record.
+1. Find `reports` in `root.dependencies` of the application's `config/lock.json`. The value identifies one package record.
 2. Follow the `csv` edge in that record's `dependencies`. The application can have its own `csv` edge with a different target.
 3. Inspect the selected package's `cp3pak.json` for the entry and native declarations. The module loader reads the entry within the selected owner.
 4. Follow relative imports from that file in the same scope. Another package import selects a new owner.

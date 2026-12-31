@@ -9,7 +9,7 @@ Most unions in CP3 mix one value kind with an absence (`f64 | undefined`, `strin
 
 - A **homogeneous union** holds one payload kind plus at most an absence: `u32 | undefined`, `i64 | null`, a literal union (`"a" | "b"`), or one of the existing value unions (`f64 | string`, `string | bool`). It needs no acknowledgement and stores no tag.
 - A **heterogeneous union** has multiple non-nullish alternatives from the native scalar kinds — different widths (`i64 | u32`) or a native kind beside text or truth (`i32 | string`, `u8 | bool`). It is stored as an **inline tagged value**: a tag saying which alternative is present, beside the payload itself. Primitives are not boxed and nothing is allocated per value — but the value is wider than any single alternative, and reading it as one kind costs a tag check.
-- An **acknowledgement** is the programmer stating, in writing, "I know this declaration pays that cost." It takes two forms: a directive above one declaration, or a package-wide setting in `package.json`. The two categories — `"heterogeneous-union"` and `"heterogeneous-array"` — are independent: each covers only its own shape.
+- An **acknowledgement** is the programmer stating, in writing, "I know this declaration pays that cost." It takes two forms: a directive above one declaration, or a package-wide setting in `config/build.json`. The two categories — `"heterogeneous-union"` and `"heterogeneous-array"` — are independent: each covers only its own shape.
 - A **tagged native-import union** (a tagged C union returned across the interop boundary) is grandfathered: it works with no acknowledgement, exactly as the existing value unions do.
 
 ```ts
@@ -116,7 +116,7 @@ The acknowledgement does not move to the literal: it stays at the governing decl
 
 ## The package setting
 
-A package may acknowledge categories for all of its own code in `package.json`:
+A package may acknowledge categories for all of its own code in `config/build.json`:
 
 ```json
 {
@@ -126,7 +126,7 @@ A package may acknowledge categories for all of its own code in `package.json`:
 }
 ```
 
-Each category is optional and listed independently; list only the shapes your package actually declares. The setting is **per package**: a dependency's declarations are governed by the dependency's own `package.json`, never by yours — and yours are not governed by its. An unknown category name is `CP3424`, reported with a did-you-mean suggestion naming the closest known category, so a typo like `"heterogeneous-unions"` is caught and corrected rather than silently ignored.
+Each category is optional and listed independently; list only the shapes your package actually declares. The setting is **per package**: a dependency's declarations are governed by the dependency's own `config/build.json`, never by yours — and yours are not governed by its. An unknown category name is `CP3424`, reported with a did-you-mean suggestion naming the closest known category, so a typo like `"heterogeneous-unions"` is caught and corrected rather than silently ignored.
 
 ## `typeof` names the exact kind
 
@@ -334,7 +334,7 @@ console.log(`${snapshot}`); // still i32, still legal
 ## Recap
 
 - Homogeneous unions and arrays are the fast default: plain payload, no tag, no acknowledgement.
-- Heterogeneous unions and arrays work with an inline tagged representation once acknowledged — per declaration with `// @allowPerfCost(...)`, or per package in `package.json`; the two categories are independent, and each package uses its own config.
+- Heterogeneous unions and arrays work with an inline tagged representation once acknowledged — per declaration with `// @allowPerfCost(...)`, or per package in `config/build.json`; the two categories are independent, and each package uses its own config.
 - An acknowledged alias carries its permission to use sites; a generic instantiation that creates a new union needs acknowledgement at the use site; an array of an acknowledged alias still needs the array acknowledgement.
 - `typeof` returns exact kind names (`"i32"`, `"f64"`, `"bool"`, `"object"`, `"function"`, …); guards narrow with those names.
 - Assignment narrows; `if` guards narrow both arms; joins, loop heads, and calls restore the declared union for mutable variables (and for member narrowings) — snapshot into `const` locals (including `for...of` variables) to keep a proof.

@@ -1,13 +1,60 @@
 ---
 title: Build profiles and PGO
 ---
-A **build profile** is a named set of choices for the C++ compiler: the optimization level, whether debug information is retained, and whether previously cached objects may be reused. CP3 has three profiles. Commands select a default profile before any flags are supplied:
+A **build profile** is a named set of choices for the C++ compiler: the optimization level, whether debug information is retained, and whether previously cached objects may be reused. CP3 has three built-in profiles. Commands select a default profile before any flags are supplied:
 
 - `cp3c build` → **release** (optimized, clean rebuild);
 - `cp3c run`, `cp3c dev` → **incremental** (cached);
 - `cp3c warm` → **incremental**, forcibly (it overrides even `--release`).
 
 Record the profile with every timing measurement or defect report. Measurements from different profiles concern different programs.
+
+## Configure a build
+
+Change only the settings you need in `config/build.json`. The following project uses portable release settings except on Apple silicon and offers a smaller distribution profile.
+
+```json
+{
+  "build": "release",
+  "run": "incremental",
+  "compiler": { "jobs": "auto", "maxMemory": "70%" },
+  "output": { "name": "readings", "directory": ".cp3/out", "bundleNativeLibraries": true },
+  "profiles": {
+    "release": {
+      "nativeCPU": false,
+      "targets": {
+        "windows": { "output": { "bundleNativeLibraries": true } },
+        "linux": { "pgo": false },
+        "macos-arm64": { "nativeCPU": true }
+      }
+    },
+    "small": {
+      "extends": "release",
+      "optimization": "z",
+      "output": { "directory": "dist" }
+    }
+  }
+}
+```
+
+```sh
+cp3c config check
+cp3c config show --profile small
+cp3c build --profile small
+```
+
+Built-ins exist even with an empty file. A custom profile inherits release unless it names a parent with `extends`. Cycles and missing parents are errors. CP3 applies global settings, then each parent and finally the selected profile. At each level it applies the common fields, then the host OS and finally the OS and architecture together. Explicit CLI flags win. Targets customize the host build. They do not select a cross-compiler.
+
+| Setting | Effect |
+| --- | --- |
+| `compiler` | Set `maxMemory` in MB or as a percentage, `jobs` to a positive integer or `"auto"`, and `allowPerfCost` to [acknowledged costs](./09-project-settings-and-cache/01-manifest-fields.md). |
+| `output` | Choose a file stem, project-relative directory and whether to copy native libraries. |
+| `diagnostics` | Set `warningsAsErrors` or list warning codes in `suppress`. Suppression applies first. |
+| Profile options | `cache` controls object reuse. `debugSymbols` emits debugging information. Disable `strip` to keep it in the binary. |
+| Optimization | Use `optimization` (0 to 3, `"s"` or `"z"`), `lto`, `nativeCPU`, `unrollLoops` and `strictFP`. |
+| `pgo` | `"auto"` looks for the default profile, `true` requires it, `false` disables it and a file path selects merged data. |
+
+Compiler, output and diagnostic fields can be set globally, per profile or per target. Objects merge by field. Arrays replace inherited arrays. For packages, `files`, `cacheBinary` and `bundleDependencies` belong at the top of the build file.
 
 ## The three profiles
 
@@ -17,9 +64,9 @@ Record the profile with every timing measurement or defect report. Measurements 
 | Debug | `--debug` | `-O0 -g` (optimisation off, debug symbols on). No section garbage-collection at link, so the debugger sees everything. | Reused incrementally |
 | Release (default for `build`) | `--release` | `-O3`, `-flto`, `-march=native` (or `-mcpu=native` on ARM), `-funroll-loops`, `-fno-math-errno`, `-ffunction-sections -fdata-sections`, `-fno-plt` on Linux; linker gets `--gc-sections`. | **Ignored**: `.cp3/build` and `.cp3/cache` are wiped, everything recompiles |
 
-The release profile is a clean rebuild, always: it never reuses cached objects.
+The built-in release profile defaults to a clean rebuild.
 
-At most one profile flag may be given. `--release --debug` together is a usage error (exit `2`).
+The generated release profile enables `strip`. To keep symbols for debugging an optimized build, set `debugSymbols` to true and `strip` to false in that profile. At most one profile flag may be given. `--release --debug` together is a usage error (exit `2`).
 
 ## Release flags
 
@@ -29,7 +76,7 @@ At most one profile flag may be given. `--release --debug` together is a usage e
 | `--no-native` | native ISA on | Drop `-march=native`/`-mcpu=native`. The binary is less optimized for the build machine and is portable; use it when the binary must run on a different CPU than the build machine. |
 | `--no-unroll` | unrolling on | Drop `-funroll-loops`. |
 | `--strict-fp` | errno-dropping on | Keep `-fno-math-errno` off, preserving the traditional `errno`-setting behaviour of math functions. Exactness is preferred over speed. |
-| `--opt-level <0-3\|s\|z>` | `3` | Override the `-O` level. `s`/`z` favour size. **Release only in effect**: incremental builds ignore it (hard-wired `-O0`), and debug builds ignore it (`-O0 -g` fixed). |
+| `--opt-level <0-3\|s\|z>` | `3` | Override the `-O` level. `s`/`z` favour size. Project profiles can override their default level. |
 | `--no-pgo` | auto-profile on | Disable automatic use of `.cp3/pgo/default.profdata` (below). |
 | `--max-memory <MB\|N%>` | 70% of RAM | Limit the memory used during the build. Accepts megabytes or a percentage of total physical memory. Shared by all profiles. |
 | `--pgo <file.profdata>` | auto-detect | Consume this merged profile instead of the auto-detected one. |

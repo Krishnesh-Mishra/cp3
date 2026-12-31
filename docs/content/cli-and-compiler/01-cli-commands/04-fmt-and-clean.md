@@ -47,15 +47,6 @@ It deliberately **keeps** `.cp3/native/` (native SDK bindings), because regenera
 
 ## What `--all` removes
 
-Check for `lock.json` **in the current directory** before using `--all`. A file named `.cp3/lock.json` holds local link information and serves a different purpose.
-
-| Project state | Additional paths removed by `cp3c clean --all` |
-| --- | --- |
-| Root `lock.json` present | `.cp3/packages/reference/` |
-| Root `lock.json` absent | `.cp3/packages/`, `.cp3/native/` and `.cp3/lock.json` |
-
-In a locked project, embedded dependencies and native SDK snapshots remain in place. After removing the referenced packages, run `cp3c install` to restore them. Downloading a private release requires repository access.
-
-Use plain `cp3c clean` to investigate a stale build. Before removing any package or native directory, verify that you have the original inputs or a committed copy. A local snapshot can be the only available copy of a dependency.
+The additional removal is `.cp3/packages/reference/`. Run `cp3c install --frozen` to restore those dependencies. Embedded packages, native bindings, local links and all four configuration files survive both forms of clean. Custom output directories outside the standard build folders are left alone.
 
 [Project restoration](../../package-management/01-using-packages/06-lockfile-and-restore.md) explains which files a checkout needs.

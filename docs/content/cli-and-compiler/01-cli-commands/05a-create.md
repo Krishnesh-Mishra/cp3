@@ -13,7 +13,7 @@ cp3 check
 cp3 run
 ```
 
-The first argument identifies the example. The second gives the destination relative to your current directory. CP3 uses the final directory name, `readings`, as the name in the copied `package.json`. The entry file and its imports stay together. Editing the copy leaves the installed example unchanged.
+The first argument identifies the example. The second gives the destination relative to your current directory. CP3 uses the final directory name, `readings`, as the name in the copied `config/package.json`. The entry file and its imports stay together. Editing the copy leaves the installed example unchanged.
 
 ## Inspect a server project
 
@@ -23,7 +23,7 @@ cd services/status
 cp3 check
 ```
 
-Open `package.json` and follow `main` to the parent program. A worker entry is a separate source file loaded by the parent. [HTTP worker clusters](/standard-library/25-concurrency/06-http-worker-clusters/) explains which work each entry performs. Run the parent with `cp3 run` when you want the server to listen for requests.
+Open `config/package.json` and follow `main` to the parent program. A worker entry is a separate source file loaded by the parent. [HTTP worker clusters](/standard-library/25-concurrency/06-http-worker-clusters/) explains which work each entry performs. Run the parent with `cp3 run` when you want the server to listen for requests.
 
 ## Destination rules
 

@@ -18,7 +18,7 @@ The module graph may be represented as nodes and edges: each file is a node, and
 - **Prelude files** injected automatically by the compiler, which declare the built-in names available to every program.
 - **Worker units**, files or inline blocks spawned as separate workers, loaded in their own module graphs.
 
-The **project root** is the nearest directory containing `package.json`, searching upward from the entry file; `findProjectRoot` in `src/cli/src/pkg/cache/cache.cpp` implements the search, and falls back to the entry directory when no `package.json` exists. (Bare commands with no file argument are the exception: they look only in the current directory — see [Run, build, and warm](/cli-and-compiler/01-cli-commands/01-run-build-and-warm).)
+The **project root** is the nearest directory containing `config/package.json`, searching upward from the entry file; `findProjectRoot` in `src/cli/src/pkg/cache/cache.cpp` implements the search, and falls back to the entry directory when no `config/package.json` exists. (Bare commands with no file argument are the exception: they search upward from the current directory — see [Run, build, and warm](/cli-and-compiler/01-cli-commands/01-run-build-and-warm).)
 
 ## Failure modes
 

@@ -20,7 +20,7 @@ Each test file is built and run individually, so a failure in one file does not 
 
 **Explicit files** named on the command line always run, in the order given.
 
-**With no arguments**, discovery works from the project root (the nearest `package.json` searching upward from the current directory):
+**With no arguments**, discovery works from the project root (the nearest `config/package.json` searching upward from the current directory):
 
 1. Every `.cp3` file under `tests/`, recursively;
 2. Every `.cp3` file under `test/`, recursively;

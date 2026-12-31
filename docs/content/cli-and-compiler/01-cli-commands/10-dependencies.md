@@ -2,7 +2,7 @@
 title: "Install, inspect and update dependencies"
 ---
 
-A **dependency** is a package used by the current project. A **direct dependency** has a name in the project's own `dependencies` object. A dependency reached through another package belongs to that package's scope.
+A **dependency** is a package used by the current project. A **direct dependency** has a name in the project's `config/lock.json` under `root.dependencies`. A dependency reached through another package belongs to that package's scope.
 
 ## Add a dependency
 
@@ -13,13 +13,17 @@ cp3 install ../basickit --name arithmetic --version "^1.2.0"
 cp3 tree
 ```
 
-The first command copies a snapshot of the package, records `"arithmetic": "^1.2.0"` in `package.json` and records the selected version in `lock.json`. A snapshot is the set of files CP3 installs for that instance. In application source, use `"arithmetic"` as the import name.
+The first command copies a snapshot of the package, records `"arithmetic": "^1.2.0"` under `root.requirements` and records the selected version in `config/lock.json`. A snapshot is the set of files CP3 installs for that instance. In application source, use `"arithmetic"` as the import name.
 
 ```text
 arithmetic@1.2.3 [embedded]
 ```
 
 The tree follows the installed dependencies of each package. Indentation shows which package requested a dependency. A row marked `shared` identifies an instance that appeared earlier in the same traversal. `cp3 tree --json` returns the lock graph, including exact keys and origins.
+
+### Add development tools
+
+Pass `--dev` when adding a tool used only for development. CP3 records the requirement under `root.devDependencies` and omits it from the published runtime graph. Run `cp3c install --frozen` to restore a committed lock without rewriting its contents. The flag requires an existing lock and cannot be combined with adding a source.
 
 ## Select the source and distribution mode
 

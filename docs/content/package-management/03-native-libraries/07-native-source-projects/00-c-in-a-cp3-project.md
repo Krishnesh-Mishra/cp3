@@ -16,8 +16,10 @@ The first command creates the application. The second initializer adds a native 
 
 ```text
 sensor-app/
-  package.json
-  lock.json
+  config/package.json
+  config/build.json
+  config/scripts.json
+  config/lock.json
   src/
     index.cp3
   native/
@@ -27,7 +29,7 @@ sensor-app/
       src/sensor.c
 ```
 
-The application manifest now contains `"native": ["sensor"]`. The root `lock.json` records `native/sensor` as the source of the binding. No compiled target is recorded until a build succeeds.
+The `config/lock.json` records `native/sensor` as the source of the binding. No compiled target is recorded until a build succeeds.
 
 `--bundle-source` controls whether a published package can supply the C source to consumers. An application can build its own local C files with either setting.
 

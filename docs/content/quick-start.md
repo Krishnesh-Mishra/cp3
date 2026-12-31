@@ -14,7 +14,7 @@ cp3 init hello-app --yes
 cd hello-app
 ```
 
-`--yes` accepts scaffold defaults so the command works in scripts and non-interactive shells. Without it, an interactive terminal asks for the project type, name, a description, and an author. The command creates `package.json` and `src/index.cp3`. It leaves files already present in the destination untouched unless `--force` is passed.
+`--yes` accepts scaffold defaults so the command works in scripts and non-interactive shells. Without it, an interactive terminal asks for the project type, name, a description, and an author. The command creates four files under `config/` and `src/index.cp3`. It leaves files already present in the destination untouched unless `--force` is passed.
 
 The generated application source is intentionally limited in scope:
 
@@ -24,19 +24,23 @@ import console from "std/console";
 console.log("Hello from hello-app!");
 ```
 
-The scaffold manifest contains a `main` entry, standard command scripts, and a `build` section. The `type` field describes CP3's application or package mode; it does not activate Node's module loader.
+The manifest sets `main` to `src/index.cp3`. The `type` field selects an application or a library package.
 
 ## 2. Project files
 
 ```text
 hello-app/
 ├── .gitignore
-├── package.json
+├── config/
+│   ├── package.json
+│   ├── build.json
+│   ├── scripts.json
+│   └── lock.json
 └── src/
     └── index.cp3
 ```
 
-`package.json` is CP3 project metadata. The CLI reads it to select the source entry and compile settings. `src/index.cp3` is the entry file created by `cp3 init`. You can add more `.cp3` modules and import them using CP3 module rules.
+`config/package.json` is CP3 project metadata. The CLI reads it to select the source entry. Build settings live in `config/build.json`. `src/index.cp3` is the entry file created by `cp3 init`. You can add more `.cp3` modules and import them using CP3 module rules.
 
 Generated application build state is stored under `.cp3/build`; output executables are placed under `.cp3/out` by the project build workflow. These paths are not source files. Do not edit generated C++ as a substitute for fixing CP3 source or compiler code.
 
@@ -70,7 +74,7 @@ When a check fails, read the first diagnostic and its source location. CP3 error
 cp3 run src/index.cp3
 ```
 
-`run` compiles as needed, links the executable, and starts it. You may omit the path when the CLI can find the project manifest and its `main` value. Run the command from the intended project directory so the nearest `package.json` is the one used.
+`run` compiles as needed, links the executable, and starts it. You may omit the path when the CLI can find the project manifest and its `main` value. Run the command from the intended project directory so the nearest `config/package.json` is the one used.
 
 The first run may take longer because the native compiler must build generated sources and runtime support. Later runs can reuse compatible cached build products. A changed source dependency, compiler, target, or build option can invalidate some of that cache. See [Project settings and build cache](./cli-and-compiler/09-project-settings-and-cache/index.md).
 
@@ -90,11 +94,17 @@ cp3 help
 
 See [Build profiles and PGO](./cli-and-compiler/11-build-profiles-and-pgo.md) for what profile names mean in this compiler.
 
-## 7. Scaffold scripts
+## 7. Inspect the configuration
 
-The default manifest includes commands named `start`, `verify`, and `build`. They invoke `cp3c run`, `cp3c check`, and `cp3c build` against the configured entry. They are convenience metadata; CP3 does not require npm to execute them. Inspect the generated command text before relying on it in a package manager or shell integration.
+```sh
+cp3c config check
+cp3c config show --profile release
+cp3c script
+```
 
-The application scaffold enables `bundleNativeDlls` in its build section. To make a library that other CP3 projects can import, see [Create a package](/package-management/02-authoring-packages/01-create-a-package/).
+The first command validates the configuration. The second shows the release settings for this computer, including `output.bundleNativeLibraries`. The last command lists custom scripts and hooks. The list starts empty. Add a [script or lifecycle hook](./cli-and-compiler/01-cli-commands/07-scripts-and-hooks.md) when your project needs one.
+
+Commit all four configuration files. Use `cp3c install --frozen` to restore dependencies from the committed lock. To make a library, see [Create a package](/package-management/02-authoring-packages/01-create-a-package/).
 
 ## 8. Add C code to the application
 

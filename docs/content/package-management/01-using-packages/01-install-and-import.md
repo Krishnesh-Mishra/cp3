@@ -53,17 +53,17 @@ Use the dependency's import name in the project manifest. An import name usually
 
 ## Read the manifest and lockfile
 
-The install records a direct dependency in `package.json`. For an exact installation of version 1.0.0, the relevant fields would be:
+The install records a direct dependency in `config/lock.json`. For an exact installation of version 1.0.0, the relevant fields would be:
 
 ```json
 {
-  "dependencies": {
+  "requirements": {
     "basickit": "1.0.0"
   }
 }
 ```
 
-The value is a version requirement. The source and selected version are recorded in the project's root `lock.json`.
+The value is a version requirement. The source and selected version are recorded in the project's root `config/lock.json`.
 
 A local package is installed as an embedded snapshot. A public GitHub release is normally installed as a reference. For private GitHub packages, the author chooses between an external reference and an embedded snapshot. See [Distribution modes](../02-authoring-packages/04-distribution-modes.md).
 
@@ -75,7 +75,7 @@ A successful install therefore confirms that the package is available. Running a
 
 ## Common pitfalls
 
-1. **Using a repository or archive filename as the import name.** Check the dependency name recorded in `package.json`. It can be different.
+1. **Using a repository or archive filename as the import name.** Check the dependency name recorded in `config/lock.json`. It can be different.
 2. **Treating a transitive dependency as a direct import.** Declare a dependency in your project before importing it from your own source.
 3. **Changing the version by moving a directory.** The project's lockfile records the selected version and source. Use the update or install command to change that relationship.
 4. **Assuming a native package is compatible because it downloaded.** A binary-only native SDK needs a matching target or compatible build environment.

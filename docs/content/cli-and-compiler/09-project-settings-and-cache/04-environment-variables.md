@@ -18,7 +18,7 @@ An **environment variable** is a named setting that the shell passes to every pr
 
 | Variable | Effect |
 | --- | --- |
-| `CP3_SCRIPT_GUARD` | Set to `1` inside shells spawned by the compiler for `package.json` scripts and hooks, so nested `cp3c` calls skip hook and script dispatch instead of recursing. Manual setting is not required; its presence in a script environment indicates a parent `cp3c` invocation. See [Scripts and hooks](../01-cli-commands/07-scripts-and-hooks.md). |
+| `CP3_SCRIPT_GUARD` | Set to `1` inside shells spawned by the compiler for `config/scripts.json` scripts and hooks, so nested `cp3c` calls skip hook dispatch instead of recursing. Manual setting is not required; its presence in a script environment indicates a parent `cp3c` invocation. See [Scripts and hooks](../01-cli-commands/07-scripts-and-hooks.md). |
 
 ## Diagnostic switches
 
@@ -37,4 +37,4 @@ In a POSIX shell, prefix one command with the variables that apply to it.
 CP3_CONFIG_DIR="$PWD/.cp3/tmp/config" CP3_NO_UPDATE_CHECK=1 cp3 check
 ```
 
-This isolates local configuration and suppresses the update reminder for that invocation. The project still reads `package.json` and `lock.json` from its own directory. An isolated configuration directory does not replace dependency restoration.
+This isolates local configuration and suppresses the update reminder for that invocation. The project still reads `config/package.json` and `config/lock.json` from its own directory. An isolated configuration directory does not replace dependency restoration.

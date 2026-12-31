@@ -12,7 +12,7 @@ Create a project, check it, run it, and build one native executable. The remaini
 
 | Command | Job |
 | --- | --- |
-| `cp3 init name --yes` | Scaffold `package.json` plus `src/index.cp3` |
+| `cp3 init name --yes` | Scaffold `config/package.json` plus `src/index.cp3` |
 | `cp3 check` | Parse and type-check only; does not run, and does not prove native linking works |
 | `cp3 run` | Build, then execute |
 | `cp3 build` | Build and link the executable under `.cp3/out/`; does not run it |

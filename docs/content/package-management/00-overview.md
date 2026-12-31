@@ -27,7 +27,7 @@ Use `cp3 init-native` to add a source project under `native/<name>/`. A normal `
 1. **Dependency** — a package requested by another package or application. A dependency has a name in the importing scope and a version requirement.
 2. **Transitive dependency** — a dependency of one of your dependencies. If an application installs an HTTP helper that uses a parser, that parser is a transitive dependency of the application.
 3. **Resolution** — the selection of the exact package, source and version that satisfies a dependency requirement.
-4. **Lockfile** — the generated `lock.json` in the project root. It records the complete resolved graph so another checkout can use the same versions and content.
+4. **Lockfile** — the generated `config/lock.json` in the project. It records the complete resolved graph so another checkout can use the same versions and content.
 5. **Reference** — a package whose downloadable artifact is recorded in the graph and can be restored into the project's reference store.
 6. **Embedded package** — a snapshot stored with its owning package. A local package is installed this way so it remains available when the original local directory is absent.
 7. **Native binding** — the CP3 interface to a C or C++ library. Its owner supplies the native headers and library files needed by the binding.

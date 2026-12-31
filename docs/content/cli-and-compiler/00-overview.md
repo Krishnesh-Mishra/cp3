@@ -14,7 +14,7 @@ cp3 run
 cp3 build
 ```
 
-1. `init` writes a project manifest, a source entry and Git ignore rules. The **manifest** is the `package.json` file that describes the project.
+1. `init` writes a project manifest, a source entry and Git ignore rules. The **manifest** is the `config/package.json` file that describes the project.
 2. `check` loads the entry and its imports. It reports errors in the source before the program runs.
 3. `run` builds the program and starts the executable. It uses the incremental profile by default. A second run can reuse output from the first.
 4. `build` produces a release executable in `.cp3/out/`. In a project with `"type": "package"` it produces a source archive for other projects to install.

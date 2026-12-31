@@ -1,54 +1,33 @@
 ---
 title: Manifest fields
 ---
-`package.json` is the project settings file: one JSON object at the project root. `cp3c init` writes the standard initial version (see [Init](../01-cli-commands/05-init.md)); afterwards the file may be edited directly. The table below describes fields used by the project, package and build commands.
+Choose the program that runs when you type `cp3c run` by setting `main` in `config/package.json`.
 
 ```json
 {
-  "name": "hello-app",
+  "name": "readings",
   "version": "1.0.0",
-  "description": "...",
-  "author": "...",
+  "description": "Read a sensor",
   "type": "application",
   "main": "src/index.cp3",
-  "scripts": {
-    "start": "cp3c run src/index.cp3",
-    "verify": "cp3c check src/index.cp3",
-    "build": "cp3c build src/index.cp3"
-  },
-  "build": { "bundleNativeDlls": true }
+  "author": "",
+  "license": "",
+  "private": true,
+  "engines": { "cp3": ">=0.4.1" }
 }
 ```
 
-## Identity fields
+Paths start at the directory containing `config/`. Use `application` for an executable and `package` for an archive. A package may expose commands through `bin`. Optional metadata includes `repository`, `homepage` and `keywords`. The `private` flag records intent for a future registry. It does not change repository permissions or prevent local publication.
 
-| Field | Meaning | Default / notes |
-| --- | --- | --- |
-| `name` | Package name. Flows into publish/install output and the `.cp3pak` file name. | Falls back to the project directory's name, then `"package"`. |
-| `version` | Package version string. Recorded in the lockfile and package metadata. | `"0.0.0"` when absent (`init` writes `"1.0.0"`). |
-| `description`, `author` | Human metadata from `init` prompts/flags. | Carried; not used by the build. `author` is omitted by `init` when empty. |
-| `license`, others | Any additional field. | Preserved and has no effect on the build. |
+## Require a compiler version
 
-## Shape fields
+Initialization uses the installed compiler as the minimum. Choose a semantic version range such as `>=0.4.1 <0.6.0` after testing compatibility. An incompatible compiler stops before running project hooks. Upgrade the compiler or use `cp3c run --ignore-version` to continue with a warning. An invalid range remains an error. An installed dependency's incompatible range produces a warning.
 
-| Field | Meaning | Default / notes |
-| --- | --- | --- |
-| `type` | `"application"` (a runnable program) or `"package"` (a library that packs into a `.cp3pak`). | Anything other than exactly `"package"` is treated as an application. A package's entry must export a default; see [Packages and .cp3pak](/package-management/00-overview). |
-| `main` | Entry file for bare commands (`cp3c run` with no argument). | `"src/index.cp3"`. The bare-command search order consults `src/index.cp3` **before** this field (see [Run, build, and warm](../01-cli-commands/01-run-build-and-warm.md)). An explicit path argument takes precedence. |
-
-## Build and package fields
-
-| Field | Meaning | Default / notes |
-| --- | --- | --- |
-| `scripts` | Object of named shell commands. Run them as `cp3c <name>`; `pre<command>`/`post<command>` entries act as lifecycle hooks. | Must be an object whose values are non-empty strings, or invocation fails with a precise message. Full rules: [Scripts and hooks](../01-cli-commands/07-scripts-and-hooks.md). |
-| `build.bundleNativeDlls` | Applications: copy native-binding runtime libraries (DLL/shared objects) beside the executable. | `true` when absent or not a boolean. |
-| `build.files` | Packages: extra project files packed verbatim into the `.cp3pak`, e.g. `["README.md"]`. | A listed file that does not exist fails the pack with a clear error. |
-| `bin` | Object mapping tool command names to package-relative `.cp3` paths, for packages that ship executables. Read by `cp3c exec <tool>`. | See [Packages and .cp3pak](/package-management/00-overview). |
-| `dependencies` | Maps direct import names to version requirements. | `install` writes exact resolutions and origins to the root `lock.json`. |
-| `native` | Array of native binding names registered in this project. | [Native commands](../01-cli-commands/12-native-projects.md) maintain the matching records under `root.native` in the lockfile. |
-| `compiler.allowPerfCost` | Array of acknowledged representation costs. | By default an acknowledgement is required at the declaration for each applicable category. |
+Use [build profiles](../11-build-profiles-and-pgo.md) for compiler settings and [scripts and hooks](../01-cli-commands/07-scripts-and-hooks.md) for automation. CP3 records direct requirements in the [lockfile](/package-management/01-using-packages/06-lockfile-and-restore/).
 
 ## Acknowledging a representation across a package
+
+Add this to `config/build.json`.
 
 ```json
 {

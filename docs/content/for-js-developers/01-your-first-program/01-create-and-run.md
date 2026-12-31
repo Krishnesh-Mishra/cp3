@@ -9,11 +9,11 @@ cd word-report
 cp3 run
 ```
 
-The scaffold writes `package.json` and `src/index.cp3`. The manifest fields that matter for a JS port:
+The scaffold writes `config/package.json` and `src/index.cp3`. The manifest fields that matter for a JS port:
 
 - `"main"`: `"src/index.cp3"` - the entry file selected when no path is given
 
-`package.json` in CP3 is project metadata. No npm install step runs it.
+`config/package.json` in CP3 is project metadata. No npm install step runs it.
 
 ## Replace the entry file
 

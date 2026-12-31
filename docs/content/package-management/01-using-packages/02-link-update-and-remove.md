@@ -36,7 +36,7 @@ cp3c update basickit
 cp3c update
 ```
 
-The update command uses the requirements in `package.json` and the recorded package sources. Without a name it considers the project's dependencies, and with a name it selects that direct dependency. An exact requirement remains exact. A range can select a newer eligible release. The root lock records the resulting exact versions.
+The update command uses the requirements in `config/lock.json` and the recorded package sources. Without a name it considers the project's dependencies, and with a name it selects that direct dependency. An exact requirement remains exact. A range can select a newer eligible release. The root lock records the resulting exact versions.
 
 When a dependency uses a locally embedded snapshot, refresh it explicitly from its original source. Keep the old snapshot and its lock record together in Git until you intend to update them.
 
