@@ -81,7 +81,11 @@ as independent folders.
 
   // Expected process stdout. Exact match after newline normalization
   // (CRLF/CR are folded to LF). Omit for "".
-  "stdout": "18\n",
+  // Use a literal string for exact text, including a missing final newline.
+  // A string array appends LF after each line. An ordered section array
+  // emits each name as a line followed by its lines, e.g.
+  // [{"name": "math.add", "lines": ["18"]}] emits "math.add\n18\n".
+  "stdout": ["18"],
 
   // Expected process exit code. Omit for 0.
   "exitCode": 0,

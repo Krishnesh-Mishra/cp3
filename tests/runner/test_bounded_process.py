@@ -13,6 +13,29 @@ import run_tests
 from run_tests import _run_bounded
 
 
+class StdoutTests(unittest.TestCase):
+    def test_exact_output(self):
+        for value, expected in [
+            ("no newline", "no newline"), ([], ""), ([""], "\n"),
+            ([" a ", "", "b"], " a \n\nb\n"),
+            ([{"name": "a", "lines": []}, {"name": "b", "lines": ["1"]}], "a\nb\n1\n"),
+        ]:
+            self.assertEqual(run_tests.decode_stdout(value), expected)
+
+    def test_invalid_formats(self):
+        section = {"name": "a", "lines": []}
+        for value in [None, {}, [1], ["a\nb"], ["a", section], [section, "b"],
+                      [{}], [dict(section, lines=[False])], [dict(section, name="")]]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                run_tests.decode_stdout(value)
+
+    def test_section_mismatch(self):
+        value = [{"name": "a", "lines": []}, {"name": "b", "lines": ["1"]}]
+        for actual in ["a\nb\n", "a\nb\n1", "a\nb\n2\n"]:
+            message = run_tests.stdout_mismatch(value, run_tests.decode_stdout(value), actual)
+            self.assertIn("section 'b', line 1", message)
+
+
 class BoundedProcessTests(unittest.TestCase):
     def test_cleanup_happens_before_next_case_in_same_project(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-import difflib
 import json
 import os
 from pathlib import Path
@@ -17,7 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 REPO_ROOT = ROOT.parents[2]
 sys.path.insert(0, str(ROOT.parents[1] / "runner"))
-from run_tests import _decode, _find_compiler, _run_bounded
+from run_tests import _decode, _find_compiler, _run_bounded, decode_stdout, stdout_mismatch
 
 
 LIBRARY = "cp3_native_install_fixture"
@@ -149,11 +148,10 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
 
     out, err = command([cp3c, spec["mode"], "main.cp3"], work, timeout,
                        f"CP3 {spec['mode']}", spec["exitCode"])
-    if "stdout" in spec and out != spec["stdout"]:
-        diff = "".join(difflib.unified_diff(spec["stdout"].splitlines(keepends=True),
-                                            out.splitlines(keepends=True),
-                                            fromfile="expected stdout", tofile="actual stdout"))
-        raise CaseFailure(f"CP3 stdout did not match:\n{diff}{err}".rstrip())
+    if "stdout" in spec:
+        expected = decode_stdout(spec["stdout"])
+        if out != expected:
+            raise CaseFailure(stdout_mismatch(spec["stdout"], expected, out) + "\n" + err)
     for text in spec.get("error", {}).get("contains", []):
         if text not in err:
             raise CaseFailure(f"CP3 did not report {text!r}\n{err}".rstrip())

@@ -136,6 +136,63 @@ def _normalize_newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def decode_stdout(value: object) -> str:
+    """Expand a literal, line array or ordered sections before normalization."""
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, list):
+        raise ValueError("stdout must be a string or array")
+
+    def valid_line(line):
+        return isinstance(line, str) and "\n" not in line and "\r" not in line
+
+    lines = []
+    sections = bool(value) and isinstance(value[0], dict)
+    for index, item in enumerate(value):
+        if not sections:
+            if not valid_line(item):
+                raise ValueError(f"stdout[{index}] must be a single string line")
+            lines.append(item)
+        else:
+            if (not isinstance(item, dict) or set(item) != {"name", "lines"}
+                    or not valid_line(item["name"]) or not item["name"]
+                    or not isinstance(item["lines"], list)
+                    or not all(map(valid_line, item["lines"]))):
+                raise ValueError(f"stdout[{index}] requires a nonempty name and an array of string lines")
+            lines.append(item["name"])
+            lines.extend(item["lines"])
+    return "".join(line + "\n" for line in lines)
+
+
+def stdout_mismatch(value, expected: str, actual: str) -> str:
+    """Locate the first differing line, keeping trailing newlines visible."""
+    def split(text):
+        parts = text.split("\n")
+        return [line + "\n" for line in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+    left = split(expected)
+    right = split(actual)
+    index = next(i for i in range(max(len(left), len(right)))
+                 if i >= len(left) or i >= len(right) or left[i] != right[i])
+    location = f"line {index + 1}"
+    if isinstance(value, list) and value and isinstance(value[0], dict):
+        start = 0
+        for section in value:
+            offset = index - start
+            if offset <= len(section["lines"]):
+                part = f"line {offset}" if offset else "label"
+                location += f" (section {section['name']!r}, {part})"
+                break
+            start += len(section["lines"]) + 1
+
+    def show(lines):
+        if index >= len(lines):
+            return "<end of output>"
+        return repr(lines[index])
+
+    return f"stdout mismatch at {location}: expected {show(left)}, got {show(right)}"
+
+
 def _decode(data: Optional[bytes]) -> str:
     if not data:
         return ""
@@ -760,6 +817,11 @@ def _evaluate(case: Case, compiler: Path, timeout: float,
     if cancelled is not None and cancelled.is_set():
         return Outcome(case, "skipped", "interrupted")
     cmd = [str(compiler), mode, str(case.cp3_path.resolve())]
+    stdout_spec = case.spec.get("stdout", "")
+    try:
+        expected_stdout = _normalize_newlines(decode_stdout(stdout_spec))
+    except ValueError as error:
+        return Outcome(case, "failed", str(error))
     stdin_spec = case.spec.get("stdin")
     if "stdin" in case.spec and not isinstance(stdin_spec, str):
         return Outcome(
@@ -786,7 +848,6 @@ def _evaluate(case: Case, compiler: Path, timeout: float,
     exit_code = rc
 
     expected_error = case.spec.get("error")
-    expected_stdout = _normalize_newlines(str(case.spec.get("stdout", "")))
     expected_exit = case.spec.get("exitCode", 1 if expected_error is not None else 0)
 
     # --- error cases ----------------------------------------------------------
@@ -825,7 +886,7 @@ def _evaluate(case: Case, compiler: Path, timeout: float,
         return Outcome(
             case,
             "failed",
-            f"stdout mismatch: expected {expected_stdout!r}, got {stdout!r}",
+            stdout_mismatch(stdout_spec, expected_stdout, stdout),
         )
     if "stderr" in case.spec:
         expected_stderr = _normalize_newlines(str(case.spec["stderr"]))

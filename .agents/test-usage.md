@@ -22,6 +22,30 @@ Create a new case with its own `main.cp3` only for a separate feature group
 or when independent execution is necessary. Follow a sibling's package and
 output files. Group related checks behind that entry point.
 
+## Expected stdout
+
+Choose one format per case. Keep lines in execution order, even when the
+functions come from nested folders.
+
+- Use a string for empty output or exact text without a final newline.
+- Use `["first", "", "last"]` for ordinary output with a blank line.
+- Use named sections for suites that print a label before each check.
+  The runner expects the name itself on a line. Do not repeat it in `lines`.
+
+```json
+{
+  "mode": "run",
+  "stdout": [
+    { "name": "string.substring", "lines": ["world", "hello"] },
+    { "name": "string.includes", "lines": ["true", "false"] }
+  ],
+  "exitCode": 0
+}
+```
+
+Each array line gets a trailing newline. Preserve spaces and quote all
+values, including numbers and booleans. Use one value per row for long lists.
+
 ## Diagnostics
 
 Under `tests/areas/errors/cases/<topic>/`, give each independent failure a
