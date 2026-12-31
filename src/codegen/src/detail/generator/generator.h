@@ -522,6 +522,7 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::string emitParallelFor(const CallExpr& c);
     std::string emitParallelReduce(const CallExpr& c);
     std::string emitParallelRun(const CallExpr& c);
+    std::string parallelLoopCaptures(const Node& body, bool byValue);
     std::string emitParallelClosure(
         const ArrowFunction& a, const std::vector<Type>& paramTypes,
         const std::vector<std::string>& contextParams, bool byValue);

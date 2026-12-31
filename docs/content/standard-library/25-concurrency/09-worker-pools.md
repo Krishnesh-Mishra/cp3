@@ -86,20 +86,31 @@ returns `42`. An event can report progress without completing a task.
 `broadcast` sends a message to the current workers. It is useful for a live
 configuration update between jobs. Initialize before broadcasting. Later workers
 start from the entry file's defaults. For a setting every job must see, include
-it in the task. A worker can use `thread.id` to filter a message.
+it in the task. A worker can use `thread.id` to filter a message. Each worker
+processes broadcasts between tasks in submission order. A broadcast does not
+consume a job slot for scaling purposes. Sending an update by itself does not
+increase the number of workers.
 
 ## Plan for a burst
 
 - `size.min` defaults to 1. `size.max` defaults to the hardware thread count,
   with a minimum of 1. A minimum of zero permits a completely idle pool to empty.
-- `await pool.warm(2)` starts workers up to the requested count. The idle
-  policy still applies to the extra capacity.
+- `await pool.warm(2)` waits for a total of two ready workers. A request above
+  `size.max` rejects. The idle policy still applies to the extra capacity.
+  Calling `initialize()` again reuses the workers that are already ready.
 - `await pool.resize({ max: 4, shrinkBy: 2 })` changes only the given fields.
   Workers finish current jobs before retiring.
 - `idleTimeout` is in milliseconds and defaults to 30000. `shrinkBy` defaults
   to 1. With 16 idle workers, a minimum of 2 and a step of 2, the count drops
   to 14 after one idle interval, then 12 after the next. A step of 40 stops at 2.
-- `strategy` defaults to `"least-loaded"`. Choose `"round-robin"` to rotate assignments.
+- `strategy` defaults to `"least-loaded"`, which chooses an idle worker with
+  the fewest assignments. Choose `"round-robin"` to rotate through available
+  worker IDs, skipping workers that are starting, busy or stopping.
+
+Use integer worker counts, a positive maximum and a positive shrink step.
+The compiler reports `CP3960` if both bounds are literal numbers and the minimum
+exceeds the maximum. The runtime checks the whole policy again after combining
+the supplied fields with the current settings.
 
 ## Observe and stop workers
 
@@ -107,12 +118,41 @@ it in the task. A worker can use `thread.id` to filter a message.
 `pending`, `completed`, `failed`, `restarts`, `min` and `max`. Size counts
 ready workers, including active ones. Pending counts jobs waiting for assignment.
 
-Use `pool.on("message", ...)` for emitted data and `"error"`, `"exit"` and
-`"restart"` for lifecycle events. Set `autoRestart: true` to replace failed
-workers. Retrying a failed task is an application decision because side effects
+Use `pool.on("message", ...)` for emitted data. Register lifecycle listeners
+before initialization to see startup failures. For example, add this listener
+alongside the message listener in `main.cp3`.
+
+```ts
+pool.on("restart", (event) => {
+    console.log(event.id);
+    console.log(event.reason);
+    console.log(event.attempt);
+    console.log(event.error.message);
+});
+```
+
+| Event | When it runs | Fields |
+| --- | --- | --- |
+| `message` | A worker calls `thread.emit` | `id`, `data` |
+| `error` | Worker failure or failure handling a broadcast | `id`, `reason`, `attempt`, `error` |
+| `exit` | A worker has stopped | `id`, `code`, `reason`, `result` for a successful cleanup with a declared result |
+| `restart` | A replacement worker has initialized successfully | `id`, `reason`, `attempt`, `error` |
+
+An exception from a task rejects its own `run` promise. The worker stays
+available. Retrying a failed task is an application decision because side effects
 may already have happened.
+
+Set `autoRestart: true` to allow up to three replacement attempts per worker ID
+after a startup or runtime failure. The first replacement has attempt number 1.
+The replacement starts with fresh state and its predecessor's ID. A failed
+replacement produces another error and exit. If an entry keeps failing to
+initialize, the pool stops launching extra workers, keeps healthy workers and
+rejects requests for unavailable capacity. Create a new pool to retry startup
+after fixing the underlying problem.
 
 Await every `run`. `await pool.whenIdle()` waits for the queue and running jobs
 to drain. `await pool.close()` finishes the work and collects the remaining
-workers' `onClose` results. `terminate()` requests a forced stop. Choose a
+workers' `onClose` results in worker ID order. Workers that already retired
+reported their cleanup results through `exit`. `terminate()` requests a forced
+stop, rejects unfinished jobs and skips normal cleanup callbacks. Choose a
 [worker](./02-workers.md) for a conversation with a specific long-lived instance.

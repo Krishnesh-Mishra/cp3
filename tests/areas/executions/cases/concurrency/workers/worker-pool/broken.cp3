@@ -1,0 +1,11 @@
+import { PoolThread } from "std/concurrency";
+
+interface Startup {
+    task: f64;
+    result: f64;
+}
+
+export default (thread: PoolThread<Startup>) => {
+    thread.onTask((input) => input);
+    throw new Error("startup failed");
+};

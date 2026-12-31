@@ -183,23 +183,21 @@ enum class ParallelCombineKind { Add, Multiply, Max };
 
 namespace detail {
 
-// Per-chunk evidence for the prefix guard. `slots` holds each chunk's folded
-// accumulator; the other vectors hold the local extrema/magnitudes the runtime
-// needs to prove the sequential prefix order exact. Only the fields for `Kind`
-// are allocated. Each entry sits on its own cache line: chunk threads write
-// disjoint entries concurrently, and adjacent unpadded slots would ping-pong
-// the line between cores (false sharing) for the whole region.
+// One writer owns a chunk. Its result and prefix proof fit in a single
+// cache line, including the extrema for 128-bit integer addition. Combining
+// the proof fields avoids separate padded allocations for each field.
 template <class T>
-struct alignas(64) PaddedSlot {
+struct alignas(64) ChunkResult {
     T value{};
+    T low{};
+    T high{};
+    std::int64_t magnitude{};
 };
+static_assert(sizeof(ChunkResult<double>) == 64);
 
 template <class Acc>
 struct ParallelChunkProofs {
-    std::vector<PaddedSlot<Acc>> slots;
-    std::vector<PaddedSlot<Acc>> low;
-    std::vector<PaddedSlot<Acc>> high;
-    std::vector<PaddedSlot<std::int64_t>> magnitude;
+    std::vector<ChunkResult<Acc>> slots;
     std::atomic<bool> exact{true};
 };
 
@@ -237,10 +235,10 @@ void parallelChunkedPass(std::int64_t begin, std::int64_t end, const Acc& init,
         }
         proofs.slots[c].value = std::move(acc);
         if constexpr (Kind == ParallelCombineKind::Add) {
-            proofs.low[c].value = low;
-            proofs.high[c].value = high;
+            proofs.slots[c].low = low;
+            proofs.slots[c].high = high;
         } else if constexpr (Kind == ParallelCombineKind::Multiply) {
-            proofs.magnitude[c].value = maxAbs;
+            proofs.slots[c].magnitude = maxAbs;
         }
     });
 }
@@ -251,11 +249,11 @@ template <ParallelCombineKind Kind, class Acc>
 bool parallelPrefixFits(const Acc& acc, std::size_t chunk,
                         const ParallelChunkProofs<Acc>& proofs) {
     if constexpr (Kind == ParallelCombineKind::Add) {
-        return parallelAddPrefixFits(acc, proofs.low[chunk].value,
-                                     proofs.high[chunk].value);
+        return parallelAddPrefixFits(acc, proofs.slots[chunk].low,
+                                     proofs.slots[chunk].high);
     } else if constexpr (Kind == ParallelCombineKind::Multiply) {
         return parallelMultiplyPrefixFits(parallelExactAbsInt(acc),
-                                          proofs.magnitude[chunk].value);
+                                          proofs.slots[chunk].magnitude);
     } else {
         return true;
     }
@@ -304,9 +302,7 @@ Acc parallelReduceIntegerAdd(std::int64_t begin, std::int64_t end, Acc init,
     const std::size_t chunks = detail::parallelChunkCount(total);
     if (chunks <= 1) return sequential();
 
-    std::vector<detail::PaddedSlot<Acc>> slots(chunks);
-    std::vector<detail::PaddedSlot<Acc>> low(chunks);
-    std::vector<detail::PaddedSlot<Acc>> high(chunks);
+    std::vector<detail::ChunkResult<Acc>> slots(chunks);
     std::atomic<bool> exact{true};
     detail::parallelChunks(chunks, [&](std::size_t c) {
         const std::int64_t lo =
@@ -327,14 +323,14 @@ Acc parallelReduceIntegerAdd(std::int64_t begin, std::int64_t end, Acc init,
             return;
         }
         slots[c].value = acc;
-        low[c].value = chunkLow;
-        high[c].value = chunkHigh;
+        slots[c].low = chunkLow;
+        slots[c].high = chunkHigh;
     });
     if (!exact.load(std::memory_order_relaxed)) return sequential();
     Acc acc = init;
     for (std::size_t c = 0; c < chunks; ++c) {
-        if (!detail::parallelIntegerSumFits(acc, low[c].value) ||
-            !detail::parallelIntegerSumFits(acc, high[c].value)) {
+        if (!detail::parallelIntegerSumFits(acc, slots[c].low) ||
+            !detail::parallelIntegerSumFits(acc, slots[c].high)) {
             return sequential();
         }
         acc = checked::add<Acc>(acc, slots[c].value);
@@ -377,15 +373,7 @@ Acc parallelReduce(std::int64_t begin, std::int64_t end, Acc init, F body,
                                           std::move(body));
         }
         detail::ParallelChunkProofs<Acc> proofs;
-        proofs.slots.assign(chunks, detail::PaddedSlot<Acc>{init});
-        if constexpr (Kind == ParallelCombineKind::Add) {
-            proofs.low.assign(chunks, detail::PaddedSlot<Acc>{init});
-            proofs.high.assign(chunks, detail::PaddedSlot<Acc>{init});
-        } else if constexpr (Kind == ParallelCombineKind::Multiply) {
-            proofs.magnitude.assign(
-                chunks, detail::PaddedSlot<std::int64_t>{
-                            detail::parallelExactAbsInt(init)});
-        }
+        proofs.slots.resize(chunks);
         detail::parallelChunkedPass<Kind>(begin, end, init, body, proofs);
         if (!proofs.exact.load(std::memory_order_relaxed)) {
             return parallelReduce<Acc, F>(begin, end, std::move(init),

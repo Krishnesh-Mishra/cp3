@@ -140,8 +140,9 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
         Clock::time_point idleSince{};
         unsigned attempts{};
         std::optional<Thrown> previous;
+        std::string previousReason;
         std::optional<Promise<R>> job;
-        std::deque<Slot<In>> messages;
+        std::deque<std::pair<std::uint64_t,Slot<In>>> messages;
         std::string reason;
         std::uint64_t assigned{};
 
@@ -167,7 +168,7 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
         std::thread native;
     };
     using W = std::shared_ptr<Worker>;
-    struct Job { Q task; Promise<R> reply; };
+    struct Job { Q task; Promise<R> reply; std::uint64_t sequence; };
     struct Warm { unsigned target; Promise<void> done; };
 
     EventLoop& owner_ = currentLoop();
@@ -181,6 +182,11 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
     std::optional<Promise<Close>> close_;
     std::optional<Promise<void>> terminate_;
     std::optional<Thrown> closeFailure_;
+    // A failed slot must stay unavailable after exhausting its retry budget.
+    // Otherwise the normal refill pass can start that same slot indefinitely.
+    std::map<unsigned,Thrown> failedSlots_;
+    std::optional<unsigned> startupLimit_;
+    std::uint64_t sequence_{};
     PoolInfo counters_;
     Policy policy_;
     unsigned cursor_{};
@@ -191,6 +197,14 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
 
     bool closing() const { return close_.has_value() || terminate_.has_value(); }
     static Thrown closedError() { return error("WorkerPool is closing or closed"); }
+    static constexpr unsigned restartLimit = 3;
+
+    unsigned capacity() const {
+        const auto usable = policy_.high - static_cast<unsigned>(std::count_if(
+            failedSlots_.begin(), failedSlots_.end(),
+            [this](const auto& item) { return item.first < policy_.high; }));
+        return std::min(usable, startupLimit_.value_or(usable));
+    }
 
     void notify(const std::string& name, const Notice& notice) {
         auto found = listeners_.find(name);
@@ -199,10 +213,12 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
         for (auto& callback : copy) callback(notice);
     }
 
-    void start(unsigned id, unsigned attempts = 0, std::optional<Thrown> previous = {}) {
+    void start(unsigned id, unsigned attempts = 0, std::optional<Thrown> previous = {},
+               std::string reason = {}) {
         auto w = std::make_shared<Worker>(id);
         w->attempts = attempts;
         w->previous = std::move(previous);
+        w->previousReason = std::move(reason);
         workers_.emplace(id, w);
         owner_.retainExternal();
         try {
@@ -268,6 +284,7 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
             Notice ev;
             ev.id = w->id;
             ev.attempt = w->attempts;
+            ev.reason = std::move(w->previousReason);
             ev.error = *w->previous;
             w->previous.reset();
             notify("restart", ev);
@@ -292,21 +309,31 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
                 w->job->rejectWith(ev.error);
                 ++counters_.failed;
             }
-            const bool restart = autoRestart_ && !closing() &&
-                                 w->phase != Phase::Stopping && w->attempts < 3;
-            if (restart) start(w->id, w->attempts + 1, ev.error);
+            const bool restart = autoRestart_ && !closing() && w->id < policy_.high &&
+                                 w->phase != Phase::Stopping && w->attempts < restartLimit;
+            ev.attempt = w->attempts;
+            const std::string reason = w->phase == Phase::Starting ? "startup" :
+                                       w->phase == Phase::Stopping ? "cleanup" : "runtime";
+            if (restart) start(w->id, w->attempts + 1, ev.error, reason);
             else {
                 if (close_) closeFailure_ = ev.error;
                 if (w->phase != Phase::Stopping) {
-                    // Do not let a permanently failing initializer trigger an
-                    // unlimited automatic refill loop.
-                    for (auto& wait : warm_) wait.done.rejectWith(ev.error);
-                    warm_.clear();
-                    if (workers_.empty()) rejectJobs(ev.error);
-                    initialized_ = false;
+                    failedSlots_[w->id] = ev.error;
+                    // A broken entry would also fail under every spare ID.
+                    // Preserve healthy workers but stop speculative startups.
+                    if (w->phase == Phase::Starting) startupLimit_ = live();
+                    const auto remaining = capacity();
+                    for (auto i = warm_.begin(); i != warm_.end();) {
+                        if (i->target <= remaining) { ++i; continue; }
+                        i->done.rejectWith(ev.error);
+                        i = warm_.erase(i);
+                    }
+                    if (remaining == 0 || (closing() && !live())) rejectJobs(ev.error);
                 }
             }
+            ev.reason = reason;
             notify("error", ev);
+            ev.reason = "failure";
         }
         notify("exit", ev);
         pump();
@@ -348,6 +375,8 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
             } else {
                 Notice ev;
                 ev.id = w->id;
+                ev.reason = "broadcast";
+                ev.attempt = w->attempts;
                 ev.error = reason;
                 self->notify("error", ev);
             }
@@ -356,7 +385,7 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
     }
 
     void message(const W& w) {
-        auto data = std::move(w->messages.front());
+        auto data = std::move(w->messages.front().second);
         w->messages.pop_front();
         w->phase = Phase::Running;
         w->post([self = this->shared_from_this(),w,data = std::move(data)]() mutable {
@@ -427,9 +456,9 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
     void ensureCapacity(unsigned target) {
         if (terminate_ || !initialized_) return;
         unsigned id = 0;
-        target = std::min(policy_.high, target);
+        target = std::min(capacity(), target);
         while (workers_.size() < target) {
-            while (workers_.count(id)) ++id;
+            while (workers_.count(id) || failedSlots_.count(id)) ++id;
             start(id);
         }
     }
@@ -447,16 +476,19 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
         const auto ms = [](Clock::duration diff) {
             return std::chrono::duration<double,std::milli>(diff).count();
         };
-        std::vector<W> idle;
-        for (auto& [id,w] : workers_) if (w->phase == Phase::Idle) idle.push_back(w);
-        if (idle.empty()) return;
-        std::sort(idle.begin(), idle.end(), [](const W& a, const W& b) {
-            return a->idleSince < b->idleSince;
-        });
-        const double age = ms(now - idle.front()->idleSince);
+        auto oldest = Clock::time_point::max();
+        for (const auto& [id,w] : workers_)
+            if (w->phase == Phase::Idle) oldest = std::min(oldest, w->idleSince);
+        if (oldest == Clock::time_point::max()) return;
+        const double age = ms(now - oldest);
         double wait = policy_.interval - age;
         if (lastRetirement_) wait = std::max(wait, policy_.interval - ms(now - *lastRetirement_));
         if (wait <= 0) {
+            std::vector<W> idle;
+            for (auto& [id,w] : workers_) if (w->phase == Phase::Idle) idle.push_back(w);
+            std::sort(idle.begin(), idle.end(), [](const W& a, const W& b) {
+                return a->idleSince < b->idleSince;
+            });
             unsigned retired = 0;
             for (const auto& w : idle) {
                 if (retired == policy_.step || count - retired == policy_.low ||
@@ -494,9 +526,10 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
         if (!terminate_) {
             unsigned readyCount = 0;
             unsigned busy = 0;
+            unsigned assigned = 0;
             for (auto& [id,w] : workers_) {
-                if (w->phase == Phase::Idle && !w->messages.empty()) message(w);
                 if (w->phase == Phase::Running) ++busy;
+                if (w->job) ++assigned;
                 if (w->phase == Phase::Running || w->phase == Phase::Idle) ++readyCount;
             }
             unsigned target = closing() ? 0u : policy_.low;
@@ -516,18 +549,36 @@ class State final : public std::enable_shared_from_this<State<In,Out,Q,R,C>> {
                 retire(worker,"resize");
                 --count;
             }
+            // A broadcast temporarily occupies a worker but is not job demand.
+            // Scaling for the broadcast itself would start a new, unconfigured
+            // worker that could steal the very next task.
             ensureCapacity(std::max(target, static_cast<unsigned>(
-                std::min<std::size_t>(policy_.high, jobs_.size() + busy))));
+                std::min<std::size_t>(policy_.high, jobs_.size() + assigned))));
             while (!jobs_.empty()) {
                 auto worker = nextIdle();
                 if (!worker) break;
+                // Keep control messages ordered relative to queued tasks.
+                if (!worker->messages.empty() &&
+                    worker->messages.front().first < jobs_.front().sequence) {
+                    message(worker);
+                    ++busy;
+                    continue;
+                }
                 auto job = std::move(jobs_.front());
                 jobs_.pop_front();
                 dispatch(worker,std::move(job));
                 ++busy;
             }
+            bool pendingMessages = false;
+            for (auto& [id,w] : workers_) {
+                if (w->messages.empty()) continue;
+                if (w->phase == Phase::Idle) {
+                    message(w);
+                    ++busy;
+                } else if (w->phase != Phase::Stopping) pendingMessages = true;
+            }
             if (!closing() && warm_.empty()) retireIdle(live());
-            if (jobs_.empty() && !busy && warm_.empty()) {
+            if (jobs_.empty() && !pendingMessages && !busy && warm_.empty()) {
                 for (auto& p : waits_) p.fulfill();
                 waits_.clear();
                 if (close_)
@@ -586,6 +637,8 @@ public:
         const unsigned target = Policy::count(n, "warm expects a nonnegative worker count");
         if (target > policy_.high)
             return Promise<void>::reject(error("warm exceeds WorkerPool size.max"));
+        if (std::max(target,policy_.low) > capacity())
+            return Promise<void>::reject(failedSlots_.begin()->second);
         initialized_ = true;
         auto reply = Promise<void>::pending();
         warm_.push_back({std::max(target,policy_.low),reply});
@@ -607,9 +660,10 @@ public:
 
     Promise<R> run(const Q& task) {
         if (closing()) return Promise<R>::reject(closedError());
+        if (!capacity()) return Promise<R>::reject(failedSlots_.begin()->second);
         initialized_ = true;
         auto reply = Promise<R>::pending();
-        jobs_.push_back({clone(task),reply});
+        jobs_.push_back({clone(task),reply,sequence_++});
         pump();
         return reply;
     }
@@ -617,8 +671,9 @@ public:
     void broadcast(const Slot<In>& data) {
         if (closing()) throw closedError();
         if (!initialized_) throw error("await pool.initialize() before broadcasting");
+        const auto order = sequence_++;
         for (const auto& [id,w] : workers_) {
-            if (w->phase != Phase::Stopping) w->messages.push_back(clone(data));
+            if (w->phase != Phase::Stopping) w->messages.emplace_back(order,clone(data));
         }
         pump();
     }

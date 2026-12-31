@@ -1,0 +1,13 @@
+import { PoolThread } from "std/concurrency";
+
+interface Work {
+    task: f64;
+    result: f64;
+}
+
+export default (thread: PoolThread<Work>) => {
+    thread.onTask((input) => {
+        if (input < 0) throw new Error("negative input");
+        return input + thread.id;
+    });
+};

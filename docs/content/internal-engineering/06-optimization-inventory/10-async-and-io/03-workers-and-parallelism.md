@@ -41,7 +41,10 @@ Wait for every slot before moving successful values or returning partial results
 Async submission moves the kernel inputs into oneTBB work and retains referenced
 array storage until the owner loop receives completion. Borrow accounting runs
 on that loop at job boundaries. Disjoint index writes avoid a lock in the inner
-loop. When a mapped output uses packed boolean storage, neighbouring bits can
+loop. Blocking calls check for overlapping inputs and outstanding writers
+at entry without registering another job. In worker programs, closures bind
+module data on the submitting loop before oneTBB dispatches them. This keeps
+each worker's local storage visible to the kernel. When a mapped output uses packed boolean storage, neighbouring bits can
 share a word, so the map uses a serial fill. Unknown reduction shapes retain the
 ordered fold. Small ranges and nested calls retain the single-chunk path.
 
@@ -55,3 +58,27 @@ Regression cases live in `executions/cases/concurrency/parallel`,
 `executions/cases/concurrency/workers/worker-protocol` and
 `executions/cases/concurrency/workers/worker-pool`. The concurrency error suite
 covers aliasing, cross-slot reads, incomplete joins and duplicate replies.
+
+## Parallel range storage and scheduling
+
+Each reduction chunk owns one aligned record containing the partial value
+and its prefix checks. For a double addition at 160 chunks the records take
+10 KiB instead of three separate 10 KiB vectors. Integer additions use the
+same layout. The combine still runs in index order. A failed exactness or
+overflow check replays the ordered fold.
+
+Arithmetic `map` kernels hoist the input and newly allocated output pointers
+so the native compiler can vectorize consecutive loads and stores when legal.
+Other element types use the generic callback path. Packed boolean results keep
+the serial fill. No fast-math flags or fixed CPU instruction set are required.
+
+The oneTBB scheduler keeps adaptive partitioning for small kernels, mixed core
+types and unknown topology. For repeated widths of at least 16 chunks and at
+least the scheduler concurrency on a homogeneous multi-node machine, each
+submitting thread can reuse one affinity partitioner. A width change resets
+its hints. These are scheduling preferences, with no thread pinning or extra
+copies of the data. The range bounds and merge order stay identical.
+
+See `executions/cases/concurrency/parallel` for numeric, empty, boolean and
+string maps and `executions/cases/perf-parallel` for checked sums, products,
+scheduling, nested ranges and ordered fallback.

@@ -32,12 +32,13 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
-#include <vector>
+#include <optional>
 
 #include <tbb/blocked_range.h>
 #include <tbb/info.h>
 #include <tbb/task_arena.h>
 #include <tbb/parallel_for.h>
+#include <tbb/partitioner.h>
 
 namespace cp3::runtime {
 namespace {
@@ -163,12 +164,37 @@ void parallelChunksErased(std::size_t chunkCount,
         }
         return;
     }
-    tbb::parallel_for(
-        tbb::blocked_range<std::size_t>(0, chunkCount),
-        [&chunk](const tbb::blocked_range<std::size_t>& range) {
-            const InPoolWorkerScope scope;
-            for (std::size_t c = range.begin(); c != range.end(); ++c) chunk(c);
-        });
+    const auto range = tbb::blocked_range<std::size_t>(0, chunkCount);
+    const auto run = [&chunk](const tbb::blocked_range<std::size_t>& part) {
+        const InPoolWorkerScope scope;
+        for (std::size_t c = part.begin(); c != part.end(); ++c) chunk(c);
+    };
+    // Retain locality hints only for recurring, wide kernels on multi-node
+    // hosts. Do not pin threads or infer an input's NUMA placement. On
+    // heterogeneous cores let the default adaptive partitioner rebalance
+    // the small chunks. Unavailable topology also leaves the default intact.
+    if (chunkCount >= 16 && chunkCount >= schedulerConcurrency()) {
+        static const bool locality = [] {
+            const auto nodes = tbb::info::numa_nodes();
+            if (nodes.size() < 2) return false;
+            const auto types = tbb::info::core_types();
+            return types.size() == 1 && types.front() >= 0;
+        }();
+        if (locality) {
+            // The partitioner is mutable and must never serve overlapping
+            // regions. Nested scheduler calls take the inline path above.
+            static thread_local std::size_t previousCount = 0;
+            static thread_local std::optional<tbb::affinity_partitioner> affinity;
+            if (previousCount == chunkCount) {
+                if (!affinity) affinity.emplace();
+                tbb::parallel_for(range, run, *affinity);
+                return;
+            }
+            previousCount = chunkCount;
+            affinity.reset();
+        }
+    }
+    tbb::parallel_for(range, run);
 }
 
 void enqueueParallel(std::function<void()> work) {

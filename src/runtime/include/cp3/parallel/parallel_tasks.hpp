@@ -3,6 +3,7 @@
 
 #include <any>
 #include <deque>
+#include <initializer_list>
 #include <optional>
 #include <unordered_map>
 #include <variant>
@@ -192,11 +193,45 @@ auto parallelMap(const Array<E>& input, F body) {
     if constexpr (std::is_same_v<R, bool>) {
         // vector<bool> packs multiple logical slots into one word.
         for (std::size_t i = 0; i < values->size(); ++i) (*values)[i] = apply(i);
+    } else if constexpr (std::is_arithmetic_v<E> && !std::is_same_v<E, bool> &&
+                         std::is_arithmetic_v<R>) {
+        // The new output cannot alias the input. Hoist both spans out of
+        // the loop to expose contiguous loads and stores to auto-vectorization.
+        // Do not relax IEEE arithmetic or assume that a callback is pure.
+        const auto* source = input->data();
+        auto* output = values->data();
+        parallelFor(0, static_cast<std::int64_t>(values->size()), [=, &body](std::int64_t i) {
+            if constexpr (std::is_invocable_v<F&, E, std::int64_t>)
+                output[i] = body(source[i], i);
+            else output[i] = body(source[i]);
+        });
     } else {
         parallelFor(0, static_cast<std::int64_t>(values->size()),
                     [&](std::int64_t i) { (*values)[i] = apply(i); });
     }
     return values;
+}
+
+// A blocking call cannot interleave with another turn on its owner loop,
+// but it can overlap an earlier asynchronous submission. Check identities
+// at entry without retaining the inputs or registering any extra readers.
+struct ParallelInput {
+    const void* address;
+    bool write;
+};
+
+inline void parallelValidate(std::initializer_list<ParallelInput> inputs) {
+    const auto& active = detail::borrowTable();
+    for (auto i = inputs.begin(); i != inputs.end(); ++i) {
+        if (!active.empty()) {
+            const auto it = active.find(i->address);
+            if (it != active.end() &&
+                (it->second.writing || (i->write && it->second.readers))) detail::conflict();
+        }
+        for (auto j = inputs.begin(); j != i; ++j) {
+            if (j->address == i->address && j->write != i->write) detail::conflict();
+        }
+    }
 }
 
 template<class T>

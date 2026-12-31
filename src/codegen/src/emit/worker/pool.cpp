@@ -2,6 +2,7 @@
 // The owner and pool worker share five directional types in the channel marker.
 #include "detail/generator/generator.h"
 
+#include <cmath>
 #include <set>
 #include "detail/generator/mangle.h"
 #include "detail/generator/type_map.h"
@@ -31,7 +32,8 @@ std::optional<Type> Generator::poolMemberType(const Type& recv, const std::strin
             key == "failed" || key == "restarts" || key == "min" || key == "max")
             return Type::f64();
     }
-    if (recv.name == "$poolError" && key == "message") return Type::string();
+    if (recv.name == "$poolError" && (key == "message" || key == "name" || key == "stack"))
+        return Type::string();
     if (recv.name.rfind("$poolEvent:", 0) != 0) return std::nullopt;
     const auto name = recv.name.substr(11);
     if (key == "id") return Type::f64();
@@ -41,7 +43,8 @@ std::optional<Type> Generator::poolMemberType(const Type& recv, const std::strin
         if (key == "reason") return Type::string();
         if (key == "code") return Type::f64();
     }
-    if (name == "restart" && key == "attempt") return Type::f64();
+    if ((name == "restart" || name == "error") && key == "attempt") return Type::f64();
+    if ((name == "restart" || name == "error") && key == "reason") return Type::string();
     if ((name == "error" || name == "restart") && key == "error")
         return Type::named(TypeKind::Class, "$poolError");
     return std::nullopt;
@@ -51,7 +54,7 @@ std::string Generator::poolMemberText(const MemberExpr& m) {
     if (!m.object) return {};
     const auto& key = m.property;
     static const std::set<std::string> fields{
-        "id", "data", "result", "error", "message", "code", "reason", "attempt",
+        "id", "data", "result", "error", "message", "name", "stack", "code", "reason", "attempt",
         "info", "size", "active", "idle", "starting", "stopping", "pending",
         "state", "restarts", "completed", "failed", "min", "max"
     };
@@ -59,12 +62,13 @@ std::string Generator::poolMemberText(const MemberExpr& m) {
     const auto recv = effectiveType(*m.object);
     if (!poolMemberType(recv,key)) return {};
     if (recv.name == "$poolHandle") return expr(*m.object) + "->info()";
-    if (recv.name == "$poolError") return expr(*m.object) + ".toString()";
+    if (recv.name == "$poolError") return expr(*m.object) + ".asError()->" + key;
     return expr(*m.object) + "." + key;
 }
 
 std::string Generator::poolOptions(const Expr& arg, bool resize) {
     std::string init;
+    std::optional<double> minimum, maximum;
     auto read = [&](auto&& self, const Expr& obj, bool size) -> void {
         if (obj.kind != NodeKind::ObjectLiteral) {
             reportWorkerCode(obj, "CP3960", "supply a WorkerPool options object literal");
@@ -92,9 +96,27 @@ std::string Generator::poolOptions(const Expr& arg, bool resize) {
                         "WorkerPool strategy must be 'least-loaded' or 'round-robin'");
                 init += name == "round-robin" ? " options.roundRobin = true;" : "";
             } else if (!size && key == "autoRestart") {
+                if (value.kind == NodeKind::NumberLiteral || value.kind == NodeKind::StringLiteral)
+                    reportWorkerCode(value, "CP3960", "autoRestart expects true or false");
                 init += " options.autoRestart = " + expr(value) + ";";
             } else if (size && (key == "min" || key == "max" ||
                                 key == "idleTimeout" || key == "shrinkBy")) {
+                if (value.kind == NodeKind::NumberLiteral) {
+                    const double n = static_cast<const NumberLiteral&>(value).value;
+                    if (!std::isfinite(n) || n < 0 || (key != "min" && n == 0) ||
+                        (key != "idleTimeout" && (std::floor(n) != n || n > UINT32_MAX)))
+                        reportWorkerCode(value, "CP3960", key == "idleTimeout"
+                            ? "idleTimeout must be positive, in milliseconds"
+                            : key + " must be a " + (key == "min" ? "nonnegative" : "positive") +
+                              " integer worker count");
+                    if (key == "min") minimum = n;
+                    if (key == "max") maximum = n;
+                    if ((key == "min" || key == "max") && minimum && maximum && *minimum > *maximum)
+                        reportWorkerCode(value, "CP3960",
+                            "size.min exceeds size.max. Set min to the number of workers to keep warm and max to at least that many");
+                } else if (value.kind == NodeKind::StringLiteral || value.kind == NodeKind::BoolLiteral) {
+                    reportWorkerCode(value, "CP3960", key + " expects a number");
+                }
                 init += " options." + key + " = " + expr(value) + ";";
             } else reportWorkerCode(k, "CP3960", size ?
                 "WorkerPool size accepts min, max, idleTimeout and shrinkBy" :

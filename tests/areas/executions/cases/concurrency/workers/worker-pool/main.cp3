@@ -1,4 +1,5 @@
 import { pool } from "./pool.cp3";
+import { WorkerPool, parallel, syncParallel } from "std/concurrency";
 import console from "std/console";
 
 console.log(pool.info.size);
@@ -20,3 +21,72 @@ console.log(totals[0]);
 console.log(totals[1]);
 console.log(pool.info.state);
 
+// Starting from zero, the first job creates its worker without initialize().
+const rotating = new WorkerPool("./slot.cp3", {
+    size: { min: 0, max: 2 },
+    strategy: "round-robin"
+});
+console.log(await rotating.run(10));
+await rotating.warm(2);
+await rotating.initialize();
+console.log(rotating.info.idle);
+console.log(await rotating.run(20));
+console.log(await rotating.run(30));
+try {
+    await rotating.warm(3);
+} catch (error) {
+    console.log("capacity checked");
+}
+try {
+    await rotating.run(-1);
+} catch (error) {
+    console.log("task failed");
+}
+console.log(rotating.info.failed);
+console.log(rotating.info.size);
+await rotating.close();
+
+// Successful restarts and failed starts are different lifecycle events.
+const broken = new WorkerPool("./broken.cp3", {
+    size: { min: 1, max: 1 },
+    autoRestart: true
+});
+broken.on("restart", (event) => {
+    console.log(event.id);
+    console.log(event.reason);
+    console.log(event.attempt);
+    console.log(event.error.message);
+});
+broken.on("error", (event) => {
+    console.log(event.id);
+});
+broken.on("exit", (event) => {
+    console.log(event.reason);
+});
+try {
+    await broken.initialize();
+} catch (error) {
+    console.log("restart limit");
+}
+console.log(broken.info.restarts);
+await broken.terminate();
+
+
+// Modules in a worker graph have one set of globals per event loop.
+// Both schedulers should read the submitting loop's data.
+const localValues = [10, 20, 30];
+const [picked] = await parallel.run(() => localValues[2]);
+syncParallel.for(0..localValues.length, (i) => { localValues[i] = localValues[i] + 3; });
+console.log(picked, localValues.join(","));
+
+const shrinking = new WorkerPool("./slot.cp3", {
+    size: { min: 1, max: 3, idleTimeout: 20, shrinkBy: 8 }
+});
+await shrinking.warm(3);
+let checks = 0;
+while (shrinking.info.size > 1 && checks < 200) {
+    await sleep(10);
+    checks++;
+}
+console.log(shrinking.info.size);
+await shrinking.close();

@@ -31,10 +31,12 @@
 
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "cp3/diag/diagnostic_codes.hpp"
+#include "detail/class/structural_walk.h"
 #include "detail/generator/cpp_writer.h"
 #include "detail/generator/mangle.h"
 #include "detail/parallel/parallel.h"
@@ -46,6 +48,28 @@ namespace cp3 {
 using namespace detail;
 
 namespace {
+
+// A lambda's default capture ignores namespace-scope variables. Worker and
+// scaled modules store these variables in thread_local storage, so reading
+// them by qualified name on a scheduler thread reads an unrelated instance.
+// Resolve each reference on the submitting loop and capture that binding.
+class LoopReferences final : public StructuralWalk {
+public:
+    std::set<std::string> names;
+
+private:
+    void readIdentifier(const Identifier& id) override { names.insert(id.name); }
+    bool onNode(const Node& node) override {
+        if (node.kind == NodeKind::AsExpr) {
+            const auto& cast = static_cast<const AsExpr&>(node);
+            if (cast.expression) walk(*cast.expression);
+        } else if (node.kind == NodeKind::NonNullExpr) {
+            const auto& assertion = static_cast<const NonNullExpr&>(node);
+            if (assertion.expression) walk(*assertion.expression);
+        }
+        return false;
+    }
+};
 
 // A printable label for a diagnostic message: the nominal label when the type
 // carries one (class, enum, type parameter), the kind name otherwise.
@@ -166,6 +190,30 @@ bool Generator::parallelRange(const Expr& range, std::string& begin,
     return true;
 }
 
+std::string Generator::parallelLoopCaptures(const Node& body, bool byValue) {
+    if (!workerProgramModule_ && !scaleMode_ && !workerModule_) return {};
+    LoopReferences refs;
+    refs.walk(body);
+    std::string captures;
+    for (const auto& name : refs.names) {
+        std::string source;
+        if (const auto binding = lookup(name)) {
+            if (!binding->global) continue;
+            declare(name, binding->type);
+            source = moduleRef(name);
+        } else {
+            const auto it = linkedNames_.find(name);
+            if (it == linkedNames_.end() || it->second.fn || it->second.cpp.empty() ||
+                it->second.type.kind == TypeKind::Function) continue;
+            declare(name, it->second.type);
+            source = it->second.cpp;
+        }
+        captures += byValue ? ", " : ", &";
+        captures += mapIdent(name) + " = " + source;
+    }
+    return captures;
+}
+
 // The closure argument of a `parallel.*` call: the arrow lowers into a C++
 // lambda, with the first `paramTypes.size()` parameters declared in the codegen
 // env (their C++ spellings come from `contextParams`, else sema).
@@ -179,7 +227,10 @@ std::string Generator::emitParallelClosure(
             declare(static_cast<const Identifier&>(*p->name).name, paramTypes[i]);
         }
     }
+    const auto captures = a.body ? parallelLoopCaptures(*a.body, byValue) : std::string{};
     std::string out = emitArrow(a, contextParams, byValue);
+    if (!captures.empty() && (out.starts_with("[=") || out.starts_with("[&")))
+        out.insert(2, captures);
     popScope();
     return out;
 }
@@ -306,6 +357,7 @@ std::string Generator::emitParallelReduce(const CallExpr& c) {
         ++nestingDepth_;
         pushScope();
         declare(combine->indexParam, index.type);
+        const auto captures = parallelLoopCaptures(*combine->rhs, asyncPool(c));
         // The old 4/5-argument closure emitted the fold as an arrow body with
         // `expected_` set to the arrow's return type. Reproduce that here: a
         // native return type makes integer literals emit as native tokens
@@ -317,7 +369,7 @@ std::string Generator::emitParallelReduce(const CallExpr& c) {
         popScope();
         --nestingDepth_;
         const std::string rhsClosure =
-            (asyncPool(c) ? "[=](" : "[&](") + index.cpp + " " + mapIdent(combine->indexParam) + ") -> " +
+            (asyncPool(c) ? "[=" : "[&") + captures + "](" + index.cpp + " " + mapIdent(combine->indexParam) + ") -> " +
             initInfo.cpp + " {\nreturn " + rhs + ";\n}";
         return "::cp3::runtime::parallelReduceIntegerAdd(" + begin + ", " +
                end + ", " + init + ", " + rhsClosure + ")";
@@ -413,7 +465,7 @@ std::string Generator::emitParallelCall(const CallExpr& c, const MemberExpr& m) 
                            "'parallel' has no member '" + m.property + "'");
         return "0.0";
     }
-    if (!async || call == "0.0") return call;
+    if (call == "0.0") return call;
 
     // Evaluate ranges, inputs, initializers and owning closures here, before
     // enqueueing. The scheduler receives only completed argument values.
@@ -421,9 +473,18 @@ std::string Generator::emitParallelCall(const CallExpr& c, const MemberExpr& m) 
     if (auto it = sema_.parallelCaptures.find(c.nodeId); it != sema_.parallelCaptures.end()) {
         for (const auto& [name, write] : it->second) {
             Identifier id(c.span, name);
-            borrows.push_back("::cp3::runtime::parallelBorrow(" + emitIdentifier(id) +
-                              (write ? ", true)" : ", false)"));
+            const auto value = emitIdentifier(id);
+            if (async)
+                borrows.push_back("::cp3::runtime::parallelBorrow(" + value +
+                                  (write ? ", true)" : ", false)"));
+            else
+                borrows.push_back("{(" + value + ").get()" + (write ? ", true}" : ", false}"));
         }
+    }
+    if (!async) {
+        if (borrows.empty()) return call;
+        return "(::cp3::runtime::parallelValidate({" + joinStrings(borrows, ", ") +
+               "}), " + call + ")";
     }
     const auto open = call.find('(');
     return "::cp3::runtime::parallelSubmit({" + joinStrings(borrows, ", ") +

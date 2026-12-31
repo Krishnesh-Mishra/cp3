@@ -126,6 +126,10 @@ Consequences and neighbours of the rule:
 - **Read dependencies matter.** Read any index of a separate immutable input.
   Read only `a[i]` from an array that this loop writes. A read of `a[0]`
   through an alias can race the iteration that writes slot zero.
+  If a helper receives separate input and output parameters, pass distinct
+  arrays. Both schedulers check their storage before starting the loop.
+  A conflicting alias that only becomes visible at runtime raises
+  `ParallelAccessError` before any iteration writes a slot.
 - **Locals may be derived from `i` freely.** `const cell = i * 3; out[i] = cell as f64;`
   is legal — the *index* is still the bare `i`; only the value is computed. (`cell` is
   closure-local state, which no rule restricts.)

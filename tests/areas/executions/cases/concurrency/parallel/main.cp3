@@ -3,7 +3,7 @@ import console from "std/console";
 import { checkParallelFor } from "./methods/ranges-and-captures.cp3";
 import { checkParallelReduce } from "./methods/value-reductions.cp3";
 import { checkParallelRun } from "./methods/task-results.cp3";
-import { checkImportedParallel } from "./methods/imported-parallel.cp3";
+import { checkImportedParallel, fillFromFirst } from "./methods/imported-parallel.cp3";
 import { checkParallelOptimizationRegressions } from "./methods/parallel-optimization-regressions.cp3";
 
 console.log("parallel.for.ranges-and-captures");
@@ -87,3 +87,21 @@ await active;
 await afterFirst;
 await afterSecond;
 console.log(busy.join(","));
+
+const large: f64[] = Array(32768);
+syncParallel.for(0..large.length, (i) => { large[i] = i as f64; });
+const shifted = syncParallel.map(large, (v, i) => v + (i as f64));
+const scaled = syncParallel.map(shifted, (v) => v * 3);
+console.log(scaled[0], scaled[1234], scaled[32767]);
+console.log(syncParallel.map(bits, (flag) => flag ? "T" : "F").join(""));
+const empty: f64[] = [];
+console.log(syncParallel.map(empty, (v) => v + 1).length);
+
+const destination = [0, 0];
+fillFromFirst(destination, numbers);
+console.log(destination.join(","));
+try {
+    fillFromFirst(destination, destination);
+} catch (error) {
+    console.log(error.name);
+}

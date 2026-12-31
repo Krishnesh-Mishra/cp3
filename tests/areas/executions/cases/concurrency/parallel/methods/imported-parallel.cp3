@@ -11,3 +11,7 @@ export function checkImportedParallel(): undefined {
     syncParallel.for(0..3, (i) => { slots[i] = 1; });
     console.log(slots.join(","));
 }
+
+export function fillFromFirst(out: f64[], input: f64[]): undefined {
+    syncParallel.for(0..out.length, (i) => { out[i] = input[0]; });
+}
