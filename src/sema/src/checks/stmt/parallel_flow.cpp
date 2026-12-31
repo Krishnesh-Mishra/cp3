@@ -433,16 +433,19 @@ struct Flow {
         }
     }
 
+    void requireImport(Node* site, const std::string& name) {
+        if (imports.count(name)) return;
+        const std::string code = "import { " + name + " } from \"std/concurrency\";";
+        problem(site, "CP3920", "'" + name + "' needs an explicit import",
+                "Add " + code, DiagnosticEdit{1, 1, 1, 1, code + "\n"});
+    }
+
     void classify(CallExpr& c) {
         auto* m = member(c);
         if (!m) return;
         const std::string receiver = nameOf(m->object.get());
         if (isParallelRoot(m->object.get())) {
-            if (!imports.count(receiver)) {
-                std::string code = "import { " + receiver + " } from \"std/concurrency\";";
-                problem(m->object.get(), "CP3920", "'" + receiver + "' needs an explicit import",
-                        "Add " + code, DiagnosticEdit{1, 1, 1, 1, code + "\n"});
-            }
+            requireImport(m->object.get(), receiver);
             if (!isJob(m->property)) return;
             Job job{&c, 0, receiver + "." + m->property, {}};
             const bool async = receiver == "parallel";
@@ -927,6 +930,10 @@ struct Flow {
         for (auto [id,n] : nodes) aliasesOf(n);
         aliasParameters();
         for (auto [id,n] : nodes) {
+            if (kind(n, NodeKind::NewExpr)) {
+                auto* ctor = static_cast<NewExpr&>(*n).callee.get();
+                if (nameOf(ctor) == "WorkerPool") requireImport(ctor, "WorkerPool");
+            }
             if (!kind(n, NodeKind::CallExpr)) continue;
             auto& c = static_cast<CallExpr&>(*n);
             classify(c);

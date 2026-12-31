@@ -876,6 +876,15 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
         nt.name == "PoolThread" || nt.name == "WorkerPool") {
         Type channel(TypeKind::Class, nt.name);
         const bool pool = nt.name == "PoolThread" || nt.name == "WorkerPool";
+        // Two-direction workers predate std/concurrency. Keep them ambient,
+        // but require explicit imports for the protocol and pool APIs.
+        if ((pool || nt.name == "WorkerRequest" || args.size() == 1) &&
+            !typeNames_.count(nt.name)) {
+            const std::string code = "import { " + nt.name + " } from \"std/concurrency\";";
+            reportSuggestive("CP3920", nt.span, "'" + nt.name +
+                             "' needs an explicit import. Add " + code, {"Add " + code},
+                             DiagnosticEdit{1, 1, 1, 1, code + "\n"});
+        }
         if (nt.name == "WorkerRequest" && args.size() != 1) {
             report("CP3940", nt.span, "Use WorkerRequest<Protocol> for a retained worker request");
             return Type::error();

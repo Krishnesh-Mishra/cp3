@@ -1,0 +1,6 @@
+import { PoolThread } from "std/concurrency";
+interface Job { task: f64; result: f64; }
+const pool = new WorkerPool((thread: PoolThread<Job>) => {
+    thread.onTask((task) => task);
+});
+await pool.close();

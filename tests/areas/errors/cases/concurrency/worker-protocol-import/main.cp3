@@ -1,0 +1,6 @@
+import { Worker } from "std/concurrency";
+interface Mail { request: f64; response: f64; }
+const worker = new Worker((thread: Thread<Mail>) => {
+    thread.onRequest((request) => { request.return(request.data); });
+});
+await worker.close();
