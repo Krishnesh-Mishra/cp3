@@ -59,7 +59,7 @@ bool resolvePackageRoot(const std::string& positional, fs::path& root,
     }
     root = fs::weakly_canonical(candidate, ec);
     if (ec) root = candidate;
-    if (!fs::is_regular_file(root / "package.json", ec)) {
+    if (!fs::is_regular_file(root / "config/package.json", ec)) {
         err = "no package.json in " + root.string();
         return false;
     }
@@ -212,7 +212,8 @@ int preparePublish(const CliOptions& opt, PublishArtifact& info) {
         std::fprintf(stderr, "cp3c: %s\n", err.c_str());
         return kExitCompileError;
     }
-    info.artifact = root / ".cp3" / "out" / artifactName(info.name);
+    const auto folder = opt.outputDirectory.empty() ? root / ".cp3" / "out" : fs::path(opt.outputDirectory);
+    info.artifact = folder / artifactName(opt.outputName.empty() ? info.name : opt.outputName);
     info.output = info.artifact;
     if (!opt.outDir.empty()) {
         info.output = outputTarget(opt.outDir, info.name, !opt.dryRun, err);

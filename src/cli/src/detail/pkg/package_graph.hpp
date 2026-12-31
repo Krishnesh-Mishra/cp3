@@ -25,6 +25,8 @@ struct ResolvedPackage {
 
 struct PackageLock {
     DependencyEdges direct;
+    JsonValue requirements = JsonValue::object();
+    JsonValue devDependencies = JsonValue::object();
     JsonValue native = JsonValue::object();
     std::map<std::string, ResolvedPackage> packages;
 };

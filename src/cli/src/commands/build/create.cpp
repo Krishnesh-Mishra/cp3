@@ -121,7 +121,7 @@ bool pathContains(const fs::path& parent, const fs::path& child) {
 // so they are neither listed nor resolved.
 bool isProjectDir(const fs::path& dir) {
     std::error_code ec;
-    return fs::is_regular_file(dir / "package.json", ec) ||
+    return fs::is_regular_file(dir / "config/package.json", ec) ||
            fs::is_regular_file(dir / "main.cp3", ec) ||
            fs::is_regular_file(dir / "src" / "index.cp3", ec);
 }
@@ -538,7 +538,7 @@ int cmdCreate(const std::vector<std::string>& args) {
     // destination basename; every other field is left byte-for-byte.
     bool hasScripts = false;
     std::string mainEntry;  // manifest "main" only; see deriveEntryFile
-    const fs::path packageJson = destAbs / "package.json";
+    const fs::path packageJson = destAbs / "config/package.json";
     ec.clear();
     const bool hasPackageJson = fs::is_regular_file(packageJson, ec);
     if (hasPackageJson) {
@@ -554,7 +554,11 @@ int cmdCreate(const std::vector<std::string>& args) {
                          packageJson.string().c_str());
         } else {
             mainEntry = packageMain(manifest);
-            const JsonValue* scripts = manifest.find("scripts");
+            JsonValue commands;
+            std::string commandsText, commandsError;
+            if (readTextFile(destAbs / "config/scripts.json", commandsText))
+                JsonValue::parse(commandsText, commands, commandsError);
+            const JsonValue* scripts = commands.find("scripts");
             hasScripts = scripts != nullptr && scripts->isObject() &&
                          !scripts->keys.empty();
             std::string rewritten;

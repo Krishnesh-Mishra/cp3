@@ -340,10 +340,10 @@ int compareSemVer(const SemVer& a, const SemVer& b) {
     return comparePrerelease(a.prerelease, b.prerelease);
 }
 
-bool semverSatisfies(const SemVer& version, std::string_view range) {
-    if (!version.valid) return true;
+bool checkEngineRange(const SemVer& version, std::string_view range, bool& matches) {
+    matches = false;
     const std::string_view cleaned = trim(range);
-    if (cleaned.empty()) return true;
+    if (!version.valid || cleaned.empty()) return false;
     std::size_t start = 0;
     bool anyParsed = false;
     while (start <= cleaned.size()) {
@@ -352,22 +352,28 @@ bool semverSatisfies(const SemVer& version, std::string_view range) {
             cleaned.substr(start, end == std::string_view::npos
                                       ? std::string_view::npos
                                       : end - start));
-        if (!part.empty()) {
+        if (part.empty()) return false;
+        {
             std::vector<std::string_view> words;
             for (std::string_view token : splitView(part, ' ')) {
                 token = trim(token);
                 if (!token.empty()) words.push_back(token);
             }
             Alternative alt;
-            if (!parseAlternativeTokens(words, alt)) return true;  // fail open
+            if (!parseAlternativeTokens(words, alt)) return false;
             collectPrereleaseRefs(alt);
             anyParsed = true;
-            if (alternativeMatches(version, alt)) return true;
+            if (alternativeMatches(version, alt)) matches = true;
         }
         if (end == std::string_view::npos) break;
         start = end + 2;
     }
-    return !anyParsed;
+    return anyParsed;
+}
+
+bool semverSatisfies(const SemVer& version, std::string_view range) {
+    bool matches = false;
+    return !checkEngineRange(version, range, matches) || matches;
 }
 
 bool validPackageRequirement(std::string_view range) {

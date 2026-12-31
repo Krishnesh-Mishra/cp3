@@ -76,7 +76,17 @@ public:
     DiagnosticSink(const DiagnosticSink&) = delete;
     DiagnosticSink& operator=(const DiagnosticSink&) = delete;
 
+    // Set once by the CLI before launching compiler workers.
+    static void setWarningPolicy(bool promote, std::vector<std::string> suppressed) {
+        promoteWarnings_ = promote;
+        suppressed_ = std::move(suppressed);
+    }
+
     void report(Diagnostic d) {
+        if (d.severity == Severity::Warning) {
+            for (const auto& code : suppressed_) if (code == d.code) return;
+            if (promoteWarnings_) d.severity = Severity::Error;
+        }
         if (d.severity == Severity::Error || d.severity == Severity::Fatal) {
             ++errorCount_;
         } else if (d.severity == Severity::Warning) {
@@ -105,6 +115,8 @@ protected:
     virtual void doReport(const Diagnostic& d) = 0;
 
 private:
+    inline static bool promoteWarnings_ = false;
+    inline static std::vector<std::string> suppressed_;
     std::uint32_t errorCount_ = 0;
     std::uint32_t warningCount_ = 0;
 };

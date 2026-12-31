@@ -29,6 +29,8 @@ SemVer parseSemVer(std::string_view text);
 // Semver precedence: -1, 0 or 1. Releases outrank their own prereleases.
 int compareSemVer(const SemVer& a, const SemVer& b);
 
+bool checkEngineRange(const SemVer&, std::string_view, bool& matches);
+
 // npm-style range match: comparators with ^ ~ = > >= < <=, partial versions
 // ("1", "1.2", "1.x"), whitespace-separated intersections, `||` unions and
 // hyphen ranges. Fail-open: a range with a construct this matcher does not

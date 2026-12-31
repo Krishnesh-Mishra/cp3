@@ -227,7 +227,7 @@ int installDependencies(const CliOptions& opt, const fs::path& projectRoot,
     const JsonValue* deps = manifest.find("dependencies");
     if (deps == nullptr || !deps->isObject() || deps->keys.empty()) {
         std::fprintf(stderr, "cp3c: nothing to install (no dependencies in %s)\n",
-                     (projectRoot / "package.json").string().c_str());
+                     (projectRoot / "config/package.json").string().c_str());
         return kExitSuccess;
     }
 

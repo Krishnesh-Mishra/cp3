@@ -288,7 +288,7 @@ std::string referencedPackageKey(const std::string& repositoryId, const std::str
 
 bool packageLockExists(const fs::path& root) {
     std::error_code ec;
-    return fs::exists(root / "lock.json", ec);
+    return fs::exists(root / "config/lock.json", ec);
 }
 
 bool validatePackageLock(const PackageLock& lock, std::string& err) {
@@ -328,7 +328,7 @@ bool readPackageLock(const fs::path& root, PackageLock& lock, std::string& err) 
     err.clear();
     if (!packageLockExists(root)) return true;
     JsonValue doc;
-    if (!readJsonFile(root / "lock.json", doc, err)) return false;
+    if (!readJsonFile(root / "config/lock.json", doc, err)) return false;
     const auto* version = doc.find("lockfileVersion");
     const auto* rootObject = doc.find("root");
     const auto* packages = doc.find("packages");
@@ -336,6 +336,22 @@ bool readPackageLock(const fs::path& root, PackageLock& lock, std::string& err) 
         !rootObject || !rootObject->isObject() || !packages || !packages->isObject()) {
         err = "unsupported or invalid root lock.json (expected lockfileVersion 2)";
         return false;
+    }
+    for (auto [key, target] : {std::pair{"requirements", &lock.requirements},
+                               std::pair{"devDependencies", &lock.devDependencies}}) {
+        const auto* value = rootObject->find(key);
+        if (!value || !value->isObject()) {
+            err = std::string("config/lock.json: expected root.") + key + " object";
+            return false;
+        }
+        *target = *value;
+        for (const auto& range : target->values) {
+            if (!range.isString() || (!validPackageRequirement(range.string) &&
+                    !range.string.starts_with("file:") && !range.string.starts_with("https://github.com/"))) {
+                err = "config/lock.json: invalid dependency requirement";
+                return false;
+            }
+        }
     }
     if (!readEdges(rootObject->find("dependencies"), lock.direct, err)) return false;
     if (const auto* native = rootObject->find("native")) {
@@ -368,15 +384,14 @@ bool validateLockedRequirements(const fs::path& root, const JsonValue& manifest,
     if (!packageLockExists(root)) return true;
     PackageLock lock;
     if (!readPackageLock(root, lock, err)) return false;
-    const auto* dependencies = manifest.find("dependencies");
-    if ((dependencies && !dependencies->isObject()) ||
-        (!dependencies && !lock.direct.empty()) ||
-        (dependencies && dependencies->keys.size() != lock.direct.size())) {
-        err = "package.json dependencies differ from lock.json; run cp3 install";
+    (void)manifest;
+    if (lock.requirements.keys.size() + lock.devDependencies.keys.size() != lock.direct.size()) {
+        err = "config/lock.json: no compatible locked resolution for all requirements";
         return false;
     }
     for (const auto& [name, key] : lock.direct) {
-        const std::string requirement = fieldString(*dependencies, name);
+        const auto& group = lock.requirements.find(name) ? lock.requirements : lock.devDependencies;
+        const std::string requirement = fieldString(group, name);
         if (!packageVersionSatisfies(lock.packages.at(key).version, requirement)) {
             err = "dependency '" + name + "' has no compatible locked resolution; run cp3 install";
             return false;
@@ -412,6 +427,8 @@ bool verifyLockedNativeSnapshots(const fs::path& root, const PackageLock& lock, 
 JsonValue packageLockJson(const PackageLock& lock) {
     JsonValue doc = JsonValue::object(), root = JsonValue::object(), packages = JsonValue::object();
     doc.set("lockfileVersion", JsonValue::integer(2));
+    root.set("requirements", lock.requirements);
+    root.set("devDependencies", lock.devDependencies);
     root.set("dependencies", edgesJson(lock.direct));
     root.set("native", lock.native);
     doc.set("root", std::move(root));
@@ -433,7 +450,7 @@ JsonValue packageLockJson(const PackageLock& lock) {
 
 bool writePackageLock(const fs::path& root, const PackageLock& lock, std::string& err) {
     if (!validatePackageLock(lock, err)) return false;
-    if (!writeTextFile(root / "lock.json", packageLockJson(lock).dump(), nullptr)) {
+    if (!writeTextFile(root / "config/lock.json", packageLockJson(lock).dump(), nullptr)) {
         err = "cannot write lock.json";
         return false;
     }

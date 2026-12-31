@@ -132,7 +132,8 @@ int packProject(const PackInput& input) {
         return kExitCompileError;
     }
 
-    const fs::path outDir = projectRoot / ".cp3" / "out";
+    const fs::path outDir = input.opt->outputDirectory.empty() ? projectRoot / ".cp3" / "out"
+                                                              : fs::path(input.opt->outputDirectory);
     std::error_code ec;
     fs::create_directories(outDir, ec);
     if (ec) {
@@ -140,7 +141,7 @@ int packProject(const PackInput& input) {
                      outDir.string().c_str(), ec.message().c_str());
         return kExitCompileError;
     }
-    const fs::path pakPath = outDir / (package.name + ".cp3pak");
+    const fs::path pakPath = outDir / ((input.opt->outputName.empty() ? package.name : input.opt->outputName) + ".cp3pak");
     if (!writeCp3pak(pakPath, package, entries, err)) {
         std::fprintf(stderr, "cp3c: %s\n", err.c_str());
         return kExitCompileError;

@@ -1,24 +1,10 @@
-// =============================================================================
-// src/cli/src/commands/init.cpp - `cp3c init [dir]`.
-//
-// OWNERSHIP: cli module (src/cli/**). Implements cp3::cli::cmdInit.
-//
-// Scaffolds `package.json`, `src/index.cp3` (the spec's default entry - see
-// CLI-README §5.1) and, for `"type": "package"`, a README.md listed in
-// `build.files`. On a TTY the questions are asked interactively.
-// The project type is selected with arrow keys or a numbered choice.
-// --yes skips prompts. The prompt order is type, name, description, author.
-// --description and --author supply the last two answers for scripts.
-//
-// `package.json` parity with CLI-README §5.1: name, version, description,
-// author (when given), type, main, the start/verify/build `scripts`
-// block (CLI-README line 124) and a `build` block (`bundleNativeDlls` for
-// applications, `files` for packages).
-//
-// Existing scaffold files are left unchanged and reported, unless `--force`
-// (or `-f`) is given, in which case the three scaffold files are overwritten.
-// Unrelated files are never touched.
-// =============================================================================
+// Project scaffolding. The lock is durable input, even during a forced re-init.
+#include "cp3/meta/version.hpp"
+#include "detail/pkg/package_graph.hpp"
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -33,62 +19,79 @@ namespace cp3::cli {
 
 namespace {
 
-std::string jsonEscape(const std::string& s) {
-    std::string out;
-    for (char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default: out.push_back(c); break;
-        }
-    }
-    return out;
+// Windows main() receives paths in the process code page. Keep filesystem
+// operations wide and encode the generated JSON and source as UTF-8.
+fs::path targetPath(const std::string& arg) {
+#ifdef _WIN32
+    const int count = MultiByteToWideChar(CP_ACP, 0, arg.data(), static_cast<int>(arg.size()), nullptr, 0);
+    std::wstring wide(count, L'\0');
+    MultiByteToWideChar(CP_ACP, 0, arg.data(), static_cast<int>(arg.size()), wide.data(), count);
+    return fs::path(wide);
+#else
+    return fs::path(arg);
+#endif
 }
 
-// The standard scripts block, pointed at the project entry. npm-style
-// `scripts` names never shadow cp3c built-ins here: `start`, `verify` and
-// `build` stay script names, resolvable via `cp3c <script>`.
-std::string scriptsBlock(const std::string& entry) {
-    std::string out;
-    out += "  \"scripts\": {\n";
-    out += "    \"start\": \"cp3c run " + entry + "\",\n";
-    out += "    \"verify\": \"cp3c check " + entry + "\",\n";
-    out += "    \"build\": \"cp3c build " + entry + "\"\n";
-    out += "  },\n";
-    return out;
+std::string utf8Path(const fs::path& path) {
+    const auto bytes = path.u8string();
+    return {bytes.begin(), bytes.end()};
 }
 
-std::string packageJsonFor(const std::string& name,
-                           const std::string& description,
-                           const std::string& author,
-                           const std::string& type) {
-    const bool isPackage = (type == "package");
-    const std::string entry = "src/index.cp3";
-    std::string out;
-    out += "{\n";
-    out += "  \"name\": \"" + jsonEscape(name) + "\",\n";
-    out += "  \"version\": \"1.0.0\",\n";
-    out += "  \"description\": \"" + jsonEscape(description) + "\",\n";
-    if (!author.empty()) {
-        out += "  \"author\": \"" + jsonEscape(author) + "\",\n";
+std::string packageJsonFor(const std::string& name, const std::string& description,
+                           const std::string& author, const std::string& type, bool privateProject) {
+    JsonValue doc = JsonValue::object();
+    doc.set("name", JsonValue::text(name));
+    doc.set("version", JsonValue::text("1.0.0"));
+    doc.set("description", JsonValue::text(description));
+    doc.set("type", JsonValue::text(type));
+    doc.set("main", JsonValue::text("src/index.cp3"));
+    doc.set("author", JsonValue::text(author));
+    doc.set("license", JsonValue::text(""));
+    doc.set("private", JsonValue::truth(privateProject));
+    JsonValue engines = JsonValue::object();
+    std::string version = kVersion;
+    if (std::string(kVersionStage).size() && version.find('-') == std::string::npos)
+        version += "-" + std::string(kVersionStage);
+    engines.set("cp3", JsonValue::text(">=" + version));
+    doc.set("engines", std::move(engines));
+    return doc.dump();
+}
+
+std::string buildJsonFor(const std::string& name) {
+    return R"({
+  "build": "release",
+  "run": "incremental",
+  "compiler": {
+    "maxMemory": "70%",
+    "jobs": "auto"
+  },
+  "output": {
+    "name": )" + jsonQuote(name) + R"(,
+    "directory": ".cp3/out",
+    "bundleNativeLibraries": true
+  },
+  "profiles": {
+    "incremental": {
+      "optimization": 0,
+      "cache": true
+    },
+    "debug": {
+      "optimization": 0,
+      "debugSymbols": true,
+      "cache": true
+    },
+    "release": {
+      "optimization": 3,
+      "lto": true,
+      "nativeCPU": true,
+      "unrollLoops": true,
+      "strictFP": false,
+      "pgo": "auto",
+      "strip": true
     }
-    out += "  \"type\": \"" + jsonEscape(type) + "\",\n";
-    out += "  \"main\": \"" + entry + "\",\n";
-    out += scriptsBlock(entry);
-    out += "  \"build\": {\n";
-    if (isPackage) {
-        // Extra files shipped inside the .cp3pak (CLI-README §5.1).
-        out += "    \"files\": [\"README.md\"]\n";
-    } else {
-        // Application default (CLI-README §1/§5.1).
-        out += "    \"bundleNativeDlls\": true\n";
-    }
-    out += "  }\n";
-    out += "}\n";
-    return out;
+  }
+}
+)";
 }
 
 // Hello-world entry for an application.
@@ -96,7 +99,7 @@ std::string appEntrySource(const std::string& name) {
     std::string out;
     out += "import console from \"std/console\";\n";
     out += "\n";
-    out += "console.log(\"Hello from " + name + "!\");\n";
+    out += "console.log(" + jsonQuote("Hello from " + name + "!") + ");\n";
     return out;
 }
 
@@ -156,14 +159,14 @@ bool writeScaffold(const fs::path& path, const std::string& content,
     const bool exists = fs::exists(path, ec);
     if (exists && !overwrite) {
         std::fprintf(stderr, "cp3c: %s already exists; leaving it unchanged\n",
-                     path.string().c_str());
+                     utf8Path(path).c_str());
         return true;
     }
     if (exists) {
-        std::fprintf(stderr, "cp3c: overwriting %s\n", path.string().c_str());
+        std::fprintf(stderr, "cp3c: overwriting %s\n", utf8Path(path).c_str());
     }
     if (!writeTextFile(path, content, nullptr)) {
-        std::fprintf(stderr, "cp3c: could not write %s\n", path.string().c_str());
+        std::fprintf(stderr, "cp3c: could not write %s\n", utf8Path(path).c_str());
         return false;
     }
     return true;
@@ -181,16 +184,16 @@ int cmdInit(const CliOptions& opt) {
     }
     std::error_code ec;
     fs::path target = opt.positionals.empty() ? fs::current_path(ec)
-                                              : fs::path(opt.positionals[0]);
-    std::string name = target.filename().string();
+                                              : targetPath(opt.positionals[0]);
+    if (!target.has_filename() && target != target.root_path()) target = target.parent_path();
+    std::string name = utf8Path(target.filename());
     if (name.empty() || name == "." || name == "..") name = "cp3-app";
     std::string description =
         opt.initDescription.empty() ? "a C+++ project" : opt.initDescription;
     std::string author = opt.initAuthor;
     std::string type = opt.initType.empty() ? "application" : opt.initType;
+    bool privateProject = type != "package";
     if (!opt.yes && isTty(stdin)) {
-        // Spec prompt order: type -> name -> description -> author ->
-        // type-system (CLI-README §5.1). Menus with arrow keys on a TTY.
         bool cancelled = false;
         const int typeChoice = askMenu(
             "Type (application/package)",
@@ -203,6 +206,12 @@ int cmdInit(const CliOptions& opt) {
         }
         type = typeChoice == 1 ? "package" : "application";
 
+        privateProject = true;
+        if (type == "package") {
+            privateProject = askMenu("Package visibility", {"Private", "Public"},
+                                     {"private", "public"}, 1, cancelled) == 0;
+            if (cancelled) return kExitUsageError;
+        }
         name = prompt("Project name", name);
         description = prompt("Description", description);
         author = prompt("Author (name <mail@example.com>)", author);
@@ -211,21 +220,28 @@ int cmdInit(const CliOptions& opt) {
 
     if (!fs::create_directories(target / "src", ec) && ec) {
         std::fprintf(stderr, "cp3c: cannot create %s (%s)\n",
-                     (target / "src").string().c_str(), ec.message().c_str());
+                     utf8Path(target / "src").c_str(), ec.message().c_str());
         return kExitCompileError;
     }
 
-    if (!writeScaffold(target / "package.json",
-                       packageJsonFor(name, description, author, type),
+    const auto config = target / "config";
+    fs::create_directories(config, ec);
+    if (ec) {
+        std::fprintf(stderr, "cp3c: cannot create config: %s\n", ec.message().c_str());
+        return kExitCompileError;
+    }
+    if (!writeScaffold(config / "package.json",
+                       packageJsonFor(name, description, author, type, privateProject),
                        opt.force)) {
         return kExitCompileError;
     }
-    if (!writeScaffold(target / ".gitignore",
-        "/.cp3/build/\n/.cp3/cache/\n/.cp3/tmp/\n/.cp3/out/\n"
-        "/.cp3/packages/reference/\n/.cp3/link/\n/.cp3/lock.json\n"
-        "/native/*/out/\n!/.cp3/\n!/.cp3/packages/\n"
-        "!/.cp3/packages/embedded/\n!/.cp3/packages/embedded/**\n"
-        "!/.cp3/native/\n!/.cp3/native/**\n", false)) return kExitCompileError;
+    if (!writeScaffold(config / "build.json", buildJsonFor(name), opt.force) ||
+        !writeScaffold(config / "scripts.json", "{\n  \"scripts\": {},\n  \"hooks\": {}\n}\n", opt.force) ||
+        !writeScaffold(config / "lock.json", packageLockJson({}).dump(), false) ||
+        !writeScaffold(target / ".gitignore",
+            "/.cp3/*\n!/.cp3/packages/\n/.cp3/packages/*\n!/.cp3/packages/embedded/\n"
+            "!/.cp3/native/\n/native/*/out/\n.env\n.env.*\n!.env.example\n"
+            "*.profraw\n*.profdata\n", false)) return kExitCompileError;
     const fs::path entryFile = target / "src" / "index.cp3";
     const std::string entry =
         isPackage ? packageEntrySource(name) : appEntrySource(name);
@@ -238,7 +254,7 @@ int cmdInit(const CliOptions& opt) {
 
     std::fprintf(stderr, "cp3c: initialized cp3 %s '%s' in %s\n",
                  isPackage ? "package" : "project", name.c_str(),
-                 target.string().c_str());
+                 utf8Path(target).c_str());
     return kExitSuccess;
 }
 

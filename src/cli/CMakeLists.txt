@@ -75,6 +75,7 @@ set(cp3_cli_sources
     src/commands/editor/editor_prompt.cpp
     src/commands/editor/editor_wizard.cpp
     src/pkg/manifest/package_json.cpp
+    src/pkg/manifest/project_config.cpp
     src/pkg/cache/package_cache.cpp
     src/pkg/manifest/platform.cpp
     src/pkg/cache/cache_binary.cpp

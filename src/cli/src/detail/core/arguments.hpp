@@ -15,6 +15,8 @@
 
 namespace cp3::cli {
 
+bool parseMaxMemory(const std::string& value, std::uint64_t& outMb);
+
 // Parses the tokens following the command word into `opt`. Returns an empty
 // string on success or an error message on a usage problem.
 std::string parseOptions(const std::string& command,

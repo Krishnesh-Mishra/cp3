@@ -12,6 +12,7 @@
 //   0 success | 1 compile error | 2 usage error
 // `run` additionally propagates the built program's own exit code.
 // =============================================================================
+#include "detail/pkg/project_config.hpp"
 #include "cp3/cli.hpp"
 
 #include <cstdio>
@@ -46,11 +47,13 @@ void printUsage(std::FILE* out) {
         "Usage:\n"
         "  cp3c <command> [options] [--] [args]\n"
         "  cp3c <file.cp3> [--] [args]  Build and run a source file\n"
-        "  cp3c <script>          Run a named package.json script\n"
+        "  cp3c <script>          Run a config/scripts.json command\n"
         "\n"
         "Commands:\n"
         "  run [file.cp3]     Build then execute a program\n"
         "  build [file.cp3]   Transpile + link, or pack (\"type\": \"package\")\n"
+        "  config [show|check]  Inspect or validate project configuration\n"
+        "  script [name]      List scripts and hooks or run a named script\n"
         "  warm [file.cp3]    Cache an incremental build without running it\n"
         "  check [file.cp3]   Frontend only: parse + type-check (no C++ generation)\n"
         "  dev [file.cp3]     Watch, build and restart on save (--once for one run)\n"
@@ -58,7 +61,7 @@ void printUsage(std::FILE* out) {
         "  fmt <file.cp3>     Zero-config formatter\n"
         "  clean              Remove .cp3/build, .cp3/cache and .cp3/out; keeps .cp3/native\n"
         "                     (--all clears references in locked projects, all packages and SDKs otherwise)\n"
-        "  init [dir]         Scaffold a new project (package.json + src/index.cp3)\n"
+        "  init [dir]         Scaffold a new project (config/ + src/index.cp3)\n"
         "  create <example> <name>  Copy examples/<example> to ./<name> as a new project\n"
         "  install [src]      Restore or add a directory, .cp3pak or GitHub release\n"
         "  update [name]      Refresh locked dependencies within their requirements\n"
@@ -82,6 +85,11 @@ void printUsage(std::FILE* out) {
         "Options:\n"
         "  -h, --help            Print this help\n"
         "  -v, --version         Print the compiler version\n"
+        "      --profile <name>  Select a built-in or custom build profile\n"
+        "      --ignore-version  Warn instead of stopping for engines.cp3\n"
+        "      --no-hooks        Skip project lifecycle hooks\n"
+        "      --frozen          Restore without changing config/lock.json\n"
+        "      --dev             (install) add a development dependency\n"
         "      --release         (build/run) optimized whole-program build\n"
         "                        (default for build: -O3, LTO, native ISA,\n"
         "                        loop unrolling, PGO when a profile exists)\n"
@@ -155,16 +163,11 @@ bool isBuiltinCommand(const std::string& command) {
            command == "editor-plugins" || command == "lsp" || command == "dap" ||
            command == "native-install" || command == "init-native" ||
            command == "docs" || command == "update" || command == "upgrade" ||
-           command == "remove" || command == "tree";
+           command == "remove" || command == "tree" || command == "config" || command == "script";
 }
 
 bool isReservedCommandWord(const std::string& command) {
-    // Preserve the long-standing npm-style aliases in existing projects and
-    // benchmark fixtures. New `cp3 init` manifests use distinct names, while
-    // other built-in words cannot be shadowed by package scripts.
-    const bool legacyScriptAlias = command == "dev" || command == "build" ||
-                                   command == "check";
-    return (isBuiltinCommand(command) && !legacyScriptAlias) ||
+    return isBuiltinCommand(command) ||
            command == "help" || command == "version";
 }
 
@@ -287,7 +290,7 @@ int reportHookFailure(const std::string& name, int rc) {
 // after a successful command, so a failed build never triggers a follow-up.
 int dispatchCommand(const std::string& command, cp3::cli::CliOptions& opt) {
     const bool hooks =
-        cp3::cli::hookableCommand(command) && !cp3::cli::hooksSuppressed();
+        !opt.noHooks && cp3::cli::hookableCommand(command) && !cp3::cli::hooksSuppressed();
     if (hooks) {
         const int rc = cp3::cli::runScriptHook("pre" + command);
         if (rc == -2 || rc > 0) return reportHookFailure("pre" + command, rc);
@@ -301,6 +304,31 @@ int dispatchCommand(const std::string& command, cp3::cli::CliOptions& opt) {
 }
 
 int dispatchBuiltin(const std::string& command, cp3::cli::CliOptions& opt) {
+    if (command == "config") return kExitSuccess;
+    if (command == "script") {
+        if (opt.positionals.empty()) return kExitSuccess;
+        auto script = cli::findPackageScript(opt.positionals.front());
+        if (!script.found || isReservedCommandWord(script.name)) {
+            std::fprintf(stderr,"cp3c: unknown or reserved script '%s'\n",script.name.c_str());
+            return kExitUsageError;
+        }
+        for (size_t i = 1; i < opt.positionals.size(); ++i) {
+            const auto& arg = opt.positionals[i];
+#ifdef _WIN32
+            if (arg.find_first_of("\"%!\r\n") != std::string::npos) {
+                std::fputs("cp3c: unsupported shell metacharacter in script argument\n", stderr);
+                return kExitUsageError;
+            }
+            script.command += " \"" + arg + "\"";
+#else
+            script.command += " '";
+            for (char c : arg) script.command += c == '\'' ? "'\\''" : std::string(1,c);
+            script.command += "'";
+#endif
+        }
+        int rc = cli::runPackageScript(script);
+        return rc == -2 || rc > 0 ? reportHookFailure(script.name, rc) : rc;
+    }
     if (command == "check") {
         if (opt.file.empty()) {
             opt.file = cp3::cli::defaultEntryFile();
@@ -428,7 +456,7 @@ int runCli(int argc, char** argv) {
     // Built-in command words stay reserved. Nested cp3c calls made by a
     // package script skip lookup so `cp3c start` can invoke `cp3c run` safely.
     cp3::cli::PackageScript packageScript;
-    if (!startsWithDash(first) && !cp3::cli::hooksSuppressed()) {
+    if (!startsWithDash(first) && !first.ends_with(".cp3") && first != "script" && first != "config" && first != "lsp" && first != "dap" && first != "init") {
         packageScript = cp3::cli::findPackageScript(first);
         if (!packageScript.error.empty()) {
             std::fprintf(stderr, "cp3c: %s\n", packageScript.error.c_str());
@@ -436,9 +464,9 @@ int runCli(int argc, char** argv) {
         }
         if (packageScript.found && isReservedCommandWord(first)) {
             std::fprintf(stderr,
-                         "cp3c: package.json script '%s' conflicts with the "
+                         "cp3c: config/scripts.json script '%s' conflicts with the "
                          "reserved cp3c command '%s'; rename the script in "
-                         "package.json\n",
+                         "config/scripts.json\n",
                          first.c_str(), first.c_str());
             return kExitUsageError;
         }
@@ -460,16 +488,19 @@ int runCli(int argc, char** argv) {
     bool filePreseeded = false;
     if (!resolveCommand(first, command, filePreseeded)) {
         if (packageScript.found) {
-            if (args.size() > 1) {
-                std::fprintf(stderr,
-                             "cp3c: package script '%s' does not accept "
-                             "extra command-line arguments\n",
-                             first.c_str());
+            cp3::cli::CliOptions scriptOptions;
+            std::string err;
+            if (args.size() == 2 && args[1] == "--ignore-version") scriptOptions.ignoreVersion = true;
+            else if (args.size() > 1) {
+                std::fprintf(stderr,"cp3c: package script '%s' does not accept extra command-line arguments\n",first.c_str());
                 return kExitUsageError;
             }
-            const int rc = cp3::cli::runPackageScript(packageScript);
-            if (rc == -2 || rc > 0) return reportHookFailure(first, rc);
-            return rc;
+            scriptOptions.positionals.push_back(first);
+            if (!cli::configureProject("script",scriptOptions,err)) {
+                std::fprintf(stderr,"cp3c: %s\n",err.c_str());
+                return kExitUsageError;
+            }
+            return dispatchBuiltin("script",scriptOptions);
         }
         std::fprintf(stderr, "cp3c: unknown %s '%s'\n",
                      startsWithDash(first) ? "option" : "command", first.c_str());
@@ -501,6 +532,12 @@ int runCli(int argc, char** argv) {
         return kExitUsageError;
     }
 
+    std::string configError;
+    if (command != "init" && command != "upgrade" && !command.starts_with("editor-plugin") &&
+        !cli::configureProject(command, opt, configError)) {
+        std::fprintf(stderr, "cp3c: %s\n", configError.c_str());
+        return kExitUsageError;
+    }
     const int result = dispatchCommand(command, opt);
     cp3::cli::maybeEmitUpdateReminder(command);
     return result;

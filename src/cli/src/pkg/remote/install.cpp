@@ -195,8 +195,8 @@ bool installSourcePackage(const fs::path& source, const JsonValue& manifest,
     CollectingDiagnosticSink sink;
     std::unique_ptr<ModuleGraph> graph = loadModuleGraph(sm, *entryFile, sink);
     std::string packageJsonText;
-    if (!readTextFile(source / "package.json", packageJsonText)) {
-        err = "cannot read " + (source / "package.json").string();
+    if (!readTextFile(source / "config/package.json", packageJsonText)) {
+        err = "cannot read " + (source / "config/package.json").string();
         return false;
     }
     std::vector<TarEntry> members;
@@ -229,8 +229,8 @@ bool installSourcePackage(const fs::path& source, const JsonValue& manifest,
         err = "cannot create " + packageDir.string() + " (" + ec.message() + ")";
         return false;
     }
-    if (!writeTextFile(packageDir / "package.json", packageJsonText, nullptr)) {
-        err = "cannot write " + (packageDir / "package.json").string();
+    if (!writeTextFile(packageDir / "config/package.json", packageJsonText, nullptr)) {
+        err = "cannot write " + (packageDir / "config/package.json").string();
         return false;
     }
     for (const TarEntry& member : members) {

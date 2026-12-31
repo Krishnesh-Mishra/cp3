@@ -57,7 +57,7 @@ std::vector<fs::path> installedPackageDirs(const fs::path& projectRoot,
     if (!packageLockExists(projectRoot) && fs::is_directory(packages, ec)) {
         for (const auto& entry : fs::directory_iterator(packages, ec)) {
             if (entry.is_directory(ec) &&
-                fs::is_regular_file(entry.path() / "package.json", ec)) {
+                fs::is_regular_file(entry.path() / "config/package.json", ec)) {
                 dirs.push_back(entry.path());
             }
         }
@@ -68,7 +68,7 @@ std::vector<fs::path> installedPackageDirs(const fs::path& projectRoot,
         if (!isLinkEntry(entry) || entry.target.empty()) continue;
         fs::path target(entry.target);
         if (!target.is_absolute()) target = projectRoot / target;
-        if (fs::is_regular_file(target / "package.json", ec) ||
+        if (fs::is_regular_file(target / "config/package.json", ec) ||
             fs::is_regular_file(target / "cp3pak.json", ec)) {
             dirs.push_back(target);
         }
@@ -201,7 +201,7 @@ int cmdExec(const CliOptions& opt) {
         return kExitCompileError;
     }
     std::string lockText;
-    readTextFile(projectRoot / "lock.json", lockText);
+    readTextFile(projectRoot / "config/lock.json", lockText);
     const std::string stamp = std::to_string(fnv1a64(sourceText)) + "\n" + target.version + "\n" +
                               std::to_string(fnv1a64(lockText));
     const fs::path cacheDir = target.packageDir / ".bin";

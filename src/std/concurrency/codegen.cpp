@@ -15,7 +15,7 @@
 //   SharedResource.getOrCreate(key, factory, methods?)
 //     -> ::cp3::runtime::getOrCreate<T>(packageId, typeId, key, factory)
 //   packageId is compiler-derived from the calling unit's owning package
-//   manifest (name@version from the nearest package.json above the unit's
+//   manifest (name@version from the nearest config/package.json above the unit's
 //   source file; a standalone file falls back to "<unit>@0.0.0" - see
 //   sharedPackageIdFor). typeId is a stable spelling of T (typeIdOf).
 //   The factory is emitted verbatim (sync or async arrow, or a named
@@ -202,7 +202,7 @@ std::string jsonStringField(const std::string& text, const std::string& field) {
 
 /// The compiler-derived package identity of the calling unit:
 /// `<name>@<version>` from the owning package manifest (the nearest
-/// package.json above the unit's source file; the same name/version
+/// config/package.json above the unit's source file; the same name/version
 /// defaults the CLI's packageName/packageVersion apply). A standalone
 /// file with no manifest above it falls back to the unit's module name at
 /// version 0.0.0 - still a stable per-directory identity, shared by every
@@ -219,7 +219,8 @@ std::string sharedPackageIdFor(const SourceFile* file,
         // compiler's working directory, where the manifest walk starts.
         dir = fs::absolute(dir.empty() ? fs::path(".") : dir, ec);
         for (int hops = 0; hops < 64 && !dir.empty(); ++hops) {
-            const fs::path manifest = dir / "package.json";
+            fs::path manifest = dir / "config/package.json";
+            if (!fs::is_regular_file(manifest, ec)) manifest = dir / "cp3pak.json";
             if (fs::is_regular_file(manifest, ec)) {
                 std::ifstream in(manifest);
                 std::string text((std::istreambuf_iterator<char>(in)),

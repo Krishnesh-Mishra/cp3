@@ -1,5 +1,5 @@
 // =============================================================================
-// src/cli/src/pkg/scripts.cpp - package.json lifecycle hooks DEFINITIONS.
+// src/cli/src/pkg/scripts.cpp - config/scripts.json lifecycle hooks DEFINITIONS.
 //
 // OWNERSHIP: cli module (src/cli/**). Implements detail/scripts.hpp.
 //
@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <system_error>
 
+#include "detail/pkg/package_graph.hpp"
 #include "detail/pkg/json.hpp"
 #include "detail/pkg/package_json.hpp"
 #include "detail/core/util.hpp"
@@ -78,7 +79,7 @@ int runShellCommand(const fs::path& root, const std::string& command) {
 bool hookableCommand(const std::string& command) {
     return command == "run" || command == "build" || command == "check" ||
            command == "dev" || command == "fmt" || command == "clean" ||
-           command == "install";
+           command == "install" || command == "publish" || command == "test";
 }
 
 bool hooksSuppressed() {
@@ -86,7 +87,7 @@ bool hooksSuppressed() {
     return guard != nullptr && guard[0] != '\0';
 }
 
-PackageScript findPackageScript(const std::string& name) {
+static PackageScript lookup(const std::string& name, const char* group) {
     PackageScript result;
     result.name = name;
     std::error_code ec;
@@ -98,12 +99,13 @@ PackageScript findPackageScript(const std::string& name) {
     if (!findPackageRoot(cwd, result.root)) return result;
 
     JsonValue manifest;
-    if (!loadPackageJson(result.root, manifest, result.error)) return result;
+    const auto path = result.root / "config/scripts.json";
+    if (!fs::exists(path, ec) || !readJsonFile(path, manifest, result.error)) return result;
 
-    const JsonValue* scripts = manifest.find("scripts");
+    const JsonValue* scripts = manifest.find(group);
     if (scripts == nullptr) return result;
     if (!scripts->isObject()) {
-        result.error = (result.root / "package.json").string() +
+        result.error = (result.root / "config/scripts.json").string() +
                        ": 'scripts' must be an object";
         return result;
     }
@@ -112,7 +114,7 @@ PackageScript findPackageScript(const std::string& name) {
         if (scripts->keys[i] != name) continue;
         const JsonValue& value = scripts->values[i];
         if (!value.isString() || value.string.empty()) {
-            result.error = (result.root / "package.json").string() +
+            result.error = (result.root / "config/scripts.json").string() +
                            ": 'scripts." + name +
                            "' must be a non-empty command string";
             return result;
@@ -124,6 +126,10 @@ PackageScript findPackageScript(const std::string& name) {
     return result;
 }
 
+PackageScript findPackageScript(const std::string& name) {
+    return lookup(name, "scripts");
+}
+
 int runPackageScript(const PackageScript& script) {
     if (!script.found || script.command.empty()) return -1;
     std::fprintf(stderr, "cp3c: running script '%s': %s\n",
@@ -133,7 +139,7 @@ int runPackageScript(const PackageScript& script) {
 }
 
 int runScriptHook(const std::string& name) {
-    const PackageScript script = findPackageScript(name);
+    const PackageScript script = lookup(name, "hooks");
     if (!script.error.empty() || !script.found) return -1;
 
     std::fprintf(stderr, "cp3c: running script '%s': %s\n", name.c_str(),

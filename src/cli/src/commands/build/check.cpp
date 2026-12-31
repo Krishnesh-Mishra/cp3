@@ -373,6 +373,7 @@ int cmdCheck(const CliOptions& opt) {
         CollectingDiagnosticSink packageSink;
         packageSink.report(std::move(d));
         renderDiagnostics(packageSink.diagnostics(), ro, stderr);
+        if (packageSink.hasErrors()) return kExitCompileError;
     }
     renderDiagnostics(sink.diagnostics(), ro, stderr);
     if (sink.hasErrors()) {

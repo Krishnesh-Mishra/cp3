@@ -3,6 +3,7 @@
 //
 // OWNERSHIP: cli module (src/cli/**). Implements detail/package_json.hpp.
 // =============================================================================
+#include "detail/pkg/project_config.hpp"
 #include "detail/pkg/package_json.hpp"
 
 #include <algorithm>
@@ -20,7 +21,7 @@ bool findPackageRoot(const fs::path& startDir, fs::path& root) {
     fs::path probe = fs::absolute(startDir, ec);
     if (ec) probe = startDir;
     for (;;) {
-        if (fs::is_regular_file(probe / "package.json", ec)) {
+        if (fs::is_regular_file(probe / "config/package.json", ec)) {
             root = probe;
             return true;
         }
@@ -31,7 +32,7 @@ bool findPackageRoot(const fs::path& startDir, fs::path& root) {
 }
 
 bool loadPackageJson(const fs::path& root, JsonValue& out, std::string& err) {
-    fs::path path = root / "package.json";
+    fs::path path = root / "config/package.json";
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) path = root / "cp3pak.json";
     std::string text;
@@ -47,6 +48,28 @@ bool loadPackageJson(const fs::path& root, JsonValue& out, std::string& err) {
         err = path.string() + ": top-level value must be an object";
         return false;
     }
+    if (path.filename() == "package.json") {
+        for (auto key : {"build","scripts","dependencies","devDependencies","compiler","native","bundleDependencies"}) {
+            if (out.find(key)) {
+                err = path.string() + ": unsupported field " + key + ". Use config/build.json, config/scripts.json or config/lock.json";
+                return false;
+            }
+        }
+        if (const auto* priv = out.find("private"); priv && priv->type != JsonValue::Type::Bool) {
+            err = "config/package.json: private must be a boolean";
+            return false;
+        }
+        if (const auto* main = out.find("main"); main && (!main->isString() || !portablePackagePath(main->string))) {
+            err = "config/package.json: main must be a relative project path";
+            return false;
+        }
+        // Supply the package builder with its build options in memory only.
+        JsonValue build;
+        if (!readBuildSettings(root, build, err)) return false;
+        if (auto* value = build.find("compiler")) out.set("compiler", *value);
+        if (auto* value = build.find("bundleDependencies")) out.set("bundleDependencies", *value);
+        out.set("build", std::move(build));
+    }
     return true;
 }
 
@@ -59,14 +82,10 @@ bool isPackageProject(const fs::path& root) {
 }
 
 bool bundleNativeDlls(const fs::path& root) {
-    JsonValue manifest;
-    std::string err;
-    if (!loadPackageJson(root, manifest, err)) return true;
-    const JsonValue* build = manifest.find("build");
-    if (build == nullptr || !build->isObject()) return true;
-    const JsonValue* bundle = build->find("bundleNativeDlls");
-    if (bundle == nullptr || bundle->type != JsonValue::Type::Bool) return true;
-    return bundle->boolean;
+    const auto* build = activeBuild(root);
+    const auto* output = build ? build->find("output") : nullptr;
+    const auto* bundle = output ? output->find("bundleNativeLibraries") : nullptr;
+    return !bundle || bundle->boolean;
 }
 
 std::string packageName(const JsonValue& manifest, const fs::path& root) {
@@ -96,7 +115,7 @@ bool validateProjectManifest(const fs::path& root, std::string& err) {
     if (!validateInstalledCp3pak(root, err)) return false;
     // Standalone source files can compile without a manifest.
     std::error_code ec;
-    if (!fs::is_regular_file(root / "package.json", ec) &&
+    if (!fs::is_regular_file(root / "config/package.json", ec) &&
         !fs::is_regular_file(root / "cp3pak.json", ec)) return true;
     JsonValue manifest;
     if (!loadPackageJson(root, manifest, err)) return false;
@@ -144,24 +163,24 @@ bool readAllowPerfCost(const JsonValue& manifest,
     const JsonValue* compiler = manifest.find("compiler");
     if (compiler == nullptr) return true;
     if (!compiler->isObject()) {
-        err = "package.json: \"compiler\" must be an object";
+        err = "config/build.json: \"compiler\" must be an object";
         return false;
     }
     const JsonValue* value = compiler->find("allowPerfCost");
     if (value == nullptr) return true;
     if (!value->isArray()) {
-        err = "package.json: \"compiler.allowPerfCost\" must be an array of "
+        err = "config/build.json: \"compiler.allowPerfCost\" must be an array of "
               "category strings";
         return false;
     }
     for (const JsonValue& entry : value->array) {
         if (!entry.isString()) {
-            err = "package.json: \"compiler.allowPerfCost\" must be an "
+            err = "config/build.json: \"compiler.allowPerfCost\" must be an "
                   "array of category strings";
             return false;
         }
         if (!isPerfCostCategory(entry.string)) {
-            err = "package.json: unknown allowPerfCost category \"" +
+            err = "config/build.json: unknown allowPerfCost category \"" +
                   entry.string +
                   "\" (CP3424); valid categories are \"" +
                   kPerfCostCategoryUnion + "\", \"" + kPerfCostCategoryArray +
@@ -182,7 +201,7 @@ bool allowPerfCostForRoot(const fs::path& root,
     err.clear();
     if (root.empty()) return true;
     std::error_code ec;
-    if (!fs::is_regular_file(root / "package.json", ec)) return true;
+    if (!fs::is_regular_file(root / "config/package.json", ec) && !fs::is_regular_file(root / "cp3pak.json", ec)) return true;
     JsonValue manifest;
     if (!loadPackageJson(root, manifest, err)) return false;
     return readAllowPerfCost(manifest, out, err);

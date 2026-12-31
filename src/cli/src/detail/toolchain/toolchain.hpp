@@ -65,6 +65,9 @@ struct LinkStep {
 // each one off. They are also passed to the link step because LTO performs
 // code generation there and needs the same -O/march/math settings.
 struct BuildOptimizations {
+    bool configured = false;
+    bool debugSymbols = false;
+    bool strip = false;
     std::string optLevel;   // empty: profile default (release O3, incremental O2)
     bool lto = false;
     bool thinLto = false;     // opt-in mode only: -flto=thin instead of -flto

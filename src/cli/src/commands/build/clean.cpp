@@ -35,38 +35,11 @@ int cmdClean(const CliOptions& opt) {
     }
 
     if (opt.all) {
-        if (packageLockExists(root)) {
-            const fs::path references = packageStore(root) / "reference";
-            if (fs::exists(references, ec)) {
-                removeTree(references);
-                std::fprintf(stderr, "cp3c: removed %s\n", references.string().c_str());
-            }
-            return kExitSuccess;
-        }
-        const fs::path packages = root / ".cp3" / "packages";
-        if (fs::exists(packages, ec)) {
-            removeTree(packages);
-            std::fprintf(stderr, "cp3c: removed %s\n",
-                         packages.string().c_str());
-        }
-        // The lock describes installed packages; wiping the packages without
-        // the lock would leave a record of state that no longer exists.
-        const fs::path lock = root / ".cp3" / "lock.json";
-        if (fs::exists(lock, ec)) {
-            std::error_code rmEc;
-            fs::remove(lock, rmEc);
-            if (!rmEc) {
-                std::fprintf(stderr, "cp3c: removed %s\n", lock.string().c_str());
-            }
-        }
-        const fs::path natives = root / ".cp3" / "native";
-        if (fs::exists(natives, ec)) {
-            removeTree(natives);
-            std::fprintf(stderr, "cp3c: removed %s\n",
-                         natives.string().c_str());
-        } else if (opt.verbose) {
-            std::fprintf(stderr, "cp3c: nothing to remove (%s)\n",
-                         natives.string().c_str());
+        // Embedded packages and native bindings are project inputs even if the lock is missing.
+        const fs::path references = packageStore(root) / "reference";
+        if (fs::exists(references, ec)) {
+            removeTree(references);
+            std::fprintf(stderr, "cp3c: removed %s\n", references.string().c_str());
         }
     }
     return kExitSuccess;

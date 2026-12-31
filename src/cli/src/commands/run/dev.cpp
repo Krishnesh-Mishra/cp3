@@ -14,6 +14,7 @@
 // compile error the last good app stays alive. `--once` performs one
 // build/run pass and exits when the program does.
 // =============================================================================
+#include "detail/pkg/project_config.hpp"
 #include <algorithm>
 #include <chrono>
 #include <csignal>
@@ -150,13 +151,13 @@ DevWatchSet collectWatchedSet(const fs::path& entry) {
     addFile(entry);
 
     std::error_code ec;
-    const fs::path manifest = findProjectRoot(entry) / "package.json";
+    const fs::path manifest = findProjectRoot(entry) / "config/package.json";
     if (fs::is_regular_file(manifest, ec)) addFile(manifest);
     if (fs::is_regular_file(manifest.parent_path() / "lock.json", ec))
         addFile(manifest.parent_path() / "lock.json");
     std::vector<fs::path> nativeInputs;
     std::string nativeError;
-    if (collectNativeProjectInputs(manifest.parent_path(), nativeInputs, nativeError))
+    if (collectNativeProjectInputs(manifest.parent_path().parent_path(), nativeInputs, nativeError))
         for (const auto& path : nativeInputs) addFile(path);
 
     std::string err;
@@ -172,7 +173,7 @@ DevWatchSet collectWatchedSet(const fs::path& entry) {
                                               ? unit->file->path
                                               : unit->file->canonicalPath;
                 if (!path.empty()) addFile(fs::path(path));
-                const fs::path unitManifest = unit->packageRoot / "package.json";
+                const fs::path unitManifest = unit->packageRoot / "config/package.json";
                 if (fs::is_regular_file(unitManifest, ec)) addFile(unitManifest);
             }
         }
@@ -782,7 +783,7 @@ std::optional<fs::file_time_type> exeMtimeIfExists(const fs::path& exe) {
 // restarted only after a successful build whose executable is newer, or when
 // nothing is running. On a compile error the last good app is left alone.
 void rebuild(DevSession& session, bool isInitial) {
-    const fs::path exe = makeBuildLayout(session.file).exePath;
+    const fs::path exe = configuredExecutable(session.opt, makeBuildLayout(session.file).exePath);
     const DevWatchSet previousSet = session.watched;  // empty on the initial pass
     const std::vector<ContentEntry> preBuildContent =
         contentFingerprint(previousSet);

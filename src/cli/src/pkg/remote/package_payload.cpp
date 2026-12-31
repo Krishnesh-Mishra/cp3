@@ -37,7 +37,7 @@ bool validPayloadMember(std::string_view path) {
         if (versionEnd == std::string_view::npos || !validPackageVersion(path.substr(0, versionEnd))) return false;
         path.remove_prefix(versionEnd + 1);
     }
-    return path != "lock.json" && path != "package.json" &&
+    return !path.starts_with("config/") && path != "lock.json" && path != "package.json" &&
            (!path.starts_with(".cp3/") || path.starts_with(".cp3/native/"));
 }
 
@@ -51,7 +51,7 @@ JsonValue portableMetadata(const JsonValue& author) {
 
 bool addFile(const fs::path& root, const std::string& name,
              std::vector<TarEntry>& files, std::string& err) {
-    if (!portablePackagePath(name) || name == "package.json" || name == "lock.json" ||
+    if (name.starts_with("config/") || !portablePackagePath(name) || name == "package.json" || name == "lock.json" ||
         name == "cp3pak.json" || name.starts_with(".cp3/")) {
         err = "invalid published file path '" + name + "'";
         return false;
@@ -206,7 +206,7 @@ bool collectPackagePayload(const fs::path& root, const JsonValue& author, const 
     PackageLock lock;
     if (!readPackageLock(root, lock, err) || !verifyLockedNativeSnapshots(root, lock, err) ||
         !validateLockedRequirements(root, author, err)) return false;
-    const JsonValue* requirements = author.find("dependencies");
+    const JsonValue* requirements = &lock.requirements;
     JsonValue empty = JsonValue::object();
     if (requirements && !requirements->isObject()) { err = "dependencies must be an object"; return false; }
     if (requirements) {
@@ -218,8 +218,10 @@ bool collectPackagePayload(const fs::path& root, const JsonValue& author, const 
         }
     }
     JsonValue refs = JsonValue::object();
+    auto runtime = lock.direct;
+    for (const auto& name : lock.devDependencies.keys) runtime.erase(name);
     if (!collectSources(root, author, graph, members, err) ||
-        !describeDependencies(root, lock, lock.direct, requirements ? *requirements : empty,
+        !describeDependencies(root, lock, runtime, requirements ? *requirements : empty,
                               truthField(author, "bundleDependencies"), members, refs, err)) return false;
     manifest.metadata.set("dependencies", std::move(refs));
     auto ids = nativeBindingIdsInDirectory(root);

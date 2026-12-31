@@ -38,6 +38,18 @@ namespace cp3::cli {
 // -----------------------------------------------------------------------------
 struct CliOptions {
     CompileOptions compile{};
+    bool frozen = false;
+    bool devDependency = false;
+    bool ignoreVersion = false;
+    bool noHooks = false;
+    bool cleanBuild = false;
+    bool configured = false;
+    bool debugSymbols = false;
+    bool strip = false;
+    unsigned jobs = 0;
+    std::string profileName;
+    std::string outputName;
+    std::string outputDirectory;
     std::string file;                     // resolved .cp3 entry (may be empty)
     std::vector<std::string> positionals; // extra positionals (init dir, exec pkg)
     std::vector<std::string> programArgs; // args after `--` for `run`

@@ -22,7 +22,7 @@ namespace {
 std::vector<std::string> optimizationFlags(
     BuildProfile profile, const BuildOptimizations& optimizations) {
     std::vector<std::string> flags;
-    if (profile == BuildProfile::Debug) {
+    if (profile == BuildProfile::Debug && !optimizations.configured) {
         flags.push_back("-O0");
         flags.push_back("-g");
         if (optimizations.sanitize) {
@@ -31,6 +31,7 @@ std::vector<std::string> optimizationFlags(
         }
         return flags;
     }
+    if (optimizations.debugSymbols) flags.push_back("-g");
     const std::string level =
         optimizations.optLevel.empty()
             ? (profile == BuildProfile::Release ? "3" : "2")
@@ -253,6 +254,7 @@ std::vector<std::string> linkArgs(const Toolchain& tc, BuildProfile profile,
     for (const std::string& flag : tc.targetFlags) args.push_back(flag);
     args.push_back("-o");
     args.push_back(step.exe.string());
+    if (optimizations.strip) args.push_back("-s");
     // The command line is bounded by the platform's process-creation limit
     // (_spawnv: 32767 characters on Windows); when the object list is long
     // the linker reads it from a response file (`@file`) instead, which GNU

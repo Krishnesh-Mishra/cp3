@@ -187,7 +187,7 @@ int codegenEntry(const CompilationUnit& entry, const SemaResult& sema,
     CollectingDiagnosticSink cgSink;
     // --debug carries `#line` mapping so DWARF and gdb point at the .cp3 file.
     const bool lineDirectives =
-        ctx.opt->compile.profile == BuildProfile::Debug;
+        ctx.opt->configured ? ctx.opt->debugSymbols : ctx.opt->compile.profile == BuildProfile::Debug;
     mod = generateModule(
         {*entry.ast, sema, *ctx.moduleName, cgSink, lineDirectives, options});
     return codegenOutcome(cgSink, mod, ctx);
@@ -236,7 +236,7 @@ int codegenProgram(const FrontendResult& frontend, const BuildContext& ctx,
                    ProgramArtifacts* out = nullptr) {
     CollectingDiagnosticSink cgSink;
     const bool lineDirectives =
-        ctx.opt->compile.profile == BuildProfile::Debug;
+        ctx.opt->configured ? ctx.opt->debugSymbols : ctx.opt->compile.profile == BuildProfile::Debug;
     if (out != nullptr) {
         GeneratedProgramModules plural = cp3::cli::generateProgramModules(
             {*frontend.graph, checkedUnits(frontend), *ctx.moduleName, cgSink,
@@ -294,7 +294,7 @@ int prepareWorkers(const WorkerInputs& in, CodegenOptions& options,
     const std::vector<WorkerPathSite> sites = collectWorkerPathSites(in.graph);
     if (sites.empty()) return kExitSuccess;
     const bool lineDirectives =
-        in.ctx.opt->compile.profile == BuildProfile::Debug;
+        in.ctx.opt->configured ? in.ctx.opt->debugSymbols : in.ctx.opt->compile.profile == BuildProfile::Debug;
     ResolvedWorkers workers = resolveWorkerUnits(sites, in.folder,
                                                  in.moduleName, in.sm,
                                                  lineDirectives,
@@ -373,7 +373,7 @@ int cmdBuildOrRun(const CliOptions& opt, bool execute) {
     }
     std::error_code projectEc;
     const bool installed = fs::is_regular_file(projectRoot / "cp3pak.json", projectEc) &&
-                           !fs::is_regular_file(projectRoot / "package.json", projectEc);
+                           !fs::is_regular_file(projectRoot / "config/package.json", projectEc);
     fs::path nativeWorkspace = projectRoot;
     if (installed) findPackageRoot(projectRoot.parent_path(), nativeWorkspace);
     if ((!installed && !prepareNativeProjects(projectRoot, opt.internalWatchNativeOnly, err)) ||

@@ -20,8 +20,6 @@
 
 namespace cp3::cli {
 
-namespace {
-
 // Parses "<MB>" or "<N%>" into a megabyte cap. Returns false when malformed.
 bool parseMaxMemory(const std::string& value, std::uint64_t& outMb) {
     if (value.empty()) return false;
@@ -43,6 +41,8 @@ bool parseMaxMemory(const std::string& value, std::uint64_t& outMb) {
     outMb = static_cast<std::uint64_t>(mb);
     return true;
 }
+
+namespace {
 
 // Simple boolean flags shared by every command. Returns true when `t` matched.
 bool matchFlag(const std::string& t, cp3::cli::CliOptions& opt, bool& sawRelease,
@@ -267,6 +267,17 @@ std::string parseOptions(const std::string& command,
             afterSeparator = true;
             continue;
         }
+        if (t == "--ignore-version") { opt.ignoreVersion = true; continue; }
+        if (t == "--no-hooks") { opt.noHooks = true; continue; }
+        if (command == "install" && t == "--frozen") { opt.frozen = true; continue; }
+        if (command == "install" && t == "--dev") { opt.devDependency = true; continue; }
+        if (t == "--profile" || t.starts_with("--profile=")) {
+            if (!opt.profileName.empty()) return "only one --profile may be specified";
+            if (t == "--profile" && ++i == tokens.size()) return "--profile requires a name";
+            opt.profileName = t == "--profile" ? tokens[i] : t.substr(10);
+            if (opt.profileName.empty()) return "--profile requires a name";
+            continue;
+        }
         if (t == "--embed" || t == "--reference") {
             const std::string mode = t == "--embed" ? "embedded" : "reference";
             if (command != "install") return t + " requires 'install'";
@@ -293,6 +304,10 @@ std::string parseOptions(const std::string& command,
         1) {
         return "--release, --debug and --incremental are mutually exclusive";
     }
+    if (sawRelease || sawDebug || sawIncremental) {
+        if (!opt.profileName.empty()) return "--profile conflicts with an explicit profile flag";
+        opt.profileName = sawRelease ? "release" : sawDebug ? "debug" : "incremental";
+    }
     // `cp3 build` ships the optimized profile by default. `run`/`exec` keep
     // the fast incremental profile; `dev` only runs the frontend.
     if (command == "build" && !sawRelease && !sawDebug && !sawIncremental) {
@@ -300,9 +315,6 @@ std::string parseOptions(const std::string& command,
     }
     if (opt.pgoGenerate && !opt.pgoProfile.empty()) {
         return "--pgo and --pgo-generate are mutually exclusive";
-    }
-    if (opt.pgoGenerate && opt.compile.profile != cp3::BuildProfile::Release) {
-        return "--pgo-generate requires the release profile (use --release)";
     }
     return {};
 }

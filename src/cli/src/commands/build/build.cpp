@@ -22,6 +22,7 @@
 // add include roots, compile flags, runtime TUs and link libraries, selected by
 // the program's `std/...` imports (applyNativePackages below).
 // =============================================================================
+#include "detail/pkg/project_config.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -118,13 +119,16 @@ struct ObjectJob {
 // today; a dev that waits is a dev that the user does not use.
 BuildOptimizations buildOptimizationsFor(const CliOptions& opt) {
     BuildOptimizations out;
-    if (opt.compile.profile == BuildProfile::Debug) return out;
-    if (opt.compile.profile == BuildProfile::Incremental) {
+    out.strip = opt.strip;
+    out.configured = opt.configured;
+    out.debugSymbols = opt.debugSymbols;
+    if (!opt.configured && opt.compile.profile == BuildProfile::Debug) return out;
+    if (!opt.configured && opt.compile.profile == BuildProfile::Incremental) {
         out.optLevel = "0";
         return out;
     }
     out.optLevel = opt.optLevel;
-    if (opt.compile.profile == BuildProfile::Release) {
+    if (opt.configured || opt.compile.profile == BuildProfile::Release) {
         out.lto = !opt.noLto;
         out.nativeIsa = !opt.noNativeIsa;
         out.unrollLoops = !opt.noUnrollLoops;
@@ -190,6 +194,8 @@ bool hasMinGwProfileRuntime(const Toolchain& tc) {
 std::string buildProfileKey(const CliOptions& opt,
                             const BuildOptimizations& optimizations) {
     std::string key = profileNameOf(opt.compile.profile);
+    if (optimizations.debugSymbols) key += "|debug-symbols";
+    if (optimizations.strip) key += "|strip";
     key += "|O" + (optimizations.optLevel.empty() ? "default"
                                                    : optimizations.optLevel);
     key += optimizations.lto ? "|lto" : "|nolto";
@@ -385,6 +391,7 @@ void compileDirtyJobs(BuildState& st, std::vector<ObjectJob>& jobs) {
                          env, threads);
         }
     }
+    if (st.opt.jobs) threads = st.opt.jobs;
     if (threads > 1) {
         std::size_t dirty = 0;
         for (const ObjectJob& job : jobs) if (job.needsCompile) ++dirty;
@@ -585,7 +592,7 @@ bool buildOrReusePch(BuildState& st, std::string& outPch) {
 // serial path rebuilds once and is correct.
 void laneBBody(const CliOptions opt, const std::string entryString) {
     try {
-        if (opt.compile.profile != BuildProfile::Incremental) return;
+        if (opt.cleanBuild || opt.compile.profile != BuildProfile::Incremental) return;
         const Toolchain& tc = *&detectToolchain();
         if (!tc.found()) return;
         const fs::path entry(entryString);
@@ -1362,7 +1369,10 @@ int buildWithToolchain(const BuildRequest& request) {
     BuildLayout layout = makeBuildLayout(entry);
     std::error_code ec;
 
-    if (opt.compile.profile == BuildProfile::Release) {
+    layout.exePath = configuredExecutable(opt, layout.exePath);
+    layout.outDir = layout.exePath.parent_path();
+    const bool force = opt.configured ? opt.cleanBuild : opt.compile.profile == BuildProfile::Release;
+    if (force) {
         fs::remove_all(layout.buildDir, ec);  // --release: clean whole-program
         fs::remove_all(layout.cacheDir, ec);
     }
@@ -1467,7 +1477,7 @@ int buildWithToolchain(const BuildRequest& request) {
     std::vector<CacheEntry> manifest = loadManifest(layout.manifestPath);
     const std::string profile = buildProfileKey(opt, optimizations);
     const std::string compilerKey = toolchainCacheKey(tc);
-    const bool force = (opt.compile.profile == BuildProfile::Release);
+
 
     std::vector<fs::path> objects;
     const std::string pchFingerprint = pchFingerprintOf();

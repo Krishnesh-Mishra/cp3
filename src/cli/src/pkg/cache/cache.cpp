@@ -26,7 +26,8 @@ fs::path findProjectRoot(const fs::path& entryFile) {
     fs::path current = fs::absolute(dir, ec);
     if (ec) current = dir;
     for (fs::path probe = current; !probe.empty();) {
-        if (fs::is_regular_file(probe / "package.json", ec)) return probe;
+        if (fs::is_regular_file(probe / "config/package.json", ec) ||
+            fs::is_regular_file(probe / "cp3pak.json", ec)) return probe;
         const fs::path parent = probe.parent_path();
         if (parent == probe) break;
         probe = parent;

@@ -173,9 +173,9 @@ private:
             const auto* had = raw.find("hadPrevious");
             if (!portablePackagePath(from) || !portablePackagePath(to) || !had ||
                 had->type != JsonValue::Type::Bool ||
-                (to != "package.json" && to != "lock.json" &&
+                (to != "config/lock.json" &&
                  !to.starts_with(".cp3/packages/")) ||
-                (from != "package.json" && from != "lock.json" &&
+                (from != "lock.json" &&
                  !from.starts_with("packages/")))
                 return fail(err, "invalid package recovery operation");
             const auto staged = prior / fs::path(from);
@@ -268,10 +268,8 @@ public:
         if (!transaction_.open(err) || !loadPackageJson(root_, author_, err) ||
             !readPackageLock(root_, lock_, err) || !readLockfile(root_, legacy_, err)) return false;
         old_ = lock_;
-        auto* dependencies = author_.find("dependencies");
-        if (!dependencies) author_.set("dependencies", JsonValue::object());
-        else if (!dependencies->isObject()) return fail(err, "package.json dependencies must be an object");
-        if (!packageLockExists(root_) && !migrateLegacy(err)) return false;
+        if (options_.frozen && !packageLockExists(root_))
+            return fail(err, "--frozen requires config/lock.json");
         return true;
     }
 
@@ -305,7 +303,6 @@ private:
     bool verifyRemoteIdentity(const DownloadedPackage& package, std::string& err) const;
     bool restoreOne(const std::string& key, const ResolvedPackage& node, std::string& err);
     bool loadCached(const ReferenceRequest& request, DownloadedPackage& output, std::string& err);
-    bool migrateLegacy(std::string& err);
     bool collectPlatforms(std::string& err);
 
     fs::path root_;
@@ -637,7 +634,9 @@ bool Installer::setDirect(const std::string& alias, const std::string& key,
     const auto& node = lock_.packages.at(key);
     if (!collision(alias, node, replacing, err)) return false;
     lock_.direct[alias] = key;
-    author_.find("dependencies")->set(alias, JsonValue::text(requirement));
+    const bool dev = options_.devDependency || lock_.devDependencies.find(alias);
+    (dev ? lock_.requirements : lock_.devDependencies).erase(alias);
+    (dev ? lock_.devDependencies : lock_.requirements).set(alias, JsonValue::text(requirement));
     return true;
 }
 
@@ -698,74 +697,30 @@ bool Installer::add(const std::string& source, const std::string& requestedAlias
 }
 
 bool Installer::restore(std::string& err) {
-    const auto* requirements = author_.find("dependencies");
-    // Migrate old explicit source specifications without requiring another
-    // edit to package.json. Exact locked requirements are restored afterwards.
-    const auto declared = *requirements;
-    for (std::size_t i = 0; i < declared.keys.size(); ++i) {
-        const auto& alias = declared.keys[i];
-        const auto& value = declared.values[i];
-        if (!value.isString()) return fail(err, "dependency '" + alias + "' must be a version string");
-        if (githubUrl(value.string) || value.string.starts_with("file:") ||
-            value.string.starts_with("./") || value.string.starts_with("../") ||
-            fs::path(value.string).is_absolute()) {
-            std::string source = value.string;
-            if (!githubUrl(source)) {
-                if (source.starts_with("file:")) source = source.substr(5);
-                source = (root_ / fs::path(source)).generic_string();
-            }
+    // Unresolved sources are allowed only on a non-frozen install. A successful
+    // transaction replaces each source with its exact requirement and origin.
+    for (const auto* group : {&lock_.requirements, &lock_.devDependencies}) {
+        const auto requested = *group;
+        for (const auto& alias : requested.keys) {
+            if (lock_.direct.contains(alias)) continue;
+            auto source = fieldString(requested, alias);
+            if (options_.frozen || (!source.starts_with("file:") && !githubUrl(source)))
+                return fail(err, "no compatible locked resolution for " + alias);
+            if (source.starts_with("file:")) source = (root_ / source.substr(5)).generic_string();
             if (!add(source, alias, {}, {}, false, err)) return false;
-            continue;
-        }
-        const auto found = lock_.direct.find(alias);
-        if (!validPackageRequirement(value.string) || found == lock_.direct.end() ||
-            !packageVersionSatisfies(lock_.packages.at(found->second).version, value.string)) {
-            return fail(err, "dependency '" + alias + "' has no compatible locked resolution; install its source explicitly");
         }
     }
-    std::erase_if(lock_.direct, [&](const auto& entry) { return !author_.find("dependencies")->find(entry.first); });
-    pruneUnreachablePackages(lock_);
+    for (const auto& [alias, key] : lock_.direct) {
+        const auto& group = lock_.requirements.find(alias) ? lock_.requirements : lock_.devDependencies;
+        if (!packageVersionSatisfies(lock_.packages.at(key).version, fieldString(group, alias)))
+            return fail(err, "no compatible locked resolution for " + alias);
+    }
     // Parent snapshots must be restored before their embedded descendants.
     std::vector<std::string> keys;
     for (const auto& [key, node] : lock_.packages) { (void)node; keys.push_back(key); }
     std::sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.size() < b.size(); });
     for (const auto& key : keys)
-        if (!restoreOne(key, lock_.packages.at(key), err)) return false;
-    return true;
-}
-
-bool Installer::migrateLegacy(std::string& err) {
-    for (const auto& entry : legacy_) {
-        if (isLinkEntry(entry)) continue;  // explicit development links keep their legacy records
-        DownloadedPackage package;
-        std::string mode = "embedded";
-        if (entry.source == kSourceGithub) {
-            ReferenceRequest request;
-            request.name = entry.name;
-            request.requirement = entry.version;
-            request.repository = "https://github.com/" + entry.repo;
-            request.version = entry.version;
-            request.tag = entry.tag;
-            request.asset = entry.asset;
-            request.integrity = entry.integrity;
-            // Legacy locks did not have repository IDs; a fresh metadata
-            // query is required before selecting the scoped location.
-            if (!download(request, false, package, err)) return false;
-            mode = "reference";
-        } else {
-            fs::path source = root_ / fs::path(entry.resolved.starts_with("file:") ?
-                                             entry.resolved.substr(5) : entry.resolved);
-            std::error_code ec;
-            if (!fs::exists(source, ec)) source = packageStore(root_) / entry.name;
-            if (!sourcePayload(source, package, err)) return false;
-        }
-        const auto& manifest = package.manifest;
-        const auto key = mode == "reference" ?
-            referencedPackageKey(fieldString(package.origin, "repositoryId"), manifest.name, manifest.version) :
-            embeddedPackageKey("", entry.name, manifest.version);
-        if (!materialize(key, package, mode, err) ||
-            !setDirect(entry.name, key, manifest.version, false, err)) return false;
-    }
+        if (!staged_.contains(key) && !restoreOne(key, lock_.packages.at(key), err)) return false;
     return true;
 }
 
@@ -773,7 +728,7 @@ bool Installer::update(const std::string& alias, std::string& err) {
     const auto it = lock_.direct.find(alias);
     if (it == lock_.direct.end()) return fail(err, "unknown direct dependency '" + alias + "'");
     const auto node = lock_.packages.at(it->second);
-    const auto requirement = fieldString(*author_.find("dependencies"), alias);
+    const auto requirement = fieldString(lock_.devDependencies.find(alias) ? lock_.devDependencies : lock_.requirements, alias);
     const auto sourceKind = fieldString(node.origin, "kind");
     if (sourceKind == "github-release")
         return add(fieldString(node.origin, "repository"), alias, requirement, node.mode, true, err);
@@ -787,7 +742,8 @@ bool Installer::update(const std::string& alias, std::string& err) {
 
 bool Installer::remove(const std::string& alias, std::string& err) {
     if (lock_.direct.erase(alias) == 0) return fail(err, "unknown direct dependency '" + alias + "'");
-    author_.find("dependencies")->erase(alias);
+    lock_.requirements.erase(alias);
+    lock_.devDependencies.erase(alias);
     return true;
 }
 
@@ -835,7 +791,7 @@ bool Installer::finish(std::string& err) {
     if (!validatePackageLock(lock_, err) || !verifyLockedNativeSnapshots(root_, lock_, err)) return false;
     for (const auto& [key, node] : lock_.packages) {
         (void)node;
-        if (!restoreOne(key, lock_.packages.at(key), err)) return false;
+        if (!staged_.contains(key) && !restoreOne(key, lock_.packages.at(key), err)) return false;
     }
     if (!collectPlatforms(err)) return false;
     for (const auto& key : staged_) {
@@ -854,12 +810,14 @@ bool Installer::finish(std::string& err) {
     if (options_.dryRun) return true;
     std::error_code ec;
     fs::create_directories(transaction_.base(), ec);
-    if (ec ||
-        !writeTextFile(transaction_.base() / "package.json", author_.dump(), nullptr) ||
-        !writeTextFile(transaction_.base() / "lock.json", packageLockJson(lock_).dump(), nullptr))
-        return fail(err, "cannot stage package manifest and lock");
-    transaction_.add(transaction_.base() / "package.json", root_ / "package.json");
-    transaction_.add(transaction_.base() / "lock.json", root_ / "lock.json");
+    if (options_.frozen) {
+        if (packageLockJson(old_).dump() != packageLockJson(lock_).dump())
+            return fail(err, "--frozen would change config/lock.json");
+    } else {
+        if (ec || !writeTextFile(transaction_.base() / "lock.json", packageLockJson(lock_).dump(), nullptr))
+            return fail(err, "cannot stage config/lock.json");
+        transaction_.add(transaction_.base() / "lock.json", root_ / "config/lock.json");
+    }
     if (!transaction_.commit(err)) return false;
     // Remove only previously recorded unreachable top-level snapshots.
     for (const auto& [key, node] : old_.packages) {
@@ -910,6 +868,8 @@ void printGraph(const PackageLock& lock, bool json) {
 }  // namespace
 
 int cmdScopedInstall(const CliOptions& options) {
+    if (options.frozen && !options.positionals.empty())
+        return failure("--frozen cannot add a dependency");
     fs::path root;
     std::string err;
     if (!projectRoot(root, err)) return failure(err);
@@ -1005,8 +965,9 @@ bool stageScopedPackageLink(const fs::path& workspace, const fs::path& artifact,
                             const std::string& alias, bool reuse, fs::path& target, std::string& err) {
     if (!validPackageName(alias)) return fail(err, "invalid link alias '" + alias + "'");
     std::error_code ec;
-    if (!fs::is_regular_file(workspace / "package.json", ec) &&
-        !writeTextFile(workspace / "package.json", "{\"name\":\"development-link\",\"version\":\"1.0.0\"}\n"))
+    fs::create_directories(workspace / "config", ec);
+    if (!fs::is_regular_file(workspace / "config/package.json", ec) &&
+        !writeTextFile(workspace / "config/package.json", "{\"name\":\"development-link\",\"version\":\"1.0.0\"}\n"))
         return fail(err, "cannot create package link workspace");
     CliOptions options;
     options.yes = true;

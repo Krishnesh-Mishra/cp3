@@ -548,12 +548,6 @@ int installProjectNativeSdk(const NativeOptions& options) {
     const auto* origin = old ? old->find("origin") : nullptr;
     if (origin && fieldString(*origin, "kind") == "source")
         return fail("native binding '" + name + "' is managed by a source project");
-    if (!author.find("native")) author.set("native", JsonValue::arrayValue());
-    auto* declared = author.find("native");
-    if (!declared->isArray()) return fail("package.json native must be an array");
-    if (std::none_of(declared->array.begin(), declared->array.end(), [&](const auto& value) {
-            return value.isString() && value.string == name;
-        })) declared->array.push_back(JsonValue::text(name));
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const fs::path stage = root / ".cp3" / "tmp" / ("sdk-" + std::to_string(stamp));
     struct Cleanup {
@@ -621,7 +615,7 @@ int installProjectNativeSdk(const NativeOptions& options) {
     record.set("targets", list(targetMap ? targetMap->keys : std::vector<std::string>{target}));
     record.set("integrity", JsonValue::text(digest));
     lock.native.set(name, std::move(record));
-    if (!writePackageLock(root, lock, err) || !writeTextFile(root / "package.json", author.dump())) {
+    if (!writePackageLock(root, lock, err)) {
         fs::remove_all(binding, ec);
         if (hadBinding) fs::rename(backup, binding, ec);
         return fail(err.empty() ? "cannot record SDK registration" : err);
@@ -744,12 +738,6 @@ int cmdInitNative(const std::vector<std::string>& args) {
     const fs::path path = root / "native" / options.name;
     if (fs::exists(path, ec) || fs::exists(root / ".cp3" / "native" / options.name, ec) ||
         lock.native.find(options.name)) return fail("native binding already exists: " + options.name);
-    if (!author.find("native")) author.set("native", JsonValue::arrayValue());
-    auto* registered = author.find("native");
-    if (!registered->isArray()) return fail("package.json native must be an array");
-    for (const auto& id : registered->array)
-        if (id.isString() && id.string == options.name) return fail("native binding already registered");
-    registered->array.push_back(JsonValue::text(options.name));
     JsonValue doc = JsonValue::object(), targets = JsonValue::object();
     doc.set("name", JsonValue::text(options.name));
     if (!options.description.empty()) doc.set("description", JsonValue::text(options.description));
@@ -786,8 +774,7 @@ int cmdInitNative(const std::vector<std::string>& args) {
     if (ec || !writeTextFile(path / "native-project.json", doc.dump()) ||
         !writeTextFile(path / "include" / header, declaration) ||
         !writeTextFile(path / "src" / (options.name + "." + options.language), source) ||
-        !writeTextFile(path / ".gitignore", "/out/\n") || !writePackageLock(root, lock, err) ||
-        !writeTextFile(root / "package.json", author.dump()))
+        !writeTextFile(path / ".gitignore", "/out/\n") || !writePackageLock(root, lock, err))
         return fail(err.empty() ? "cannot write native project scaffold" : err);
     std::fprintf(stderr, "cp3c: initialized native source project '%s'\n", options.name.c_str());
     return kExitSuccess;
