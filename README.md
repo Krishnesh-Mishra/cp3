@@ -18,11 +18,13 @@ CP3 is a statically typed programming language for building services, command-li
 
 You can hand someone your program and they can run it without installing CP3, a JavaScript engine, or a virtual machine.
 
-## Why CP3?
+## “Why use CP3 when AI can write Rust for me?”
 
-If you already know TypeScript, how much more should you have to learn to ship a native app?
+If you're comfortable reading and debugging Rust, it's a great choice.
 
-That question led to CP3. Whether you wrote every line yourself or used AI to help, you should be able to come back two months later, track down a bug and fix it yourself. CP3 keeps the syntax familiar and handles most memory management automatically so you can build on what you already know.
+But say you know TypeScript and you've never written Rust. AI helps you build a native app, it compiles, and you ship it. Two months later, a customer reports that the app occasionally saves the same order twice. AI suggests a fix. How do you know whether to trust it?
+
+That's the moment we had in mind when building CP3. You can ship a native app using familiar TypeScript-style code, then follow the request through your own code and see for yourself whether the fix makes sense.
 
 ## Why three pluses?
 
