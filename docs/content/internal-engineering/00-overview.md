@@ -10,7 +10,7 @@ The user guides describe the behavior of CP3. This section describes the reasons
 | # | Chapter | The question it answers |
 | --- | --- | --- |
 | 1 | [Compiler design](./01-compiler-design.md) | What happens between your `.cp3` file and a native executable? |
-| 2 | [Runtime libraries](./05-runtime-libraries.md) | Which native libraries CP3 stands on, and why each one is there |
+| 2 | [Runtime libraries](./05-runtime-libraries/index.md) | Which native libraries CP3 stands on, and why each one is there |
 | 3 | [Optimization inventory](./06-optimization-inventory/index.md) | Which optimizations are implemented, under what proofs, and where are their limits and measurements recorded — escape analysis, async and promises, ownership, numeric fast paths, collections and text |
 | 4 | [Compilation pipeline](./08-compilation-pipeline/index.md) | In what order do reading, module loading, type-checking, C++ generation, native compilation, and execution run, and where does a failure stop the sequence? |
 | 5 | [Generics and the build](./10-generics-and-the-build.md) | How is a generic declaration checked once and emitted as a C++ template, and where is the resulting instantiation inspected? |

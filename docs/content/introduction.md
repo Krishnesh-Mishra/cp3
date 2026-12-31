@@ -139,7 +139,7 @@ interface User {
 const user = JSON.parse<User>(`{"name":"Ada","age":36}`);
 ```
 
-[Standard library](./api-reference/standard-library/00-overview.md) · [Native libraries under the hood](./internal-engineering/05-runtime-libraries.md)
+[Standard library](./api-reference/standard-library/00-overview.md) · [Native libraries under the hood](./internal-engineering/05-runtime-libraries/index.md)
 
 ### Use the whole machine
 

@@ -84,7 +84,7 @@ Key properties:
 | Debug (`--debug`) | `-O0 -g` | Used | No | Per-module TUs with `#line` mappings |
 | Release (default for `build`) | `-O3 -flto -march=native -funroll-loops -fno-math-errno` (+ PGO when `.cp3/pgo/default.profdata` exists) | **Ignored — `.cp3/build` and `.cp3/cache` are wiped first** | No | Per-module TUs |
 
-- **Linking** goes through the same `clang++` driver, with `-Wl,--gc-sections` (except Debug), `ld.lld` when present, `-static -lwinpthread` on Windows, and the vendored static libraries appended last (`-luSockets -luv -lssl ...` — see [Runtime libraries](./05-runtime-libraries.md)). The output is written to `.cp3/out/<stem>.exe.link-tmp` and atomically renamed, so a running dev child keeps its executable. The link is skipped entirely when nothing compiled and the **link stamp** (a hash of profile, headers, compiler identity, and every linked object + library archive) still matches.
+- **Linking** goes through the same `clang++` driver, with `-Wl,--gc-sections` (except Debug), `ld.lld` when present, `-static -lwinpthread` on Windows, and the vendored static libraries appended last (`-luSockets -luv -lssl ...` — see [Runtime libraries](./05-runtime-libraries/index.md)). The output is written to `.cp3/out/<stem>.exe.link-tmp` and atomically renamed, so a running dev child keeps its executable. The link is skipped entirely when nothing compiled and the **link stamp** (a hash of profile, headers, compiler identity, and every linked object + library archive) still matches.
 
 ## Incremental builds
 
