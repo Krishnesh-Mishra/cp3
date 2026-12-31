@@ -4,7 +4,7 @@
   "exitCode": 1,
   "error": {
     "code": "CP3912",
-    "line": 5,
+    "line": 6,
     "col": 1,
     "contains": "takes no parameters"
   }

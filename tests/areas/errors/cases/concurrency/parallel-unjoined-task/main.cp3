@@ -1,0 +1,2 @@
+import { parallel } from "std/concurrency";
+const result = parallel.run(() => 2);

@@ -13,7 +13,8 @@
 //   * an indexed write to captured state is CP3901 (kParallelSharedMutation)
 //     unless the index is parallel.for's own induction variable, the one
 //     provably disjoint write;
-//   * reading captured state is always allowed.
+//   * parallel_flow.cpp checks read/write conflicts and async lifetimes
+//     once resolved declaration IDs and helper summaries are available.
 //
 // The scanner walks the closure body structurally (it does NOT re-run type
 // inference) and is declared in parallel_check.h: statements are here,
@@ -317,6 +318,7 @@ void Analyzer::checkParallelCall(CallExpr& call) {
     const bool isFor = m.property == "for";
     const bool isRun = m.property == "run";
     const bool isReduce = m.property == "reduce";
+    const bool isMap = m.property == "map";
     const auto& args = call.arguments;
     const Expr* firstArg = args.empty() ? nullptr : args.front().get();
     const bool firstIsRange =
@@ -327,14 +329,29 @@ void Analyzer::checkParallelCall(CallExpr& call) {
         if (!a || a->kind != NodeKind::ArrowFunction) return nullptr;
         return static_cast<ArrowFunction*>(a);
     };
-    if (!isFor && !isRun && !isReduce) {
+    if (static_cast<Identifier&>(*m.object).name == "parallel" &&
+        (m.property == "isIdle" || m.property == "whenIdle")) {
+        if (args.size() != 1) {
+            report(diagcode::kArityMismatch, call.span,
+                   "parallel." + m.property + " takes one value to check");
+        }
+        return;
+    }
+    if (!isFor && !isRun && !isReduce && !isMap) {
         // `parallel.wait` / `parallel.join` / `parallel.all` /
         // `parallel.spawn`: no such member in spec §13.
         report(diagcode::kMemberNotFound, call.span,
                "parallel has no member '" + m.property + "'");
         return;
     }
-    if (isFor || isReduce) {
+    if (isMap) {
+        auto* body = arrowAt(1);
+        if (args.size() != 2 || !body || body->params.empty() || body->params.size() > 2) {
+            report(diagcode::kArityMismatch, call.span,
+                   "map takes an array and a closure with a value and optional index");
+            return;
+        }
+    } else if (isFor || isReduce) {
         const std::size_t minArgs = isFor ? 2 : 3;
         if (args.size() != minArgs) {
             report(diagcode::kArityMismatch, call.span,
@@ -352,6 +369,12 @@ void Analyzer::checkParallelCall(CallExpr& call) {
         const std::size_t closureIndex = isFor ? 1 : 2;
         const std::size_t expectedParams = isFor ? 1 : 2;
         ArrowFunction* arrow = arrowAt(closureIndex);
+        if (arrow == nullptr) {
+            report(diagcode::kTypeMismatch, call.span,
+                   isFor ? "parallel.for's second argument must be a closure: (i) => body"
+                         : "parallel.reduce's third argument must be a closure: (acc, i) => result");
+            return;
+        }
         if (arrow != nullptr && arrow->params.size() != expectedParams) {
             const char* hint = isFor ? " (the index)" : " (the accumulator and the index)";
             report(diagcode::kArityMismatch, call.span,
@@ -362,6 +385,11 @@ void Analyzer::checkParallelCall(CallExpr& call) {
             return;
         }
     } else if (isRun) {
+        if (args.empty()) {
+            report(diagcode::kArityMismatch, call.span,
+                   "parallel.run takes at least one callable");
+            return;
+        }
         for (const auto& a : args) {
             if (!a) continue;
             const Expr* e = a.get();
@@ -388,15 +416,11 @@ void Analyzer::checkParallelCall(CallExpr& call) {
     for (auto& a : call.arguments) {
         if (!a || a->kind != NodeKind::ArrowFunction) continue;
         auto& arrow = static_cast<ArrowFunction&>(*a);
-        // D71 and M2-PLAN item 12: a `parallel.*` closure runs on a pool
-        // thread that has no event loop, and `parallel.*` is synchronous by
-        // contract (spec §13 Rule 1). An `async` closure would leave its
-        // awaits with nothing to drive them, so it is a clean compile-time
-        // diagnostic - never a silently broken program.
+        // Only the caller participates in promise scheduling.
         if (arrow.isAsync) {
             report(diagcode::kParallelClosureShape, arrow.span,
-                   "a parallel.* closure cannot be async: parallel.* is "
-                   "synchronous and its pool threads have no event loop, so an "
+                   "a parallel.* closure cannot be async: "
+                   "pool threads have no event loop, so an "
                    "await inside the closure would never be driven");
         } else if (isRun && !arrow.typeParams.empty()) {
             // `parallel.run(f1, ..., fN)` calls each closure with no

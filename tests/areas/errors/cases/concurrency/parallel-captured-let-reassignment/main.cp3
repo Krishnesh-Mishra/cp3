@@ -1,3 +1,4 @@
+import { parallel } from "std/concurrency";
 let total = 0;
 parallel.for(0..1000, (i) => {
   total = total + 1;

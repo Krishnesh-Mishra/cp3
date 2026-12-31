@@ -1,0 +1,4 @@
+import { parallel } from "std/concurrency";
+let a = [1, 2, 3];
+const b = a;
+parallel.for(0..a.length, (i) => { a[i] = b[0]; });

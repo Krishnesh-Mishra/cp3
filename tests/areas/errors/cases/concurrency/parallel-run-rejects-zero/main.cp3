@@ -1,3 +1,4 @@
+import { parallel } from "std/concurrency";
 import console from "std/console";
 
 parallel.run(0);

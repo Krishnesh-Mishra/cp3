@@ -1,0 +1,5 @@
+import { parallel } from "std/concurrency";
+let a = 10;
+const task = parallel.run(() => a + 2);
+a = 2;
+await task;

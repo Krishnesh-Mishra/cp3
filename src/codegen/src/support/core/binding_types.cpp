@@ -39,6 +39,8 @@ Type Generator::memberReadType(const MemberExpr& m) const {
     // member type from that shape: `length` on an array is a number, and a
     // record field keeps its (possibly nested) cp3 type.
     const Type recv = effectiveType(*m.object);
+    if (auto type = poolMemberType(recv, m.property)) return *type;
+    if (auto type = workerMemberType(recv, m.property)) return *type;
     if (m.property == "length" && recv.kind == TypeKind::Array) {
         return Type::f64();
     }

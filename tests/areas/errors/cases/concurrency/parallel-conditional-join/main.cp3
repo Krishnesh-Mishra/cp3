@@ -1,0 +1,3 @@
+import { parallel } from "std/concurrency";
+const task = parallel.run(() => 2);
+if (true) { await task; }

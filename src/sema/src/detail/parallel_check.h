@@ -50,10 +50,10 @@ inline Identifier* rootIdentifier(Expr* e) {
     return nullptr;
 }
 
-// `parallel` is a core builtin (D34), used bare as in §13: `parallel.for(...)`.
 inline bool isParallelRoot(Expr* e) {
-    return e && e->kind == NodeKind::Identifier &&
-           static_cast<Identifier&>(*e).name == "parallel";
+    if (!e || e->kind != NodeKind::Identifier) return false;
+    const auto& name = static_cast<Identifier&>(*e).name;
+    return name == "parallel" || name == "syncParallel";
 }
 
 // Array/collection methods that mutate the receiver in place. Calling one on a

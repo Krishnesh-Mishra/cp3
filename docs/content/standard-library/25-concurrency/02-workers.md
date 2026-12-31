@@ -3,6 +3,65 @@ title: "Workers: file and inline entries"
 ---
 A `Worker` starts a program on its own thread. Its entry point and channel types determine which messages the creator can send and receive.
 
+## Give a worker a request protocol
+
+Import `Worker` and `Thread` from `std/concurrency`. Define a protocol with the
+directions you need. A `request` type goes with a `response` type. `messageIn`
+and `messageOut` describe independent streams. `closeResult` describes the
+answer from an orderly shutdown.
+
+```ts
+import console from "std/console";
+import { Worker, Thread } from "std/concurrency";
+
+interface Calculator {
+    request: f64;
+    response: f64;
+    messageOut: string;
+    closeResult: f64;
+}
+
+const worker = new Worker((thread: Thread<Calculator>) => {
+    let count = 0;
+    thread.onRequest(async (request) => {
+        await sleep(request.data);
+        count++;
+        thread.postMessage("progress");
+        request.return(request.data * 2);
+    });
+    thread.onClose(() => count);
+});
+let messages = 0;
+worker.on("message", (text) => {
+    messages++;
+});
+await worker.ready;
+const slow = worker.request(30);
+const fast = worker.request(1);
+const first = await slow;
+const second = await fast;
+console.log(first);
+console.log(second);
+console.log(messages);
+const total = await worker.close();
+console.log(total);
+```
+
+The faster request can finish first. Each promise receives its own reply, so
+the creator prints `60`, `2`, the two progress messages counted together, and
+the final count `2`. The same typed entry can be the default export of a worker
+file. Use one `thread.onRequest` handler. Dispatch on the request data inside
+it when the protocol has several operations.
+
+Register stream listeners with `thread.on("message", ...)` and `worker.on("message", ...)`.
+A `postMessage` in either direction leaves the request promises alone. See
+[worker lifecycle](./03-workers-lifecycle.md) for delayed replies and stopping.
+
+## Two-type channels
+
+The following examples use the earlier `Thread<In, Out>` channel form. Use the
+single protocol type above to separate requests from ordinary messages.
+
 ## Definitions
 
 1. **A worker** runs on its own OS thread, with its own event loop and module state. Imported modules are compiled once per executable, and their ordinary module variables have separate storage for each worker.

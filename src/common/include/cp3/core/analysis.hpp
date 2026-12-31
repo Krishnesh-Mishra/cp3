@@ -27,8 +27,10 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "cp3/core/source.hpp"
@@ -201,6 +203,11 @@ struct SemaResult {
     // Resolved declaration node for each identifier use. Consumers such as
     // escape analysis must distinguish shadowed names with the same spelling.
     std::unordered_map<std::uint32_t, std::uint32_t> resolvedBindings;
+    // Runtime registration for async jobs. Keys are call sites, then visible
+    // array names. true reserves exclusive access. A guard on a mutation uses
+    // the receiver node so evaluation order and the target's identity agree.
+    std::unordered_map<std::uint32_t, std::map<std::string, bool>> parallelCaptures;
+    std::unordered_set<std::uint32_t> parallelCheckedWrites;
     std::unordered_map<std::uint32_t, std::vector<Type>> nativeTemplateArguments;
     std::unordered_map<std::uint32_t, SymbolInfo> symbols;
     std::unordered_map<std::uint32_t, FunctionInfo> functions;
@@ -324,6 +331,8 @@ struct SemaResult {
     void clear() {
         nodeTypes.clear();
         resolvedBindings.clear();
+        parallelCaptures.clear();
+        parallelCheckedWrites.clear();
         nativeTemplateArguments.clear();
         symbols.clear();
         functions.clear();

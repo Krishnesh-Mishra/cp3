@@ -1,3 +1,4 @@
+import { parallel } from "std/concurrency";
 class Box { v: f64; }
 let box = new Box();
 parallel.for(0..4, (i) => { box.v = i; });

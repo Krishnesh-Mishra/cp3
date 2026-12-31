@@ -1,24 +1,25 @@
+import { syncParallel } from "std/concurrency";
 import console from "std/console";
 function innerSum(): f64 {
-  let inner = parallel.run(() => 10, () => 20);
+  let inner = syncParallel.run(() => 10, () => 20);
   return inner[0] + inner[1];
 }
 
 export function checkParallelRun(): undefined {
-    let numbers = parallel.run(() => 1 + 1, () => 2 + 2, () => 3 + 3);
+    let numbers = syncParallel.run(() => 1 + 1, () => 2 + 2, () => 3 + 3);
     console.log(`${numbers[0] + numbers[1] + numbers[2]}`);
-    let singleTask = parallel.run(() => 5);
+    let singleTask = syncParallel.run(() => 5);
     console.log(`${singleTask[0]}`);
     let base = 10;
-    let captured = parallel.run(() => base + 1, () => base + 2);
+    let captured = syncParallel.run(() => base + 1, () => base + 2);
     console.log(`${captured[0]},${captured[1]}`);
-    let letters = parallel.run(() => "a", () => "b", () => "c");
+    let letters = syncParallel.run(() => "a", () => "b", () => "c");
     console.log(`${letters[0]}${letters[2]}`);
-    let booleans = parallel.run(() => true, () => false);
+    let booleans = syncParallel.run(() => true, () => false);
     console.log(`${booleans[0]},${booleans[1]},${booleans.length}`);
-    let counted = parallel.run(() => 1, () => 2, () => 3);
+    let counted = syncParallel.run(() => 1, () => 2, () => 3);
     console.log(`${counted.length}`);
-    let eightTasks = parallel.run(
+    let eightTasks = syncParallel.run(
       () => 1,
       () => 2,
       () => 3,
@@ -30,6 +31,6 @@ export function checkParallelRun(): undefined {
     );
     let sum = eightTasks[0] + eightTasks[1] + eightTasks[2] + eightTasks[3] + eightTasks[4] + eightTasks[5] + eightTasks[6] + eightTasks[7];
     console.log(`${sum}`);
-    let outer = parallel.run(() => innerSum(), () => 3);
+    let outer = syncParallel.run(() => innerSum(), () => 3);
     console.log(`${outer[0] + outer[1]}`);
 }

@@ -159,6 +159,7 @@ Type Analyzer::inferUpdate(UpdateExpr& up) {
                 report(diagcode::kConstReassignment, up.span,
                        "cannot reassign to const '" + id.name + "'");
             }
+            if (b.declNodeId != 0) out_.resolvedBindings[id.nodeId] = b.declNodeId;
             setType(id, b.type);
         } else {
             inferExpr(*up.operand);
@@ -811,6 +812,7 @@ Type Analyzer::targetTypeOf(Expr& target) {
                 reportUndefinedName(id.span, id.name);
                 return Type::error();
             }
+            if (b.declNodeId != 0) out_.resolvedBindings[id.nodeId] = b.declNodeId;
             setType(id, b.type);
             // Compound assignment reads the current value but writes the
             // declared slot: use the declared type (see
@@ -856,6 +858,7 @@ void Analyzer::checkAssignToTarget(Expr& target, const Type& valType,
                 reportUndefinedName(id.span, id.name);
                 return;
             }
+            if (b.declNodeId != 0) out_.resolvedBindings[id.nodeId] = b.declNodeId;
             setType(id, b.type);
             if (constCheck && b.isConst) {
                 report(diagcode::kConstReassignment, span,

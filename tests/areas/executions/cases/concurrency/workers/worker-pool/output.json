@@ -1,0 +1,6 @@
+{
+  "mode": "run",
+  "stdout": ["0", "processed", "42", "1", "2", "2", "1", "0", "closed"],
+  "exitCode": 0
+}
+

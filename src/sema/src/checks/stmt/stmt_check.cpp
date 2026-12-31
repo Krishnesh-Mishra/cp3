@@ -10,6 +10,7 @@
 // are built in declarations.cpp (STYLE.md §8).
 // =============================================================================
 #include "detail/analyzer.h"
+#include "detail/parallel_children.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -1392,8 +1393,36 @@ void Analyzer::analyzeTry(TryStatement& stmt) {
         if (stmt.handler->param) {
             // v0.2: every thrown value is an Error handle, so a catch binds
             // `Error` directly (no narrowing / `instanceof` required).
-            declarePattern(stmt.handler->param.get(),
-                           Type::named(TypeKind::Class, "Error"), false, 0);
+            Type error = Type::named(TypeKind::Class, "Error");
+            // Preserve the positional result types when the protected block
+            // contains one unambiguous parallel.run shape. Do not descend
+            // into functions (their errors belong to a different scope).
+            Type slots;
+            bool ambiguous = false;
+            std::function<void(Node*)> findRun = [&](Node* n) {
+                if (!n || ambiguous || n->kind == NodeKind::ArrowFunction ||
+                    n->kind == NodeKind::FunctionDeclaration) return;
+                if (n->kind == NodeKind::CallExpr) {
+                    auto& call = static_cast<CallExpr&>(*n);
+                    if (call.callee && call.callee->kind == NodeKind::MemberExpr) {
+                        auto& m = static_cast<MemberExpr&>(*call.callee);
+                        auto* root = asIdentifier(m.object.get());
+                        if (root && (root->name == "parallel" || root->name == "syncParallel") &&
+                            m.property == "run") {
+                            auto type = typeOfExpr(call);
+                            if (isPromiseType(type)) type = promiseValue(type);
+                            if (isTupleType(type)) {
+                                if (!slots.isUnknown() && slots != type) ambiguous = true;
+                                slots = type;
+                            }
+                        }
+                    }
+                }
+                parallel_detail::children(*n, findRun);
+            };
+            findRun(stmt.tryBlock.get());
+            if (!ambiguous && isTupleType(slots)) error.parts.push_back(slots);
+            declarePattern(stmt.handler->param.get(), error, false, 0);
         }
         if (stmt.handler->body) visitStmt(*stmt.handler->body);
         popScope();

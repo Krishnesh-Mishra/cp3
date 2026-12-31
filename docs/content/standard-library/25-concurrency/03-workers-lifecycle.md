@@ -3,6 +3,30 @@ title: "Worker messages, lifecycle, and retention"
 ---
 The previous page built workers. This page runs them: how messages flow, how workers end, why handles are the hard part, and the supervisor pattern that turns individual workers into a cluster you control. It ends with a handoff — because the most common worker mistake is using workers for a job that belongs to the `parallel` pool.
 
+## Finish a protocol request once
+
+In a [`Thread<Protocol>` worker](./02-workers.md), `request.data` is the payload.
+Call `request.return(value)` or `request.reject(error)` once. You can retain the
+handle for later. A request kept in a queue stays pending. When a reply may already
+have been sent through another reference, check `if (!request.settled)` immediately
+before responding. Repeat the check after suspension. A second answer is an error.
+
+Dropping the last handle without replying resolves an optional response to
+`undefined`. A required response rejects instead. Await each request before
+shutdown, individually or together with `await Promise.allSettled([first, second])`.
+
+## Shut down a protocol worker
+
+`await worker.close()` stops accepting work, invokes the single `thread.onClose`
+handler and waits for its result. Without a handler the result is `undefined`.
+`terminate()` skips that handler. Queued one-way messages can be discarded on
+shutdown. Use a request when the creator needs proof of completion.
+
+## Two-type channel lifecycle
+
+The remaining examples use `Thread<In, Out>`. Its channel-based round trip
+differs from the explicit request handler in a protocol worker.
+
 ## Definitions
 
 1. **The handle surface** (creator side): `postMessage(v)` (fire-and-forget send), `on("message", listener)` (receive stream), `on("error", listener)` (failure events), `await request(v)` (round trip), `terminate()` (stop). Worker side mirrors with `thread.on("message", listener)` and `thread.postMessage(v)`.

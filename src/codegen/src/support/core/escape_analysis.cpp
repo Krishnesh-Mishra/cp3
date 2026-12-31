@@ -2008,14 +2008,14 @@ protected:
                 allocation.callee->kind == NodeKind::Identifier) {
                 const auto& name =
                     static_cast<const Identifier&>(*allocation.callee).name;
-                if (name == "Worker" || name == "Thread") safe = false;
+                if (name == "Worker" || name == "WorkerPool" || name == "Thread") safe = false;
             }
         }
         return false;
     }
 
     void readIdentifier(const Identifier& id) override {
-        if (id.name == "parallel" || id.name == "worker" ||
+        if (id.name == "parallel" || id.name == "syncParallel" || id.name == "worker" ||
             id.name == "Worker" || id.name == "Thread") {
             safe = false;
         }

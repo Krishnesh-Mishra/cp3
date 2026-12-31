@@ -38,6 +38,7 @@ set(cp3_sema_sources
     src/support/symbols.cpp
     src/checks/type/banned.cpp
     src/checks/stmt/parallel_check.cpp
+    src/checks/stmt/parallel_flow.cpp
     src/checks/stmt/parallel_expr_check.cpp
     src/checks/type/std_check.cpp
     src/checks/type/enum_check.cpp

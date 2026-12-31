@@ -299,3 +299,5 @@ WorkerHandle<In, Out> startWorker(void (*entry)(ThreadHandle<In, Out>&)) {
 }
 
 }  // namespace cp3::runtime
+
+#include "cp3/parallel/worker_protocol.hpp"

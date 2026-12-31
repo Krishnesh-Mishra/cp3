@@ -1,0 +1,1 @@
+{"mode": "run", "stdout": "", "exitCode": 1, "error": {"code": "CP3942", "line": 3, "contains": "Register thread.onRequest"}}

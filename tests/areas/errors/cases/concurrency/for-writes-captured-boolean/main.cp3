@@ -1,2 +1,3 @@
+import { parallel } from "std/concurrency";
 let flag = false;
 parallel.for(0..3, (i) => { flag = true; });

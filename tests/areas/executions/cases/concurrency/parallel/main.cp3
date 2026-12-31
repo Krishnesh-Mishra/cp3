@@ -1,3 +1,4 @@
+import { parallel, syncParallel } from "std/concurrency";
 import console from "std/console";
 import { checkParallelFor } from "./methods/ranges-and-captures.cp3";
 import { checkParallelReduce } from "./methods/value-reductions.cp3";
@@ -16,3 +17,38 @@ checkImportedParallel();
 
 console.log("parallel.parallel-optimization-regressions");
 checkParallelOptimizationRegressions();
+
+console.log("parallel.async");
+const numbers = [2, 4, 6];
+const task = parallel.run(() => "ok", () => numbers[0], () => [3, 5]);
+console.log(parallel.isIdle(numbers));
+const [label, value, pair] = await task;
+console.log(label);
+console.log(value);
+console.log(pair[1]);
+await parallel.whenIdle(numbers);
+console.log(parallel.isIdle(numbers));
+const [first, second] = syncParallel.run(() => "mixed", () => 42);
+console.log(first);
+console.log(second);
+const doubled = await parallel.map(numbers, (v) => v * 2);
+console.log(doubled.join(","));
+const offsets = syncParallel.map(numbers, (v, i) => v + (i as f64));
+console.log(offsets.join(","));
+await parallel.for(0..numbers.length, (i) => { numbers[i] = numbers[i] * 3; });
+console.log(numbers.join(","));
+const total = await parallel.reduce(0..3, 0, (acc, i) => acc + numbers[i]);
+console.log(total);
+
+function failJob(): f64 {
+    throw new Error("failure");
+}
+
+try {
+    await parallel.run(() => 10, () => failJob(), () => "done");
+} catch (error) {
+    console.log(error.name);
+    console.log(error.failedIndices[0]);
+    console.log(error.results[0]);
+    console.log(error.results[2]);
+}

@@ -298,7 +298,7 @@ std::string programHeader(const ProgramAssembly& assembly,
     if (assembly.workerModule) {
         // The entry declarations carry `cp3_default`'s ThreadHandle
         // signature, visible to the supervisor through this header.
-        out += "#include \"cp3/parallel/worker.hpp\"\n";
+        out += "#include \"cp3/parallel/worker_pool.hpp\"\n";
     }
     if (n.tuple) out += "#include <tuple>\n";
     if (n.eventLoop) out += "#include \"cp3/async/promise.hpp\"\n";
@@ -397,7 +397,7 @@ std::string needsIncludes(const ProgramNeeds& n) {
     if (n.messaging) out += "#include \"cp3/parallel/message_value.hpp\"\n";
     if (n.sharedMemory) out += "#include \"cp3/parallel/shared_array.hpp\"\n";
     if (n.worker) {
-        out += "#include \"cp3/parallel/worker.hpp\"\n";
+        out += "#include \"cp3/parallel/worker_pool.hpp\"\n";
         // The generated worker-unit headers are included separately
         // (workerHeaderIncludes), after the helper blocks: their enum
         // sections re-export `::cp3_ts`, declared by the helper block.

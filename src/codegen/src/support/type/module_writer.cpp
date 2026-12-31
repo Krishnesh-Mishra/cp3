@@ -100,6 +100,7 @@ std::string Generator::buildHeader(const std::string& decls,
         // The worker channel ABI (`WorkerHandle`/`ThreadHandle`, spec 13): a
         // worker unit's signature names `ThreadHandle<In, Out>`.
         out += "#include \"cp3/parallel/worker.hpp\"\n";
+        out += "#include \"cp3/parallel/worker_pool.hpp\"\n";
     }
     if (needsSharedResource_) {
         // A signature can name `SharedResourceHandle<T>` (std/concurrency).
@@ -221,6 +222,7 @@ std::string Generator::sourceIncludes() const {
     if (needsMessaging_) out += "#include \"cp3/parallel/message_value.hpp\"\n";
     if (needsWorker_) {
         out += "#include \"cp3/parallel/worker.hpp\"\n";  // new Worker(...) (spec 13)
+        out += "#include \"cp3/parallel/worker_pool.hpp\"\n";
         // The generated worker-unit headers are included separately
         // (workerHeaderIncludes), after the helper blocks: their enum
         // sections re-export `::cp3_ts`, declared by the helper block.

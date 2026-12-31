@@ -1,19 +1,21 @@
 ---
-title: Parallel Work
+title: "Parallel work"
 ---
-## What this subchapter covers
+Import `parallel` for eager asynchronous CPU work or `syncParallel` to wait
+in place. Both accept synchronous callbacks.
 
-Async work and parallel work are easily confused because both make a program feel faster. They are different tools for different jobs: `async` is about *waiting well* on one event loop; `parallel` and workers are about *computing on several threads at once*. The threading facilities themselves live in the standard library, in the [Concurrency chapter](/standard-library/25-concurrency/); these two pointer lessons draw the line and hand off.
+```ts
+import { parallel } from "std/concurrency";
+import console from "std/console";
 
-## The lessons
+const [label, count] = await parallel.run(() => "items", () => 3);
+console.log(label, count);
+```
 
-1. [parallel.for, parallel.reduce, and parallel.run](./01-parallel-for-reduce-and-run.md) — where the pool functions are taught now, and why they left this chapter.
-2. [Workers and Threads](./02-workers-and-threads.md) — where workers are taught now: the Concurrency chapter's Workers page, plus the reference page.
+The result is a tuple in callback order. See [parallel computation](/standard-library/25-concurrency/parallel/index.md)
+for `map`, `for`, `reduce`, joining tasks, and protecting captured data.
 
-## Recap
-
-- Async overlaps *waits* on one event loop; parallel overlaps *computation* across pool threads.
-- Parallel closures are synchronous — no `await` inside them — and operate over half-open ranges.
-- Read the Concurrency chapter before starting real workers or pool work.
-
-Next lesson: [parallel.for, parallel.reduce, and parallel.run](./01-parallel-for-reduce-and-run.md).
+Use a [worker](/standard-library/25-concurrency/02-workers.md) for a long-lived
+program with a separate event loop. Import `Worker` and `Thread` from
+`std/concurrency`. Use [`WorkerPool` and `PoolThread`](/standard-library/25-concurrency/09-worker-pools.md)
+for a queue of tasks sharing the same entry point.

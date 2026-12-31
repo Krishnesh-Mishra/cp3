@@ -1,1 +1,1 @@
-{"mode": "run", "stdout": "", "exitCode": 1, "error": {"code": "CP3401", "line": 7, "col": 1, "contains": "third argument must be a closure"}}
+{"mode": "run", "stdout": "", "exitCode": 1, "error": {"code": "CP3401", "line": 8, "col": 1, "contains": "third argument must be a closure"}}

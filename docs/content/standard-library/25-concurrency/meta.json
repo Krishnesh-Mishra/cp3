@@ -5,6 +5,7 @@
     "01-mental-model",
     "02-workers",
     "03-workers-lifecycle",
+    "09-worker-pools",
     "06-http-worker-clusters",
     "parallel",
     "08-message-ports",

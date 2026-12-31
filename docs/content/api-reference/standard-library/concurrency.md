@@ -1,56 +1,65 @@
 ---
 title: Concurrency
 ---
-`std/concurrency` is the import door for CP3's threading facilities. It brings together three different tools that are often confused: **workers** (`Worker` / `Thread`), which run whole programs on separate threads; **`parallel.*`**, a synchronous pool for CPU-bound number work; and **`SharedResource`**, which lets several callers deliberately share *one* underlying object — a connection, a pool, a device handle — without sharing mutable program state between threads.
+Import the names you use from `"std/concurrency"`.
 
-Import the names you need from `"std/concurrency"`:
+## Parallel computation
 
-```ts
-import { SharedResource, Worker, Thread } from "std/concurrency";
-```
+`parallel` returns a promise for each computation. `syncParallel` returns the
+same result directly. Each callback is synchronous.
 
-Use the exact names `Worker`, `Thread` and `parallel`. The compiler recognizes these constructs by name. `SharedResource` is resolved through its import binding and can be aliased.
+| Method on either receiver | Completed result |
+| --- | --- |
+| `run(() => A, () => B, ...)` | Tuple `[A, B, ...]` in argument order |
+| `map(array, (value, index) => R)` | Array of `R` in input order. The index parameter is optional |
+| `for(start..end, (i) => { ... })` | No value. Each iteration owns only its own output index |
+| `reduce(start..end, initial, (acc, i) => next)` | Final accumulator or the initial value for an empty range |
 
-| Facility | Import | Where the work runs | Asynchronous? |
-| --- | --- | --- | --- |
-| `Worker` / `Thread` | `"std/concurrency"`, or ambient (no import) | A separate OS thread with its own event loop and its own module state | No — workers communicate by typed messages (`postMessage` / `request`) |
-| `parallel.*` | Ambient spelling (no import needed); an exact-name import is also accepted | A native thread pool, for the duration of one synchronous call | No — the calling thread blocks; pool threads have no event loop |
-| `SharedResource<T>` | `"std/concurrency"` only | The underlying object `T` lives on a dedicated runtime owner thread; each caller's handle stays on the caller's loop | Yes — creation returns a promise, and forwarded-call completion is delivered on the caller's loop |
+Await every outstanding task on every exit path. `parallel.isIdle(array)` returns
+a boolean and `await parallel.whenIdle(array)` waits for all current borrows to
+end. Recheck after suspension or conflicting calls. A dynamic conflict throws
+`ParallelAccessError`. See [parallel computation](/standard-library/25-concurrency/parallel/index.md).
 
-## Workers (`Worker` / `Thread`)
+`run` finishes its siblings before reporting `ParallelError`. `results` contains
+optional slots. `failedIndices` and `errors` correspond in input order.
+See [handling errors](/standard-library/25-concurrency/parallel/run.md).
 
-A worker is a separate compilation unit running on its own thread with its own module state. Nothing is shared with the main side: every message value crosses by copy, delivery is FIFO, and a throw inside the worker surfaces as an `"error"` event rather than a crash.
+## Workers
 
-| Name | Signature | Parameters | Returns | What it does |
-| --- | --- | --- | --- | --- |
-| `Worker` | `new Worker(path)` / `new Worker(entry)` | A static `.cp3` file path string, or an inline entry arrow `(thread: Thread<In, Out>) => { ... }` | A worker handle | Starts a worker. Main side: `postMessage(value)`, `on("message", listener)`, `on("error", listener)`, `await request(value)`, `terminate()`. Worker side: `thread.on("message", listener)`, `thread.postMessage(value)`. |
-| `Thread` | `Thread<In, Out>` (type position only) | `In` = main→worker payload type, `Out` = worker→main; `undefined` in a direction means no values travel that way | — (a type name, not a runtime value) | The single annotation that types the worker's channel. It appears only on the worker entry arrow's parameter. |
+`new Worker(entry)` accepts a file name or an inline entry with `Thread<P>`.
+The protocol `P` can declare `messageIn`, `messageOut`, `request` and `response`
+together, and `closeResult`. The original two-type `Thread<In, Out>` channel
+is also available.
 
-Worker payloads are copyable values (numbers, strings, booleans, arrays, records, enums, and unions of those): handles and functions cannot cross, and module-level variables are *not* shared between the main thread and a worker. The full worker rules — entry shape, payload checks, and termination — are in [Worker modules](/language/12-modules-and-imports/01-importing-and-exporting-modules) and [Import-free constructors](/standard-library/12-collections); there is no separate worker API page, and the import forms above are the whole door.
+| Creator | Protocol entry |
+| --- | --- |
+| `await worker.ready` | Entry initialization |
+| `worker.postMessage(value)` | `thread.on("message", handler)` |
+| `worker.on("message", handler)` | `thread.postMessage(value)` |
+| `await worker.request(value)` | `thread.onRequest(request => ...)` with `data`, `settled`, `return(value)` and `reject(error)` |
+| `await worker.close()` | Optional `thread.onClose(handler)`, returning the close result |
+| `worker.terminate()` | Stop without a close handler |
 
-## `parallel.*` — the bounded pool (ambient spelling, documented here)
+See [worker protocols](/standard-library/25-concurrency/02-workers.md) and
+[request lifetimes](/standard-library/25-concurrency/03-workers-lifecycle.md).
 
-`parallel` needs no import, and an exact-name import never turns it into a callable object or namespace value — the compiler recognises the `parallel.for` / `parallel.reduce` / `parallel.run` spellings by exact name, directly. It distributes CPU-bound work across a pool of native threads, synchronously: the calling thread blocks for the duration of one call, closures run on pool threads without an event loop, and results are returned to the calling thread. The induction variable `i` has the signed index width (`isize`); arithmetic on it typically needs an explicit cast (`(i as f64)`).
+## Worker pools
 
-| Name | Signature | Parameters | Returns | What it does |
-| --- | --- | --- | --- | --- |
-| `parallel.for` | `parallel.for(range: Range, body: (i: isize) => undefined): undefined` | A `start..end` range (half-open: includes `start`, excludes `end`) and a counter body | `undefined` | Runs the body once per counter value, possibly concurrently on different pool threads. |
-| `parallel.reduce` | `parallel.reduce(range: Range, initial: U, body: (acc: U, i: isize) => U): U` | A range, a starting value, and a combining function | `U` | Folds a whole range into one answer, returning values to the calling thread instead of writing shared state. |
-| `parallel.run` | `parallel.run(...closures: (() => T)[]): T[]` | Any number of no-argument synchronous functions, all returning the same kind | `T[]` | Runs each function on the pool and collects results in argument order. |
+`new WorkerPool(entry, options)` uses `PoolThread<P>` with `task`, `result` and
+optional `broadcast`, `event` and `closeResult`. Configure `size` with `min`,
+`max`, `idleTimeout` and `shrinkBy`. Choose `strategy` (`"least-loaded"` or
+`"round-robin"`) and `autoRestart` at construction.
 
-```ts
-const sum = parallel.reduce(0..n, 0, (acc, i) => acc + (i as f64) * (i as f64));
-```
+| Pool operation | Meaning |
+| --- | --- |
+| `await initialize()`, `await warm(n)`, `await resize(size)` | Start, prewarm or update capacity |
+| `await run(input)` | Submit a job to `thread.onTask` |
+| `broadcast(value)` | Notify current workers through `thread.on` |
+| `on(event, handler)` | Receive `"message"` from `thread.emit` or observe `"error"`, `"exit"` and `"restart"` |
+| `info`, `await whenIdle()` | Inspect counters or wait for the queue to drain |
+| `await close()`, `terminate()` | Collect `thread.onClose` results or force shutdown |
 
-Safety contract, enforced by the checker:
-
-- Closures are synchronous only — an `async` closure is refused (`CP3912`); pool threads have no event loop to drive an `await`.
-- Closures cannot *write* captured state (`CP3902`); unsynchronised shared mutation is refused (`CP3901`). An indexed write through `parallel.for`'s own induction variable is the blessed exception. Results must be returned rather than written to shared state.
-- `parallel.run` closures take no parameters and may not be generic; all must return the same kind (`CP3904`).
-- The `parallel.reduce` accumulator must be a value type (a number, string, bool, array, record, enum, or a union of those), never a class instance, handle, promise, or function (`CP3913`).
-- Unknown members are rejected (`CP3305`), wrong argument counts are `CP3403`, and the first argument of `for`/`reduce` must be a `start..end` range.
-
-The teaching treatment (when to use the pool, when not to, worked examples) is in the Concurrency chapter's [`parallel` subchapter](/standard-library/25-concurrency/parallel/index.md) — the Workers pages hand off to it from [Worker messages, lifecycle, and retention](/standard-library/25-concurrency/03-workers-lifecycle.md). Reach for `parallel.*` when independent pieces of *computation* can run side by side and be combined on the calling thread — not when the pieces must share one live object or one connection. That second job is `SharedResource`'s.
+See [worker pools](/standard-library/25-concurrency/09-worker-pools.md) for defaults and a complete file entry.
 
 ## `SharedResource<T>` — one underlying object, many handles
 

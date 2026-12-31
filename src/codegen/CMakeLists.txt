@@ -88,6 +88,7 @@ set(cp3_codegen_sources
     src/emit/misc/regex.cpp
     src/emit/misc/parallel.cpp
     src/emit/worker/worker.cpp
+    src/emit/worker/pool.cpp
     src/emit/worker/worker_handles.cpp
     src/emit/worker/worker_listener.cpp
     src/emit/worker/worker_module.cpp

@@ -1,0 +1,28 @@
+import { WorkerPool } from "std/concurrency";
+import console from "std/console";
+
+const pool = new WorkerPool("./calculate.cp3", {
+    size: { min: 1, max: 2, idleTimeout: 30000, shrinkBy: 2 },
+    strategy: "least-loaded",
+    autoRestart: true
+});
+
+console.log(pool.info.size);
+pool.on("message", (event) => {
+    console.log(event.data);
+});
+await pool.initialize();
+pool.broadcast(3);
+const value = await pool.run(14);
+console.log(value);
+await pool.whenIdle();
+console.log(pool.info.completed);
+await pool.warm(2);
+console.log(pool.info.size);
+await pool.resize({ min: 1, max: 2, shrinkBy: 1 });
+const totals = await pool.close();
+console.log(totals.length);
+console.log(totals[0]);
+console.log(totals[1]);
+console.log(pool.info.state);
+

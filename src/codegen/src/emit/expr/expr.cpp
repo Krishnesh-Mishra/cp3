@@ -313,6 +313,10 @@ std::string Generator::expr(const Expr& e) {
     if (intOn()) intGuardExpr(e);
     if (intOn() && numberTyped(e)) return intNumberExpr(e);
     std::string text = exprPlain(e);
+    if (sema_.parallelCheckedWrites.count(e.nodeId)) {
+        needsParallel_ = true;
+        text = "::cp3::runtime::parallelWrite(" + text + ")";
+    }
     // Spec 04 / TS parity: an enum value is a C++ `enum class` and does not
     // promote to `double` implicitly. When the context wants a `number`,
     // the conversion happens here at the boundary.
@@ -791,6 +795,31 @@ std::string Generator::emitNewExprValue(const NewExpr& n) {
 }
 
 std::string Generator::emitMemberRead(const MemberExpr& m) {
+    if (m.object && (m.property == "results" || m.property == "errors" ||
+                     m.property == "failedIndices")) {
+        const auto* receiver = sema_.typeOf(m.object->nodeId);
+        if (receiver && receiver->name == "Error" && receiver->parts.size() == 1 &&
+            isTupleType(receiver->parts.front())) {
+            needsParallel_ = true;
+            const std::string error = "::cp3::runtime::asParallelError(" + expr(*m.object) + ")";
+            if (m.property != "results") return error + "->" + m.property;
+            std::string args;
+            for (const auto& t : receiver->parts.front().parts) {
+                if (!args.empty()) args += ", ";
+                args += classify(t).cpp;
+            }
+            return "::cp3::runtime::partialResults<" + args + ">(" + error + ")";
+        }
+    }
+    if (m.property == "length" && m.object) {
+        const Type tuple = effectiveType(*m.object);
+        if (isTupleType(tuple)) {
+            return "(static_cast<void>(" + expr(*m.object) + "), " +
+                   std::to_string(tuple.parts.size()) + ".0)";
+        }
+    }
+    if (std::string worker = workerMemberText(m); !worker.empty()) return worker;
+    if (auto pool = poolMemberText(m); !pool.empty()) return pool;
     // A native binding's own member (`dm.Color`, `dm.Color.Red`): the
     // binding's recorded C++ names are the source of truth.
     if (std::string native = emitNativeMember(m); !native.empty()) {

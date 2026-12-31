@@ -1,1 +1,1 @@
-{"mode": "run", "stdout": "", "exitCode": 1, "error": {"code": "CP3912", "line": 3, "col": 1, "contains": "closure cannot be async"}}
+{"mode": "run", "stdout": "", "exitCode": 1, "error": {"code": "CP3912", "line": 4, "col": 1, "contains": "closure cannot be async"}}

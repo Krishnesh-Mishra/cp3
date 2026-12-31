@@ -1,3 +1,4 @@
+import { syncParallel } from "std/concurrency";
 import console from "std/console";
 
 import os from "std/os";
@@ -10,15 +11,15 @@ export function checkReductionScheduling(): undefined {
 
     {
     let results = [0, 0, 0, 0, 0, 0, 0, 0];
-    parallel.for(0..8, (r) => {
-      const inner = parallel.reduce(0..101, 0, (acc, i) => acc + (i as f64));
+    syncParallel.for(0..8, (r) => {
+      const inner = syncParallel.reduce(0..101, 0, (acc, i) => acc + (i as f64));
       results[r] = inner + (r as f64);
     });
     console.log(results.join(","));
     }
 
     {
-    const total = parallel.reduce(0..600, 1, (acc, i) => acc * factor((i as f64)));
+    const total = syncParallel.reduce(0..600, 1, (acc, i) => acc * factor((i as f64)));
     console.log(`${total}`);
     }
     function value(i: f64): f64 {
@@ -28,7 +29,7 @@ export function checkReductionScheduling(): undefined {
       return -9007199254740990;
     }
     {
-    const total = parallel.reduce(0..10000, 0, (acc, i) => acc + value((i as f64)));
+    const total = syncParallel.reduce(0..10000, 0, (acc, i) => acc + value((i as f64)));
     console.log(`${total}`);
     }
     function collatzSteps(start: f64): f64 {
@@ -45,7 +46,7 @@ export function checkReductionScheduling(): undefined {
       return steps;
     }
     {
-    const total = parallel.reduce(1..100, 0, (acc, i) => acc + collatzSteps((i as f64)));
+    const total = syncParallel.reduce(1..100, 0, (acc, i) => acc + collatzSteps((i as f64)));
     console.log(`${total}`);
     }
     function addendAtIndex(i: f64): f64 {
@@ -56,7 +57,7 @@ export function checkReductionScheduling(): undefined {
     }
     {
     const total = os.cpus() * 8;
-    const par = parallel.reduce(0..total, 0, (acc, i) => acc + addendAtIndex((i as f64)));
+    const par = syncParallel.reduce(0..total, 0, (acc, i) => acc + addendAtIndex((i as f64)));
     let seq: f64 = 0;
     for (let i: usize = 0; i < total; i++) {
       seq = seq + addendAtIndex(i as f64);
@@ -71,7 +72,7 @@ export function checkReductionScheduling(): undefined {
     }
     {
     const total = os.cpus() * 8;
-    const par = parallel.reduce(0..total, 1, (acc, i) => acc * factorAtIndex((i as f64)));
+    const par = syncParallel.reduce(0..total, 1, (acc, i) => acc * factorAtIndex((i as f64)));
     let seq: f64 = 1;
     for (let i: usize = 0; i < total; i++) {
       seq = seq * factorAtIndex(i as f64);
@@ -79,10 +80,10 @@ export function checkReductionScheduling(): undefined {
     console.log(par === seq ? "match" : "differ");
     }
     {
-    const full = parallel.reduce(1..6, 1, (acc, i) => acc * ((i as f64) + 1));
-    const empty = parallel.reduce(0..0, 1, (acc, i) => acc * ((i as f64) + 1));
-    const single = parallel.reduce(12..13, 1, (acc, i) => acc * ((i as f64) + 1));
-    const one = parallel.reduce(0..1, 1, (acc, i) => acc * ((i as f64) + 1));
+    const full = syncParallel.reduce(1..6, 1, (acc, i) => acc * ((i as f64) + 1));
+    const empty = syncParallel.reduce(0..0, 1, (acc, i) => acc * ((i as f64) + 1));
+    const single = syncParallel.reduce(12..13, 1, (acc, i) => acc * ((i as f64) + 1));
+    const one = syncParallel.reduce(0..1, 1, (acc, i) => acc * ((i as f64) + 1));
     console.log(`${full} ${empty} ${single} ${one}`);
     }
     function part(i: f64): f64 {
@@ -96,7 +97,7 @@ export function checkReductionScheduling(): undefined {
       return 0;
     }
     {
-    const total = parallel.reduce(0..300000, 0, (acc, i) => acc + part((i as f64)));
+    const total = syncParallel.reduce(0..300000, 0, (acc, i) => acc + part((i as f64)));
     console.log(`${total}`);
     }
     function zero(i: f64): f64 {
@@ -114,18 +115,18 @@ export function checkReductionScheduling(): undefined {
       return total;
     }
     {
-    const total = parallel.reduce(0..300000, 0, (acc, i) => acc + contributionAtIndex((i as f64)));
+    const total = syncParallel.reduce(0..300000, 0, (acc, i) => acc + contributionAtIndex((i as f64)));
     console.log(`${total}`);
     }
     function step(i: f64): f64 {
       return i * i + 1;
     }
     {
-    const empty = parallel.reduce(3..3, 0, (acc, i) => acc + step((i as f64)));
-    const one = parallel.reduce(3..4, 0, (acc, i) => acc + step((i as f64)));
-    const below = parallel.reduce(0..5, 0, (acc, i) => acc + step((i as f64)));
-    const at = parallel.reduce(0..8, 0, (acc, i) => acc + step((i as f64)));
-    const above = parallel.reduce(0..257, 0, (acc, i) => acc + step((i as f64)));
+    const empty = syncParallel.reduce(3..3, 0, (acc, i) => acc + step((i as f64)));
+    const one = syncParallel.reduce(3..4, 0, (acc, i) => acc + step((i as f64)));
+    const below = syncParallel.reduce(0..5, 0, (acc, i) => acc + step((i as f64)));
+    const at = syncParallel.reduce(0..8, 0, (acc, i) => acc + step((i as f64)));
+    const above = syncParallel.reduce(0..257, 0, (acc, i) => acc + step((i as f64)));
     console.log(`${empty} ${one} ${below} ${at} ${above}`);
     }
 }

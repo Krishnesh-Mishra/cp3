@@ -13,16 +13,9 @@
 // scheduler and is untouched: message passing keeps its FIFO order and its
 // drops-on-terminate semantics on the event loop.
 //
-// Error model (identical to the previous pool): a C++ exception escaping a
-// parallel body never survives the region. oneTBB captures it inside the task
-// boundary, stops calling sibling chunks (internal cancellation of the group),
-// and rethrows it on the thread that waits - `parallel.*` then terminates the
-// process with it (std::terminate). That is what an uncaught exception on one
-// of the pool's worker threads did, so a `throw` inside a parallel closure
-// still ends the program, the first error still wins, and the remaining
-// chunks still stop. A parallel call made from inside a parallel closure
-// never reaches the scheduler at all (see `inPoolWorker`), so no region can
-// deadlock on a busy scheduler.
+// The submitting loop owns promise settlement. A run task records its
+// own error, so sibling tasks still finish. Range exceptions propagate to
+// the synchronous caller or the async submission boundary.
 //
 // Nested regions keep the pool's serial-inline rule: inside oneTBB tasks,
 // `inPoolWorker` is set for the task's duration (the pool held it set for the
@@ -43,6 +36,7 @@
 
 #include <tbb/blocked_range.h>
 #include <tbb/info.h>
+#include <tbb/task_arena.h>
 #include <tbb/parallel_for.h>
 
 namespace cp3::runtime {
@@ -169,23 +163,19 @@ void parallelChunksErased(std::size_t chunkCount,
         }
         return;
     }
-    try {
-        tbb::parallel_for(
-            tbb::blocked_range<std::size_t>(0, chunkCount),
-            [&chunk](const tbb::blocked_range<std::size_t>& range) {
-                const InPoolWorkerScope scope;
-                for (std::size_t c = range.begin(); c != range.end(); ++c) {
-                    chunk(c);
-                }
-            });
-    } catch (...) {
-        // An exception escaped a chunk. oneTBB captured it, cancelled the
-        // region's remaining work and rethrew it on this thread. The previous
-        // pool carried it off a worker thread, where no handler existed and
-        // the process terminated; terminating here keeps the same visible
-        // behaviour, and the first error still wins.
-        std::terminate();
-    }
+    tbb::parallel_for(
+        tbb::blocked_range<std::size_t>(0, chunkCount),
+        [&chunk](const tbb::blocked_range<std::size_t>& range) {
+            const InPoolWorkerScope scope;
+            for (std::size_t c = range.begin(); c != range.end(); ++c) chunk(c);
+        });
+}
+
+void enqueueParallel(std::function<void()> work) {
+    // enqueue never joins the caller to the arena, even for singleton jobs.
+    // The coordinator may subdivide a range. Only the chunks set inPoolWorker.
+    static tbb::task_arena arena;
+    arena.enqueue([work = std::move(work)] { work(); });
 }
 
 void parallelRunAll(const std::vector<std::function<void()>>& tasks) {

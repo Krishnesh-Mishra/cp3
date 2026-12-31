@@ -1,9 +1,10 @@
+import { syncParallel } from "std/concurrency";
 import console from "std/console";
-// `parallel.reduce` returns the accumulator's value type. The induction
+// `syncParallel.reduce` returns the accumulator's value type. The induction
 // index is converted explicitly so the whole operation stays in native i64
 // instead of mixing widths.
 const seed: i64 = 10;
-const total: i64 = parallel.reduce(1..5, seed, (sum, i) => sum + parseTo<i64>(i));
+const total: i64 = syncParallel.reduce(1..5, seed, (sum, i) => sum + parseTo<i64>(i));
 
 export function checkV025ParallelReduceI64Type(): undefined {
 console.log(total.toString());

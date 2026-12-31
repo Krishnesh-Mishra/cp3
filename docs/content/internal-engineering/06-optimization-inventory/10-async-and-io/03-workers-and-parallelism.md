@@ -30,3 +30,28 @@ Source: `src/std/concurrency/codegen.cpp` and `src/runtime/include/cp3/parallel/
 The concurrent standard-library Queue uses moodycamel with explicit size bookkeeping and a cached head for peek. Explicit numeric parallel kernels use oneTBB, with a length/worker/grain chunking policy and inline execution for small work. The checker verifies admitted captures, writes and reduction shapes. Nested parallel execution has a serial fallback. Padded reduction slots limit false sharing.
 
 Source: `src/codegen/src/emit/worker/worker_handles.cpp` (`isProvablyFreshPayload`), `src/runtime/include/cp3/parallel/worker_channel.hpp`, `src/runtime/src/parallel/parallel.cpp` and `src/sema/src/checks/stmt/parallel_check.cpp`.
+
+## Submitting CPU work and collecting typed results
+
+The generated blocking path passes closures directly to the range kernels or
+stores references in a fixed tuple. Each `run` callback constructs its own
+typed result slot. The runtime allocates the aggregate error only on failure.
+Wait for every slot before moving successful values or returning partial results.
+
+Async submission moves the kernel inputs into oneTBB work and retains referenced
+array storage until the owner loop receives completion. Borrow accounting runs
+on that loop at job boundaries. Disjoint index writes avoid a lock in the inner
+loop. When a mapped output uses packed boolean storage, neighbouring bits can
+share a word, so the map uses a serial fill. Unknown reduction shapes retain the
+ordered fold. Small ranges and nested calls retain the single-chunk path.
+
+Worker pools dispatch only to ready workers and retire idle capacity in bounded
+steps. The owner loop owns queue operations and counters. Each worker owns its
+handler closures and processes one job at a time. Missing capacity queues work
+until startup or completion. Reuse must preserve per-request replies and
+must never replay a failed job automatically.
+
+Regression cases live in `executions/cases/concurrency/parallel`,
+`executions/cases/concurrency/workers/worker-protocol` and
+`executions/cases/concurrency/workers/worker-pool`. The concurrency error suite
+covers aliasing, cross-slot reads, incomplete joins and duplicate replies.

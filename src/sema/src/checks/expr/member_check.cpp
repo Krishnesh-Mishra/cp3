@@ -40,6 +40,15 @@ Type Analyzer::inferMember(MemberExpr& m) {
         }
     }
     Type ot = m.object ? inferExpr(*m.object) : Type::unknown();
+    if (ot.name == "Error" && ot.parts.size() == 1 && isTupleType(ot.parts.front())) {
+        if (m.property == "failedIndices") return withType(m, Type::array(Type::f64()));
+        if (m.property == "errors") return withType(m, Type::array(Type::named(TypeKind::Class, "Error")));
+        if (m.property == "results") {
+            auto slots = ot.parts.front().parts;
+            for (Type& t : slots) t = Type::unionOf({t, Type::undefined()});
+            return withType(m, makeObjectType({}, false, true, std::move(slots)));
+        }
+    }
     if (isNativeCallbackRegistrationType(ot) && m.property == "result" &&
         m.object && m.object->kind == NodeKind::CallExpr) {
         report(diagcode::kNativeArgumentType, m.span,
@@ -938,6 +947,9 @@ Type Analyzer::tupleIndexAt(const Shape& sh, IndexExpr& ix) {
         if (idx >= 0 && static_cast<std::size_t>(idx) < sh.tupleElems.size()) {
             return sh.tupleElems[static_cast<std::size_t>(idx)];
         }
+        report(diagcode::kTypeMismatch, ix.index->span, "tuple index is outside the " +
+               std::to_string(sh.tupleElems.size()) + " declared positions");
+        return Type::error();
     }
     std::vector<Type> es = sh.tupleElems;
     return es.empty() ? Type::unknown() : Type::unionOf(std::move(es));

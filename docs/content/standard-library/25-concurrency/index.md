@@ -16,7 +16,8 @@ CP3 offers several mechanisms for overlapping work, plus the external-store patt
 | **One event loop** (`createServer()`) | One thread running your whole program; `await` interleaves waiting work without preempting it | Nothing — there is only one loop | [The concurrency mental model](./01-mental-model.md) |
 | **HTTP Worker cluster** | N event loops in one server process, one per OS thread, each running your whole application independently | Nothing by default — N loops means N copies of all module state | [HTTP Worker clusters](./06-http-worker-clusters.md) |
 | **Workers** (`new Worker(...)`) | Whole programs on separate threads with their own loops, imports, and state, talking to their creator by typed messages | Deep-copied values, FIFO, in both directions | [Workers: file and inline entries](./02-workers.md) and [Worker messages, lifecycle, and retention](./03-workers-lifecycle.md) |
-| **`parallel.*`** | A synchronous native thread pool borrowed for the duration of one call, for CPU-bound arithmetic | Return values only — closures return results to the calling thread and never write shared state | [The `parallel` subchapter](./parallel/index.md) of this chapter (see the learning map below) |
+| **Worker pools** | Reuse initialized workers for one job type | Queued inputs, events and results | [Worker pools](./09-worker-pools.md) |
+| **`parallel` and `syncParallel`** | Eager asynchronous or blocking CPU work | Results and checked access to captured arrays | [Parallel computation](./parallel/index.md) |
 | **`SharedResource<T>`** | One underlying live object (a connection pool, a client) living on its own owner thread, reachable from many loops through small per-caller handles | Calls forwarded to the owner thread; completions return per caller. Handles never share program state | [SharedResource basics](./04-shared-resource.md), then the [practice walkthroughs](./shared-resource-practice/index.md) |
 | **Message ports and broadcasts** | Paired transferable endpoints and named groups | Copied messages and explicit port transfers | [Message ports and broadcast channels](./08-message-ports.md) |
 | **Shared arrays and atomics** | Shared typed integer backing accessed through atomic operations | The backing is retained by multiple workers | [Shared arrays and atomic operations](./07-atomics.md) |
@@ -54,7 +55,7 @@ Read in order. Each page builds on the last, and the two practice-oriented subch
 2. [Workers: file and inline entries](./02-workers.md) — the two spellings of `new Worker(...)`, the typed `Thread<In, Out>` entry contract, payload rules and deep-copy semantics, what cannot cross, and worked file/inline examples.
 3. [Worker messages, lifecycle, and retention](./03-workers-lifecycle.md) — `postMessage`/`on` streaming vs `await request` round trips, FIFO delivery, error events, `terminate()` and shutdown draining, the handle-retention pitfalls (handles cannot be stored in containers; loop-local handles die), the suspended-frame `spawnAndHold` pattern, and the supervisor/cluster architecture from `examples/server-multithreaded`. Ends with a handoff: CPU-bound bursts are not workers — see the [`parallel` subchapter](./parallel/index.md).
 4. [HTTP Worker clusters](./06-http-worker-clusters.md) — move the worker count into the supervisor, bind one endpoint, and plan worker-local state, readiness, and shutdown.
-5. [**The `parallel` subchapter**](./parallel/index.md) — [`parallel.for`](./parallel/for.md), [`parallel.reduce`](./parallel/reduce.md), and [`parallel.run`](./parallel/run.md): the synchronous bounded pool for CPU-bound work, capture safety, and when *not* to use it. (Subchapter of this chapter; the Workers pages hand off to it explicitly.)
+5. [Parallel computation](./parallel/index.md) covers ordered tuples, mapping, [range updates](./parallel/for.md), [reductions](./parallel/reduce.md) and safe access while a task runs.
 6. [SharedResource basics](./04-shared-resource.md) — deliberately sharing one live object: the `(package, type, key)` identity with automatic hashing, `create` vs `getOrCreate`, sync and async factories with `T` inference, owner-thread forwarding, `close`/`quit` adapters, the full lifecycle table, and the runtime-vs-package responsibilities split.
 7. [**The SharedResource practice subchapter**](./shared-resource-practice/index.md) — worked package walkthroughs built on the basics: [a custom TCP protocol client](./shared-resource-practice/custom-tcp.md), [a child-process coordinator](./shared-resource-practice/child-process-coordinator.md), and [the package-authoring pattern](./shared-resource-practice/package-authoring.md). Read after the basics page; the [package authoring guide](/package-management/02-authoring-packages/03-sharing-a-resource.md) is the short checklist version for package authors.
 8. [Choosing the right tool](./05-choosing-a-tool.md) — the decision guide across all mechanisms (single loop, Worker clusters, `parallel.run`/`reduce`, `SharedResource` singletons, external stores, child-process coordinators), each row with use-when and avoid-when, plus the scaling checklist and practical guidance on atomics and channels.
@@ -77,7 +78,7 @@ Import the constructs used by your module.
 import { SharedResource, Worker, Thread } from "std/concurrency";
 ```
 
-Workers and `parallel` also work with no import at all (ambient spellings recognised by exact name). Import `Worker`, `Thread`, and `parallel` exactly as spelled, never aliased (`Worker as W` / `parallel as p` are not recognised constructs — pinned by the `std_concurrency_aliased_*` test cases, which fail with cascading diagnostics that never mention aliasing). `SharedResource` is the exception: its recognition follows the imported binding, so `SharedResource as SR` works. Every spelling in this chapter is specified signatures-first on the [concurrency reference page](/api-reference/standard-library/concurrency.md), which is the lookup companion to this chapter — keep it open while reading.
+Import `parallel` and `syncParallel` under their original names. Use `Thread` for a worker entry and `PoolThread` for a pool entry.
 
 ## Which question, which page
 
@@ -96,7 +97,7 @@ Workers and `parallel` also work with no import at all (ambient spellings recogn
 2. Choose among: one loop, an HTTP Worker cluster, workers, `parallel`, `SharedResource` — plus external stores for genuinely shared data. The basics pages teach each inside one mental model; the practice subchapters work them; the decision guide chooses between them.
 3. Nothing is shared unless a mechanism says so; start at one loop and scale out only against measurement.
 4. Copies cross by message or return value. Transferable ports and atomic views provide explicit additional crossings; live resources use owner-forwarded handles.
-5. The import door is `"std/concurrency"`; `Worker`/`parallel` also work ambiently, unaliased only, while `SharedResource` may be aliased.
+5. Import the names you need from `"std/concurrency"`.
 
 ## Next step
 

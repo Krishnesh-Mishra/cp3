@@ -26,12 +26,6 @@
 // folds checked adds per chunk and proves the sequential prefix, rerunning the
 // sequential loop whenever that proof (or any exception) says otherwise.
 //
-// The surface itself is closed (spec 13): `parallel` has exactly the members
-// `for`, `reduce` and `run`, and each takes the argument list above. A call
-// outside that surface is a program error, not a feature the compiler is still
-// missing, so it is reported as one - a member miss (CP3305), an arity
-// mismatch (CP3403) or a type mismatch (CP3401) - instead of skipping the
-// program.
 // =============================================================================
 #include "detail/generator/generator.h"
 
@@ -103,8 +97,7 @@ ClosureFault closureFault(const ArrowFunction& a, std::size_t count,
         fault.faulty = true;
         fault.message =
             "type mismatch: " + entry +
-            "'s closure cannot be async: parallel.* is synchronous (the calling "
-            "thread blocks until every closure finishes), so there is no event "
+            "'s closure cannot be async: pool threads have no event "
             "loop to drive an await";
         return fault;
     }
@@ -146,39 +139,19 @@ ClosureFault closureFault(const ArrowFunction& a, std::size_t count,
 // The parallel.* call surface
 // -----------------------------------------------------------------------------
 
-// The cp3 result type of a `parallel.*` call: the reduce accumulator's type
-// (the init, literal-widened) and the run marker (the common element type).
-// `parallel.for` yields nothing and keeps the ambient unknown. Consulted by
-// `effectiveType`/`bindingType` before sema's ambient result.
+// Both binding inference and expression lowering use the positional type
+// recorded by sema, including the outer promise for asynchronous calls.
 std::optional<Type> Generator::parallelCallType(const CallExpr& c) const {
     if (!c.callee || c.callee->kind != NodeKind::MemberExpr) return std::nullopt;
-    const auto& m = static_cast<const MemberExpr&>(*c.callee);
-    if (!m.object || m.object->kind != NodeKind::Identifier ||
-        static_cast<const Identifier&>(*m.object).name != "parallel") {
+    const auto* root = asIdentifier(static_cast<const MemberExpr&>(*c.callee).object.get());
+    if (!root || (root->name != "parallel" && root->name != "syncParallel"))
         return std::nullopt;
-    }
-    if (m.property == "reduce") {
-        if (c.arguments.size() != 3 || !c.arguments[1]) return std::nullopt;
-        Type t = effectiveType(*c.arguments[1]);
-        if (t.isLiteral()) t = t.literalBaseType();
-        if (t.isUnknown() || t.isError()) return std::nullopt;
-        return t;
-    }
-    if (m.property == "run") {
-        // The element type comes from the first callable's resolved result;
-        // the runtime unifies the rest with `std::common_type`.
-        if (c.arguments.empty() || !c.arguments.front() ||
-            c.arguments.front()->kind != NodeKind::ArrowFunction) {
-            return std::nullopt;
-        }
-        const auto& arrow = static_cast<const ArrowFunction&>(*c.arguments.front());
-        auto it = sema_.functions.find(arrow.nodeId);
-        if (it == sema_.functions.end()) return std::nullopt;
-        const Type& elem = it->second.returnType;
-        if (elem.isUnknown() || elem.isError() || elem.isVoid()) return std::nullopt;
-        return parallelRunType(elem);
-    }
+    if (const auto* type = sema_.typeOf(c.nodeId)) return *type;
     return std::nullopt;
+}
+
+static bool asyncPool(const CallExpr& c) {
+    return asIdentifier(static_cast<const MemberExpr&>(*c.callee).object.get())->name == "parallel";
 }
 
 // `range` -> the two `std::int64_t` bound expressions; false when the argument
@@ -198,7 +171,7 @@ bool Generator::parallelRange(const Expr& range, std::string& begin,
 // env (their C++ spellings come from `contextParams`, else sema).
 std::string Generator::emitParallelClosure(
     const ArrowFunction& a, const std::vector<Type>& paramTypes,
-    const std::vector<std::string>& contextParams) {
+    const std::vector<std::string>& contextParams, bool byValue) {
     pushScope();
     for (std::size_t i = 0; i < a.params.size() && i < paramTypes.size(); ++i) {
         const Parameter* p = a.params[i].get();
@@ -206,7 +179,7 @@ std::string Generator::emitParallelClosure(
             declare(static_cast<const Identifier&>(*p->name).name, paramTypes[i]);
         }
     }
-    std::string out = emitArrow(a, contextParams);
+    std::string out = emitArrow(a, contextParams, byValue);
     popScope();
     return out;
 }
@@ -269,7 +242,7 @@ std::string Generator::emitParallelFor(const CallExpr& c) {
     }
     const ParallelIndexParam index = parallelIndexParam();
     const std::string closure =
-        emitParallelClosure(body, {index.type}, {index.cpp});
+        emitParallelClosure(body, {index.type}, {index.cpp}, asyncPool(c));
     return "::cp3::runtime::parallelFor(" + begin + ", " + end + ", " + closure +
            ")";
 }
@@ -344,13 +317,13 @@ std::string Generator::emitParallelReduce(const CallExpr& c) {
         popScope();
         --nestingDepth_;
         const std::string rhsClosure =
-            "[&](" + index.cpp + " " + mapIdent(combine->indexParam) + ") -> " +
+            (asyncPool(c) ? "[=](" : "[&](") + index.cpp + " " + mapIdent(combine->indexParam) + ") -> " +
             initInfo.cpp + " {\nreturn " + rhs + ";\n}";
         return "::cp3::runtime::parallelReduceIntegerAdd(" + begin + ", " +
                end + ", " + init + ", " + rhsClosure + ")";
     }
     const std::string closure = emitParallelClosure(
-        body, {initInfo.type, index.type}, {initInfo.cpp, index.cpp});
+        body, {initInfo.type, index.type}, {initInfo.cpp, index.cpp}, asyncPool(c));
     std::string out = "::cp3::runtime::parallelReduce";
     if (combine) {
         out += std::string("<::cp3::runtime::ParallelCombineKind::") +
@@ -387,8 +360,7 @@ std::string Generator::emitParallelRun(const CallExpr& c) {
             if (body.isAsync) {
                 reportCodegenError(
                     c, diagcode::kParallelClosureShape,
-                    "a parallel.* closure cannot be async: parallel.* is "
-                    "synchronous and its pool threads have no event loop, so an "
+                    "a parallel.* closure cannot be async: pool threads have no event loop, so an "
                     "await inside the closure would never be driven");
             } else if (!body.typeParams.empty()) {
                 reportCodegenError(
@@ -403,55 +375,60 @@ std::string Generator::emitParallelRun(const CallExpr& c) {
             }
             return "0.0";
         }
-        closures.push_back(emitParallelClosure(body, {}, {}));
+        closures.push_back(emitParallelClosure(body, {}, {}, asyncPool(c)));
     }
-    // parallel.run yields a homogeneous array: every closure must resolve to
-    // the same result type. Mixed returns have no defined element type, so the
-    // call reports CP3904 instead of silently taking the first closure's type.
-    std::optional<Type> element;
-    std::size_t firstClosure = 0;
-    for (std::size_t i = 0; i < c.arguments.size(); ++i) {
-        const auto& body = static_cast<const ArrowFunction&>(*c.arguments[i]);
-        auto it = sema_.functions.find(body.nodeId);
-        if (it == sema_.functions.end()) continue;
-        Type t = it->second.returnType;
-        if (t.isLiteral()) t = t.literalBaseType();
-        if (t.isUnknown() || t.isError() || t.isVoid()) continue;
-        if (!element) {
-            element = t;
-            firstClosure = i + 1;
-            continue;
-        }
-        if (t == *element) continue;
-        if (intMode_) intMode_->failed = true;
-        if (!suppressDiagnostics_) {
-            sink_.error(diagcode::kParallelRunMixedResultTypes, c.span,
-                        "parallel.run() closures must all return the same type "
-                        "(closure " + std::to_string(firstClosure) +
-                        " returns '" + parallelTypeLabel(*element) +
-                        "', closure " + std::to_string(i + 1) + " returns '" +
-                        parallelTypeLabel(t) +
-                        "'); the result is a homogeneous array, so make every "
-                        "closure return one type");
-        }
-        break;
-    }
-    return "::cp3::runtime::parallelRun(" + joinStrings(closures, ", ") + ")";
+    return "::cp3::runtime::parallelTuple(" + joinStrings(closures, ", ") + ")";
 }
 
 std::string Generator::emitParallelCall(const CallExpr& c, const MemberExpr& m) {
     needsParallel_ = true;
-    if (m.property == "for") return emitParallelFor(c);
-    if (m.property == "reduce") return emitParallelReduce(c);
-    if (m.property == "run") return emitParallelRun(c);
-    // A `parallel.*` member outside the documented surface (spec 13: `for`,
-    // `reduce` and `run`) is a program error, not a feature the compiler is
-    // still missing: report the member miss.
-    reportCodegenError(c, diagcode::kMemberNotFound,
-                       "'parallel' has no member '" + m.property +
-                           "'; the parallel surface is 'for', 'reduce' and "
-                           "'run'");
-    return "0.0";
+    if (intOn()) intFail();
+    const bool async = asyncPool(c);
+    if (async) needsEventLoop_ = true;
+    if ((m.property == "isIdle" || m.property == "whenIdle") && c.arguments.size() == 1) {
+        return std::string("::cp3::runtime::") +
+               (m.property == "isIdle" ? "parallelIsIdle(" : "parallelWhenIdle(") +
+               expr(*c.arguments[0]) + ")";
+    }
+    std::string call;
+    if (m.property == "for") call = emitParallelFor(c);
+    else if (m.property == "reduce") call = emitParallelReduce(c);
+    else if (m.property == "run") call = emitParallelRun(c);
+    else if (m.property == "map" && c.arguments.size() == 2 &&
+             c.arguments[1]->kind == NodeKind::ArrowFunction) {
+        const auto& arrow = static_cast<const ArrowFunction&>(*c.arguments[1]);
+        const Type array = effectiveType(*c.arguments[0]);
+        if (array.parts.empty()) return "0.0";
+        const auto index = parallelIndexParam();
+        std::vector<Type> types{array.parts[0]};
+        std::vector<std::string> params{classify(types[0]).cpp};
+        if (arrow.params.size() == 2) {
+            types.push_back(index.type);
+            params.push_back(index.cpp);
+        }
+        call = "::cp3::runtime::parallelMap(" + expr(*c.arguments[0]) + ", " +
+               emitParallelClosure(arrow, types, params, async) + ")";
+    } else {
+        reportCodegenError(c, diagcode::kMemberNotFound,
+                           "'parallel' has no member '" + m.property + "'");
+        return "0.0";
+    }
+    if (!async || call == "0.0") return call;
+
+    // Evaluate ranges, inputs, initializers and owning closures here, before
+    // enqueueing. The scheduler receives only completed argument values.
+    std::vector<std::string> borrows;
+    if (auto it = sema_.parallelCaptures.find(c.nodeId); it != sema_.parallelCaptures.end()) {
+        for (const auto& [name, write] : it->second) {
+            Identifier id(c.span, name);
+            borrows.push_back("::cp3::runtime::parallelBorrow(" + emitIdentifier(id) +
+                              (write ? ", true)" : ", false)"));
+        }
+    }
+    const auto open = call.find('(');
+    return "::cp3::runtime::parallelSubmit({" + joinStrings(borrows, ", ") +
+           "}, [](auto&&... parts) { return " + call.substr(0, open) +
+           "(std::forward<decltype(parts)>(parts)...); }, " + call.substr(open + 1);
 }
 
 }  // namespace cp3

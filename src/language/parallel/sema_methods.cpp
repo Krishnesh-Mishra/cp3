@@ -51,6 +51,43 @@ bool Analyzer::tryInferParallelMemberCall(CallExpr& call, MemberExpr& m,
                                           Type& out) {
     if (!parallel_detail::isParallelRoot(m.object.get())) return false;
     const std::string& prop = m.property;
+    const bool async = static_cast<Identifier&>(*m.object).name == "parallel";
+    const auto finish = [&](Type value) {
+        out = withType(call, async ? promiseOf(value) : value);
+        return true;
+    };
+    if (prop == "isIdle" || prop == "whenIdle") {
+        inferArgs(call);
+        out = withType(call, prop == "isIdle" ? Type::boolean() : promiseOf(Type::voidType()));
+        return true;
+    }
+    if (prop == "map") {
+        if (call.arguments.size() != 2 || !call.arguments[0] || !call.arguments[1] ||
+            call.arguments[1]->kind != NodeKind::ArrowFunction) {
+            inferArgs(call);
+            out = withType(call, Type::unknown());
+            return true;
+        }
+        const Type input = inferExpr(*call.arguments[0]);
+        if (input.kind != TypeKind::Array || input.parts.empty() ||
+            call.arguments[0]->kind == NodeKind::RangeExpr) {
+            report(diagcode::kTypeMismatch, call.span,
+                   "parallel.map expects an array and a function (value, index) => result");
+            out = withType(call, Type::unknown());
+            return true;
+        }
+        auto& arrow = static_cast<ArrowFunction&>(*call.arguments[1]);
+        std::vector<Type> params{input.parts[0]};
+        if (arrow.params.size() == 2)
+            params.push_back(stdIntegerType(StdIntegerKind::SignedIndex));
+        Type ret = widen(inferArrowReturn(arrow, params));
+        if (ret.isVoid() || ret == Type::undefined() || isPromiseType(ret))
+            report(diagcode::kTypeMismatch, arrow.span, "parallel.map must return a synchronous value for every element");
+        FuncSig sig = arrowSigOf(arrow, params, ret);
+        publishFunction(sig, "");
+        arrowSigs_[arrow.nodeId] = std::move(sig);
+        return finish(Type::array(ret));
+    }
     if (prop == "for" || prop == "reduce") {
         const std::size_t minArgs = prop == "for" ? 2 : 3;
         if (call.arguments.size() != minArgs || !call.arguments[1]) {
@@ -74,6 +111,10 @@ bool Analyzer::tryInferParallelMemberCall(CallExpr& call, MemberExpr& m,
         Type acc = indexType;
         if (prop == "reduce") {
             acc = widen(inferExpr(*call.arguments[1]));
+            if (acc.kind == TypeKind::Class || isPromiseType(acc) || acc.kind == TypeKind::Function) {
+                report(diagcode::kParallelAccumulatorType, call.span,
+                       "a parallel.reduce accumulator must be a cp3 value type. Use a record or scalar as the initial value.");
+            }
             ctx = {acc, indexType};
         } else {
             ctx = {indexType};
@@ -84,21 +125,22 @@ bool Analyzer::tryInferParallelMemberCall(CallExpr& call, MemberExpr& m,
             publishFunction(as, "");
             arrowSigs_[arrow.nodeId] = std::move(as);
         }
-        if (ret.isUnknown() || ret.isVoid()) ret = acc;
-        // Keep `parallel.for` permissive: the `for` part produces nothing,
-        // previously the member lookup on the bound name worked regardless.
-        out = withType(call, prop == "for" ? ambient() : ret);
-        return true;
-    } else if (prop == "run") {
-        // `parallel.run(f1, ..., fN)` - the body closure takes no parameters,
-        // and nothing downstream of the hook (the `$parallelRun` marker is
-        // a codegen concern, not sema's) consumes its result type, so keep
-        // the previous permissive ambient typing here to avoid tightening
-        // member lookups on the result to the ambient-excluded
-        // error-on-missing-member rule.
-        inferArgs(call);
-        out = withType(call, ambient());
-        return true;
+        return finish(prop == "for" ? Type::voidType() : acc);
+    }
+    if (prop == "run") {
+        std::vector<Type> results;
+        for (auto& arg : call.arguments) {
+            if (!arg) continue;
+            inferExpr(*arg);
+            const auto found = arrowSigs_.find(arg->nodeId);
+            if (found == arrowSigs_.end()) continue;
+            Type value = widen(found->second.ret);
+            if (isPromiseType(value) && !found->second.isAsync)
+                report(diagcode::kTypeMismatch, arg->span,
+                       "parallel.run requires a completed value. Await promises before dispatch.");
+            results.push_back(std::move(value));
+        }
+        return finish(makeObjectType({}, false, true, std::move(results)));
     }
     return false;
 }

@@ -64,8 +64,10 @@ void walkList(const std::vector<ExprPtr>& list, PathScan& scan) {
 
 void addSite(const NewExpr& n, PathScan& scan) {
     if (scan.shadowed || !n.callee || n.callee->kind != NodeKind::Identifier) return;
-    if (static_cast<const Identifier&>(*n.callee).name != "Worker") return;
-    if (n.arguments.size() != 1 || !n.arguments.front()) return;
+    const auto& name = static_cast<const Identifier&>(*n.callee).name;
+    if (name != "Worker" && name != "WorkerPool") return;
+    if (n.arguments.empty() || n.arguments.size() > (name == "WorkerPool" ? 2u : 1u)
+        || !n.arguments.front()) return;
     const Expr& arg = *n.arguments.front();
     if (arg.kind != NodeKind::StringLiteral) return;
     const auto& literal = static_cast<const StringLiteral&>(arg);

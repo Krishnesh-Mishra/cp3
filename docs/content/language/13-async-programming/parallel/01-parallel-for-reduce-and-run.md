@@ -1,13 +1,21 @@
 ---
-title: parallel.for, parallel.reduce, and parallel.run
+title: "Running CPU work"
 ---
-## Where this lesson lives now
+Import `parallel` for eager asynchronous CPU work or `syncParallel` to wait
+in place. Both accept synchronous callbacks.
 
-`parallel.for`, `parallel.reduce`, and `parallel.run` are no longer taught in the Asynchronous programming chapter. They are not language builtins material: together with workers and `SharedResource`, they are CP3's standard-library threading facilities, collected under the `std/concurrency` door and taught in the standard library's Concurrency chapter, in its `parallel` subchapter (CPU-bound work, the bounded pool, capture safety, and when *not* to use it) — the Workers pages hand off to that subchapter from [Worker messages, lifecycle, and retention](/standard-library/25-concurrency/03-workers-lifecycle). The exact signatures and safety contract are on the [concurrency reference page](/api-reference/standard-library/concurrency).
+```ts
+import { parallel } from "std/concurrency";
+import console from "std/console";
 
-Two access facts are worth stating here, because this is where readers of the old lesson land:
+const [label, count] = await parallel.run(() => "items", () => 3);
+console.log(label, count);
+```
 
-- The spellings work with no import at all, and an exact-name import (`import { parallel } from "std/concurrency"`) changes nothing; the compiler recognises the `parallel.for` / `parallel.reduce` / `parallel.run` spellings by exact name. Aliased imports (`parallel as p`) are **not** recognised.
-- Nothing about the constructs themselves changed in the move -- same synchronous pool, same half-open ranges, same checker-enforced capture rules. Only their documentation home moved, so there is now exactly one place that teaches them.
+The result is a tuple in callback order. See [parallel computation](/standard-library/25-concurrency/parallel/index.md)
+for `map`, `for`, `reduce`, joining tasks, and protecting captured data.
 
-Next lesson: [Workers and Threads](/language/13-async-programming/parallel/02-workers-and-threads).
+Use a [worker](/standard-library/25-concurrency/02-workers.md) for a long-lived
+program with a separate event loop. Import `Worker` and `Thread` from
+`std/concurrency`. Use [`WorkerPool` and `PoolThread`](/standard-library/25-concurrency/09-worker-pools.md)
+for a queue of tasks sharing the same entry point.

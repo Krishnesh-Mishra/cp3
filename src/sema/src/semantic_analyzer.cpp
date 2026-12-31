@@ -8,6 +8,7 @@
 // on (STYLE.md §8).
 // =============================================================================
 #include "detail/analyzer.h"
+#include "detail/parallel_flow.h"
 
 #include <cstdint>
 #include <string>
@@ -142,6 +143,14 @@ void Analyzer::run(Program& program) {
     // behaviour (diagnostic codes, spans, ordering) is unchanged; codegen
     // consumers decide whether to act on the proofs.
     computeFunctionEffects(program);
+    if (!parallelChecked_.empty() || usedNames_.count("Worker") ||
+        usedNames_.count("WorkerPool")) {
+        parallel_detail::checkFlow(program, out_, [this](const char* code,
+                const SourceSpan& span, std::string message, std::string hint,
+                std::optional<DiagnosticEdit> edit) {
+            reportSuggestive(code, span, std::move(message), {std::move(hint)}, std::move(edit));
+        });
+    }
     computeStaticInitializers(program);
     computeDevirtualizedCalls(program);
     // Slice A: unknown @allowPerfCost directive categories in this unit's

@@ -1006,7 +1006,8 @@ std::string CallBuilder::emitOwnedCall(const CallExpr& c, const MemberExpr& m) {
         return native;
     }
     if (m.object && m.object->kind == NodeKind::Identifier &&
-        static_cast<const Identifier&>(*m.object).name == "parallel") {
+        (static_cast<const Identifier&>(*m.object).name == "parallel" ||
+         static_cast<const Identifier&>(*m.object).name == "syncParallel")) {
         // `parallel.for` / `parallel.reduce` / `parallel.run` (spec 13).
         return g.emitParallelCall(c, m);
     }

@@ -1,47 +1,6 @@
-// =============================================================================
-// cp3/parallel/parallel.hpp - runtime support for `parallel.for` / `parallel.reduce` /
-// `parallel.run` (docs/language-spec/13-concurrency-...).
-//
-// OWNERSHIP: runtime module. Part of the generated-code ABI.
-//
-// -----------------------------------------------------------------------------
-// CODEGEN CONTRACT
-// -----------------------------------------------------------------------------
-//   cp3 `parallel.for(0..n, (i) => body)`
-//        -> `::cp3::runtime::parallelFor(0, n, [](std::int64_t i) { body })`
-//   cp3 `parallel.reduce(0..n, init, (acc, i) => acc)`
-//        -> with a synthesized combine op:
-//           `::cp3::runtime::parallelReduce(0, n, init, body, [](Acc a, Acc b){...})`
-//        -> for the exact native-integer `acc + rhs` form:
-//           `::cp3::runtime::parallelReduceIntegerAdd(0, n, init, rhsBody)`
-//        -> without one (sequential, still correct):
-//           `::cp3::runtime::parallelReduce(0, n, init, body)`
-//   cp3 `parallel.run(f1, f2, f3)`
-//        -> `::cp3::runtime::parallelRun(f1, f2, f3)`  (`std::array<R, 3>`)
-//
-// -----------------------------------------------------------------------------
-// SEMANTICS (spec §13)
-// -----------------------------------------------------------------------------
-//   * `parallel.*` is SYNCHRONOUS: these functions block until every closure has
-//     finished, which is exactly why captured values may be borrowed.
-//   * Closures capture raw, NON-OWNING borrows (spec §13 Rule 1): the runtime
-//     never takes a reference-counted handle of anything a closure captured.
-//     Generated lambdas capture by reference/pointer; the synchronous contract
-//     makes that safe.
-//   * The one allowed write is through `parallel.for`'s own loop index
-//     (disjoint by construction) - a codegen/sema rule, invisible here.
-//   * Results combine DETERMINISTICALLY: each chunk writes its own slot, and
-//     the slots are combined in chunk-index order on the calling thread, so
-//     the result does not depend on the unordered task schedule.
-//   * Backed by the vendored oneTBB scheduler (spec names TBB; the hand-rolled
-//     std::thread pool is gone). Only src/runtime/src/parallel/parallel.cpp
-//     references oneTBB; this header stays TBB-free so the generated-code ABI
-//     is unchanged. `parallel.*` is still synchronous, the nested-region rule
-//     (an inner `parallel.*` runs inline on the calling thread) is preserved,
-//     and a `parallel.reduce` combines its chunk slots in chunk-index order on
-//     the calling thread exactly as before - floating-point results are
-//     bit-identical to the previous pool (no reassociation anywhere).
-// =============================================================================
+// Synchronous kernels shared by syncParallel and eager parallel submissions.
+// Each range writes independent slots and folds partials in index order.
+// oneTBB is confined to parallel.cpp. Nested kernels execute inline.
 #pragma once
 
 #include <array>
@@ -141,15 +100,8 @@ bool parallelIntegerSumFits(T a, T b) noexcept {
     }
 }
 
-// Run `chunk(c)` for every c in [0, chunkCount) on the oneTBB scheduler, then
-// block until all of them have finished. `chunk` is borrowed for the duration
-// of the call. If an exception escapes a chunk, oneTBB captures it, cancels
-// the rest of the region, and rethrows it on the calling thread; this
-// function then terminates the process with it, which is what the previous
-// pool's uncaught-on-a-worker exception flow led to. The erased entry point
-// is the bridge into the TBB translation unit (this header stays TBB-free);
-// the templated front end below keeps single-chunk calls on the calling
-// thread with no `std::function` construction at all.
+// A synchronous region propagates exceptions to its caller. The async
+// front end converts them to rejections after the region has joined.
 void parallelChunksErased(std::size_t chunkCount,
                           const std::function<void(std::size_t)>& chunk);
 
@@ -493,3 +445,5 @@ auto parallelRun(Fs&&... fs) {
 }
 
 }  // namespace cp3::runtime
+
+#include "cp3/parallel/parallel_tasks.hpp"

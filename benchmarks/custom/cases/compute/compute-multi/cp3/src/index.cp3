@@ -1,9 +1,10 @@
+import { syncParallel } from "std/concurrency";
 import console from "std/console";
 
 // compute-multi (cp3 entry) -- the compute-single-int workload split across all
-// cores via parallel.reduce (spec 13).
+// cores via syncParallel.reduce (spec 13).
 //
-// parallel.reduce gives every worker its own private accumulator and merges
+// syncParallel.reduce gives every worker its own private accumulator and merges
 // the partials safely at the end, which is exactly the capture-safety rule
 // for combining results: nothing is shared mutably, so nothing needs
 // synchronizing. The range 1..1000001 is end-exclusive, i.e. 1..1,000,000
@@ -15,7 +16,7 @@ import console from "std/console";
 // Source: benchmarks/cases/compute-multi/cp3/src/index.cp3
 //
 // Native i64 arithmetic: every intermediate fits in 64 bits and `/2` is exact
-// in the Collatz branch where n is even. A native `parallel.reduce` binds the
+// in the Collatz branch where n is even. A native `syncParallel.reduce` binds the
 // induction variable as `isize`, which converts exactly to i64.
 // The accumulator starts at an i64 zero, which widens the reduce to i64.
 
@@ -34,5 +35,5 @@ function collatzSteps(start: i64): i64 {
 }
 
 let zero: i64 = 0;
-const total = parallel.reduce(1..1000001, zero, (sum, i) => sum + collatzSteps(parseTo<i64>(i)));
+const total = syncParallel.reduce(1..1000001, zero, (sum, i) => sum + collatzSteps(parseTo<i64>(i)));
 console.log(total);

@@ -1,0 +1,34 @@
+import console from "std/console";
+import { Worker, Thread } from "std/concurrency";
+
+interface Calculator {
+    request: f64;
+    response: f64;
+    messageOut: string;
+    closeResult: f64;
+}
+
+const worker = new Worker((thread: Thread<Calculator>) => {
+    let count = 0;
+    thread.onRequest(async (request) => {
+        await sleep(request.data);
+        count++;
+        thread.postMessage("progress");
+        request.return(request.data * 2);
+    });
+    thread.onClose(() => count);
+});
+let messages = 0;
+worker.on("message", (text) => {
+    messages++;
+});
+await worker.ready;
+const slow = worker.request(30);
+const fast = worker.request(1);
+const first = await slow;
+const second = await fast;
+console.log(first);
+console.log(second);
+console.log(messages);
+const total = await worker.close();
+console.log(total);

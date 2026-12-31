@@ -1,3 +1,4 @@
+import { parallel } from "std/concurrency";
 let a = [4, 5, 6];
 let j = 1;
 parallel.for(0..a.length, (i) => { a[j] = 0; });
