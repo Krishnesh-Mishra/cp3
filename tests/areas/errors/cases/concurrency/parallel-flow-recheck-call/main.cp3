@@ -1,0 +1,13 @@
+import { parallel } from "std/concurrency";
+const values = [1, 2, 3];
+async function compute() {
+    await parallel.run(() => values[0]);
+}
+setTimeout(async () => {
+    if (parallel.isIdle(values)) {
+        const started = compute();
+        const x = 4;
+        values.push(x);
+        await started;
+    }
+}, 1);

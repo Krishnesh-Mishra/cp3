@@ -1,0 +1,11 @@
+import { parallel } from "std/concurrency";
+const values = [1, 2, 3];
+const a = parallel.run(() => values[0]);
+const b = parallel.run(() => values[1]);
+try {
+    await Promise.race([a, b]);
+} finally {
+    await a;
+    values.push(3);
+    await b;
+}

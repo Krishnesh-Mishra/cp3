@@ -545,6 +545,10 @@ Type Analyzer::inferNew(NewExpr& n) {
             inferExpr(*a);
         }
     }
+    // Preserve pool identity through module exports for task-lifetime checks.
+    // The file entry scan fills the directional payloads during program linking.
+    if (auto* id = asIdentifier(n.callee.get()); id && id->name == "WorkerPool")
+        return withType(n, Type::named(TypeKind::Class, "$poolHandle"));
     return withType(n, ambient());
 }
 

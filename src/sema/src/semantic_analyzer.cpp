@@ -143,7 +143,16 @@ void Analyzer::run(Program& program) {
     // behaviour (diagnostic codes, spans, ordering) is unchanged; codegen
     // consumers decide whether to act on the proofs.
     computeFunctionEffects(program);
-    if (!parallelChecked_.empty() || usedNames_.count("Worker") ||
+    bool importedPool = false;
+    if (imports_) {
+        for (const auto& [name, binding] : *imports_) {
+            if (binding.type.name == "$poolHandle") {
+                importedPool = true;
+                break;
+            }
+        }
+    }
+    if (importedPool || !parallelChecked_.empty() || usedNames_.count("Worker") ||
         usedNames_.count("WorkerPool")) {
         parallel_detail::checkFlow(program, out_, [this](const char* code,
                 const SourceSpan& span, std::string message, std::string hint,

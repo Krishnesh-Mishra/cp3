@@ -1,0 +1,10 @@
+import { parallel } from "std/concurrency";
+const values = [1, 2, 3];
+const a = parallel.run(() => values[0]);
+const b = parallel.run(() => values[1]);
+try {
+    await Promise.all([a, b]);
+} catch (error) {
+    values.push(2);
+    await Promise.allSettled([a, b]);
+}

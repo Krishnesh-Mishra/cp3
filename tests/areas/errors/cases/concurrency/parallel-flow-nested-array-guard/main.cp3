@@ -1,0 +1,9 @@
+import { parallel } from "std/concurrency";
+const user = {scores: [1, 2, 3]};
+const scores = user.scores;
+setTimeout(() => {
+    if (parallel.isIdle(scores)) {
+        scores.push(4);
+    }
+}, 1);
+await parallel.run(() => user.scores[0]);

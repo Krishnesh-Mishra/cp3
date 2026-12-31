@@ -1,0 +1,9 @@
+import { parallel } from "std/concurrency";
+const first = [1, 2, 3];
+const second = first;
+const third = second;
+const a = parallel.run(() => first[0]);
+const b = parallel.run(() => second[1]);
+await a;
+third.push(4);
+await b;

@@ -1,0 +1,7 @@
+import { parallel } from "std/concurrency";
+const a = parallel.run(() => 1);
+const b = parallel.run(() => 2);
+const tasks = [a, b];
+const alias = tasks;
+alias.pop();
+await Promise.allSettled(tasks);

@@ -74,19 +74,50 @@ struct Job {
     Uses captures;
 };
 
+// A successful Promise.all joins every input. Its rejection, like a race,
+// may occur while other inputs are still running. Keep both facts even when
+// the promise is named first and awaited much later.
+struct Join {
+    Ids success;
+    Ids failure;
+    bool list = false;
+    bool infallible = false;
+};
+
 struct State {
     bool reachable = true;
     Ids pending; // live on at least one path
     Ids idle; // known available on every path
+    std::map<Id, Join> joins;
+    static State dead() {
+        State state;
+        state.reachable = false;
+        return state;
+    }
 };
+
+Ids common(const Ids& a, const Ids& b) {
+    Ids both;
+    for (Id key : a) if (b.count(key)) both.insert(key);
+    return both;
+}
 
 State merge(State a, const State& b) {
     if (!a.reachable) return b;
     if (!b.reachable) return a;
     a.pending.insert(b.pending.begin(), b.pending.end());
-    for (auto it = a.idle.begin(); it != a.idle.end();) {
-        if (!b.idle.count(*it)) it = a.idle.erase(it);
-        else ++it;
+    a.idle = common(a.idle, b.idle);
+    for (auto it = a.joins.begin(); it != a.joins.end();) {
+        const auto other = b.joins.find(it->first);
+        auto& fact = it->second;
+        if (other == b.joins.end() || other->second.list != fact.list) {
+            it = a.joins.erase(it);
+        } else {
+            fact.success = common(fact.success, other->second.success);
+            fact.failure = common(fact.failure, other->second.failure);
+            fact.infallible &= other->second.infallible;
+            ++it;
+        }
     }
     return a;
 }
@@ -101,8 +132,11 @@ struct Flow {
     std::map<Id, Node*> nodes;
     std::map<Id, Job> jobs;
     std::map<Id, Ids> borrowers;
+    // Only an actual array capture has a runtime reservation. For example,
+    // checking the array extracted from a borrowed record cannot establish
+    // that the worker has finished reading the record.
+    Ids indirectStorage;
     std::unordered_map<Id, std::string> handles;
-    std::map<Id, Id> taskBindings;
     std::map<Id, Ids> invalidates;
     Ids dynamicFunctions;
     std::set<std::string> imports;
@@ -113,6 +147,7 @@ struct Flow {
     State* exceptional = nullptr;
     State* breaks = nullptr;
     State* continues = nullptr;
+    State* returns = nullptr;
 
     Id binding(Node* node) const {
         if (!node) return 0;
@@ -158,6 +193,13 @@ struct Flow {
         nodes[n->nodeId] = n;
         owners[n->nodeId] = fn;
         parents[n->nodeId] = parent;
+        if (auto* type = sema.typeOf(n->nodeId); type && kind(n, NodeKind::Identifier)) {
+            const Id id = binding(n);
+            if (id && (type->name == "$poolHandle" || type->name == "WorkerPool"))
+                handles[id] = "WorkerPool";
+            if (id && (type->name == "$workerHandle" || type->name == "Worker"))
+                handles[id] = "Worker";
+        }
         if (kind(n, NodeKind::ImportDeclaration)) {
             auto& d = static_cast<ImportDeclaration&>(*n);
             if (d.source == "std/concurrency") {
@@ -195,6 +237,10 @@ struct Flow {
             auto& c = static_cast<ConditionalExpr&>(*value);
             aliasValue(id, c.whenTrue.get());
             aliasValue(id, c.whenFalse.get());
+        } else if (kind(value, NodeKind::LogicalExpr)) {
+            auto& c = static_cast<LogicalExpr&>(*value);
+            aliasValue(id, c.left.get());
+            aliasValue(id, c.right.get());
         } else if (kind(value, NodeKind::CallExpr) && reference(value)) {
             auto& c = static_cast<CallExpr&>(*value);
             const auto* effects = sema.effectsOf(callee(c));
@@ -209,6 +255,43 @@ struct Flow {
         }
     }
 
+    // Tie ordinary reference parameters of local parallel helpers back to
+    // each caller. Otherwise f(a,a) could defeat an independent-input proof
+    // in f(out,input), or a callback could write the caller's copy while f
+    // is suspended. Only helpers which can actually start a job need this.
+    void aliasParameters() {
+        Ids helpers;
+        std::vector<CallExpr*> calls;
+        for (const auto& [id, n] : nodes) {
+            if (!kind(n, NodeKind::CallExpr)) continue;
+            auto& call = static_cast<CallExpr&>(*n);
+            if (auto* m = member(call); m && isParallelRoot(m->object.get()) && isJob(m->property))
+                helpers.insert(owners[id]);
+            if (callee(call)) calls.push_back(&call);
+        }
+        bool changed;
+        do {
+            changed = false;
+            for (auto* c : calls) {
+                if (helpers.count(callee(*c))) changed |= helpers.insert(owners[c->nodeId]).second;
+            }
+        } while (changed);
+        for (auto* c : calls) {
+            Id fn = callee(*c);
+            if (!helpers.count(fn) || !nodes.count(fn)) continue;
+            auto* n = nodes.at(fn);
+            ParamList* params = nullptr;
+            if (kind(n, NodeKind::FunctionDeclaration)) params = &static_cast<FunctionDeclaration*>(n)->params;
+            if (kind(n, NodeKind::ArrowFunction)) params = &static_cast<ArrowFunction*>(n)->params;
+            if (!params) continue;
+            for (std::size_t i = 0; i < params->size() && i < c->arguments.size(); ++i) {
+                auto* p = (*params)[i].get();
+                if (p && reference(c->arguments[i].get()))
+                    link(p->nodeId, root(c->arguments[i].get()));
+            }
+        }
+    }
+
     Id callee(CallExpr& c) const {
         const Id key = binding(c.callee.get());
         auto it = arrowBindings.find(key);
@@ -219,8 +302,10 @@ struct Flow {
         if (kind(n, NodeKind::VariableDeclarator)) {
             auto& v = static_cast<VariableDeclarator&>(*n);
             aliasValue(v.nodeId, v.init.get());
-            if (Id original = binding(v.init.get()); handles.count(original))
+            if (Id original = binding(unwrap(v.init.get())); handles.count(original)) {
                 handles[v.nodeId] = handles[original];
+                link(v.nodeId, original);
+            }
         } else if (kind(n, NodeKind::AssignmentExpr)) {
             auto& a = static_cast<AssignmentExpr&>(*n);
             aliasValue(root(a.target.get()), a.value.get());
@@ -299,7 +384,8 @@ struct Flow {
             Id key = storage(binding(id));
             const bool write = writes.count(key) != 0;
             job.captures[key] |= write;
-            if (async && array(id)) sema.parallelCaptures[call.nodeId][id->name] |= write;
+            if (array(id)) sema.parallelCaptures[call.nodeId][id->name] |= write;
+            if (async && !array(id)) indirectStorage.insert(key);
             if (!write) continue;
             Node* p = parents[id->nodeId];
             if (kind(p, NodeKind::IndexExpr)) {
@@ -336,6 +422,12 @@ struct Flow {
                 problem(arg, "CP3922", "cannot prove that the call leaves captured '" +
                         id->name + "' unchanged", "Use a read-only helper or pass independent values");
             } else if (state && borrowers.count(key)) {
+                // The helper's submission is registered when it starts.
+                // Its own access checks protect the body. Passing the
+                // argument itself does not mutate the data.
+                if (invalidates[callee(c)].count(key) &&
+                    (!fx || i >= fx->paramEffects.size() ||
+                     !(fx->paramEffects[i] & ParamEffect::kMayMutate))) continue;
                 checkAccess(*state, arg, id, true, false);
             }
         }
@@ -360,8 +452,9 @@ struct Flow {
                     auto* input = c.arguments[i].get();
                     if (Id key = root(input); key && reference(input)) {
                         job.captures[key] = false;
-                        if (async && array(input) && !nameOf(input).empty())
+                        if (array(input) && !nameOf(input).empty())
                             sema.parallelCaptures[c.nodeId][nameOf(input)] = false;
+                        else if (async) indirectStorage.insert(key);
                     }
                 }
             }
@@ -429,15 +522,24 @@ struct Flow {
             }
             if (owners[borrower] != scope) uncertain = true;
         }
-        if (!uncertain || state.idle.count(key)) return;
-        if (mutate && canGuard && canCatch && array(id)) {
+        // May-alias groups are suitable for finding conflicts but *not* for
+        // proving availability: two fields of an object may be different
+        // arrays. Only trust a check of the very binding being used.
+        if (!uncertain) return;
+        const bool registered = array(id) && !indirectStorage.count(key);
+        const bool checked = registered && state.idle.count(binding(id));
+        // A callback that resumes after a wait can observe a new borrower.
+        // Guard the actual receiver at the write, never a captured copy of
+        // the answer. Direct code after a proven join never reaches here.
+        if (mutate && canGuard && registered && (canCatch || checked)) {
             sema.parallelCheckedWrites.insert(id->nodeId);
             return;
         }
+        if (checked) return;
         const std::string condition = "parallel.isIdle(" + id->name + ")";
         std::optional<DiagnosticEdit> edit;
         Node* p = parents[site->nodeId];
-        if (kind(p, NodeKind::expressionstatement) && site->span.valid() && array(id) &&
+        if (kind(p, NodeKind::expressionstatement) && site->span.valid() && registered &&
             site->span.begin.line == site->span.end.line) {
             auto text = std::string(site->span.file->slice(site->span));
             edit = DiagnosticEdit{site->span.begin.line, site->span.begin.column,
@@ -445,9 +547,9 @@ struct Flow {
                                   "if (" + condition + ") { " + text + "; }"};
         }
         std::string hint = "Avoid sharing this capture with another callback";
-        if (array(id)) hint = "Revalidate with if (" + condition + ") immediately before access, "
+        if (registered) hint = "Revalidate with if (" + condition + ") immediately before access, "
                               "or await parallel.whenIdle(" + id->name + ") after suspension";
-        if (mutate && canGuard && array(id)) hint += ", or handle ParallelAccessError in try/catch";
+        if (mutate && canGuard && registered) hint += ", or handle ParallelAccessError in try/catch";
         problem(site, "CP3925", "another callback may be using '" + id->name +
                 "' in a parallel task", hint, edit);
     }
@@ -458,22 +560,62 @@ struct Flow {
         if (m && array(m->object.get()) && isMutatingMethod(m->property) &&
             m->property != "sort" && m->property != "parallelSort") return;
         const Id fn = callee(call);
-        if (auto* effects = sema.effectsOf(fn); effects && effects->pure) return;
+        if (auto* effects = sema.effectsOf(fn); effects && effects->pure && invalidates[fn].empty()) return;
         if (!fn || !sema.effectsOf(fn) || dynamicFunctions.count(fn)) {
             state.idle.clear();
             return;
         }
-        for (Id id : invalidates[fn]) state.idle.erase(id);
+        for (auto it = state.idle.begin(); it != state.idle.end();) {
+            if (invalidates[fn].count(storage(*it))) it = state.idle.erase(it);
+            else ++it;
+        }
     }
 
-    // A named task or direct submission is joined only by its own await.
-    // A race, .then or Promise.any cannot discharge all inputs.
-    Id taskOf(Expr* expr) {
+    Join joined(Expr* expr, const State& state) const {
         auto* e = unwrap(expr);
-        if (!e) return 0;
-        if (asyncJob(e->nodeId)) return e->nodeId;
-        auto it = taskBindings.find(binding(e));
-        return it == taskBindings.end() ? 0 : it->second;
+        if (!e) return {};
+        if (asyncJob(e->nodeId)) return {{e->nodeId}, {e->nodeId}, false, false};
+        if (auto it = state.joins.find(binding(e)); it != state.joins.end())
+            return it->second;
+        if (kind(e, NodeKind::ArrayLiteral)) {
+            Join list;
+            list.list = true;
+            for (auto& item : static_cast<ArrayLiteral&>(*e).elements) {
+                auto j = joined(item.get(), state);
+                if (j.list) continue;  // promise combinators do not flatten arrays
+                list.success.insert(j.success.begin(), j.success.end());
+                const auto settled = j.infallible ? j.success : common(j.success, j.failure);
+                list.failure.insert(settled.begin(), settled.end());
+            }
+            return list;
+        }
+        if (kind(e, NodeKind::CallExpr)) {
+            auto& c = static_cast<CallExpr&>(*e);
+            auto* m = member(c);
+            if (!m || nameOf(m->object.get()) != "Promise" || c.arguments.size() != 1)
+                return {};
+            auto args = joined(c.arguments.front().get(), state);
+            if (!args.list) return {};
+            if (m->property == "allSettled") return {args.failure, {}, false, true};
+            if (m->property == "all") return {args.success, {}, false, false};
+            if (m->property == "any") return {{}, args.failure, false, false};
+        }
+        return {};
+    }
+
+    void bindTask(Id decl, Expr* expr, State& state) const {
+        auto j = joined(expr, state);
+        if (!j.success.empty() || !j.failure.empty() || j.infallible)
+            state.joins[decl] = std::move(j);
+        else state.joins.erase(decl);
+    }
+
+    void loseList(Expr* expr, State& state) {
+        Id key = root(expr);
+        for (auto it = state.joins.begin(); it != state.joins.end();) {
+            if (it->second.list && storage(it->first) == key) it = state.joins.erase(it);
+            else ++it;
+        }
     }
 
     Id idleCheck(Expr* e, const std::string& method) {
@@ -483,7 +625,7 @@ struct Flow {
         if (m && nameOf(m->object.get()) == "parallel" &&
             m->property == method && c.arguments.size() == 1 &&
             array(c.arguments.front().get()) && kind(c.arguments.front().get(), NodeKind::Identifier))
-            return root(c.arguments.front().get());
+            return binding(c.arguments.front().get());
         return 0;
     }
 
@@ -491,22 +633,14 @@ struct Flow {
         auto* e = unwrap(a.argument.get());
         step(e, state);
         state.idle.clear();
-        state.pending.erase(taskOf(e));
-        if (kind(e, NodeKind::CallExpr)) {
-            auto& c = static_cast<CallExpr&>(*e);
-            auto* m = member(c);
-            if (m && nameOf(m->object.get()) == "Promise" &&
-                (m->property == "all" || m->property == "allSettled") &&
-                c.arguments.size() == 1 && kind(c.arguments.front().get(), NodeKind::ArrayLiteral)) {
-                // Promise.all may fail before the other tasks have settled.
-                if (m->property == "all" && exceptional)
-                    *exceptional = merge(*exceptional, state);
-                for (auto& arg : static_cast<ArrayLiteral&>(*c.arguments.front()).elements)
-                    state.pending.erase(taskOf(arg.get()));
-                if (m->property == "allSettled") return;
-            }
+        auto proof = joined(e, state);
+        if (proof.list) proof = {};
+        if (exceptional && !proof.infallible) {
+            State rejected = state;
+            for (Id job : proof.failure) rejected.pending.erase(job);
+            *exceptional = merge(*exceptional, rejected);
         }
-        if (exceptional) *exceptional = merge(*exceptional, state);
+        for (Id job : proof.success) state.pending.erase(job);
         if (Id id = idleCheck(e, "whenIdle")) state.idle.insert(id);
     }
 
@@ -514,22 +648,36 @@ struct Flow {
         auto* m = member(c);
         if (m && !isParallelRoot(m->object.get())) {
             Id owner = root(m->object.get());
-            if (m->property == "close" && owner && handles.count(binding(m->object.get())) &&
+            if ((m->property == "close" || m->property == "terminate") &&
+                owner && handles.count(binding(m->object.get())) &&
                 handles.at(binding(m->object.get())) == "Worker") {
                 for (Id job : state.pending) {
                     if (jobs.at(job).owner == owner)
-                        problem(&c, "CP3926", "cannot close this worker with an outstanding request from line " +
+                        problem(&c, "CP3926", "cannot " + m->property + " this worker with an outstanding request from line " +
                             std::to_string(jobs.at(job).source->span.begin.line),
-                            "Await each request before close(), or await Promise.allSettled([...])");
+                            "Await each request before shutdown, or await Promise.allSettled([...])");
                 }
             }
         }
         if (!m || !isParallelRoot(m->object.get())) step(c.callee.get(), state);
-        for (auto& arg : c.arguments) step(arg.get(), state);
-        if (auto* t = target(&c))
+        // These queries only touch registry metadata, so asking whether
+        // an exclusively reserved array is available is itself safe.
+        const bool querying = idleCheck(&c, "isIdle") || idleCheck(&c, "whenIdle");
+        if (!querying) for (auto& arg : c.arguments) step(arg.get(), state);
+        if (auto* t = target(&c)) {
+            loseList(t, state);
             checkAccess(state, &c, base(t), true, kind(t, NodeKind::Identifier));
+        }
+        if (!m || nameOf(m->object.get()) != "Promise") {
+            for (auto& arg : c.arguments) if (array(arg.get())) loseList(arg.get(), state);
+        }
         checkArguments(c, nullptr, &state);
         invalidation(c, state);
+        if (exceptional) {
+            auto* fx = sema.effectsOf(callee(c));
+            if (fx && fx->mayThrow && !fx->isAsync)
+                *exceptional = merge(*exceptional, state);
+        }
         if (auto it = jobs.find(c.nodeId); it != jobs.end()) {
             for (auto [key, write] : it->second.captures) {
                 for (Id job : state.pending) {
@@ -540,7 +688,12 @@ struct Flow {
                                 "Await the task from line " + std::to_string(other.source->span.begin.line) +
                                 " before starting this operation");
                 }
-                if (asyncJob(c.nodeId)) state.idle.erase(key);
+                if (asyncJob(c.nodeId)) {
+                    for (auto i = state.idle.begin(); i != state.idle.end();) {
+                        if (storage(*i) == key) i = state.idle.erase(i);
+                        else ++i;
+                    }
+                }
             }
             if (asyncJob(c.nodeId)) state.pending.insert(c.nodeId);
         }
@@ -551,9 +704,53 @@ struct Flow {
         state.reachable = false;
     }
 
+    void tryStatement(TryStatement& t, State& state) {
+        // Abrupt exits still execute finally. Collect each kind separately:
+        // a pending obligation on a returning path cannot be discharged by
+        // an await in the normal continuation *after* this try statement.
+        State thrown = State::dead(), returned = State::dead();
+        State broken = State::dead(), continued = State::dead();
+        auto* outerReturn = returns;
+        auto* outerBreak = breaks;
+        auto* outerContinue = continues;
+        auto* outerThrow = exceptional;
+        const bool caught = canCatch;
+        if (t.finallyBlock) {
+            returns = &returned;
+            breaks = &broken;
+            continues = &continued;
+        }
+        exceptional = &thrown;
+        canCatch = caught || t.handler != nullptr;
+        step(t.tryBlock.get(), state);
+        canCatch = caught;
+        if (t.handler) {
+            State error = std::exchange(thrown, State::dead());
+            error.idle.clear();
+            step(t.handler->body.get(), error);
+            state = merge(state, error);
+        }
+        exceptional = outerThrow;
+        returns = outerReturn;
+        breaks = outerBreak;
+        continues = outerContinue;
+        auto forward = [&](State& path, State* destination) {
+            if (!path.reachable) return;
+            step(t.finallyBlock.get(), path);
+            if (!path.reachable) return;
+            if (destination) *destination = merge(*destination, path);
+            else endPath(&t, path);
+        };
+        forward(returned, returns);
+        forward(broken, breaks);
+        forward(continued, continues);
+        forward(thrown, exceptional);
+        step(t.finallyBlock.get(), state);
+    }
+
     void loop(Node* n, Node* condition, Node* body, Node* update, State& state,
               bool atLeastOnce = false) {
-        State exit{false, {}, {}}, next{false, {}, {}};
+        State exit = State::dead(), next = State::dead();
         auto* oldBreak = std::exchange(breaks, &exit);
         auto* oldContinue = std::exchange(continues, &next);
         // A condition established outside the loop may be stale on reentry.
@@ -581,8 +778,8 @@ struct Flow {
             case NodeKind::VariableDeclarator: {
                 auto& d = static_cast<VariableDeclarator&>(*n);
                 step(d.init.get(), state);
-                if (Id task = taskOf(d.init.get()); task && kind(d.id.get(), NodeKind::Identifier))
-                    taskBindings[d.nodeId] = task;
+                if (kind(d.id.get(), NodeKind::Identifier))
+                    bindTask(d.nodeId, d.init.get(), state);
                 return;
             }
             case NodeKind::Identifier:
@@ -602,12 +799,13 @@ struct Flow {
                 if (kind(t, NodeKind::IndexExpr))
                     step(static_cast<IndexExpr&>(*t).index.get(), state);
                 auto* id = base(t);
-                if (kind(t, NodeKind::Identifier) && taskBindings.count(binding(id)))
-                    taskBindings.erase(binding(id));
+                if (kind(t, NodeKind::Identifier) && kind(n, NodeKind::AssignmentExpr)) {
+                    bindTask(binding(id), static_cast<AssignmentExpr&>(*n).value.get(), state);
+                } else loseList(t, state);
                 const bool guarded = kind(t, NodeKind::IndexExpr) &&
                     static_cast<IndexExpr&>(*t).object.get() == id;
                 checkAccess(state, n, id, true, guarded);
-                if (kind(t, NodeKind::Identifier)) state.idle.erase(root(t));
+                if (kind(t, NodeKind::Identifier)) state.idle.erase(binding(id));
                 return;
             }
             case NodeKind::IfStatement:
@@ -649,7 +847,10 @@ struct Flow {
             }
             case NodeKind::ReturnStatement:
                 step(static_cast<ReturnStatement&>(*n).argument.get(), state);
-                endPath(n, state);
+                if (returns) {
+                    *returns = merge(*returns, state);
+                    state.reachable = false;
+                } else endPath(n, state);
                 return;
             case NodeKind::ThrowStatement:
                 step(static_cast<ThrowStatement&>(*n).argument.get(), state);
@@ -659,25 +860,7 @@ struct Flow {
                 } else endPath(n, state);
                 return;
             case NodeKind::TryStatement: {
-                auto& t = static_cast<TryStatement&>(*n);
-                State error{false, {}, {}};
-                auto* previous = exceptional;
-                bool caught = canCatch;
-                if (t.handler) {
-                    exceptional = &error;
-                    canCatch = true;
-                }
-                State before = state;
-                step(t.tryBlock.get(), state);
-                canCatch = caught;
-                exceptional = previous;
-                if (t.handler) {
-                    if (!error.reachable) error = before;
-                    error.idle.clear();
-                    step(t.handler->body.get(), error);
-                    state = merge(state, error);
-                }
-                step(t.finallyBlock.get(), state);
+                tryStatement(static_cast<TryStatement&>(*n), state);
                 return;
             }
             case NodeKind::WhileStatement: {
@@ -719,9 +902,9 @@ struct Flow {
             case NodeKind::SwitchStatement: {
                 auto& sw = static_cast<SwitchStatement&>(*n);
                 step(sw.discriminant.get(), state);
-                State exit{false, {}, {}};
+                State exit = State::dead();
                 auto* previous = std::exchange(breaks, &exit);
-                State branch{false, {}, {}};
+                State branch = State::dead();
                 bool hasDefault = false;
                 for (auto& c : sw.cases) {
                     if (!c) continue;
@@ -742,6 +925,7 @@ struct Flow {
     void run(Program& program) {
         index(&program, nullptr, 0);
         for (auto [id,n] : nodes) aliasesOf(n);
+        aliasParameters();
         for (auto [id,n] : nodes) {
             if (!kind(n, NodeKind::CallExpr)) continue;
             auto& c = static_cast<CallExpr&>(*n);

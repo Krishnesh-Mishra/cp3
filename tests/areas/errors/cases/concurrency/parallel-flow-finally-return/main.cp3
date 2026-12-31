@@ -1,0 +1,11 @@
+import { parallel } from "std/concurrency";
+async function work(flag: boolean) {
+    const pending = parallel.run(() => 1);
+    try {
+        if (flag) return;
+    } finally {
+        const marker = 1;
+    }
+    await pending;
+}
+await work(true);

@@ -1,0 +1,8 @@
+import { syncParallel } from "std/concurrency";
+function copy(out: f64[], input: f64[]) {
+    syncParallel.for(0..out.length, (i) => {
+        out[i] = input[0];
+    });
+}
+const values = [1, 2, 3];
+copy(values, values);

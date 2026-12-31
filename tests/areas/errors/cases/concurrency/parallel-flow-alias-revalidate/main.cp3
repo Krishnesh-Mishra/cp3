@@ -1,0 +1,10 @@
+import { parallel } from "std/concurrency";
+const values = [1, 2, 3];
+const alias = values;
+setTimeout(async () => {
+    if (parallel.isIdle(alias)) {
+        await sleep(1);
+        alias.push(4);
+    }
+}, 1);
+await parallel.run(() => values[0]);
