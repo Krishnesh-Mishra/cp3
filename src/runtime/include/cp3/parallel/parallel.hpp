@@ -117,30 +117,6 @@ void parallelChunks(std::size_t chunkCount, F&& chunk) {
         chunkCount, std::function<void(std::size_t)>(std::forward<F>(chunk)));
 }
 
-// Run every task to completion before returning (the parallel.run path).
-void parallelRunAll(const std::vector<std::function<void()>>& tasks);
-
-// Build and run one task per callable, storing each result in `results`.
-// The dispatch is a compile-time fold over the callables (the arity of
-// `parallel.run` is small, so the per-task index comparisons are noise):
-// no per-task `std::function` and no task vector is built.
-template <class R, class Tuple, std::size_t... I>
-void parallelInvokeAll(std::array<R, sizeof...(I)>& results, Tuple& tuple,
-                       std::index_sequence<I...>) {
-    parallelChunks(sizeof...(I), [&](std::size_t c) {
-        ([&] {
-            if (c == I) {
-                if constexpr (std::is_void_v<R>) {
-                    std::get<I>(tuple)();
-                } else {
-                    results[I] = std::get<I>(tuple)();
-                }
-            }
-        }(),
-         ...);
-    });
-}
-
 }  // namespace detail
 
 // ---------------------------------------------------------------------------
@@ -429,19 +405,6 @@ Acc parallelReduce(std::int64_t begin, std::int64_t end, Acc init, F body,
         }
         return acc;
     }
-}
-
-// ---------------------------------------------------------------------------
-// parallel.run(f1, f2, ...)  - results in argument order.
-// ---------------------------------------------------------------------------
-template <class... Fs>
-auto parallelRun(Fs&&... fs) {
-    using R = std::common_type_t<std::invoke_result_t<std::remove_cvref_t<Fs>>...>;
-    constexpr std::size_t N = sizeof...(Fs);
-    std::array<R, N> results{};
-    auto tuple = std::forward_as_tuple(std::forward<Fs>(fs)...);
-    detail::parallelInvokeAll<R>(results, tuple, std::make_index_sequence<N>{});
-    return results;
 }
 
 }  // namespace cp3::runtime

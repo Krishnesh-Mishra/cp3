@@ -96,6 +96,7 @@ struct Access {
     std::size_t readers = 0;
     bool writing = false;
     std::deque<Promise<void>> waiting;
+    std::shared_ptr<const void> waitingStorage;
 };
 inline auto& borrowTable() {
     static thread_local std::unordered_map<const void*, Access> active;
@@ -126,9 +127,10 @@ inline void wake(const void* key) {
     }
     auto next = std::move(access.waiting.front());
     access.waiting.pop_front();
+    auto retained = access.waitingStorage;
     next.fulfill();
     // Revisit after the continuation has had the chance to take a new loan.
-    currentLoop().post([key] { wake(key); });
+    currentLoop().post([retained = std::move(retained)] { wake(retained.get()); });
 }
 
 inline void release(const std::vector<Borrow>& captures) {
@@ -140,7 +142,23 @@ inline void release(const std::vector<Borrow>& captures) {
     }
 }
 
-inline void acquire(const std::vector<Borrow>& captures) {
+// A source-level alias can name the same storage twice. The checker marks
+// all known aliases of a written buffer exclusive. A dynamically discovered
+// input/output alias has no independent-index proof, so reject it before work.
+inline void normalize(std::vector<Borrow>& captures) {
+    for (std::size_t i = 0; i < captures.size(); ++i) {
+        for (std::size_t j = 0; j < i; ++j) {
+            if (captures[j].storage != captures[i].storage) continue;
+            if (captures[j].write != captures[i].write) conflict();
+            captures.erase(captures.begin() + i);
+            --i;
+            break;
+        }
+    }
+}
+
+inline void acquire(std::vector<Borrow>& captures) {
+    normalize(captures);
     auto& table = borrowTable();
     for (auto& item : captures) {
         const auto it = table.find(item.storage.get());
@@ -156,7 +174,7 @@ inline void acquire(const std::vector<Borrow>& captures) {
 } // namespace detail
 
 template<class... Fs>
-auto parallelTuple(Fs&&... fs) {
+auto parallelRun(Fs&&... fs) {
     auto tasks = std::forward_as_tuple(fs...);
     return detail::runTuple(tasks, std::index_sequence_for<Fs...>{});
 }
@@ -192,6 +210,7 @@ bool parallelIsIdle(const std::shared_ptr<T>& data) { return detail::idle(data.g
 template<class T>
 Promise<void> parallelWhenIdle(const std::shared_ptr<T>& data) {
     auto& access = detail::borrowTable()[data.get()];
+    access.waitingStorage = data;
     auto promise = Promise<void>::pending();
     access.waiting.push_back(promise);
     if (access.waiting.size() == 1) detail::wake(data.get());

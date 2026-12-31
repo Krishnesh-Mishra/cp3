@@ -19,6 +19,7 @@
 // use site reports an unresolved-import error.
 // =============================================================================
 #include "detail/generator/program_link.h"
+#include "detail/worker/worker.h"
 
 #include <cstdint>
 #include <map>
@@ -107,7 +108,8 @@ class LinkBuilder {
 public:
     LinkBuilder(const ModuleGraph& graph,
                 const std::vector<CheckedModuleUnit>& units,
-                const std::string& namespacePrefix);
+                const std::string& namespacePrefix,
+                const std::vector<WorkerSite>& workers);
 
     ProgramLink build();
 
@@ -157,6 +159,7 @@ private:
 
     const ModuleGraph& graph_;
     std::string prefix_;
+    const std::vector<WorkerSite>& workers_;
     ProgramLink link_;
     std::vector<std::uint32_t> order_;
     std::map<DepKey, const ModuleDependency*> deps_;
@@ -164,8 +167,9 @@ private:
 
 LinkBuilder::LinkBuilder(const ModuleGraph& graph,
                          const std::vector<CheckedModuleUnit>& units,
-                         const std::string& namespacePrefix)
-    : graph_(graph), prefix_(namespacePrefix) {
+                         const std::string& namespacePrefix,
+                         const std::vector<WorkerSite>& workers)
+    : graph_(graph), prefix_(namespacePrefix), workers_(workers) {
     for (const CheckedModuleUnit& u : units) {
         if (u.unit == nullptr || u.sema == nullptr) continue;
         order_.push_back(u.unit->id);
@@ -486,6 +490,21 @@ LinkedName LinkBuilder::variableBinding(const CompilationUnit& unit,
             type = *annotated;
         }
     }
+    // A file pool's protocol belongs to its entry module. The owner and
+    // every importer must agree on that namespace, including record payloads.
+    if (d.init && d.init->kind == NodeKind::NewExpr) {
+        for (const auto& site : workers_) {
+            if (!site.pool || site.nodeId != d.init->nodeId) continue;
+            if (site.unitModuleName.empty() ? !unit.isEntry : site.unitModuleName != unit.moduleName)
+                continue;
+            LinkedName pool;
+            pool.cpp = qualified(unit.id, id.name);
+            pool.type = channelHandleType(false, site.in, site.out, suggestNamespace(site.moduleName));
+            pool.type.name = "$poolHandle";
+            pool.type.parts.insert(pool.type.parts.end(), {site.request, site.response, site.closeResult});
+            return pool;
+        }
+    }
     // The unit's own emitter keeps a binding it cannot type a module-init
     // local (emit/decl.cpp emitModuleVar), so there is no namespace-scope C++
     // name for an importer to reach: a use reports an unresolved-import error
@@ -540,8 +559,9 @@ void LinkBuilder::fillImports(CompilationUnit& unit,
 
 ProgramLink buildProgramLink(const ModuleGraph& graph,
                              const std::vector<CheckedModuleUnit>& units,
-                             const std::string& namespacePrefix) {
-    LinkBuilder builder(graph, units, namespacePrefix);
+                             const std::string& namespacePrefix,
+                             const std::vector<WorkerSite>& workers) {
+    LinkBuilder builder(graph, units, namespacePrefix, workers);
     return builder.build();
 }
 

@@ -53,7 +53,9 @@ namespace {
 // 15: Slice A heterogeneous unions/arrays (CP3422-CP3424, exact typeof
 // narrowing, assignment/loop/call narrowing changes).
 // 16: raw stdin and history requirements must be known for every unit.
-constexpr unsigned kIncrementalSemanticsEpoch = 16;
+// 17: parallel calls return promises, run returns a tuple, and worker
+// protocols and exported pool types change the emitted ABI.
+constexpr unsigned kIncrementalSemanticsEpoch = 17;
 
 // Length-prefixed field writer/reader: "<len>:<bytes>".
 void putStr(std::string& out, const std::string& text) {

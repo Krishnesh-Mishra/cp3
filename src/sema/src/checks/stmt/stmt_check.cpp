@@ -1402,6 +1402,17 @@ void Analyzer::analyzeTry(TryStatement& stmt) {
             std::function<void(Node*)> findRun = [&](Node* n) {
                 if (!n || ambiguous || n->kind == NodeKind::ArrowFunction ||
                     n->kind == NodeKind::FunctionDeclaration) return;
+                if (n->kind == NodeKind::AwaitExpr) {
+                    auto& a = static_cast<AwaitExpr&>(*n);
+                    if (a.argument && a.argument->kind == NodeKind::Identifier) {
+                        const auto type = typeOfExpr(*a.argument);
+                        if (isPromiseType(type) && isTupleType(promiseValue(type))) {
+                            const auto result = promiseValue(type);
+                            if (!slots.isUnknown() && slots != result) ambiguous = true;
+                            slots = result;
+                        }
+                    }
+                }
                 if (n->kind == NodeKind::CallExpr) {
                     auto& call = static_cast<CallExpr&>(*n);
                     if (call.callee && call.callee->kind == NodeKind::MemberExpr) {
@@ -1420,7 +1431,7 @@ void Analyzer::analyzeTry(TryStatement& stmt) {
                 }
                 parallel_detail::children(*n, findRun);
             };
-            findRun(stmt.tryBlock.get());
+            if (!parallelChecked_.empty()) findRun(stmt.tryBlock.get());
             if (!ambiguous && isTupleType(slots)) error.parts.push_back(slots);
             declarePattern(stmt.handler->param.get(), error, false, 0);
         }

@@ -44,11 +44,46 @@ function failJob(): f64 {
     throw new Error("failure");
 }
 
+const failing = parallel.run(() => 10, () => failJob(), () => "done");
 try {
-    await parallel.run(() => 10, () => failJob(), () => "done");
+    await failing;
 } catch (error) {
     console.log(error.name);
     console.log(error.failedIndices[0]);
     console.log(error.results[0]);
     console.log(error.results[2]);
 }
+
+const bits = await parallel.map(numbers, (value) => value > 10);
+console.log(bits[0], bits[1], bits[2]);
+const observed = [1, 2, 3];
+const one = parallel.run(() => observed[0]);
+const two = parallel.run(() => observed[1]);
+await Promise.allSettled([one, two]);
+observed.push(4);
+console.log(observed.length);
+const shared = [1, 2];
+const alias = shared;
+await parallel.for(0..shared.length, (i) => { shared[i] = alias[i] + 1; });
+console.log(shared.join(","));
+
+const busy = [7, 8];
+function guardedWrite() {
+    try {
+        busy.push(9);
+    } catch (error) {
+        console.log(error.name);
+    }
+}
+async function appendIdle(value: f64) {
+    await parallel.whenIdle(busy);
+    busy.push(value);
+}
+const active = parallel.run(() => busy[0]);
+guardedWrite();
+const afterFirst = appendIdle(10);
+const afterSecond = appendIdle(11);
+await active;
+await afterFirst;
+await afterSecond;
+console.log(busy.join(","));

@@ -697,7 +697,7 @@ ProgramAssembly Generator::buildAssembly(
     // Worker-program mode prefixes every unit namespace with the worker
     // module name, so this TU never redefines the entry program's units.
     const ProgramLink link = buildProgramLink(
-        graph, units, options_.workerModule ? moduleName_ : std::string{});
+        graph, units, options_.workerModule ? moduleName_ : std::string{}, options_.workers);
     // One pass over every unit's AST, BEFORE any class is emitted: the
     // program-wide set of members that must lower as `virtual`. An override
     // can be declared in a unit other than the one emitting the base's

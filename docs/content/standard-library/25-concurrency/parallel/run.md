@@ -32,8 +32,9 @@ function failJob(): f64 {
     throw new Error("failure");
 }
 
+const failing = parallel.run(() => 10, () => failJob(), () => "done");
 try {
-    await parallel.run(() => 10, () => failJob(), () => "done");
+    await failing;
 } catch (error) {
     console.log(error.name);
     console.log(error.failedIndices[0]);

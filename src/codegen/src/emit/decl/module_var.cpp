@@ -26,6 +26,7 @@
 #include "detail/generator/mangle.h"
 #include "detail/expr/pattern_emitter.h"
 #include "detail/generator/type_map.h"
+#include "detail/worker/worker.h"
 
 namespace cp3 {
 
@@ -246,6 +247,21 @@ void ModuleVarEmitter::binding(const VariableDeclarator& d, VarKind kind,
     }
     const std::optional<Type> declared = g.resolvedBindingType(d);
     CppInfo ci = declared ? classify(*declared) : CppInfo{};
+    if (declared && declared->name == "$poolHandle" && declared->parts.size() == 6 && d.init) {
+        const auto owner = channelOwnerNS(*declared);
+        std::string payloads;
+        for (unsigned index : {0u, 1u, 3u, 4u, 5u}) {
+            if (!payloads.empty()) payloads += ", ";
+            payloads += g.workerPayloadText(declared->parts[index], owner);
+        }
+        g.emitModuleGlobal(decls, "std::shared_ptr<::cp3::runtime::pool_detail::State<" +
+                                   payloads + ">> " + name);
+        const auto init = g.moduleRef(rawName) + " = " + g.expr(*d.init) + ";";
+        line(mainBody, 1, init);
+        if (g.scaleMode_) g.moduleInitLines_.push_back(init);
+        g.declare(rawName, declared, /*cell=*/false, /*global=*/true);
+        return;
+    }
     if (d.type) {
         if (auto dt = g.typeOfNode(*d.type)) {
             if (auto tuple = tupleDeclaredInfo(*dt)) ci = *tuple;

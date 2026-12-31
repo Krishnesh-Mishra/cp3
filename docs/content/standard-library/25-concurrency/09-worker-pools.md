@@ -39,17 +39,24 @@ export default (thread: PoolThread<Calculator>) => {
 
 ## Start and resize the pool
 
-In `main.cp3`, create a pool next to the entry file.
+Create the pool in `pool.cp3` and export it. Importers on the same event loop
+use the same pool and queue.
 
 ```ts
 import { WorkerPool } from "std/concurrency";
-import console from "std/console";
 
-const pool = new WorkerPool("./calculate.cp3", {
+export const pool = new WorkerPool("./calculate.cp3", {
     size: { min: 1, max: 2, idleTimeout: 30000, shrinkBy: 2 },
     strategy: "least-loaded",
     autoRestart: true
 });
+```
+
+In `main.cp3`, import the pool and submit a job.
+
+```ts
+import { pool } from "./pool.cp3";
+import console from "std/console";
 
 console.log(pool.info.size);
 pool.on("message", (event) => {

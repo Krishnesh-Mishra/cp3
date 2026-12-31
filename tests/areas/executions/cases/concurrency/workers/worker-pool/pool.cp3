@@ -1,0 +1,7 @@
+import { WorkerPool } from "std/concurrency";
+
+export const pool = new WorkerPool("./calculate.cp3", {
+    size: { min: 1, max: 2, idleTimeout: 30000, shrinkBy: 2 },
+    strategy: "least-loaded",
+    autoRestart: true
+});

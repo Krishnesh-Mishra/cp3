@@ -116,7 +116,12 @@
         "ParallelError",
         "1",
         "10",
-        "done"
+        "done",
+        "false true true",
+        "4",
+        "2,3",
+        "ParallelAccessError",
+        "7,8,10,11"
       ]
     }
   ],

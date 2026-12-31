@@ -57,7 +57,12 @@ bool Analyzer::tryInferParallelMemberCall(CallExpr& call, MemberExpr& m,
         return true;
     };
     if (prop == "isIdle" || prop == "whenIdle") {
-        inferArgs(call);
+        if (call.arguments.size() == 1 && call.arguments.front()) {
+            const auto type = inferExpr(*call.arguments.front());
+            if (type.kind != TypeKind::Array && !type.isError() && !type.isUnknown())
+                report(diagcode::kTypeMismatch, call.span, "parallel." + prop +
+                    " expects an array. Await the task before changing a captured scalar.");
+        } else inferArgs(call);
         out = withType(call, prop == "isIdle" ? Type::boolean() : promiseOf(Type::voidType()));
         return true;
     }

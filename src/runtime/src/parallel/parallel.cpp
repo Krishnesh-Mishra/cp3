@@ -178,14 +178,6 @@ void enqueueParallel(std::function<void()> work) {
     arena.enqueue([work = std::move(work)] { work(); });
 }
 
-void parallelRunAll(const std::vector<std::function<void()>>& tasks) {
-    if (tasks.empty()) {
-        return;
-    }
-    parallelChunksErased(tasks.size(),
-                         [&tasks](std::size_t c) { tasks[c](); });
-}
-
 }  // namespace detail
 
 }  // namespace cp3::runtime

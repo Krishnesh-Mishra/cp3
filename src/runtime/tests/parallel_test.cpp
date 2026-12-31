@@ -5,7 +5,7 @@
 // Verifies deterministic results, the synchronous (blocking) contract, and that
 // nested `parallel.*` runs inline instead of deadlocking on the busy pool.
 // =============================================================================
-#include <array>
+#include <tuple>
 #include <atomic>
 #include <cstdint>
 #include <vector>
@@ -55,12 +55,11 @@ void testParallelReduceEmptyRange() {
 }
 
 void testParallelRun() {
-    const std::array<int, 3> results =
-        parallelRun([]() { return 1; }, []() { return 2; }, []() { return 3; });
-    CP3_CHECK_EQ(results.size(), std::size_t(3));
-    CP3_CHECK_EQ(results[0], 1);
-    CP3_CHECK_EQ(results[1], 2);
-    CP3_CHECK_EQ(results[2], 3);
+    const auto results = parallelRun([] { return 1; }, [] { return true; }, [] { return 3.5; });
+    static_assert(std::is_same_v<decltype(results), const std::tuple<int, bool, double>>);
+    CP3_CHECK_EQ(std::get<0>(results), 1);
+    CP3_CHECK_EQ(std::get<1>(results), true);
+    CP3_CHECK_EQ(std::get<2>(results), 3.5);
 }
 
 void testNestedParallelDoesNotDeadlock() {

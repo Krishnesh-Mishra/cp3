@@ -2,8 +2,8 @@
 // src/codegen/src/emit/parallel.cpp - `parallel.for` / `parallel.reduce` /
 // `parallel.run` lowering (docs/language-spec/13-concurrency).
 //
-// `parallel` is an ambient core builtin used bare (`parallel.for(...)`); each
-// entry point lowers onto the structured runtime surface in
+// The imported parallel receiver submits the kernel asynchronously.
+// syncParallel lowers directly to the same kernel in
 // cp3/parallel/parallel.hpp:
 //
 //   parallel.for(range, body)       -> ::cp3::runtime::parallelFor(begin, end, body)
@@ -377,7 +377,7 @@ std::string Generator::emitParallelRun(const CallExpr& c) {
         }
         closures.push_back(emitParallelClosure(body, {}, {}, asyncPool(c)));
     }
-    return "::cp3::runtime::parallelTuple(" + joinStrings(closures, ", ") + ")";
+    return "::cp3::runtime::parallelRun(" + joinStrings(closures, ", ") + ")";
 }
 
 std::string Generator::emitParallelCall(const CallExpr& c, const MemberExpr& m) {

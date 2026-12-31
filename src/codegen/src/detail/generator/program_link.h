@@ -83,6 +83,7 @@ struct ProgramLink {
 // TU's units never collide with the entry program's same-named units.
 ProgramLink buildProgramLink(const ModuleGraph& graph,
                              const std::vector<CheckedModuleUnit>& units,
-                             const std::string& namespacePrefix = {});
+                             const std::string& namespacePrefix = {},
+                             const std::vector<WorkerSite>& workers = {});
 
 }  // namespace cp3::detail
