@@ -1,6 +1,6 @@
 {
   "defaultOpen": false,
-  "title": "Concurrency (CP3901-CP3916)",
+  "title": "Concurrency (CP3901-CP3962)",
   "pages": [
     "cp3901",
     "cp3902",
@@ -16,6 +16,21 @@
     "cp3913",
     "cp3914",
     "cp3915",
-    "cp3916"
+    "cp3916",
+    "cp3920",
+    "cp3921",
+    "cp3922",
+    "cp3923",
+    "cp3924",
+    "cp3925",
+    "cp3926",
+    "cp3940",
+    "cp3941",
+    "cp3942",
+    "cp3943",
+    "cp3944",
+    "cp3960",
+    "cp3961",
+    "cp3962"
   ]
 }
