@@ -597,11 +597,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         )
     );
     registerPackageJsonSchemaCommand(context);
-    // A cp3 project's package.json uses the cp3 manifest schema (not npm's);
-    // associate it before the first JSON file is validated. The language
-    // server only auto-starts for cp3-looking workspaces, so opening an npm
-    // project's package.json does not spawn cp3c; opening a .cp3 file still
-    // starts it here.
+    // A project may be initialized after the workspace was opened.
+    const manifests = vscode.workspace.createFileSystemWatcher("**/config/package.json");
+    const refreshSchemas = () => void applyPackageJsonSchema(context, false).catch(() => undefined);
+    context.subscriptions.push(manifests, manifests.onDidCreate(refreshSchemas), manifests.onDidDelete(refreshSchemas));
     const looksLikeCp3 = await workspaceLooksLikeCp3().catch(() => false);
     if (looksLikeCp3) {
         void applyPackageJsonSchema(context, false).catch(() => undefined);

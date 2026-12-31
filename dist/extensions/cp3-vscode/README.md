@@ -171,16 +171,18 @@ bindings. For example, `const n = 1` shows `i32`, `const ratio = 0.5` shows
 | `CP3: Run Current File` | The **play button in the editor's toolbar (top-right corner)** of a `.cp3` file. Saves and runs it through the configured toolchain (`<cp3.compilerPath> run <file>`) and streams output to the `cp3 Run` output channel — no terminal panel is opened. Non-zero exits show a `Show Output` notification. |
 | `cp3: Restart Language Server` | Stops the running server and starts it again from the current `cp3.compilerPath`. |
 | `CP3: Organize Imports` | Sorts a contiguous group of regular imports. Side-effect and multiline imports are left untouched. |
-| `cp3: Apply cp3 Manifest Schema to package.json` | Re-associates the workspace `package.json` with the bundled cp3 manifest schema (normally applied automatically when the workspace root manifest is a cp3 project). |
+| `cp3: Apply Project Configuration Schemas` | Refresh completions, hover help and validation for CP3 configuration files. |
 
-The last command covers the cp3 project manifest: a `package.json` with a
-`.cp3` `main` or `cp3c` scripts is a CP3 project. When the extension activates in such a workspace it records the
-bundled schema (`schemas/cp3-package.schema.json`) in the workspace
-`json.schemas` setting for `package.json`, so the manifest validates and
-completes with cp3 fields (`main`, `scripts`, `build`, ...) instead of
-the npm schema. Only that one entry (replaced idempotently) is ever
-written, and only for detected cp3 workspaces; npm workspaces keep the npm
-schema.
+## Edit project configuration
+
+Open the folder containing `config/package.json`. The extension associates four bundled schemas through the workspace `json.schemas` setting. The associations match files under `config/` and leave an npm manifest at the workspace root alone.
+
+- In `package.json`, set `main` relative to the project root and specify the compiler range in `engines.cp3`.
+- In `build.json`, use completion inside `profiles.release.targets.windows.output` to find `bundleNativeLibraries`. Run `cp3c config show --profile release` to inspect the merged result for your machine.
+- In `scripts.json`, add named commands under `scripts` and lifecycle commands such as `prebuild` under `hooks`.
+- Commit `lock.json`. Use the package manager to update its dependency requirements and resolved packages.
+
+Hover over a setting for its meaning. Run `cp3c config check` for cross-file checks and profile inheritance errors.
 
 The run button is also available from the Command Palette and the editor context menu. It only appears when a CP3 file is the active editor.
 

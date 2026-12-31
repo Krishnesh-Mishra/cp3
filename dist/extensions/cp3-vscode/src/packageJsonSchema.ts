@@ -13,8 +13,8 @@ interface JsonSchemaAssoc {
 
 // Bind schemas only in CP3 workspaces, leaving root npm manifests alone.
 async function workspaceHasCp3Manifest(): Promise<boolean> {
-    const matches = await vscode.workspace.findFiles("**/config/package.json", "**/node_modules/**", 1);
-    return matches.length > 0;
+    const matches = await vscode.workspace.findFiles("**/config/package.json", "**/{node_modules,.cp3}/**", 1);
+    return matches.some(uri => !uri.path.includes("/.cp3/"));
 }
 
 export async function workspaceLooksLikeCp3(): Promise<boolean> {
@@ -58,7 +58,7 @@ export async function applyPackageJsonSchema(
         void vscode.window.showInformationMessage(
             isCp3
                 ? "cp3: applied the four project configuration schemas."
-                : "cp3: no cp3 project (package.json) found in this workspace; the default JSON schema applies."
+                : "cp3: no CP3 project (config/package.json) found in this workspace; the default JSON schema applies."
         );
     }
     return isCp3;

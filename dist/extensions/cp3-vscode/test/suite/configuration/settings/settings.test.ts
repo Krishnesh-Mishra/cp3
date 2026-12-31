@@ -63,7 +63,14 @@ suite("Configuration: contributed surface", () => {
         const extension = vscode.extensions.getExtension("cp3.cp3-vscode")!;
         const schema = JSON.parse(fs.readFileSync(path.join(extension.extensionPath, "schemas/cp3-package.schema.json"), "utf8"));
         assert.equal(schema.properties.typeSystem, undefined);
-        assert.deepEqual(schema.not.required, ["typeSystem"]);
+        assert.equal(schema.additionalProperties, false);
+        assert.equal(schema.properties.scripts, undefined);
+        assert.equal(schema.properties.engines.properties.cp3.type, "string");
+        const build = JSON.parse(fs.readFileSync(path.join(extension.extensionPath, "schemas/cp3-build.schema.json"), "utf8"));
+        assert.equal(build.properties.targets, undefined);
+        assert.ok(build.definitions.profile.properties.targets.properties.windows);
+        assert.ok(build.definitions.target.properties.output);
+        assert.ok(build.definitions.output.properties.bundleNativeLibraries.description);
     });
 
     test("cp3.run command is registered", async () => {
