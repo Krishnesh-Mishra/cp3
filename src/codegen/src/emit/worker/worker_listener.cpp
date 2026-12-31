@@ -203,7 +203,7 @@ std::string Generator::workerListenerLambda(const ArrowFunction& arrow,
 }
 
 void Generator::checkProtocolHandlers(const ArrowFunction& arrow, const WorkerChannel& channel) {
-    RequestFlow flow([&](const Node& n, const std::string& code, const std::string& message) {
+    RequestFlow flow(safeWorkerReplies_, [&](const Node& n, const std::string& code, const std::string& message) {
         reportWorkerCode(n, code, message);
     });
     flow.check(arrow, entryParamName(arrow), !channel.request.isVoid(), !channel.closeResult.isVoid());
@@ -266,7 +266,10 @@ std::string Generator::workerProtocolListener(const ArrowFunction& arrow, const 
         "::cp3::runtime::Promise<" + currentReturn_ + ">" : currentReturn_;
     if (arrow.body && arrow.expressionBody) {
         if (!result.isVoid()) body += arrow.isAsync ? "co_return " : "return ";
-        body += expr(*static_cast<const Expr*>(arrow.body.get())) + ";";
+        const auto& expression = *static_cast<const Expr*>(arrow.body.get());
+        body += (expression.kind == NodeKind::ObjectLiteral && result.kind == TypeKind::Object
+            ? objectLiteralForType(static_cast<const ObjectLiteral&>(expression), result)
+            : expr(expression)) + ";";
     } else if (arrow.body) {
         stmt(*static_cast<const Stmt*>(arrow.body.get()), body, 1);
     }

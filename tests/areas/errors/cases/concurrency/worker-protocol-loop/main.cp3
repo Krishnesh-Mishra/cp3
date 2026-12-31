@@ -1,0 +1,6 @@
+import { Worker, Thread } from "std/concurrency";
+interface Echo { request: f64; response: f64; }
+const w = new Worker((thread: Thread<Echo>) => {
+    thread.onRequest((r) => { while (r.data > 0) { r.return(1); } });
+});
+await w.terminate();

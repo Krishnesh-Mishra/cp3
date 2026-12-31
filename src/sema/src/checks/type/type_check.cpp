@@ -872,10 +872,14 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
     // value, so sends into it are a compile error and its listener is nullary.
     // Codegen keys the empty direction off the void sentinel (`ThreadHandle<T,
     // void>` -> `VoidSlot`), which the retired `void` spelling used to supply.
-    if (nt.name == "Thread" || nt.name == "Worker" ||
+    if (nt.name == "Thread" || nt.name == "Worker" || nt.name == "WorkerRequest" ||
         nt.name == "PoolThread" || nt.name == "WorkerPool") {
         Type channel(TypeKind::Class, nt.name);
         const bool pool = nt.name == "PoolThread" || nt.name == "WorkerPool";
+        if (nt.name == "WorkerRequest" && args.size() != 1) {
+            report("CP3940", nt.span, "Use WorkerRequest<Protocol> for a retained worker request");
+            return Type::error();
+        }
         if (args.size() == 1) {
             const Shape* shape = shapeOf(args.front());
             if (!shape || shape->open) {
@@ -886,6 +890,14 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
                 const Field* field = findField(shape, name);
                 return field ? field->type : Type::voidType();
             };
+            if (nt.name == "WorkerRequest") {
+                Type request(TypeKind::Class, "$workerRequest");
+                request.parts = {direction("request"), direction("response")};
+                if (request.parts[0].isVoid() || request.parts[1].isVoid()) {
+                    report("CP3940", nt.span, "WorkerRequest needs a protocol with request and response fields");
+                }
+                return request;
+            }
             channel.parts = {direction(pool ? "broadcast" : "messageIn"),
                              direction(pool ? "event" : "messageOut"),
                              direction(pool ? "task" : "request"),

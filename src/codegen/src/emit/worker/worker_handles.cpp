@@ -185,10 +185,30 @@ std::string Generator::emitWorkerHandleCall(const CallExpr& c,
             reportWorkerCode(c, "CP3941", "Use request.return(value) or request.reject(error)");
             return "0.0";
         }
+        if (!safeWorkerReplies_.count(c.nodeId)) {
+            const std::string name = m.object->kind == NodeKind::Identifier
+                ? static_cast<const Identifier&>(*m.object).name : "request";
+            reportWorkerCode(c, "CP3944", "This retained request may already be settled. "
+                "Check if (!" + name + ".settled) immediately before replying. "
+                "Recheck after awaiting or calling code that may answer it.");
+            return "0.0";
+        }
+        if (m.property == "return") {
+            const auto& arg = *c.arguments.front();
+            const auto actual = workerSendArgumentType(arg);
+            if (actual && !workerPayloadAccepts(recv.parts[1], *actual, namesp_)) {
+                reportWorkerCode(arg, "CP3941", "The value passed to request.return does not match the protocol response type");
+                return "0.0";
+            }
+        }
         const std::string method = m.property == "return" ? "respond" : "reject";
         const auto prior = expected_;
         if (m.property == "return") expected_ = recv.parts[1];
-        const auto value = expr(*c.arguments.front());
+        const auto& arg = *c.arguments.front();
+        const auto value = m.property == "return" && arg.kind == NodeKind::ObjectLiteral &&
+                           recv.parts[1].kind == TypeKind::Object
+            ? objectLiteralForType(static_cast<const ObjectLiteral&>(arg), recv.parts[1])
+            : expr(arg);
         expected_ = prior;
         return "(" + expr(*m.object) + ")->" + method + "(" + value + ")";
     }
@@ -700,7 +720,7 @@ std::string Generator::workerPayloadText(const Type& raw,
         const std::string& ns = ownerNS.empty() ? namesp_ : ownerNS;
         return "::" + ns + "::" + mapIdent(t.name);
     }
-    if (isChannelHandleType(t) || isPromiseType(t) || isEventEmitterType(t)) {
+    if (t.name == "$workerRequest" || isChannelHandleType(t) || isPromiseType(t) || isEventEmitterType(t)) {
         return std::string();
     }
     if (t.kind == TypeKind::Function) return std::string();

@@ -1,0 +1,11 @@
+import { Worker, Thread, WorkerRequest } from "std/concurrency";
+interface Echo { request: f64; response: f64; }
+const w = new Worker((thread: Thread<Echo>) => {
+    const queue: WorkerRequest<Echo>[] = [];
+    thread.onRequest(async (r) => {
+        queue.push(r);
+        const item = queue[0];
+        if (!item.settled) { await sleep(1); item.return(5); }
+    });
+});
+await w.terminate();

@@ -15,6 +15,55 @@ Dropping the last handle without replying resolves an optional response to
 `undefined`. A required response rejects instead. Await each request before
 shutdown, individually or together with `await Promise.allSettled([first, second])`.
 
+## Queue a request for later
+
+Import `WorkerRequest` from `std/concurrency` and supply the same protocol as
+`Thread`. Each entry in a `WorkerRequest<Batch>[]` array is a handle to one
+pending or answered request. Copying the handle into another queue does not
+create a second reply slot.
+
+```ts
+import console from "std/console";
+import { Worker, Thread, WorkerRequest } from "std/concurrency";
+
+interface Batch {
+    request: f64;
+    response: { doubled: f64 };
+}
+
+const batch = new Worker((thread: Thread<Batch>) => {
+    const queue: WorkerRequest<Batch>[] = [];
+    thread.onRequest((request) => {
+        queue.push(request);
+        queue.push(request);
+        setTimeout(() => {
+            while (queue.length > 0) {
+                const item = queue[0];
+                queue.shift();
+                if (!item.settled) {
+                    item.return({ doubled: item.data * 2 });
+                }
+            }
+        }, 1);
+    });
+});
+
+const answer = await batch.request(11);
+console.log(answer.doubled);
+await batch.close();
+```
+
+This prints `22` once. The first entry sends the answer. The second entry sees
+`item.settled` set to `true` because both entries refer to the same request.
+The worker owns the queue and can keep accepting other requests while this
+timer is pending.
+
+The compiler accepts a direct response in the handler when it can prove the
+request is pending. For a handle taken from a queue or retained in a timer,
+check `!item.settled` immediately before `return` or `reject`. If you suspend
+between the check and the response, check again. CP3944 identifies the reply
+that needs a fresh check. The runtime also rejects duplicate replies.
+
 ## Shut down a protocol worker
 
 `await worker.close()` stops accepting work, invokes the single `thread.onClose`

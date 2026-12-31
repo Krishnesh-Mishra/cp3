@@ -1,5 +1,5 @@
 import console from "std/console";
-import { Worker, Thread } from "std/concurrency";
+import { Worker, Thread, WorkerRequest } from "std/concurrency";
 
 interface Calculator {
     request: f64;
@@ -16,7 +16,10 @@ const worker = new Worker((thread: Thread<Calculator>) => {
         thread.postMessage("progress");
         request.return(request.data * 2);
     });
-    thread.onClose(() => count);
+    thread.onClose(async () => {
+        await sleep(1);
+        return count;
+    });
 });
 let messages = 0;
 worker.on("message", (text) => {
@@ -32,3 +35,59 @@ console.log(second);
 console.log(messages);
 const total = await worker.close();
 console.log(total);
+
+interface Batch {
+    request: f64;
+    response: { doubled: f64 };
+}
+
+const batch = new Worker((thread: Thread<Batch>) => {
+    const queue: WorkerRequest<Batch>[] = [];
+    thread.onRequest((request) => {
+        queue.push(request);
+        queue.push(request);
+        setTimeout(() => {
+            while (queue.length > 0) {
+                const item = queue[0];
+                queue.shift();
+                if (!item.settled) {
+                    item.return({ doubled: item.data * 2 });
+                }
+            }
+        }, 1);
+    });
+});
+const answer = await batch.request(11);
+console.log(answer.doubled);
+await batch.close();
+
+interface Mailbox {
+    messageIn: { name: string; year: f64 };
+    messageOut: string;
+    request: f64;
+    response: f64;
+}
+const mailbox = new Worker((thread: Thread<Mailbox>) => {
+    let year = 0;
+    thread.on("message", (record) => {
+        year = record.year;
+        thread.postMessage(record.name);
+    });
+    thread.onRequest((request) => {
+        if (request.data < 0) {
+            request.reject(new Error("negative offset"));
+            return;
+        }
+        request.return(year + request.data);
+    });
+});
+mailbox.on("message", (name) => { console.log(name); });
+mailbox.postMessage({ name: "Krishnesh", year: 2030 });
+const nextYear = await mailbox.request(1);
+console.log(nextYear);
+try {
+    await mailbox.request(-1);
+} catch (error) {
+    console.log(error.message);
+}
+await mailbox.close();
