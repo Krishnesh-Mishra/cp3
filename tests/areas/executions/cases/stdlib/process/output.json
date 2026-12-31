@@ -1,5 +1,62 @@
 {
   "mode": "run",
-  "stdout": "process.process-operations\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\n42\n3.5\n1\n0\nSyntaxError\nff\n1010\nok\nok\nok\nunset\nok\nplatform-ok\nx64\nv0.2.0\n0\nok\nok\nok\nok\nok\nok\nok\nhello world\nok\nhello%20world\na%3Db%26c\nhello world\nhttps://example.com/a%20b\nhttps://example.com/a b\nspread-ok\nprocess.process-exit-success\nbefore\n",
+  "stdout": [
+    {
+      "name": "process.process-operations",
+      "lines": [
+        "false",
+        "true",
+        "false",
+        "true",
+        "false",
+        "false",
+        "false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "false",
+        "false",
+        "false",
+        "42",
+        "3.5",
+        "1",
+        "0",
+        "SyntaxError",
+        "ff",
+        "1010",
+        "ok",
+        "ok",
+        "ok",
+        "unset",
+        "ok",
+        "platform-ok",
+        "x64",
+        "v0.2.0",
+        "0",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "hello world",
+        "ok",
+        "hello%20world",
+        "a%3Db%26c",
+        "hello world",
+        "https://example.com/a%20b",
+        "https://example.com/a b",
+        "spread-ok"
+      ]
+    },
+    {
+      "name": "process.process-exit-success",
+      "lines": [
+        "before"
+      ]
+    }
+  ],
   "exitCode": 0
 }

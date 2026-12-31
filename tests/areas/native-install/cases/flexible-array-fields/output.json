@@ -2,5 +2,8 @@
   "binding": "layout",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "3 65\nAZC\n"
+  "stdout": [
+    "3 65",
+    "AZC"
+  ]
 }

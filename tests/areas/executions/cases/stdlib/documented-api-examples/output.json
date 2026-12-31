@@ -1,1 +1,10 @@
-{"mode":"run","stdout":"3\nhello\nhi cp3\n1\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "3",
+    "hello",
+    "hi cp3",
+    "1"
+  ],
+  "exitCode": 0
+}

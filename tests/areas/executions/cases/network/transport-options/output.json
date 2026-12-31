@@ -1,5 +1,9 @@
 {
   "mode": "run",
-  "stdout": "ping\nping6\nIPv6\n",
+  "stdout": [
+    "ping",
+    "ping6",
+    "IPv6"
+  ],
   "exitCode": 0
 }

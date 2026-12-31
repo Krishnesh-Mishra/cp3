@@ -3,5 +3,7 @@
   "standaloneDll": true,
   "mode": "run",
   "exitCode": 0,
-  "stdout": "42\n"
+  "stdout": [
+    "42"
+  ]
 }

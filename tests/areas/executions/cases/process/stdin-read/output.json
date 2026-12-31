@@ -1,6 +1,11 @@
 {
   "mode": "run",
   "stdin": "hello-stdin\nsecond line",
-  "stdout": "stdin-text: ok\nstdin-chunks: ok\nhello-stdin\nsecond line\n",
+  "stdout": [
+    "stdin-text: ok",
+    "stdin-chunks: ok",
+    "hello-stdin",
+    "second line"
+  ],
   "exitCode": 0
 }

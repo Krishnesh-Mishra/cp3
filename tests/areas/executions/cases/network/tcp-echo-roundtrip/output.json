@@ -1,5 +1,7 @@
-﻿{
+{
   "mode": "run",
-  "stdout": "echo:ping\n",
+  "stdout": [
+    "echo:ping"
+  ],
   "exitCode": 0
 }

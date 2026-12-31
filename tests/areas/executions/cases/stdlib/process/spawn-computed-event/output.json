@@ -1,1 +1,7 @@
-{"mode": "run", "stdout": "spawn-exit\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "spawn-exit"
+  ],
+  "exitCode": 0
+}

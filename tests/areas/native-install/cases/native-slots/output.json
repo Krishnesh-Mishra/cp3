@@ -1,7 +1,25 @@
 {
   "binding": "native_types",
-  "handleOutputs": ["get_op:op", "query_op:op", "query_op:available", "query_op:label"],
+  "handleOutputs": [
+    "get_op:op",
+    "query_op:op",
+    "query_op:available",
+    "query_op:label"
+  ],
   "mode": "run",
   "exitCode": 0,
-  "stdout": "5 31\n8 12\n10 15\n14\n0 true triple 33\n-1 false 0\nempty operation\n0 -1\nnew text\ntrue false\n32 0\nplain 3\n"
+  "stdout": [
+    "5 31",
+    "8 12",
+    "10 15",
+    "14",
+    "0 true triple 33",
+    "-1 false 0",
+    "empty operation",
+    "0 -1",
+    "new text",
+    "true false",
+    "32 0",
+    "plain 3"
+  ]
 }

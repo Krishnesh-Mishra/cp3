@@ -1,5 +1,112 @@
 {
   "mode": "run",
-  "stdout": "generics.generic-box-types\n5\nhi\n3\n5\nhi\n5\ngenerics.generic-constraints\n4\n7\nAda\n5\n6\n5\ngenerics.generic-functions\n9\n1\n9\n3\n5\n5\n1\na2\ngenerics.generic-identity-and-inference\n5\nhi\ntrue\nhi\n1 s\n1\nKrishnesh\ntrue\n2 Hello\ngenerics.generic-interfaces\n1\n1\n1\ns\ns\nBox(box)\nBox(box)\ngenerics.generic-methods\n5\nhi\nx\n7\ntree\n42\ngenerics.generic-specialization-and-inheritance\n42\nhi\ntrue\n5\n5\n9\n42\nhi\n42 hi\n42\nhi\n10\n7\n5\n2,4,6\n7\n3 1\n5\na2\n1\n1\ns\n3 shape\n1 a true\ntrue\na\n42\nok\n42\n",
+  "stdout": [
+    {
+      "name": "generics.generic-box-types",
+      "lines": [
+        "5",
+        "hi",
+        "3",
+        "5",
+        "hi",
+        "5"
+      ]
+    },
+    {
+      "name": "generics.generic-constraints",
+      "lines": [
+        "4",
+        "7",
+        "Ada",
+        "5",
+        "6",
+        "5"
+      ]
+    },
+    {
+      "name": "generics.generic-functions",
+      "lines": [
+        "9",
+        "1",
+        "9",
+        "3",
+        "5",
+        "5",
+        "1",
+        "a2"
+      ]
+    },
+    {
+      "name": "generics.generic-identity-and-inference",
+      "lines": [
+        "5",
+        "hi",
+        "true",
+        "hi",
+        "1 s",
+        "1",
+        "Krishnesh",
+        "true",
+        "2 Hello"
+      ]
+    },
+    {
+      "name": "generics.generic-interfaces",
+      "lines": [
+        "1",
+        "1",
+        "1",
+        "s",
+        "s",
+        "Box(box)",
+        "Box(box)"
+      ]
+    },
+    {
+      "name": "generics.generic-methods",
+      "lines": [
+        "5",
+        "hi",
+        "x",
+        "7",
+        "tree",
+        "42"
+      ]
+    },
+    {
+      "name": "generics.generic-specialization-and-inheritance",
+      "lines": [
+        "42",
+        "hi",
+        "true",
+        "5",
+        "5",
+        "9",
+        "42",
+        "hi",
+        "42 hi",
+        "42",
+        "hi",
+        "10",
+        "7",
+        "5",
+        "2,4,6",
+        "7",
+        "3 1",
+        "5",
+        "a2",
+        "1",
+        "1",
+        "s",
+        "3 shape",
+        "1 a true",
+        "true",
+        "a",
+        "42",
+        "ok",
+        "42"
+      ]
+    }
+  ],
   "exitCode": 0
 }

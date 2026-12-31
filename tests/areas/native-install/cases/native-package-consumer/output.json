@@ -1,6 +1,8 @@
 {
-    "binding": "cpp_values",
-    "mode": "run",
-    "exitCode": 0,
-    "stdout": "42\n"
+  "binding": "cpp_values",
+  "mode": "run",
+  "exitCode": 0,
+  "stdout": [
+    "42"
+  ]
 }

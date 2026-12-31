@@ -1,1 +1,16 @@
-{"mode": "run", "stdout": "ok\nok\nok\nok\nok\nok\nok\nok\nok\nok\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+  ],
+  "exitCode": 0
+}

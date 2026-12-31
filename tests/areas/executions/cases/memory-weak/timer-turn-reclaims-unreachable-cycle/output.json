@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "42 first timer\n42 next timer\n",
+  "stdout": [
+    "42 first timer",
+    "42 next timer"
+  ],
   "exitCode": 0
 }

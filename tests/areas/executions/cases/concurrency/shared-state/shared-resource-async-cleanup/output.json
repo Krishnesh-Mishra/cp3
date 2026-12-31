@@ -1,1 +1,8 @@
-{"mode":"run","stdout":"cleaned\nok\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "cleaned",
+    "ok"
+  ],
+  "exitCode": 0
+}

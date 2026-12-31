@@ -1,5 +1,7 @@
 {
   "mode": "run",
-  "stdout": "ABCDEFGH IJ\n",
+  "stdout": [
+    "ABCDEFGH IJ"
+  ],
   "exitCode": 0
 }

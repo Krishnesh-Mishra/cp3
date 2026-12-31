@@ -1,5 +1,42 @@
 {
   "mode": "run",
-  "stdout": "timer.cancel-interval\n2\ntimer.timeout-callback-runs\nlater\ntimer.timeout-order\nsync\ntimer\ntimer.timer-scheduling-primitives\nsync\nmicro\ntick\nimmediate\ntimer\ntimer.timers\ndone\ndone\n",
+  "stdout": [
+    {
+      "name": "timer.cancel-interval",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "name": "timer.timeout-callback-runs",
+      "lines": [
+        "later"
+      ]
+    },
+    {
+      "name": "timer.timeout-order",
+      "lines": [
+        "sync",
+        "timer"
+      ]
+    },
+    {
+      "name": "timer.timer-scheduling-primitives",
+      "lines": [
+        "sync",
+        "micro",
+        "tick",
+        "immediate",
+        "timer"
+      ]
+    },
+    {
+      "name": "timer.timers",
+      "lines": [
+        "done",
+        "done"
+      ]
+    }
+  ],
   "exitCode": 0
 }

@@ -1,1 +1,32 @@
-{"mode":"run","stdout":"true\n42\nundefined\n5\n7\nb\n5\nyes\nyes\n2\nabc\n500\n005\nababab\naXc\nX-b-X\nel\na|b|c\na|b|c\nyes\nel\nhi\nhi\nhi\nABC\n4\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "true",
+    "42",
+    "undefined",
+    "5",
+    "7",
+    "b",
+    "5",
+    "yes",
+    "yes",
+    "2",
+    "abc",
+    "500",
+    "005",
+    "ababab",
+    "aXc",
+    "X-b-X",
+    "el",
+    "a|b|c",
+    "a|b|c",
+    "yes",
+    "el",
+    "hi",
+    "hi",
+    "hi",
+    "ABC",
+    "4"
+  ],
+  "exitCode": 0
+}

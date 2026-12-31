@@ -1,5 +1,25 @@
 {
   "mode": "run",
-  "stdout": "shared-state.atomics-integer-operations\n8 2 1\n2147483647\n2147483647 -2147483648\n2147483648\n-2147483648 2147483647\n3 3\n8 11 9\n8\nshared-state.atomics-worker-counter\n2000\n",
+  "stdout": [
+    {
+      "name": "shared-state.atomics-integer-operations",
+      "lines": [
+        "8 2 1",
+        "2147483647",
+        "2147483647 -2147483648",
+        "2147483648",
+        "-2147483648 2147483647",
+        "3 3",
+        "8 11 9",
+        "8"
+      ]
+    },
+    {
+      "name": "shared-state.atomics-worker-counter",
+      "lines": [
+        "2000"
+      ]
+    }
+  ],
   "exitCode": 0
 }

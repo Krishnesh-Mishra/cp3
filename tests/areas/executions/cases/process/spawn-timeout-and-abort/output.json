@@ -1,5 +1,10 @@
 {
   "mode": "run",
-  "stdout": "timeout: ok\nabort: ok\nspawn-aborted: threw\nexec-aborted: rejected\n",
+  "stdout": [
+    "timeout: ok",
+    "abort: ok",
+    "spawn-aborted: threw",
+    "exec-aborted: rejected"
+  ],
   "exitCode": 0
 }

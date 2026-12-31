@@ -1,6 +1,8 @@
 {
   "mode": "run",
-  "stdout": "hello world\n",
+  "stdout": [
+    "hello world"
+  ],
   "stderr": "err-line no-newline",
   "exitCode": 0
 }

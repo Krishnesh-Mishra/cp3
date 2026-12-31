@@ -1,5 +1,7 @@
 {
   "mode": "run",
-  "stdout": "install-ok\n",
+  "stdout": [
+    "install-ok"
+  ],
   "exitCode": 0
 }

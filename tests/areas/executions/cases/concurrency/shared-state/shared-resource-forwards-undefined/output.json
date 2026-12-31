@@ -1,5 +1,15 @@
 {
   "mode": "run",
-  "stdout": "ping=PONG\nvalue=7\nstop ran\ndirect stop resolved\ntick ran\nsync tick resolved\nstop ran\nadapter quit resolved\nDONE\n",
+  "stdout": [
+    "ping=PONG",
+    "value=7",
+    "stop ran",
+    "direct stop resolved",
+    "tick ran",
+    "sync tick resolved",
+    "stop ran",
+    "adapter quit resolved",
+    "DONE"
+  ],
   "exitCode": 0
 }

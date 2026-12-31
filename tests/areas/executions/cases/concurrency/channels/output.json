@@ -1,5 +1,36 @@
 {
   "mode": "run",
-  "stdout": "channels.broadcast-channel-delivery\n1\n2\nchannels.message-channel-errors\nError: message failure\n2\nfalse\nchannels.message-channel-fifo\nfirst\nsecond\nreply 42\nchannels.message-port-worker-transfer\n7\nfalse\n",
+  "stdout": [
+    {
+      "name": "channels.broadcast-channel-delivery",
+      "lines": [
+        "1",
+        "2"
+      ]
+    },
+    {
+      "name": "channels.message-channel-errors",
+      "lines": [
+        "Error: message failure",
+        "2",
+        "false"
+      ]
+    },
+    {
+      "name": "channels.message-channel-fifo",
+      "lines": [
+        "first",
+        "second",
+        "reply 42"
+      ]
+    },
+    {
+      "name": "channels.message-port-worker-transfer",
+      "lines": [
+        "7",
+        "false"
+      ]
+    }
+  ],
   "exitCode": 0
 }

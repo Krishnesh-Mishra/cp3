@@ -1,5 +1,16 @@
 {
   "mode": "run",
-  "stdout": "env.environment-values\n3000\nthrew\nbad\nno\nbad\n",
+  "stdout": [
+    {
+      "name": "env.environment-values",
+      "lines": [
+        "3000",
+        "threw",
+        "bad",
+        "no",
+        "bad"
+      ]
+    }
+  ],
   "exitCode": 0
 }

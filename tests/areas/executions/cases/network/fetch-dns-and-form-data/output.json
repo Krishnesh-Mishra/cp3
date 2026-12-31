@@ -1,1 +1,16 @@
-{"mode": "run", "stdout": "listening\nstatus 200\nchunk chunk1\nstream-error\ndone\nx\ntrue\nundefined\nfalse\nresolved\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "listening",
+    "status 200",
+    "chunk chunk1",
+    "stream-error",
+    "done",
+    "x",
+    "true",
+    "undefined",
+    "false",
+    "resolved"
+  ],
+  "exitCode": 0
+}

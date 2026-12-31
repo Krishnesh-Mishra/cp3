@@ -1,1 +1,8 @@
-{"mode": "run", "stdout": "listening\n200 total=27\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "listening",
+    "200 total=27"
+  ],
+  "exitCode": 0
+}

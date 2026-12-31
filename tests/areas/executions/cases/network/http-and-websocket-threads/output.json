@@ -1,1 +1,19 @@
-{"mode": "run", "stdout": "listening\n200\nok\nlistening\nok\nok\nok\nok\nlistening\n1\n2\nok\necho:hello\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "listening",
+    "200",
+    "ok",
+    "listening",
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "listening",
+    "1",
+    "2",
+    "ok",
+    "echo:hello"
+  ],
+  "exitCode": 0
+}

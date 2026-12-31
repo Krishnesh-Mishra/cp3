@@ -1,1 +1,7 @@
-{"mode":"run","stdout":"supervisor\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "supervisor"
+  ],
+  "exitCode": 0
+}

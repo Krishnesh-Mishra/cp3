@@ -2,5 +2,9 @@
   "binding": "templates",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "42\n3.75\nCP3\n"
+  "stdout": [
+    "42",
+    "3.75",
+    "CP3"
+  ]
 }

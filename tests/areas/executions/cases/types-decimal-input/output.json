@@ -1,1 +1,24 @@
-{"mode":"run","stdout":"125\n-0.125\n8\n15\n-3\nSyntaxError\nSyntaxError\nSyntaxError\nSyntaxError\nRangeError\nRangeError\nRangeError\ntrue\n1.125\nRangeError\nRangeError\nRangeError\n1\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "125",
+    "-0.125",
+    "8",
+    "15",
+    "-3",
+    "SyntaxError",
+    "SyntaxError",
+    "SyntaxError",
+    "SyntaxError",
+    "RangeError",
+    "RangeError",
+    "RangeError",
+    "true",
+    "1.125",
+    "RangeError",
+    "RangeError",
+    "RangeError",
+    "1"
+  ],
+  "exitCode": 0
+}

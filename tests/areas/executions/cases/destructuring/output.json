@@ -1,5 +1,36 @@
 {
   "mode": "run",
-  "stdout": "destructuring.binding-and-assignment-patterns\n1\n2\nAda\nAda\nBob\n1 2 a true\n1 2 3\n7 0\n30\n1 3\n7\n5\n17\n1 2 3\n22 11\nAda 36\nAda 18\n1 a\n7\nGrace 45\n7\nundefined\nundefined\n1\n2\n",
+  "stdout": [
+    {
+      "name": "destructuring.binding-and-assignment-patterns",
+      "lines": [
+        "1",
+        "2",
+        "Ada",
+        "Ada",
+        "Bob",
+        "1 2 a true",
+        "1 2 3",
+        "7 0",
+        "30",
+        "1 3",
+        "7",
+        "5",
+        "17",
+        "1 2 3",
+        "22 11",
+        "Ada 36",
+        "Ada 18",
+        "1 a",
+        "7",
+        "Grace 45",
+        "7",
+        "undefined",
+        "undefined",
+        "1",
+        "2"
+      ]
+    }
+  ],
   "exitCode": 0
 }

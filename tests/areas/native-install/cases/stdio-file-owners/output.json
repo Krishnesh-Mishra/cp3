@@ -2,5 +2,13 @@
   "binding": "native_types",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "2\n0\n42\n2\n0\n33\nclosed\n"
+  "stdout": [
+    "2",
+    "0",
+    "42",
+    "2",
+    "0",
+    "33",
+    "closed"
+  ]
 }

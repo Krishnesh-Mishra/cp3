@@ -1,5 +1,40 @@
 {
   "mode": "run",
-  "stdout": "fs.file-stream-computed-event\ncaught\nfs.file-stream-function-listener\nENOENT: no such file, open '__cp3_fs_missing__.txt'\nfs.filesystem-integer-widths\n5\nstream\nfs.filesystem-operations\nab\nasync-hello\nyes\nno\ntrue\ntrue\ntrue\nbad\nyes\nhello\n",
+  "stdout": [
+    {
+      "name": "fs.file-stream-computed-event",
+      "lines": [
+        "caught"
+      ]
+    },
+    {
+      "name": "fs.file-stream-function-listener",
+      "lines": [
+        "ENOENT: no such file, open '__cp3_fs_missing__.txt'"
+      ]
+    },
+    {
+      "name": "fs.filesystem-integer-widths",
+      "lines": [
+        "5",
+        "stream"
+      ]
+    },
+    {
+      "name": "fs.filesystem-operations",
+      "lines": [
+        "ab",
+        "async-hello",
+        "yes",
+        "no",
+        "true",
+        "true",
+        "true",
+        "bad",
+        "yes",
+        "hello"
+      ]
+    }
+  ],
   "exitCode": 0
 }

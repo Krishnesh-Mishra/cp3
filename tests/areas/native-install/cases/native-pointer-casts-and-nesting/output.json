@@ -2,5 +2,13 @@
   "binding": "pointer_contracts",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "3 2\n2 3 4\n4\n2 3\n3 2\n2\nnative pointer cast is misaligned\n"
+  "stdout": [
+    "3 2",
+    "2 3 4",
+    "4",
+    "2 3",
+    "3 2",
+    "2",
+    "native pointer cast is misaligned"
+  ]
 }

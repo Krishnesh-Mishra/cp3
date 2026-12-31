@@ -1,5 +1,291 @@
 {
   "mode": "run",
-  "stdout": "async.chained-values\n2\nab\nasync.async-results\nhi\n7\nhello\n1\nasync.undefined-result\na\nb\nasync.catch-recovery\n42\nasync.rejected-promises\ncaught\nhandled\nasync.finally-fulfillment\nfin\n7\nasync.finally-rejection\nfin\ncaught\nasync.ready-race\n1\na\nasync.all-continuations\n1,2\n3,1,2\n1,2,3\n30\n1-2-3\nasync.return-values\n1\n8\n7\n11\ndone\ninlined=5\nasync.await-and-combine-values\n27\n3\n6\n11\none\ntwo\n3\nran\ndone\nasync.promise-resolution\n3\n3\n1\nrejected\n7\nnope\n2\nasync.async-objects-and-rejections\nhi\n42\n5\n1\n0\n1\n2\na\nb\ncaught\nfinally\ncaught\nasync.try-catch-and-then\ncaught\ncaught\nv=7\nasync.promise-all-order-and-rejection\n3\n2\n3\n4\n2\n5\n2\n3\n1,2,3\nrejected\nfinally\nasync.combinator-settlement\n2\nsettled\n1\n42\nAggregateError\nAggregateError\nAll promises were rejected\ncaller\ncallee\nasync.async-body-before-continuation\nf-start\nsync\nthen\nasync.resolved-listener-order\nsync\n1\nt1\nt2\nasync.resolved-microtask-order\n1\n3\n2\nasync.abort-controller-and-signals\nfresh not aborted: yes\naborted after abort: yes\nreason kept: yes\ntimeout not yet aborted: yes\nany sees aborted source: yes\narray element aborted flags: yes\nexecutor-reject: AbortError\nrace void-wins: yes\nrace undefined-wins: yes\nfs roundtrip contents: yes\nfs handle contents: yes\ndone\nasync.async-arrow-expressions\nAda:36\n21\n7\n42\nthen 2\ndone\nasync.await-in-spread-arguments\n3\n7\n0\ncombined\n42\n2\ntick\nasync.await-on-functions-and-methods\n1\n42\n42\n6\n10\n1\n5\n42\ncaught\na\nc\nb\nd\nasync.promise-race-order-and-rejection\n1\nraced\nhandler\ncleanup\ncleanup failed\nsynchronous\n17\nasync.shadowed-promise-continuations\ncallee\ncaller\nsynchronous\nalphabetagammadelta:settled:after\nsecond\nfinally\nregistered while draining\nasync.timers-and-shadowed-sleep\ntimer\nawait\nmicrotask\nresolved-await\ntimer\nsleep-await\nlocal-7\ndone\nuser-7\ndone\nbefore\ncaller\nafter\ntimer\n",
+  "stdout": [
+    {
+      "name": "async.chained-values",
+      "lines": [
+        "2",
+        "ab"
+      ]
+    },
+    {
+      "name": "async.async-results",
+      "lines": [
+        "hi",
+        "7",
+        "hello",
+        "1"
+      ]
+    },
+    {
+      "name": "async.undefined-result",
+      "lines": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "async.catch-recovery",
+      "lines": [
+        "42"
+      ]
+    },
+    {
+      "name": "async.rejected-promises",
+      "lines": [
+        "caught",
+        "handled"
+      ]
+    },
+    {
+      "name": "async.finally-fulfillment",
+      "lines": [
+        "fin",
+        "7"
+      ]
+    },
+    {
+      "name": "async.finally-rejection",
+      "lines": [
+        "fin",
+        "caught"
+      ]
+    },
+    {
+      "name": "async.ready-race",
+      "lines": [
+        "1",
+        "a"
+      ]
+    },
+    {
+      "name": "async.all-continuations",
+      "lines": [
+        "1,2",
+        "3,1,2",
+        "1,2,3",
+        "30",
+        "1-2-3"
+      ]
+    },
+    {
+      "name": "async.return-values",
+      "lines": [
+        "1",
+        "8",
+        "7",
+        "11",
+        "done",
+        "inlined=5"
+      ]
+    },
+    {
+      "name": "async.await-and-combine-values",
+      "lines": [
+        "27",
+        "3",
+        "6",
+        "11",
+        "one",
+        "two",
+        "3",
+        "ran",
+        "done"
+      ]
+    },
+    {
+      "name": "async.promise-resolution",
+      "lines": [
+        "3",
+        "3",
+        "1",
+        "rejected",
+        "7",
+        "nope",
+        "2"
+      ]
+    },
+    {
+      "name": "async.async-objects-and-rejections",
+      "lines": [
+        "hi",
+        "42",
+        "5",
+        "1",
+        "0",
+        "1",
+        "2",
+        "a",
+        "b",
+        "caught",
+        "finally",
+        "caught"
+      ]
+    },
+    {
+      "name": "async.try-catch-and-then",
+      "lines": [
+        "caught",
+        "caught",
+        "v=7"
+      ]
+    },
+    {
+      "name": "async.promise-all-order-and-rejection",
+      "lines": [
+        "3",
+        "2",
+        "3",
+        "4",
+        "2",
+        "5",
+        "2",
+        "3",
+        "1,2,3",
+        "rejected",
+        "finally"
+      ]
+    },
+    {
+      "name": "async.combinator-settlement",
+      "lines": [
+        "2",
+        "settled",
+        "1",
+        "42",
+        "AggregateError",
+        "AggregateError",
+        "All promises were rejected",
+        "caller",
+        "callee"
+      ]
+    },
+    {
+      "name": "async.async-body-before-continuation",
+      "lines": [
+        "f-start",
+        "sync",
+        "then"
+      ]
+    },
+    {
+      "name": "async.resolved-listener-order",
+      "lines": [
+        "sync",
+        "1",
+        "t1",
+        "t2"
+      ]
+    },
+    {
+      "name": "async.resolved-microtask-order",
+      "lines": [
+        "1",
+        "3",
+        "2"
+      ]
+    },
+    {
+      "name": "async.abort-controller-and-signals",
+      "lines": [
+        "fresh not aborted: yes",
+        "aborted after abort: yes",
+        "reason kept: yes",
+        "timeout not yet aborted: yes",
+        "any sees aborted source: yes",
+        "array element aborted flags: yes",
+        "executor-reject: AbortError",
+        "race void-wins: yes",
+        "race undefined-wins: yes",
+        "fs roundtrip contents: yes",
+        "fs handle contents: yes",
+        "done"
+      ]
+    },
+    {
+      "name": "async.async-arrow-expressions",
+      "lines": [
+        "Ada:36",
+        "21",
+        "7",
+        "42",
+        "then 2",
+        "done"
+      ]
+    },
+    {
+      "name": "async.await-in-spread-arguments",
+      "lines": [
+        "3",
+        "7",
+        "0",
+        "combined",
+        "42",
+        "2",
+        "tick"
+      ]
+    },
+    {
+      "name": "async.await-on-functions-and-methods",
+      "lines": [
+        "1",
+        "42",
+        "42",
+        "6",
+        "10",
+        "1",
+        "5",
+        "42",
+        "caught",
+        "a",
+        "c",
+        "b",
+        "d"
+      ]
+    },
+    {
+      "name": "async.promise-race-order-and-rejection",
+      "lines": [
+        "1",
+        "raced",
+        "handler",
+        "cleanup",
+        "cleanup failed",
+        "synchronous",
+        "17"
+      ]
+    },
+    {
+      "name": "async.shadowed-promise-continuations",
+      "lines": [
+        "callee",
+        "caller",
+        "synchronous",
+        "alphabetagammadelta:settled:after",
+        "second",
+        "finally",
+        "registered while draining"
+      ]
+    },
+    {
+      "name": "async.timers-and-shadowed-sleep",
+      "lines": [
+        "timer",
+        "await",
+        "microtask",
+        "resolved-await",
+        "timer",
+        "sleep-await",
+        "local-7",
+        "done",
+        "user-7",
+        "done",
+        "before",
+        "caller",
+        "after",
+        "timer"
+      ]
+    }
+  ],
   "exitCode": 0
 }

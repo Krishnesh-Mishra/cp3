@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "match:yes\nok\n",
+  "stdout": [
+    "match:yes",
+    "ok"
+  ],
   "exitCode": 0
 }

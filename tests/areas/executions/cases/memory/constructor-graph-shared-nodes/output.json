@@ -1,1 +1,10 @@
-{"mode": "run", "stdout": "21\ntrue\ntrue\ntrue\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "21",
+    "true",
+    "true",
+    "true"
+  ],
+  "exitCode": 0
+}

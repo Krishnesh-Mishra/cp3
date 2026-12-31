@@ -1,1 +1,7 @@
-{"mode":"run","stdout":"f64\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "f64"
+  ],
+  "exitCode": 0
+}

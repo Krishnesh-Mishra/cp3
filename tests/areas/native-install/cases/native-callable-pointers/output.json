@@ -2,5 +2,12 @@
   "binding": "layout",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "6\n7\n6\nnative text\ntrue\nempty operation\n"
+  "stdout": [
+    "6",
+    "7",
+    "6",
+    "native text",
+    "true",
+    "empty operation"
+  ]
 }

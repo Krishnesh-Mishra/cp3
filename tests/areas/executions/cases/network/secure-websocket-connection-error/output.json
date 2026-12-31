@@ -1,5 +1,7 @@
 {
   "mode": "run",
-  "stdout": "Error:wss-connect-refused\n",
+  "stdout": [
+    "Error:wss-connect-refused"
+  ],
   "exitCode": 0
 }

@@ -1,1 +1,10 @@
-{"mode": "run", "stdout": "28\n1\n2\n12\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "28",
+    "1",
+    "2",
+    "12"
+  ],
+  "exitCode": 0
+}

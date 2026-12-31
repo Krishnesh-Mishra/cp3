@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "worker ready\n7\n",
+  "stdout": [
+    "worker ready",
+    "7"
+  ],
   "exitCode": 0
 }

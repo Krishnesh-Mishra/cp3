@@ -1,5 +1,30 @@
 {
   "mode": "run",
-  "stdout": "events.event-listeners\nfirst\nsecond\nfirst\nreplacement\nquiet\nx 1 true\n2\nx 1\nx\n1\nfired\nend\nhello world\n1\n1\n1\n2\nhello world\n1\n",
+  "stdout": [
+    {
+      "name": "events.event-listeners",
+      "lines": [
+        "first",
+        "second",
+        "first",
+        "replacement",
+        "quiet",
+        "x 1 true",
+        "2",
+        "x 1",
+        "x",
+        "1",
+        "fired",
+        "end",
+        "hello world",
+        "1",
+        "1",
+        "1",
+        "2",
+        "hello world",
+        "1"
+      ]
+    }
+  ],
   "exitCode": 0
 }

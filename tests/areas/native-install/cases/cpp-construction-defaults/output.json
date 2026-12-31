@@ -2,5 +2,10 @@
   "binding": "cpp_values",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "11 18 18\n13 16 18 6\n3\n0\n"
+  "stdout": [
+    "11 18 18",
+    "13 16 18 6",
+    "3",
+    "0"
+  ]
 }

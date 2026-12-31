@@ -2,5 +2,10 @@
   "binding": "general_union",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "-17 i16\n9007199254740993 u64\n1.25 f32\ntrue bool\n"
+  "stdout": [
+    "-17 i16",
+    "9007199254740993 u64",
+    "1.25 f32",
+    "true bool"
+  ]
 }

@@ -2,5 +2,10 @@
   "binding": "guarded",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "16\n18\nfirst failed\n16\n"
+  "stdout": [
+    "16",
+    "18",
+    "first failed",
+    "16"
+  ]
 }

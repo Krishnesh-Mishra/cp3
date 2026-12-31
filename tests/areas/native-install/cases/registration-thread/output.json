@@ -2,5 +2,10 @@
   "binding": "registrations",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "1\nevent first\nevent First\n0\n"
+  "stdout": [
+    "1",
+    "event first",
+    "event First",
+    "0"
+  ]
 }

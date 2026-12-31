@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "exec-env: ok\nexec-timeout: ok\n",
+  "stdout": [
+    "exec-env: ok",
+    "exec-timeout: ok"
+  ],
   "exitCode": 0
 }

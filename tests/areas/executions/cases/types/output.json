@@ -1,5 +1,485 @@
 {
   "mode": "run",
-  "stdout": "types.boolean-number-and-function-types\nfalse\n5\nhi\n11\ntrue\n18\nJohn\n3.14\n31\ntypes.checked-array-empty-length\n-1 true\n0\ntypes.checked-integer-arithmetic\n-3 -1 -3 1\n10\n2 1\ntypes.checked-integer-indexing\n20 10 30 20\n2 30\ntypes.checked-integer-overflow-traps\nadd:overflow\nmul:overflow\nmin-div:overflow\ndiv-zero:integer division by zero\ninc:overflow\ndec:overflow\nneg:overflow\ntypes.checked-integer-string-conversion\n-128\n-32768\n-2147483648\n9223372036854775807\n-9223372036854775808\n-9223372036854775808\n255\n65535\n4294967295\n18446744073709551615\n18446744073709551615\n0.1\n1.5\ntypes.checked-numeric-narrowing\nas:value 70000 is out of range for u16\nparseTo:value 70000 is out of range for u16\nfraction:value 1.5 is out of range for i32\n42 42 42\ntypes.checked-numeric-operations\ni8-addition\n120\ni16-addition\n500\ni32-addition\n3000\ni64-addition\n300\nu8-addition\n150\nu16-addition\n700\nu32-addition\n11000\nu64-addition\n17000\ninteger-and-float-addition\n13 13\ni64-division-with-negative-operands\n-4 -1 -4 1\ni64-remainder-sign\n-3 -2 -3 2\nu64-division-and-remainder\n4 1\ni64-unequal-comparison\ntrue false false\nu64-equal-comparison\ntrue true true\nu64-wrapping-multiplication\n42\nu64-wrapping-multiplication-by-one\n65535\ni16-negative-literal\n-300\nu8-positive-literal\n200\nnegative-i8-to-string\n-100\ni64-to-string\n12345\nu8-to-string\n200\ncast-i32-through-i64-to-f64\n42 42 42\ncast-i32-to-u16\n500\nparse-i32-as-i32\n1000\nparse-i64-as-u64\n123\ncast-fraction-to-i32-rejected\nfrac:value 1.5 is out of range for i32\ncast-i32-to-u16-overflow\nas:value 70000 is out of range for u16\nparse-i32-as-u16-overflow\nparseTo:value 70000 is out of range for u16\ni32-addition-overflow\nadd:overflow\ni32-multiplication-overflow\nmul:overflow\ni32-division-by-zero\ndiv-zero:integer division by zero\ni32-minimum-divided-by-negative-one\nmin-div:overflow\nu8-increment-overflow\ninc:overflow\ntypes.checked-wrapping-multiplication\n16654208175385433931\n18446744073709551615\n1\ntypes.contextual-heterogeneous-arguments\ni32:string\nstring\ni32:string\ntypes.contextual-heterogeneous-returns\ni32\nstring\n1\n30\ntypes.enum-values-and-optional-types\ntrue\nfalse\nnull\nfalse\nnull\nfalse\nfalse\nnull\n0\n7\n2.5\n5\n8 14\n9 64\n7\n0\n11\ntrue\nfalse\nfalse true false\n0 1 2\ntrue false false\ntrue false false\ntrue false\ntrue\nfalse\ntrue\ntrue\n7\n5 42\n-1\n5\nanon\nBob\nundefined\n-7\n3\ntypes.generic-heterogeneous-arrays\ni32\nstring\ni32\nstring\ntypes.heterogeneous-array-elements\ni32\nstring\n1\n10\n5\n20\n1\ntypes.heterogeneous-branch-join-narrowing\nstring\n6\ntypes.heterogeneous-configuration-values\ni32\nstring\ni32\nstring\n3\ntypes.heterogeneous-integer-widths-typeof\nu64\nbool\nf32\nstring\ni32\nf64\nbool\nstring\nnull\nundefined\nobject\nobject\ntypes.heterogeneous-member-narrowing\n20\ni32\n5\nstring\ntypes.heterogeneous-scalar-values\ni32\n20\n11\nstring\n5\n43\ni32\n21\ntypes.heterogeneous-type-aliases\nint:20\nstr:1\ni32\ntypes.i64-exact-precision\n0\n9007199254740993 9007199254740994 18014398509481986 0\ntypes.integer-division-and-remainder\n3 2 -3 -2 61440 61695 61455 246780 123390\n3 2\ntypes.native-numeric-unions\n9007199254740993 9007199254740993 4000000000 4 -9\ni64 u32 i32 i64\nundefined\ntypes.native-numeric-widening\n44\n5\n7\ntrue\ntrue\ntypes.native-numeric-widths\n-300\n-300\n65535\n65535\n1.25\n1.25\n-299.5\n1.25\n-100\n200\n-2\n18446744073709551615\ntypes.native-project-literal-defaults\n8080 9223372036854775807 18446744073709551615 -5 2.5 170 255\ntypes.contextual-numeric-literals\n30\n31 42 -3 10\n11 12 13\ntypes.native-project-numeric-types\n31 15 10 6 31 4 -2 1.5 true\ni64 f64 bool\ntypes.native-unary-updates\n5 7 6 7 4294905615 true true\ntrue true u32\ntypes.nullish-heterogeneous-values\ni32\nnull\nis-null\ni32\n14\ntypes.primitive-types-and-values\n1\nfalse\ni32\n3\n3\ntrue\n7\n42\ncaught\n2\n3\n2\n1\ndoubly-ok\n2\n1\n2\n1\n2\n5\n10\ntree-ok\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue false false\ntrue false false\ntrue false\n1.23e+3\n1.2e-3\n1.23\n2.0\n-2\n1.23e+3\n12.3\n0.0012\n1.2e-7\ngreen\n5\n2\n2\n7\ntrue\n3\ntypes.tuples-and-type-aliases\n1\n7\n7\n7\nf\nt\n1\n3\n4\nundefined\n1\n2\na\nb\n5\nbool\nnull\nf64\ni32\nstring\nundefined\nf64\nstring\ntrue\nundefined\n1000000\n1-2\ntypes.union-values-and-narrowing\nx\nfalse\ntrue\nstr\nstr\n",
+  "stdout": [
+    {
+      "name": "types.boolean-number-and-function-types",
+      "lines": [
+        "false",
+        "5",
+        "hi",
+        "11",
+        "true",
+        "18",
+        "John",
+        "3.14",
+        "31"
+      ]
+    },
+    {
+      "name": "types.checked-array-empty-length",
+      "lines": [
+        "-1 true",
+        "0"
+      ]
+    },
+    {
+      "name": "types.checked-integer-arithmetic",
+      "lines": [
+        "-3 -1 -3 1",
+        "10",
+        "2 1"
+      ]
+    },
+    {
+      "name": "types.checked-integer-indexing",
+      "lines": [
+        "20 10 30 20",
+        "2 30"
+      ]
+    },
+    {
+      "name": "types.checked-integer-overflow-traps",
+      "lines": [
+        "add:overflow",
+        "mul:overflow",
+        "min-div:overflow",
+        "div-zero:integer division by zero",
+        "inc:overflow",
+        "dec:overflow",
+        "neg:overflow"
+      ]
+    },
+    {
+      "name": "types.checked-integer-string-conversion",
+      "lines": [
+        "-128",
+        "-32768",
+        "-2147483648",
+        "9223372036854775807",
+        "-9223372036854775808",
+        "-9223372036854775808",
+        "255",
+        "65535",
+        "4294967295",
+        "18446744073709551615",
+        "18446744073709551615",
+        "0.1",
+        "1.5"
+      ]
+    },
+    {
+      "name": "types.checked-numeric-narrowing",
+      "lines": [
+        "as:value 70000 is out of range for u16",
+        "parseTo:value 70000 is out of range for u16",
+        "fraction:value 1.5 is out of range for i32",
+        "42 42 42"
+      ]
+    },
+    {
+      "name": "types.checked-numeric-operations",
+      "lines": [
+        "i8-addition",
+        "120",
+        "i16-addition",
+        "500",
+        "i32-addition",
+        "3000",
+        "i64-addition",
+        "300",
+        "u8-addition",
+        "150",
+        "u16-addition",
+        "700",
+        "u32-addition",
+        "11000",
+        "u64-addition",
+        "17000",
+        "integer-and-float-addition",
+        "13 13",
+        "i64-division-with-negative-operands",
+        "-4 -1 -4 1",
+        "i64-remainder-sign",
+        "-3 -2 -3 2",
+        "u64-division-and-remainder",
+        "4 1",
+        "i64-unequal-comparison",
+        "true false false",
+        "u64-equal-comparison",
+        "true true true",
+        "u64-wrapping-multiplication",
+        "42",
+        "u64-wrapping-multiplication-by-one",
+        "65535",
+        "i16-negative-literal",
+        "-300",
+        "u8-positive-literal",
+        "200",
+        "negative-i8-to-string",
+        "-100",
+        "i64-to-string",
+        "12345",
+        "u8-to-string",
+        "200",
+        "cast-i32-through-i64-to-f64",
+        "42 42 42",
+        "cast-i32-to-u16",
+        "500",
+        "parse-i32-as-i32",
+        "1000",
+        "parse-i64-as-u64",
+        "123",
+        "cast-fraction-to-i32-rejected",
+        "frac:value 1.5 is out of range for i32",
+        "cast-i32-to-u16-overflow",
+        "as:value 70000 is out of range for u16",
+        "parse-i32-as-u16-overflow",
+        "parseTo:value 70000 is out of range for u16",
+        "i32-addition-overflow",
+        "add:overflow",
+        "i32-multiplication-overflow",
+        "mul:overflow",
+        "i32-division-by-zero",
+        "div-zero:integer division by zero",
+        "i32-minimum-divided-by-negative-one",
+        "min-div:overflow",
+        "u8-increment-overflow",
+        "inc:overflow"
+      ]
+    },
+    {
+      "name": "types.checked-wrapping-multiplication",
+      "lines": [
+        "16654208175385433931",
+        "18446744073709551615",
+        "1"
+      ]
+    },
+    {
+      "name": "types.contextual-heterogeneous-arguments",
+      "lines": [
+        "i32:string",
+        "string",
+        "i32:string"
+      ]
+    },
+    {
+      "name": "types.contextual-heterogeneous-returns",
+      "lines": [
+        "i32",
+        "string",
+        "1",
+        "30"
+      ]
+    },
+    {
+      "name": "types.enum-values-and-optional-types",
+      "lines": [
+        "true",
+        "false",
+        "null",
+        "false",
+        "null",
+        "false",
+        "false",
+        "null",
+        "0",
+        "7",
+        "2.5",
+        "5",
+        "8 14",
+        "9 64",
+        "7",
+        "0",
+        "11",
+        "true",
+        "false",
+        "false true false",
+        "0 1 2",
+        "true false false",
+        "true false false",
+        "true false",
+        "true",
+        "false",
+        "true",
+        "true",
+        "7",
+        "5 42",
+        "-1",
+        "5",
+        "anon",
+        "Bob",
+        "undefined",
+        "-7",
+        "3"
+      ]
+    },
+    {
+      "name": "types.generic-heterogeneous-arrays",
+      "lines": [
+        "i32",
+        "string",
+        "i32",
+        "string"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-array-elements",
+      "lines": [
+        "i32",
+        "string",
+        "1",
+        "10",
+        "5",
+        "20",
+        "1"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-branch-join-narrowing",
+      "lines": [
+        "string",
+        "6"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-configuration-values",
+      "lines": [
+        "i32",
+        "string",
+        "i32",
+        "string",
+        "3"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-integer-widths-typeof",
+      "lines": [
+        "u64",
+        "bool",
+        "f32",
+        "string",
+        "i32",
+        "f64",
+        "bool",
+        "string",
+        "null",
+        "undefined",
+        "object",
+        "object"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-member-narrowing",
+      "lines": [
+        "20",
+        "i32",
+        "5",
+        "string"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-scalar-values",
+      "lines": [
+        "i32",
+        "20",
+        "11",
+        "string",
+        "5",
+        "43",
+        "i32",
+        "21"
+      ]
+    },
+    {
+      "name": "types.heterogeneous-type-aliases",
+      "lines": [
+        "int:20",
+        "str:1",
+        "i32"
+      ]
+    },
+    {
+      "name": "types.i64-exact-precision",
+      "lines": [
+        "0",
+        "9007199254740993 9007199254740994 18014398509481986 0"
+      ]
+    },
+    {
+      "name": "types.integer-division-and-remainder",
+      "lines": [
+        "3 2 -3 -2 61440 61695 61455 246780 123390",
+        "3 2"
+      ]
+    },
+    {
+      "name": "types.native-numeric-unions",
+      "lines": [
+        "9007199254740993 9007199254740993 4000000000 4 -9",
+        "i64 u32 i32 i64",
+        "undefined"
+      ]
+    },
+    {
+      "name": "types.native-numeric-widening",
+      "lines": [
+        "44",
+        "5",
+        "7",
+        "true",
+        "true"
+      ]
+    },
+    {
+      "name": "types.native-numeric-widths",
+      "lines": [
+        "-300",
+        "-300",
+        "65535",
+        "65535",
+        "1.25",
+        "1.25",
+        "-299.5",
+        "1.25",
+        "-100",
+        "200",
+        "-2",
+        "18446744073709551615"
+      ]
+    },
+    {
+      "name": "types.native-project-literal-defaults",
+      "lines": [
+        "8080 9223372036854775807 18446744073709551615 -5 2.5 170 255"
+      ]
+    },
+    {
+      "name": "types.contextual-numeric-literals",
+      "lines": [
+        "30",
+        "31 42 -3 10",
+        "11 12 13"
+      ]
+    },
+    {
+      "name": "types.native-project-numeric-types",
+      "lines": [
+        "31 15 10 6 31 4 -2 1.5 true",
+        "i64 f64 bool"
+      ]
+    },
+    {
+      "name": "types.native-unary-updates",
+      "lines": [
+        "5 7 6 7 4294905615 true true",
+        "true true u32"
+      ]
+    },
+    {
+      "name": "types.nullish-heterogeneous-values",
+      "lines": [
+        "i32",
+        "null",
+        "is-null",
+        "i32",
+        "14"
+      ]
+    },
+    {
+      "name": "types.primitive-types-and-values",
+      "lines": [
+        "1",
+        "false",
+        "i32",
+        "3",
+        "3",
+        "true",
+        "7",
+        "42",
+        "caught",
+        "2",
+        "3",
+        "2",
+        "1",
+        "doubly-ok",
+        "2",
+        "1",
+        "2",
+        "1",
+        "2",
+        "5",
+        "10",
+        "tree-ok",
+        "true",
+        "true",
+        "true",
+        "true",
+        "true",
+        "true",
+        "true false false",
+        "true false false",
+        "true false",
+        "1.23e+3",
+        "1.2e-3",
+        "1.23",
+        "2.0",
+        "-2",
+        "1.23e+3",
+        "12.3",
+        "0.0012",
+        "1.2e-7",
+        "green",
+        "5",
+        "2",
+        "2",
+        "7",
+        "true",
+        "3"
+      ]
+    },
+    {
+      "name": "types.tuples-and-type-aliases",
+      "lines": [
+        "1",
+        "7",
+        "7",
+        "7",
+        "f",
+        "t",
+        "1",
+        "3",
+        "4",
+        "undefined",
+        "1",
+        "2",
+        "a",
+        "b",
+        "5",
+        "bool",
+        "null",
+        "f64",
+        "i32",
+        "string",
+        "undefined",
+        "f64",
+        "string",
+        "true",
+        "undefined",
+        "1000000",
+        "1-2"
+      ]
+    },
+    {
+      "name": "types.union-values-and-narrowing",
+      "lines": [
+        "x",
+        "false",
+        "true",
+        "str",
+        "str"
+      ]
+    }
+  ],
   "exitCode": 0
 }

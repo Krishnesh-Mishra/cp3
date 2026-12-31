@@ -1,1 +1,7 @@
-{"mode":"run","stdout":"7\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "7"
+  ],
+  "exitCode": 0
+}

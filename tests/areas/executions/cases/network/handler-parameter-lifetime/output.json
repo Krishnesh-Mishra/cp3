@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "128 true\n500 internal server error\n",
+  "stdout": [
+    "128 true",
+    "500 internal server error"
+  ],
   "exitCode": 0
 }

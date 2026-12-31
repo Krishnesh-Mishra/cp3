@@ -1,5 +1,10 @@
 {
   "mode": "run",
-  "stdout": "ok-tls-factory\nError:tls-invalid-options\nError:tls-invalid-options\nError:tls-handshake\n",
+  "stdout": [
+    "ok-tls-factory",
+    "Error:tls-invalid-options",
+    "Error:tls-invalid-options",
+    "Error:tls-handshake"
+  ],
   "exitCode": 0
 }

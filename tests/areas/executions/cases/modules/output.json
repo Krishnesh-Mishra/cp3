@@ -1,5 +1,71 @@
 {
   "mode": "run",
-  "stdout": "modules.circular-imports\n1 2\nmodules.combined-default-and-named-import\n1 2\nmodules.default-import-local-module\n42\nmodules.import-and-export-forms\n5\n314\nhi\nfile.txt\n.txt\ntrue\n1\nundefined\nok\n1\n7\n7\nmodules.imported-generic-type-arguments\n5\nmodules.live-export-binding\n2\nmodules.named-export-list\n5\nmodules.named-import-local-module\n12\nmodules.star-reexports\n1\n",
+  "stdout": [
+    {
+      "name": "modules.circular-imports",
+      "lines": [
+        "1 2"
+      ]
+    },
+    {
+      "name": "modules.combined-default-and-named-import",
+      "lines": [
+        "1 2"
+      ]
+    },
+    {
+      "name": "modules.default-import-local-module",
+      "lines": [
+        "42"
+      ]
+    },
+    {
+      "name": "modules.import-and-export-forms",
+      "lines": [
+        "5",
+        "314",
+        "hi",
+        "file.txt",
+        ".txt",
+        "true",
+        "1",
+        "undefined",
+        "ok",
+        "1",
+        "7",
+        "7"
+      ]
+    },
+    {
+      "name": "modules.imported-generic-type-arguments",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "name": "modules.live-export-binding",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "name": "modules.named-export-list",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "name": "modules.named-import-local-module",
+      "lines": [
+        "12"
+      ]
+    },
+    {
+      "name": "modules.star-reexports",
+      "lines": [
+        "1"
+      ]
+    }
+  ],
   "exitCode": 0
 }

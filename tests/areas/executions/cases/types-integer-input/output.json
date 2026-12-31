@@ -1,1 +1,26 @@
-{"mode":"run","stdout":"42\n-9223372036854775808\nRangeError\n0\nRangeError\n18446744073709551615\nRangeError\n-255\n9\n10\n123456\nRangeError\nRangeError\nSyntaxError\nSyntaxError\nSyntaxError\nSyntaxError\nSyntaxError\nRangeError\n18446744073709551616\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "42",
+    "-9223372036854775808",
+    "RangeError",
+    "0",
+    "RangeError",
+    "18446744073709551615",
+    "RangeError",
+    "-255",
+    "9",
+    "10",
+    "123456",
+    "RangeError",
+    "RangeError",
+    "SyntaxError",
+    "SyntaxError",
+    "SyntaxError",
+    "SyntaxError",
+    "SyntaxError",
+    "RangeError",
+    "18446744073709551616"
+  ],
+  "exitCode": 0
+}

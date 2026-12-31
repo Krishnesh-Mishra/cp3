@@ -1,5 +1,232 @@
 {
   "mode": "run",
-  "stdout": "string.concatenation\nfoobarbaz\nxy\nabcd\nxyz\nhello world!\nstring.utf8-validation\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nstring.regex-matching\n1,2,3\n123\n123\n1\ntrue\ntrue\nfalse\nstring.regex-search\n2\n-1\n0\n1\n2\n1\n1\n0\nstring.substring-bounds\nworld\nworld\nworld\nwo\n[]\n[]\nhel\n[]\no world\nell\né\nll\nstring.locale-casing\nHELLO\nhello\nHELLO\nhello\nABC\nhi\nstring.utf8-repair\n�\n3\n6\n�\n3\n�(\n9\na�b\nok\nhéllo\ntrue\nstring.character-access\ne\nh\nc\né\n😀\né\n世\n128512\n128512\ntrue\ntrue\n65 67\nNaN\nHi\n\nA\nAB\nA\n195\n2\nstring.comparison-and-literals\ntrue\ntrue\ntrue\ntrue\nfoobar\nfoobar\nabc\na\\b\nsay \"hi\"\na\nb\nit's\na\tb\nAB\né\n5\n0\n2\nstring.padding-replacement-and-search\n005\nhello\n500\nhello\nababab\n\nheLlo\nabc\nX-b-X\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nel\nel\nel\na|b|c\nabc\n3\nstring.template-literals\nsingle quoted\nhi Bob\nl1\nl2\nab1\ncost $5\n1-2\nx${1}\na`b\n\n\nb=true\nsum=5\nn=42\nv=null\nu=undefined\nstring.trimming-and-casing\n[hi]\n\n[hi  ]\n[  hi]\nHELLO\nhello\nstring.iteration\na|中|🚀\n\n2,1,1,4\nstring.string-iteration-values\na\nb\nc\nh\né\nl\nl\no\n",
+  "stdout": [
+    {
+      "name": "string.concatenation",
+      "lines": [
+        "foobarbaz",
+        "xy",
+        "abcd",
+        "xyz",
+        "hello world!"
+      ]
+    },
+    {
+      "name": "string.utf8-validation",
+      "lines": [
+        "true",
+        "true",
+        "true",
+        "true",
+        "false",
+        "false",
+        "false",
+        "false",
+        "false",
+        "false",
+        "true",
+        "true"
+      ]
+    },
+    {
+      "name": "string.regex-matching",
+      "lines": [
+        "1,2,3",
+        "123",
+        "123",
+        "1",
+        "true",
+        "true",
+        "false"
+      ]
+    },
+    {
+      "name": "string.regex-search",
+      "lines": [
+        "2",
+        "-1",
+        "0",
+        "1",
+        "2",
+        "1",
+        "1",
+        "0"
+      ]
+    },
+    {
+      "name": "string.substring-bounds",
+      "lines": [
+        "world",
+        "world",
+        "world",
+        "wo",
+        "[]",
+        "[]",
+        "hel",
+        "[]",
+        "o world",
+        "ell",
+        "é",
+        "ll"
+      ]
+    },
+    {
+      "name": "string.locale-casing",
+      "lines": [
+        "HELLO",
+        "hello",
+        "HELLO",
+        "hello",
+        "ABC",
+        "hi"
+      ]
+    },
+    {
+      "name": "string.utf8-repair",
+      "lines": [
+        "�",
+        "3",
+        "6",
+        "�",
+        "3",
+        "�(",
+        "9",
+        "a�b",
+        "ok",
+        "héllo",
+        "true"
+      ]
+    },
+    {
+      "name": "string.character-access",
+      "lines": [
+        "e",
+        "h",
+        "c",
+        "é",
+        "😀",
+        "é",
+        "世",
+        "128512",
+        "128512",
+        "true",
+        "true",
+        "65 67",
+        "NaN",
+        "Hi",
+        "",
+        "A",
+        "AB",
+        "A",
+        "195",
+        "2"
+      ]
+    },
+    {
+      "name": "string.comparison-and-literals",
+      "lines": [
+        "true",
+        "true",
+        "true",
+        "true",
+        "foobar",
+        "foobar",
+        "abc",
+        "a\\b",
+        "say \"hi\"",
+        "a",
+        "b",
+        "it's",
+        "a\tb",
+        "AB",
+        "é",
+        "5",
+        "0",
+        "2"
+      ]
+    },
+    {
+      "name": "string.padding-replacement-and-search",
+      "lines": [
+        "005",
+        "hello",
+        "500",
+        "hello",
+        "ababab",
+        "",
+        "heLlo",
+        "abc",
+        "X-b-X",
+        "true",
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "true",
+        "false",
+        "true",
+        "el",
+        "el",
+        "el",
+        "a|b|c",
+        "abc",
+        "3"
+      ]
+    },
+    {
+      "name": "string.template-literals",
+      "lines": [
+        "single quoted",
+        "hi Bob",
+        "l1",
+        "l2",
+        "ab1",
+        "cost $5",
+        "1-2",
+        "x${1}",
+        "a`b",
+        "",
+        "",
+        "b=true",
+        "sum=5",
+        "n=42",
+        "v=null",
+        "u=undefined"
+      ]
+    },
+    {
+      "name": "string.trimming-and-casing",
+      "lines": [
+        "[hi]",
+        "",
+        "[hi  ]",
+        "[  hi]",
+        "HELLO",
+        "hello"
+      ]
+    },
+    {
+      "name": "string.iteration",
+      "lines": [
+        "a|中|🚀",
+        "",
+        "2,1,1,4"
+      ]
+    },
+    {
+      "name": "string.string-iteration-values",
+      "lines": [
+        "a",
+        "b",
+        "c",
+        "h",
+        "é",
+        "l",
+        "l",
+        "o"
+      ]
+    }
+  ],
   "exitCode": 0
 }

@@ -2,5 +2,7 @@
   "binding": "bare",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "42\n"
+  "stdout": [
+    "42"
+  ]
 }

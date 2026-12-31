@@ -1,1 +1,8 @@
-{"mode":"run","stdout":"left\nleft 19\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "left",
+    "left 19"
+  ],
+  "exitCode": 0
+}

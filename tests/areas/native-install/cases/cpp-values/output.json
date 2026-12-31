@@ -2,5 +2,13 @@
   "binding": "cpp_values",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "fixture rejected the input\n17\n23\n31\n1 12\n30 30\n0\n"
+  "stdout": [
+    "fixture rejected the input",
+    "17",
+    "23",
+    "31",
+    "1 12",
+    "30 30",
+    "0"
+  ]
 }

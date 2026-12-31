@@ -1,5 +1,32 @@
 {
   "mode": "run",
-  "stdout": "os.os-information\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nos.os-integer-widths\ncpus\ntotal\ntotalalias\nfreealias\nfree\n",
+  "stdout": [
+    {
+      "name": "os.os-information",
+      "lines": [
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+        "ok"
+      ]
+    },
+    {
+      "name": "os.os-integer-widths",
+      "lines": [
+        "cpus",
+        "total",
+        "totalalias",
+        "freealias",
+        "free"
+      ]
+    }
+  ],
   "exitCode": 0
 }

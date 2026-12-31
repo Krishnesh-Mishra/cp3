@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "first 5\nsecond 5\n",
+  "stdout": [
+    "first 5",
+    "second 5"
+  ],
   "exitCode": 0
 }

@@ -2,5 +2,10 @@
   "binding": "pointer_contracts",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "3000 -1\n144\n35 1\n9 3000\n"
+  "stdout": [
+    "3000 -1",
+    "144",
+    "35 1",
+    "9 3000"
+  ]
 }

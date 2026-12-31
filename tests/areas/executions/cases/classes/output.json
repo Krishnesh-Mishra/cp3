@@ -1,5 +1,225 @@
 {
   "mode": "run",
-  "stdout": "class.construction\nA shape\n3 shape\n3\nAda\nAda\n42\n5\nclass.linked-instances\n6\n8\n10\ndoubler\n6\nhi\n7\n1\nhi\n0\n1\n2\nyo\n0\nsome\nclass.class-values\n9\n7\n3\n1,2\n1\nclass.constructor-order-and-identity\n1 2 3\n42 k true\n21\n10 3\n8 10\n6\n10\n15\ntrue\nfalse\ntrue\n99\ntrue\nfalse\n2\ndog\ncat\nother\ntrue\nfalse\nclass.instance-narrowing\ntrue\ntrue\nfalse\ntrue\nfalse\n5\n2\nclass.methods-and-accessors\n7\n5\n7\n5\n3\nnum\nstr\n6\n0\n42\n9\n1,2\n1,2\nb\n7\nclass.weak-references\n2\narray-store-ok\nmutual-cycle-ok\ncycle\ntrue\n1\n2\n3\n2\ncycle-ok\nclass.abstract-dispatch\n16 shape\n7 box\n21 22\n9\n10\n12 22\n5\n3 6 9\n42\n21\n25\n10\n5\n81\nwoof\nwoof\nmeow\nwoof\n42\nhi-dog\nclass.inheritance\n3\n4\nWoof\nconcrete(impl-speak)\nclass:woof\ninterface:woof\na-c:c\na-b:b\nb-c:c\nb-b:b\ndog-greet(base-greet)\ndog-report(dog-greet(base-greet)|base-greet)\ntrue\nfalse\nclass.interface-conformance\n7\n3\nHello Ada\n1\n3\n1 2\nclass.member-access-and-visibility\n2\n1\n30\n2\nhi\n16\n2\n2\n7 8\n7\n5\n9\nP(Ada)\nclass.optional-fields-and-static-state\n7\na hi\nnone\nx\n3 4\nnull\nderived\n5 2 t\n8 9\nfixed\n1 4\n1\n2\n9 9\n3 3\n42\n100\n200\nb\nclass.static-members-and-initialization\n2\n4\ngo\n",
+  "stdout": [
+    {
+      "name": "class.construction",
+      "lines": [
+        "A shape",
+        "3 shape",
+        "3",
+        "Ada",
+        "Ada",
+        "42",
+        "5"
+      ]
+    },
+    {
+      "name": "class.linked-instances",
+      "lines": [
+        "6",
+        "8",
+        "10",
+        "doubler",
+        "6",
+        "hi",
+        "7",
+        "1",
+        "hi",
+        "0",
+        "1",
+        "2",
+        "yo",
+        "0",
+        "some"
+      ]
+    },
+    {
+      "name": "class.class-values",
+      "lines": [
+        "9",
+        "7",
+        "3",
+        "1,2",
+        "1"
+      ]
+    },
+    {
+      "name": "class.constructor-order-and-identity",
+      "lines": [
+        "1 2 3",
+        "42 k true",
+        "21",
+        "10 3",
+        "8 10",
+        "6",
+        "10",
+        "15",
+        "true",
+        "false",
+        "true",
+        "99",
+        "true",
+        "false",
+        "2",
+        "dog",
+        "cat",
+        "other",
+        "true",
+        "false"
+      ]
+    },
+    {
+      "name": "class.instance-narrowing",
+      "lines": [
+        "true",
+        "true",
+        "false",
+        "true",
+        "false",
+        "5",
+        "2"
+      ]
+    },
+    {
+      "name": "class.methods-and-accessors",
+      "lines": [
+        "7",
+        "5",
+        "7",
+        "5",
+        "3",
+        "num",
+        "str",
+        "6",
+        "0",
+        "42",
+        "9",
+        "1,2",
+        "1,2",
+        "b",
+        "7"
+      ]
+    },
+    {
+      "name": "class.weak-references",
+      "lines": [
+        "2",
+        "array-store-ok",
+        "mutual-cycle-ok",
+        "cycle",
+        "true",
+        "1",
+        "2",
+        "3",
+        "2",
+        "cycle-ok"
+      ]
+    },
+    {
+      "name": "class.abstract-dispatch",
+      "lines": [
+        "16 shape",
+        "7 box",
+        "21 22",
+        "9",
+        "10",
+        "12 22",
+        "5",
+        "3 6 9",
+        "42",
+        "21",
+        "25",
+        "10",
+        "5",
+        "81",
+        "woof",
+        "woof",
+        "meow",
+        "woof",
+        "42",
+        "hi-dog"
+      ]
+    },
+    {
+      "name": "class.inheritance",
+      "lines": [
+        "3",
+        "4",
+        "Woof",
+        "concrete(impl-speak)",
+        "class:woof",
+        "interface:woof",
+        "a-c:c",
+        "a-b:b",
+        "b-c:c",
+        "b-b:b",
+        "dog-greet(base-greet)",
+        "dog-report(dog-greet(base-greet)|base-greet)",
+        "true",
+        "false"
+      ]
+    },
+    {
+      "name": "class.interface-conformance",
+      "lines": [
+        "7",
+        "3",
+        "Hello Ada",
+        "1",
+        "3",
+        "1 2"
+      ]
+    },
+    {
+      "name": "class.member-access-and-visibility",
+      "lines": [
+        "2",
+        "1",
+        "30",
+        "2",
+        "hi",
+        "16",
+        "2",
+        "2",
+        "7 8",
+        "7",
+        "5",
+        "9",
+        "P(Ada)"
+      ]
+    },
+    {
+      "name": "class.optional-fields-and-static-state",
+      "lines": [
+        "7",
+        "a hi",
+        "none",
+        "x",
+        "3 4",
+        "null",
+        "derived",
+        "5 2 t",
+        "8 9",
+        "fixed",
+        "1 4",
+        "1",
+        "2",
+        "9 9",
+        "3 3",
+        "42",
+        "100",
+        "200",
+        "b"
+      ]
+    },
+    {
+      "name": "class.static-members-and-initialization",
+      "lines": [
+        "2",
+        "4",
+        "go"
+      ]
+    }
+  ],
   "exitCode": 0
 }

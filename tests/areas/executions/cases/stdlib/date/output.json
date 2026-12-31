@@ -1,5 +1,53 @@
 {
   "mode": "run",
-  "stdout": "date.date-additional-integer-widths\n0\n1577966400123\n2147483647000\n-2208988800000\n31492799877\n2147483647000\ndate.date-additional-operations\n0\n4\n1970/1/1\n8\n2025\n1705321800000\ndate.date-basics\nnext\n86400000\n3600000\n60000\n1000\n1,20\n2020,5\nsame\nyes\nyes\nok\ndate.date-integer-widths\nparse\ndiff\nsettime\nsetyear\n",
+  "stdout": [
+    {
+      "name": "date.date-additional-integer-widths",
+      "lines": [
+        "0",
+        "1577966400123",
+        "2147483647000",
+        "-2208988800000",
+        "31492799877",
+        "2147483647000"
+      ]
+    },
+    {
+      "name": "date.date-additional-operations",
+      "lines": [
+        "0",
+        "4",
+        "1970/1/1",
+        "8",
+        "2025",
+        "1705321800000"
+      ]
+    },
+    {
+      "name": "date.date-basics",
+      "lines": [
+        "next",
+        "86400000",
+        "3600000",
+        "60000",
+        "1000",
+        "1,20",
+        "2020,5",
+        "same",
+        "yes",
+        "yes",
+        "ok"
+      ]
+    },
+    {
+      "name": "date.date-integer-widths",
+      "lines": [
+        "parse",
+        "diff",
+        "settime",
+        "setyear"
+      ]
+    }
+  ],
   "exitCode": 0
 }

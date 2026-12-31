@@ -1,1 +1,15 @@
-{"mode": "run", "stdout": "0\n1\n2\nfalse\ntrue\n6\ni32\n7\n5\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "0",
+    "1",
+    "2",
+    "false",
+    "true",
+    "6",
+    "i32",
+    "7",
+    "5"
+  ],
+  "exitCode": 0
+}

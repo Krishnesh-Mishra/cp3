@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "stringish\nis-string\n",
+  "stdout": [
+    "stringish",
+    "is-string"
+  ],
   "exitCode": 0
 }

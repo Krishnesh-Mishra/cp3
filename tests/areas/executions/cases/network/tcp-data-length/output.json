@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "len:4\nping!\n",
+  "stdout": [
+    "len:4",
+    "ping!"
+  ],
   "exitCode": 0
 }

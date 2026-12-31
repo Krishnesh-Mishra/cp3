@@ -1,5 +1,7 @@
 {
   "mode": "run",
-  "stdout": "13\n",
+  "stdout": [
+    "13"
+  ],
   "exitCode": 0
 }

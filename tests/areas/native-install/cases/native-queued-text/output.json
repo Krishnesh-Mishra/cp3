@@ -2,5 +2,10 @@
   "binding": "queued_callbacks",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "queued=copy me\nqueued=Xopy me\nqueued=\n3\n"
+  "stdout": [
+    "queued=copy me",
+    "queued=Xopy me",
+    "queued=",
+    "3"
+  ]
 }

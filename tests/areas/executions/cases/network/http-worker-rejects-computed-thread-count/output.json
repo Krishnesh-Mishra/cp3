@@ -1,1 +1,7 @@
-{"mode":"run","stdout":"rejected\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "rejected"
+  ],
+  "exitCode": 0
+}

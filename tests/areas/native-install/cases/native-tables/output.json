@@ -2,5 +2,17 @@
   "binding": "native_types",
   "mode": "run",
   "exitCode": 0,
-  "stdout": "10\n11 24 40\nnative array is shorter than its declared minimum length\n21 44 260\n42\n2\n10 7\nnative array is shorter than its declared minimum length\n11\n40 11\nnative array is shorter than its declared minimum length\n"
+  "stdout": [
+    "10",
+    "11 24 40",
+    "native array is shorter than its declared minimum length",
+    "21 44 260",
+    "42",
+    "2",
+    "10 7",
+    "native array is shorter than its declared minimum length",
+    "11",
+    "40 11",
+    "native array is shorter than its declared minimum length"
+  ]
 }

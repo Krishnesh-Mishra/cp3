@@ -1,1 +1,32 @@
-{"mode": "run", "stdout": "listening\n200\nok\n404 false\nnot found\nfalse\nhello-body\nhello-body\ntrue\nrejected\nlistening\n200\npong\nlistening\n200\npong\nlistening\nhello\ntrue\n2\na=1\ntrue\n200\nbody\nfixed=true\nchunked=true\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "listening",
+    "200",
+    "ok",
+    "404 false",
+    "not found",
+    "false",
+    "hello-body",
+    "hello-body",
+    "true",
+    "rejected",
+    "listening",
+    "200",
+    "pong",
+    "listening",
+    "200",
+    "pong",
+    "listening",
+    "hello",
+    "true",
+    "2",
+    "a=1",
+    "true",
+    "200",
+    "body",
+    "fixed=true",
+    "chunked=true"
+  ],
+  "exitCode": 0
+}

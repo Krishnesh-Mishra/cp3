@@ -1,1 +1,9 @@
-{"mode":"run","stdout":"true\ntrue\nsecond\n","exitCode":0}
+{
+  "mode": "run",
+  "stdout": [
+    "true",
+    "true",
+    "second"
+  ],
+  "exitCode": 0
+}

@@ -1,5 +1,8 @@
 {
   "mode": "run",
-  "stdout": "kept:4\ntag:4\n",
+  "stdout": [
+    "kept:4",
+    "tag:4"
+  ],
   "exitCode": 0
 }

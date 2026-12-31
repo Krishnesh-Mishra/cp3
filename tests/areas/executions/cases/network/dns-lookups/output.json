@@ -1,1 +1,11 @@
-{"mode": "run", "stdout": "v4=true\nv6=true\nlen>0=true\nlookup-ok=true\n127.0.0.1\n", "exitCode": 0}
+{
+  "mode": "run",
+  "stdout": [
+    "v4=true",
+    "v6=true",
+    "len>0=true",
+    "lookup-ok=true",
+    "127.0.0.1"
+  ],
+  "exitCode": 0
+}

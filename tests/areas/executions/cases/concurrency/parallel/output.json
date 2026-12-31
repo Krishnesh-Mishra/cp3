@@ -1,5 +1,104 @@
 {
   "mode": "run",
-  "stdout": "parallel.for.ranges-and-captures\n11,21,31\n0,1,2,3\n0,1,4,9\n0\n2,4,6,8,10\n10,20,30,40\n1,1,1,0\nparallel.reduce.value-accumulators\n45\n5050\n-10\n24\n4\n7\n3\n10\n0\n1\nparallel.run.results-and-captures\n12\n5\n11,12\nac\ntrue,false,2\n3\n36\n33\nparallel.imported-operations\n45\n6\n1,1,1,0\nparallel.parallel-optimization-regressions\n1,2,3\n0,11,22,33\n10,20\na1\nb1\n45\n0\n1\n4\n9\n10\n30\n0,1,4,9\n0,10,40,90\n7\n3,4\n1,2\n9\n4,8\n0,1,4,9\n10,11\n1\n0,3,6\nalpha,beta\n10\ndone\n0,10,20,30\none,two,three\ndone\ndone\nshutdown complete\n11,21,31\n0,10,10\n3,3,3\ntask-a,task-b\nshutdown complete\n0,1,2,3\ndrained\n0,1,2,0,1,2,0,1,2\n55\n24\n4\n3\n1,0,1,0,1,0\n33\n",
+  "stdout": [
+    {
+      "name": "parallel.for.ranges-and-captures",
+      "lines": [
+        "11,21,31",
+        "0,1,2,3",
+        "0,1,4,9",
+        "0",
+        "2,4,6,8,10",
+        "10,20,30,40",
+        "1,1,1,0"
+      ]
+    },
+    {
+      "name": "parallel.reduce.value-accumulators",
+      "lines": [
+        "45",
+        "5050",
+        "-10",
+        "24",
+        "4",
+        "7",
+        "3",
+        "10",
+        "0",
+        "1"
+      ]
+    },
+    {
+      "name": "parallel.run.results-and-captures",
+      "lines": [
+        "12",
+        "5",
+        "11,12",
+        "ac",
+        "true,false,2",
+        "3",
+        "36",
+        "33"
+      ]
+    },
+    {
+      "name": "parallel.imported-operations",
+      "lines": [
+        "45",
+        "6",
+        "1,1,1,0"
+      ]
+    },
+    {
+      "name": "parallel.parallel-optimization-regressions",
+      "lines": [
+        "1,2,3",
+        "0,11,22,33",
+        "10,20",
+        "a1",
+        "b1",
+        "45",
+        "0",
+        "1",
+        "4",
+        "9",
+        "10",
+        "30",
+        "0,1,4,9",
+        "0,10,40,90",
+        "7",
+        "3,4",
+        "1,2",
+        "9",
+        "4,8",
+        "0,1,4,9",
+        "10,11",
+        "1",
+        "0,3,6",
+        "alpha,beta",
+        "10",
+        "done",
+        "0,10,20,30",
+        "one,two,three",
+        "done",
+        "done",
+        "shutdown complete",
+        "11,21,31",
+        "0,10,10",
+        "3,3,3",
+        "task-a,task-b",
+        "shutdown complete",
+        "0,1,2,3",
+        "drained",
+        "0,1,2,0,1,2,0,1,2",
+        "55",
+        "24",
+        "4",
+        "3",
+        "1,0,1,0,1,0",
+        "33"
+      ]
+    }
+  ],
   "exitCode": 0
 }
