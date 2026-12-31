@@ -61,6 +61,7 @@
           ]
         }
       },
+      "required": ["cp3"],
       "additionalProperties": false
     },
     "repository": {

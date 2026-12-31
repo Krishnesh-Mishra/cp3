@@ -48,10 +48,19 @@ suite("Configuration: manifest schema association", () => {
         fs.mkdirSync(path.join(workspaceRoot(), "config"), {recursive: true});
         fs.writeFileSync(
             path.join(workspaceRoot(), "config/package.json"),
-            JSON.stringify({ name: "probe", main: "./main.cp3" }, null, 2),
+            JSON.stringify({ name: "probe", main: "src/main.cp3" }, null, 2),
         );
         const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "config/package.json"), "utf8")) as { main: string };
-        assert.equal(parsed.main, "./main.cp3");
+        assert.equal(parsed.main, "src/main.cp3");
+    });
+
+    test("workspace tasks let the compiler select the project main file", async () => {
+        const tasks = await vscode.tasks.fetchTasks({ type: "cp3" });
+        for (const command of ["check", "run", "build"]) {
+            const task = tasks.find(candidate => candidate.name === "cp3: " + command);
+            assert.ok(task?.execution instanceof vscode.ProcessExecution);
+            assert.deepEqual(task.execution.args, [command]);
+        }
     });
 
     test("applying the schema in a cp3 workspace records the bundled association", async () => {

@@ -182,6 +182,8 @@ Open the folder containing `config/package.json`. The extension associates four 
 - In `scripts.json`, add named commands under `scripts` and lifecycle commands such as `prebuild` under `hooks`.
 - Commit `lock.json`. Use the package manager to update its dependency requirements and resolved packages.
 
+The workspace tasks for build, run and check use the project's `main` file. **Run Current File** still runs the file open in the editor.
+
 Hover over a setting for its meaning. Run `cp3c config check` for cross-file checks and profile inheritance errors.
 
 The run button is also available from the Command Palette and the editor context menu. It only appears when a CP3 file is the active editor.

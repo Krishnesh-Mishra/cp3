@@ -1,9 +1,4 @@
-﻿# Configuration / Settings
+# Configuration
 
-Target: ~30 cases.
-Subcategories: cp3.compilerPath resolution, restart semantics, missing-binary warning, suggestWorkspaceExports toggle.
-
-Status: 0 cases implemented (autocomplete/object-properties.test.ts is the pattern example, counted under autocomplete).
-
-
-One folder per subcategory (<subcategory>/), one file per case: <subcategory>/<case>.test.ts, e.g. variable/const-number-autocomplete.test.ts.
+The settings suite covers compiler selection, commands, tasks, debugging and project schema fields.
+The schema suite opens a fresh workspace, creates a CP3 manifest, and checks the four scoped JSON associations and project entry selection.

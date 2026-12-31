@@ -30,6 +30,7 @@
 
 import * as vscode from "vscode";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import * as path from "node:path";
 import {
     CloseAction,
@@ -290,10 +291,8 @@ interface Cp3TaskSpec {
     readonly group?: vscode.TaskGroup;
 }
 
-// The three compiler tasks contributed to `Tasks: Run Task`. Each runs
-// `<cp3.compilerPath> <task> ${file}` in the first workspace folder and pipes
-// the compiler's machine lines through the `$cp3c` problem matcher, so build,
-// run and check report into the Problems panel exactly like `cp3c check`.
+// Workspace tasks defer entry selection to the CLI in CP3 projects.
+// An editor action always passes the chosen source file explicitly.
 const CP3_TASKS: readonly Cp3TaskSpec[] = [
     { name: "cp3: build", task: "build", group: vscode.TaskGroup.Build },
     { name: "cp3: run", task: "run" },
@@ -330,9 +329,10 @@ class Cp3TaskProvider implements vscode.TaskProvider {
             type: TASK_TYPE,
             task: spec.task,
         };
+        const projectTask = !file && cwd && existsSync(path.join(cwd, "config", "package.json"));
         const execution = new vscode.ProcessExecution(
             taskCompilerCommand(cwd),
-            [spec.task, file?.fsPath ?? "${file}"],
+            projectTask ? [spec.task] : [spec.task, file?.fsPath ?? "${file}"],
             { cwd }
         );
         const task = new vscode.Task(
