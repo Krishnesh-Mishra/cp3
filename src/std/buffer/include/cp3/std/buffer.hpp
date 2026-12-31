@@ -90,6 +90,7 @@
 
 #include "cp3/async/promise.hpp"
 #include "cp3/core/error.hpp"
+#include "cp3/core/stringzilla.hpp"
 #include "cp3/core/value.hpp"
 
 namespace cp3::runtime::buffer {
@@ -558,6 +559,18 @@ inline std::string encodeStringToBytes(const std::string& input,
     if (encoding == "base64url" || encoding == "base64Url")
         return base64UrlDecode(input);
     if (encoding == "ascii" || encoding == "latin1" || encoding == "binary") {
+#if defined(CP3_BUFFER_SIMDUTF)
+        // All three encodings keep the low byte. For valid Latin-1 scalars
+        // this is the whole code point. A zero result on a nonempty input
+        // requires the scalar truncation or per-invalid-byte replacement.
+        if (input.size() >= 64) {
+            std::string out;
+            out.resize_and_overwrite(input.size(), [&](char* dst, std::size_t) {
+                return simdutf::convert_utf8_to_latin1(input.data(), input.size(), dst);
+            });
+            if (!out.empty()) return out;
+        }
+#endif
         std::string out;
         out.reserve(input.size());
         for (const std::uint32_t cp : utf8CodePoints(input)) {
@@ -640,6 +653,15 @@ inline std::string decodeBytesToString(std::string_view bytes,
     }
     if (encoding == "latin1" || encoding == "binary") {
         std::string out;
+#if defined(CP3_BUFFER_SIMDUTF)
+        // Every byte maps to one or two UTF-8 bytes, including NUL.
+        if (bytes.size() >= 64 && bytes.size() <= out.max_size() / 2) {
+            out.resize_and_overwrite(bytes.size() * 2, [&](char* dst, std::size_t) {
+                return simdutf::convert_latin1_to_utf8(bytes.data(), bytes.size(), dst);
+            });
+            if (!out.empty()) return out;
+        }
+#endif
         out.reserve(bytes.size());
         for (char c : bytes) appendUtf8(out, static_cast<unsigned char>(c));
         return out;
@@ -1292,6 +1314,14 @@ private:
         if (hay.size() < needleBytes.size()) return -1.0;
         if (!reverse) {
             if (from > hay.size() - needleBytes.size()) return -1.0;
+#if defined(CP3_STRING_STRINGZILLA)
+            // Match the string search cutoff. Single bytes already use memchr.
+            if (needleBytes.size() >= 2 && hay.size() - from >= 256) {
+                const char* hit = ::sz_find(hay.data() + from, hay.size() - from,
+                                            needleBytes.data(), needleBytes.size());
+                return hit ? static_cast<double>(hit - hay.data()) : -1.0;
+            }
+#endif
             const std::size_t pos = hay.find(needleBytes, from);
             return pos == std::string_view::npos ? -1.0 : static_cast<double>(pos);
         }
@@ -1301,6 +1331,17 @@ private:
             ? hay.size()
             : detail::searchStart(byteOffset, hay.size());
         if (limit > hay.size() - needleBytes.size()) limit = hay.size() - needleBytes.size();
+#if defined(CP3_STRING_STRINGZILLA)
+        // The offset bounds the start of a match. Include the remaining
+        // needle bytes so a match starting exactly at limit still fits.
+        const std::size_t window = limit + needleBytes.size();
+        if (window >= 256) {
+            const char* hit = needleBytes.size() == 1
+                ? ::sz_rfind_byte(hay.data(), window, needleBytes.data())
+                : ::sz_rfind(hay.data(), window, needleBytes.data(), needleBytes.size());
+            return hit ? static_cast<double>(hit - hay.data()) : -1.0;
+        }
+#endif
         for (std::size_t pos = limit + 1; pos-- > 0;) {
             if (hay.compare(pos, needleBytes.size(), needleBytes) == 0) {
                 return static_cast<double>(pos);
@@ -1507,6 +1548,10 @@ private:
     std::size_t offset_ = 0;
     std::size_t length_ = 0;
 };
+
+// Identify Buffer searches in generated code for native backend selection.
+// Retain the receiver and its overloads for the duration of the member call.
+inline const Buffer& searchBytes(const Buffer& bytes) { return bytes; }
 
 namespace detail {
 

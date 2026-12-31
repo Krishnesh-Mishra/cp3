@@ -18,6 +18,14 @@ title: "Buffers and codecs"
 | Direct hex decode | Both the bulk decoder and scalar fallback allocate the final Buffer payload. Odd lengths and invalid digits retain their original diagnostics. In nine paired Windows release runs, 32 decodes of 8 MB of mixed-case hex took 150.4 → 133.8 ms median. Peak working set fell from 20.7 to 16.8 MiB. |
 | Direct Base64 decode | Both alphabets decode into Buffer storage. Before returning, CP3 copies oversized heap results into a right-sized allocation so whitespace cannot pin a large scratch buffer. A Windows release probe decoding 8 MB of Base64 64 times took 123.4 → 100.1 ms median over nine paired runs. Peak working set fell from 24.5 to 18.7 MiB. |
 
+## Buffer search and Latin-1 conversion
+
+On Windows x64, Buffer search calls select StringZilla. Forward searches use it for multi-byte needles when at least 256 bytes remain. Reverse searches use it for nonempty needles when the bounded search window spans at least 256 bytes. The window includes the full needle at the last permitted start and never extends beyond the view. Empty needles retain their offset rules. Shorter searches and unsupported targets use the existing byte operations.
+
+With simdutf enabled, Latin-1 and binary conversions use bulk conversion from 64 input bytes. ASCII encoding uses the same low-byte rule. If a UTF-8 input is malformed or contains a scalar above U+00FF, the scalar encoder preserves replacement and truncation behavior. ASCII decoding still masks the high bit.
+
+The execution suite's `data.buffer-allocation-and-encoding` section covers slice boundaries, negative offsets, NULs, high bytes and malformed text.
+
 ## Direct byte movement
 
 For `bytes[i] = value` with a native integer index and a floating-point value, `bufferIndexWrite` checks the integer against the current view length. Negative and out-of-range indices leave storage unchanged. A value in `[0, 256)` converts directly through `uint8_t`. Other values go through `setByte`. The assignment returns the original value, so storing `255.75` writes byte `255` and evaluates to `255.75`.

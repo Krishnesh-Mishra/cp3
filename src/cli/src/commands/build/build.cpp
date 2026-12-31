@@ -957,7 +957,8 @@ std::optional<NativeBuildFlags> applyNativePackages(
     // replace/replaceAll/split search through the same ByteSearcher. A
     // program that already imported std/string selected the row above;
     // the sort/unique below dedups it.
-    if (programText.find("::cp3::runtime::strings::includes(") != std::string::npos ||
+    if (programText.find("::cp3::runtime::buffer::searchBytes(") != std::string::npos ||
+        programText.find("::cp3::runtime::strings::includes(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::includesView(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::indexOf(") != std::string::npos ||
         programText.find("::cp3::runtime::strings::indexOfView(") != std::string::npos ||

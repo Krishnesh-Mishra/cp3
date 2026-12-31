@@ -558,6 +558,10 @@ std::string Generator::emitByteBufferMethodCall(const CallExpr& c,
         }
         return call + ")";
     }
+    if (m.property == "indexOf" || m.property == "lastIndexOf" || m.property == "includes") {
+        return "::cp3::runtime::buffer::searchBytes(" + recv + ")." + m.property +
+               "(" + joinStrings(args, ", ") + ")";
+    }
     // Every other Node instance method lowers verbatim: the runtime member
     // names match Node's (`readUInt8`, `writeFloatLE`, `fill`, ...), the
     // receiver expression is evaluated once, and the runtime returns the

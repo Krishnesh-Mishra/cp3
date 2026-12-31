@@ -91,28 +91,7 @@
 
 #include "cp3/core/regex.hpp"
 
-#if defined(CP3_STRING_STRINGZILLA)
-// StringZilla C ABI, declared locally instead of including
-// <stringzilla/find.h> in this most-included header
-// (vendor/third_party/stringzilla/INTEGRATION.md section 5.2): under
-// SZ_DYNAMIC_DISPATCH on Windows the vendored declarations expand to
-// __declspec(dllexport), which is wrong for a consumer linking the static
-// archive. sz_cptr_t is `char const *` and sz_size_t is `size_t` in the
-// vendored types.h, so these plain spellings are ABI-identical and linkage
-// is by symbol name against libstringzilla.a. Only the entry points used
-// below are declared; forward single-byte search deliberately keeps
-// std::memchr (CRT parity, INTEGRATION.md section 5.3.1). The archive is
-// linked exactly where the std/string native row defines the macro
-// (src/std/string/native.hpp), so the symbols exist exactly when this
-// block compiles. All three return nullptr when the needle is absent.
-extern "C" const char* sz_find(const char* haystack, std::size_t haystack_length,
-                               const char* needle, std::size_t needle_length);
-extern "C" const char* sz_rfind(const char* haystack, std::size_t haystack_length,
-                                const char* needle, std::size_t needle_length);
-extern "C" const char* sz_rfind_byte(const char* haystack,
-                                     std::size_t haystack_length,
-                                     const char* needle);
-#endif
+#include "cp3/core/stringzilla.hpp"
 
 namespace cp3::runtime::strings {
 

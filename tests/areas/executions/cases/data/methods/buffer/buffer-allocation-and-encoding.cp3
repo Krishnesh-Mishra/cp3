@@ -119,6 +119,21 @@ console.log(Buffer.from("Aé", "latin1").toString("hex"));
 console.log(Buffer.from([233]).toString("latin1") === "é");
 console.log(Buffer.from("A", "binary").toString("hex"));
 
+// Latin-1 and binary at the bulk cutoff, including NUL and high bytes.
+const text = "Aéÿ".repeat(16);
+const bytes = Buffer.from("41e9ff".repeat(16), "hex");
+console.log(Buffer.from(text, "latin1").equals(bytes));
+console.log(Buffer.from(text, "ascii").equals(bytes));
+console.log(bytes.toString("binary") === text);
+const raw = Buffer.from("0080feff".repeat(16), "hex");
+console.log(Buffer.from(raw.toString("latin1")).toString("hex") === "00c280c3bec3bf".repeat(16));
+console.log(Buffer.from(raw.toString("binary"), "binary").equals(raw));
+const prefix = "x".repeat(63);
+console.log(Buffer.from(prefix, "latin1").toString("binary") === prefix);
+console.log(Buffer.from(prefix + "Ā😀", "binary").toString("hex") === "78".repeat(63) + "0000");
+const invalid = Buffer.from("78".repeat(63) + "e282", "hex").toString();
+console.log(Buffer.from(invalid, "latin1").toString("hex") === "78".repeat(63) + "fdfd");
+
 // ascii: encode keeps the low byte; decode masks & 0x7f (Node).
 console.log(Buffer.from("Aé", "ascii").toString("hex"));
 console.log(Buffer.from([200, 65]).toString("ascii"));
@@ -200,6 +215,28 @@ console.log(b.lastIndexOf("hello"));
 console.log(b.lastIndexOf(108));
 console.log(b.indexOf("z"));
 console.log(b.indexOf("o", -1));
+}
+{
+// Search a view with matching bytes outside it and embedded NULs inside it.
+const needle = Buffer.from("00ff", "hex");
+const owner = Buffer.concat([needle, needle, Buffer.alloc(254), needle, needle]);
+const view = owner.subarray(2, 260);
+console.log(view.indexOf(needle) === 0);
+console.log(view.indexOf(needle, 2) === 256);
+console.log(view.indexOf(needle, 3) === 256);
+console.log(view.indexOf(needle, -1) === -1);
+console.log(view.includes("00ff", 2, "hex"));
+console.log(view.lastIndexOf(needle) === 256);
+console.log(view.lastIndexOf(needle, 254) === 0);
+console.log(view.lastIndexOf(needle, 253) === 0);
+console.log(view.lastIndexOf(needle, -2) === 256);
+console.log(view.lastIndexOf(255) === 257);
+console.log(view.lastIndexOf(255, 255) === 1);
+console.log(view.lastIndexOf(needle, 0) === 0);
+console.log(view.indexOf("ff00ff", 2, "hex") === -1);
+console.log(view.lastIndexOf("ff00ff", 256, "hex") === -1);
+console.log(view.indexOf("", 300) === 258);
+console.log(view.lastIndexOf("", -1) === 257);
 }
 {
 
