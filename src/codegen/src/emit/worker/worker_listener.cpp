@@ -26,6 +26,7 @@
 #include "detail/expr/pattern_emitter.h"
 #include "detail/generator/type_map.h"
 #include "detail/worker/worker.h"
+#include "detail/worker/request_flow.h"
 
 namespace cp3 {
 
@@ -199,6 +200,87 @@ std::string Generator::workerListenerLambda(const ArrowFunction& arrow,
         return "[=] (" + paramList + ") mutable {\n" + body + "}";
     }
     return "[&] (" + paramList + ") {\n" + body + "}";
+}
+
+void Generator::checkProtocolHandlers(const ArrowFunction& arrow, const WorkerChannel& channel) {
+    RequestFlow flow([&](const Node& n, const std::string& code, const std::string& message) {
+        reportWorkerCode(n, code, message);
+    });
+    flow.check(arrow, entryParamName(arrow), !channel.request.isVoid(), !channel.closeResult.isVoid());
+}
+
+std::optional<Type> Generator::workerMemberType(const Type& recv,
+                                                 const std::string& key) const {
+    if (recv.name == "$workerRequest") {
+        if (key == "data") return recv.parts[0];
+        if (key == "settled") return Type::boolean();
+    }
+    if (recv.name == kWorkerHandleLabel && recv.parts.size() == 6 && key == "ready")
+        return promiseOf(Type::voidType());
+    return std::nullopt;
+}
+
+std::string Generator::workerMemberText(const MemberExpr& m) {
+    if (!m.object || (m.property != "ready" && m.property != "data" &&
+                      m.property != "settled")) return {};
+    const Type recv = effectiveType(*m.object);
+    if (!workerMemberType(recv, m.property)) return {};
+    const std::string base = "(" + expr(*m.object) + ")";
+    if (m.property == "ready") return base + ".ready()";
+    return base + (m.property == "data" ? "->data" : "->settled()");
+}
+
+std::string Generator::workerProtocolListener(const ArrowFunction& arrow, const Type& recv,
+                                              bool request) {
+    if (arrow.params.size() != (request ? 1u : 0u) ||
+        (request && (!arrow.params[0]->name ||
+                     arrow.params[0]->name->kind != NodeKind::Identifier || recv.parts[3].isVoid()))) {
+        reportWorkerCode(arrow, "CP3941", request ?
+            "onRequest requires a named request parameter and a request/response protocol" :
+            "onClose takes a callback with no parameters");
+        return "0.0";
+    }
+    ++nestingDepth_;
+    pushScope();
+    const auto savedFrame = currentFrameId_;
+    const auto savedReturn = currentReturn_;
+    const auto savedType = currentReturnType_;
+    const auto savedAsync = inAsyncBody_;
+    const auto savedExpected = expected_;
+    currentFrameId_ = arrow.nodeId;
+    const Type result = request ? Type::voidType() : recv.parts[5];
+    currentReturn_ = workerPayloadText(result, channelOwnerNS(recv));
+    currentReturnType_ = result;
+    expected_ = result;
+    inAsyncBody_ = arrow.isAsync;
+    std::string param;
+    if (request) {
+        const auto& raw = static_cast<const Identifier&>(*arrow.params[0]->name).name;
+        Type arg(TypeKind::Class, "$workerRequest");
+        arg.parts = {recv.parts[3], recv.parts[4]};
+        declare(raw, arg);
+        param = classify(arg).cpp + " " + mapIdent(raw);
+    }
+    std::string body;
+    const std::string ret = arrow.isAsync ?
+        "::cp3::runtime::Promise<" + currentReturn_ + ">" : currentReturn_;
+    if (arrow.body && arrow.expressionBody) {
+        if (!result.isVoid()) body += arrow.isAsync ? "co_return " : "return ";
+        body += expr(*static_cast<const Expr*>(arrow.body.get())) + ";";
+    } else if (arrow.body) {
+        stmt(*static_cast<const Stmt*>(arrow.body.get()), body, 1);
+    }
+    if (result.isVoid() && arrow.isAsync) body += "co_return;";
+    if (!result.isVoid())
+        body += "throw ::cp3::runtime::workerFailure(\"onClose did not return its declared result\");";
+    expected_ = savedExpected;
+    currentFrameId_ = savedFrame;
+    currentReturn_ = savedReturn;
+    currentReturnType_ = savedType;
+    inAsyncBody_ = savedAsync;
+    popScope();
+    --nestingDepth_;
+    return "[=](" + param + ") mutable -> " + ret + " {\n" + body + "\n}";
 }
 
 }  // namespace cp3

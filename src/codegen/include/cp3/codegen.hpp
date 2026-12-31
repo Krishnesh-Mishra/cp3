@@ -51,6 +51,12 @@ struct WorkerSite {
     Type out;                  // worker -> main (the Thread<..., Out> type)
     bool inlineSite = false;   // the inline arrow form (defined in this unit)
     std::string unitModuleName;  // containing unit's module name ("" = entry)
+    Type request;
+    Type response;
+    Type closeResult;
+    bool protocol = false;
+    bool pool = false;
+    bool asyncEntry = false;
 };
 
 // One top-level class declared in another unit, plus the module name of the
@@ -98,6 +104,12 @@ struct CodegenOptions {
 struct WorkerChannel {
     Type in;   // main -> worker
     Type out;  // worker -> main
+    Type request;
+    Type response;
+    Type closeResult;
+    bool protocol = false;
+    bool pool = false;
+    bool asyncEntry = false;
 };
 
 // Resolves `program`'s default-export arrow's `Thread<In, Out>` annotation via

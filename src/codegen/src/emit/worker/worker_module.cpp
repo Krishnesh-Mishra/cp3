@@ -81,7 +81,7 @@ bool Generator::resolveWorkerUnitEntry(const Program& program,
     // carries no type parameters (the channel's types come from the
     // `Thread<In, Out>` annotation), and its parameter is the handle itself,
     // so it is a plain name.
-    if (entry->isAsync) {
+    if (entry->isAsync && !channel->pool) {
         reportWorkerCode(*entry, diagcode::kWorkerEntryShape,
                          "a worker entry cannot be async: it runs once at worker "
                          "start-up and its body is the worker thread's setup");
@@ -297,8 +297,7 @@ GeneratedModule Generator::runWorkerModule(const Program& program) {
             classDecls_ + decls;
     defs = classDefs_ + defs;
     const std::string signature =
-        "void cp3_default(::cp3::runtime::ThreadHandle<" + entry.inCpp + ", " +
-        entry.outCpp + ">& " + mapIdent(entry.threadName) + ")";
+        threadSignature(entry.channel, "cp3_default", mapIdent(entry.threadName));
     line(decls, 0, signature + ";");
     defs += signature + " {\n" + prologue;
     std::string body;

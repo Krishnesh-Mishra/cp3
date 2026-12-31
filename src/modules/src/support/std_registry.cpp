@@ -51,7 +51,7 @@ const StdModuleDef kStdModules[] = {
     {"std/url", true, {"URL", "URLSearchParams"}},
     {"std/time", true, {}},
     {"std/hash", true, {}},
-    {"std/concurrency", false, {"Worker", "Thread", "parallel", "SharedResource",
+    {"std/concurrency", false, {"Worker", "Thread", "WorkerPool", "PoolThread", "parallel", "syncParallel", "SharedResource",
                                 "SharedArrayBuffer", "SharedArray", "Atomics",
                                 "MessageChannel", "MessagePort", "BroadcastChannel"}},
 

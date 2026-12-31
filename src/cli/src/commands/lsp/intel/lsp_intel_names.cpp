@@ -339,6 +339,9 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
         {"print", 3, "built-in function", "Prints a value to standard output."},
         {"Promise", 7, "built-in type and value", "The built-in asynchronous result type."},
         {"EventEmitter", 7, "built-in class", "Creates an event emitter with `on`, `once`, `off`, and `emit` methods."},
+        {"WorkerPool", 7, "std/concurrency", "Run tasks on a pool of reusable workers."},
+        {"PoolThread", 7, "std/concurrency", "Worker pool task handler."},
+        {"syncParallel", 7, "std/concurrency", "Run synchronous CPU computations."},
         {"Worker", 7, "built-in class", "Creates a worker thread."},
         {"Thread", 7, "built-in class", "The CP3 worker-thread handle type."},
         {"setTimeout", 3, "built-in function", "Schedules a callback after a delay."},
@@ -399,10 +402,10 @@ void appendBuiltinTypeNames(std::vector<lsp::CompletionCandidate>& out) {
 std::optional<Type> builtinResultType(const std::string& name) {
     if (name == "String") return Type::string();
     if (name == "NaN" || name == "Infinity") return Type::f64();
-    if (name == "parallel") return Type(TypeKind::Object, "parallel");
+    if (name == "parallel" || name == "syncParallel") return Type(TypeKind::Object, name);
     if (name == "Object" || name == "Promise" || name == "Worker" ||
         name == "Boolean" || name == "Array" ||
-        name == "Thread" || name == "EventEmitter" || name == "Symbol" ||
+        name == "Thread" || name == "PoolThread" || name == "WorkerPool" || name == "EventEmitter" || name == "Symbol" ||
         name == "isNaN" || name == "isFinite" || name == "print" ||
         name == "setTimeout" || name == "setInterval" ||
         name == "clearTimeout" || name == "clearInterval" || name == "sleep" ||
@@ -505,7 +508,7 @@ void appendPrimitiveTypes(std::vector<lsp::CompletionCandidate>& out) {
         appendNamed(out, type.name, 25, "built-in type", type.description);
     }
     static constexpr const char* builtinClasses[] = {
-        "Promise", "Worker", "Thread", "EventEmitter", "Date",
+        "Promise", "Worker", "Thread", "WorkerPool", "PoolThread", "syncParallel", "EventEmitter", "Date",
         "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array",
         "Uint16Array", "Int32Array", "Uint32Array", "Float32Array",
         "Float64Array", "BigInt64Array", "BigUint64Array", "ArrayBuffer",

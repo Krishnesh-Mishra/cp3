@@ -872,8 +872,33 @@ Type Analyzer::resolveNamedType(NamedType& nt) {
     // value, so sends into it are a compile error and its listener is nullary.
     // Codegen keys the empty direction off the void sentinel (`ThreadHandle<T,
     // void>` -> `VoidSlot`), which the retired `void` spelling used to supply.
-    if (nt.name == "Thread" || nt.name == "Worker") {
+    if (nt.name == "Thread" || nt.name == "Worker" ||
+        nt.name == "PoolThread" || nt.name == "WorkerPool") {
         Type channel(TypeKind::Class, nt.name);
+        const bool pool = nt.name == "PoolThread" || nt.name == "WorkerPool";
+        if (args.size() == 1) {
+            const Shape* shape = shapeOf(args.front());
+            if (!shape || shape->open) {
+                report("CP3940", nt.span, "Expected a worker protocol interface with typed fields");
+                return Type::error();
+            }
+            auto direction = [&](const char* name) {
+                const Field* field = findField(shape, name);
+                return field ? field->type : Type::voidType();
+            };
+            channel.parts = {direction(pool ? "broadcast" : "messageIn"),
+                             direction(pool ? "event" : "messageOut"),
+                             direction(pool ? "task" : "request"),
+                             direction(pool ? "result" : "response"),
+                             direction("closeResult")};
+            if (channel.parts[2].isVoid() != channel.parts[3].isVoid() ||
+                (pool && channel.parts[2].isVoid())) {
+                report("CP3940", nt.span, pool
+                    ? "PoolThread needs both task and result in its protocol"
+                    : "Declare both request and response in the Thread protocol");
+            }
+            return channel;
+        }
         channel.parts.reserve(args.size());
         for (const Type& arg : args) {
             channel.parts.push_back(arg.isUndefined() ? Type::voidType() : arg);

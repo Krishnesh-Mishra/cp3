@@ -144,7 +144,7 @@ void walkArrow(const ArrowFunction& arrow, SiteScan& scan, bool workerEntry) {
 // A `new Worker(...)` expression: an inline arrow becomes one site (or a
 // CP3905/CP3914 report), and its body is always walked for captures.
 void walkWorkerNew(const NewExpr& n, SiteScan& scan) {
-    const Expr* arg = n.arguments.size() == 1 ? n.arguments.front().get() : nullptr;
+    const Expr* arg = !n.arguments.empty() ? n.arguments.front().get() : nullptr;
     if (arg == nullptr || arg->kind != NodeKind::ArrowFunction) {
         if (n.callee) walkExpr(*n.callee, scan);
         for (const auto& a : n.arguments) {
@@ -163,7 +163,7 @@ void walkWorkerNew(const NewExpr& n, SiteScan& scan) {
                    "`thread: Thread<In, Out>`; the annotation is the single "
                    "source of truth for the worker's channel",
                    scan);
-    } else if (arrow.isAsync) {
+    } else if (arrow.isAsync && !channel->pool) {
         // The entry runs once at worker start-up: it is not a coroutine.
         reportOnce(n, diagcode::kWorkerEntryShape,
                    "an inline worker entry cannot be async: it runs once at "
@@ -185,6 +185,12 @@ void walkWorkerNew(const NewExpr& n, SiteScan& scan) {
         site.nodeId = n.nodeId;
         site.in = channel->in;
         site.out = channel->out;
+        site.request = channel->request;
+        site.response = channel->response;
+        site.closeResult = channel->closeResult;
+        site.protocol = channel->protocol;
+        site.pool = channel->pool;
+        site.asyncEntry = channel->asyncEntry;
         site.inlineSite = true;
         scan.sites.push_back(InlineWorkerSite{std::move(site), &arrow});
     }
@@ -338,7 +344,8 @@ void walkExpr(const Expr& e, SiteScan& scan) {
         case NodeKind::NewExpr: {
             const auto& n = static_cast<const NewExpr&>(e);
             if (n.callee && n.callee->kind == NodeKind::Identifier &&
-                static_cast<const Identifier&>(*n.callee).name == "Worker" &&
+                (static_cast<const Identifier&>(*n.callee).name == "Worker" ||
+                 static_cast<const Identifier&>(*n.callee).name == "WorkerPool") &&
                 scan.functions.count("Worker") == 0) {
                 walkWorkerNew(n, scan);
                 return;

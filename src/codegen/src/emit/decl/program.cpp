@@ -1086,9 +1086,7 @@ void Generator::emitProgramUnit(const ProgramLink& link,
             assembly.workerEntryFailed = true;
         } else {
             text.workerSignature =
-                "void cp3_default(::cp3::runtime::ThreadHandle<" +
-                entry.inCpp + ", " + entry.outCpp + ">& " +
-                mapIdent(entry.threadName) + ")";
+                inner.threadSignature(entry.channel, "cp3_default", mapIdent(entry.threadName));
             inner.emitWorkerEntryBody(*entry.arrow, entry.channel.in,
                                       entry.channel.out,
                                       text.workerEntryBody);

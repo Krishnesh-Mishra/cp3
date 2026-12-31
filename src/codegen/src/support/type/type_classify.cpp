@@ -409,6 +409,11 @@ CppInfo classify(const Type& raw) {
             return classifyObjectValue(t);
         }
         case TypeKind::Class:
+            if (t.name == "$workerRequest" && t.parts.size() == 2) {
+                return {Shape::ClassRef, true,
+                    "::cp3::runtime::Ref<::cp3::runtime::WorkerRequest<" +
+                    classify(t.parts[0]).cpp + ", " + classify(t.parts[1]).cpp + ">>", t};
+            }
             if (isNativeCallbackRegistrationType(t)) {
                 auto result = classify(t.parts.front());
                 return {Shape::ClassRef, result.representable,

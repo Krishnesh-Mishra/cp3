@@ -64,13 +64,13 @@ Type channelHandleType(bool workerSide, const Type& in, const Type& out,
 
 bool isWorkerHandleType(const Type& t) {
     return t.kind == TypeKind::Class &&
-           (t.name == kWorkerHandleLabel || t.name == "Worker") &&
+           (t.name == kWorkerHandleLabel || t.name == "$poolHandle" || t.name == "Worker") &&
            t.parts.size() >= 2;
 }
 
 bool isThreadHandleType(const Type& t) {
     return t.kind == TypeKind::Class &&
-           (t.name == kThreadHandleLabel || t.name == "Thread") &&
+           (t.name == kThreadHandleLabel || t.name == "$poolThread" || t.name == "Thread") &&
            t.parts.size() >= 2;
 }
 
@@ -101,14 +101,24 @@ std::optional<WorkerChannel> channelOfArrow(const ArrowFunction& arrow,
     const Parameter& p = *arrow.params[0];
     if (p.isRest || !p.type) return std::nullopt;
     const Type* t = sema.typeOf(p.type->nodeId);
-    if (t == nullptr || t->kind != TypeKind::Class || t->name != "Thread" ||
-        t->parts.size() != 2) {
+    if (t == nullptr || t->kind != TypeKind::Class || (t->name != "Thread" && t->name != "PoolThread") ||
+        (t->parts.size() != 2 && t->parts.size() != 5)) {
         return std::nullopt;
     }
     if (t->parts[0].isError() || t->parts[1].isError()) return std::nullopt;
     WorkerChannel channel;
     channel.in = t->parts[0];
     channel.out = t->parts[1];
+    if (t->parts.size() == 5) {
+        channel.protocol = true;
+        channel.pool = t->name == "PoolThread";
+        channel.request = t->parts[2];
+        channel.response = t->parts[3];
+        channel.closeResult = t->parts[4];
+        channel.asyncEntry = arrow.isAsync;
+    } else if (t->name == "PoolThread") {
+        return std::nullopt;
+    }
     return channel;
 }
 
@@ -139,7 +149,8 @@ std::size_t Generator::workerInlineIndex(std::uint32_t nodeId) const {
 
 std::optional<Type> Generator::workerBindingFor(const NewExpr& n) const {
     if (!n.callee || n.callee->kind != NodeKind::Identifier) return std::nullopt;
-    if (static_cast<const Identifier&>(*n.callee).name != "Worker") {
+    if (static_cast<const Identifier&>(*n.callee).name != "Worker" &&
+        static_cast<const Identifier&>(*n.callee).name != "WorkerPool") {
         return std::nullopt;
     }
     if (functions_.count("Worker") != 0) return std::nullopt;
@@ -148,7 +159,12 @@ std::optional<Type> Generator::workerBindingFor(const NewExpr& n) const {
     const std::string ownerNS = site->inlineSite
                                     ? namesp_
                                     : suggestNamespace(site->moduleName);
-    return channelHandleType(false, site->in, site->out, ownerNS);
+    Type handle = channelHandleType(false, site->in, site->out, ownerNS);
+    if (site->protocol) {
+        if (site->pool) handle.name = "$poolHandle";
+        handle.parts.insert(handle.parts.end(), {site->request, site->response, site->closeResult});
+    }
+    return handle;
 }
 
 std::optional<Type> Generator::workerCallType(const CallExpr& c) const {
@@ -157,15 +173,21 @@ std::optional<Type> Generator::workerCallType(const CallExpr& c) const {
     if (!m.object) return std::nullopt;
     Type in;
     Type out;
-    if (!channelHandleParts(effectiveType(*m.object), in, out)) return std::nullopt;
-    if (m.property == "request") return promiseOf(out);
+    const Type recv = effectiveType(*m.object);
+    if (recv.name == "$poolHandle" || recv.name == "$poolThread") return poolCallType(c, recv);
+    if (!channelHandleParts(recv, in, out)) return std::nullopt;
+    if (m.property == "request") return promiseOf(recv.parts.size() == 6 ? recv.parts[4] : out);
+    if (recv.parts.size() == 6) {
+        if (m.property == "close") return promiseOf(recv.parts[5]);
+        if (m.property == "terminate") return promiseOf(Type::voidType());
+    }
     return Type::voidType();
 }
 
 std::string Generator::emitWorkerNew(const NewExpr& n) {
     if (!n.callee || n.callee->kind != NodeKind::Identifier) return std::string();
-    if (static_cast<const Identifier&>(*n.callee).name != "Worker" ||
-        functions_.count("Worker") != 0) {
+    const auto& name = static_cast<const Identifier&>(*n.callee).name;
+    if ((name != "Worker" && name != "WorkerPool") || functions_.count(name) != 0) {
         return std::string();
     }
     if (!n.typeArgs.empty()) {
@@ -175,7 +197,7 @@ std::string Generator::emitWorkerNew(const NewExpr& n) {
                          "single source of truth");
         return "0.0";
     }
-    if (n.arguments.size() != 1 || !n.arguments.front()) {
+    if (n.arguments.empty() || n.arguments.size() > (name == "WorkerPool" ? 2u : 1u) || !n.arguments.front()) {
         reportWorkerCode(n, diagcode::kWorkerComputedPath,
                          "new Worker(...) takes one static `.cp3` path or one "
                          "inline `(thread: Thread<In, Out>) => ...` arrow");
@@ -192,6 +214,11 @@ std::string Generator::emitWorkerNew(const NewExpr& n) {
         }
         return "0.0";
     }
+    if (site->pool != (name == "WorkerPool")) {
+        reportWorkerCode(n, "CP3940", "WorkerPool requires PoolThread<P> and Worker requires Thread<P>");
+        return "0.0";
+    }
+    if (site->pool) return emitPoolNew(n, *site);
     const std::string ownerNS =
         site->inlineSite ? namesp_ : suggestNamespace(site->moduleName);
     const std::string inCpp = workerPayloadText(site->in, ownerNS);
@@ -207,13 +234,26 @@ std::string Generator::emitWorkerNew(const NewExpr& n) {
                          "or unions/options of those)");
         return "0.0";
     }
+    std::string start = "::cp3::runtime::startWorker<" + inCpp + ", " + outCpp;
+    if (site->protocol) {
+        start = "::cp3::runtime::startProtocolWorker<" + inCpp + ", " + outCpp;
+        for (const Type* type : {&site->request, &site->response, &site->closeResult}) {
+            const auto cpp = workerPayloadText(*type, ownerNS);
+            if (cpp.empty()) {
+                reportWorkerCode(n, diagcode::kWorkerPayloadNotCopyable,
+                                 "A worker protocol requires transferable payloads");
+                return "0.0";
+            }
+            start += ", " + cpp;
+        }
+    }
     if (site->inlineSite) {
         const std::size_t index = workerInlineIndex(n.nodeId);
         if (index == static_cast<std::size_t>(-1)) return "0.0";
-        return "::cp3::runtime::startWorker<" + inCpp + ", " + outCpp +
+        return start +
                ">(&cp3_inline_worker_" + std::to_string(index) + ")";
     }
-    return "::cp3::runtime::startWorker<" + inCpp + ", " + outCpp +
+    return start +
            ">(&::" + ownerNS + "::cp3_default)";
 }
 
@@ -258,9 +298,9 @@ void Generator::emitInlineWorkerEntries(std::string& decls, std::string& defs) {
         if (inCpp.empty() || outCpp.empty()) continue;  // reported at the site
         needsWorker_ = true;
         const std::string name = "cp3_inline_worker_" + std::to_string(i);
-        const std::string signature = "void " + name +
-                                      "(::cp3::runtime::ThreadHandle<" + inCpp +
-                                      ", " + outCpp + ">& thread)";
+        const auto channel = channelOfArrow(*arrowIt->second, sema_);
+        if (!channel) continue;
+        const std::string signature = threadSignature(*channel, name, mapIdent(entryParamName(*arrowIt->second)));
         line(decls, 0, signature + ";");
         defs += signature + " {\n";
         std::string body;
@@ -268,6 +308,22 @@ void Generator::emitInlineWorkerEntries(std::string& decls, std::string& defs) {
         defs += body;
         defs += "}\n\n";
     }
+}
+
+std::string Generator::threadSignature(const WorkerChannel& channel,
+                                        const std::string& name,
+                                        const std::string& parameter) const {
+    const std::string kind = channel.pool ? "PoolThread" :
+        channel.protocol ? "ProtocolThread" : "ThreadHandle";
+    std::string args = workerPayloadText(channel.in, namesp_) + ", " +
+                       workerPayloadText(channel.out, namesp_);
+    if (channel.protocol) {
+        for (const Type* type : {&channel.request, &channel.response, &channel.closeResult})
+            args += ", " + workerPayloadText(*type, namesp_);
+    }
+    const std::string ret = channel.asyncEntry ? "::cp3::runtime::Promise<void>" : "void";
+    return ret + " " + name + "(::cp3::runtime::" + kind + "<" + args +
+           (channel.asyncEntry ? "> " : ">& ") + parameter + ")";
 }
 
 void Generator::emitWorkerEntryBody(const ArrowFunction& arrow, const Type& in,
@@ -278,20 +334,28 @@ void Generator::emitWorkerEntryBody(const ArrowFunction& arrow, const Type& in,
     const bool savedInAsync = inAsyncBody_;
     const std::uint32_t savedFrame = currentFrameId_;
     currentReturn_ = "void";
-    inAsyncBody_ = false;
+    inAsyncBody_ = arrow.isAsync;
     // Match the closure/arrow emitters (closures.cpp sets currentFrameId_ to
     // the arrow's frame), so `let` bindings in the worker entry promote to
     // `Cell<T>` when they are captured and reassigned by a nested listener.
     currentFrameId_ = arrow.nodeId;
     const std::string threadName = entryParamName(arrow);
     if (!threadName.empty()) {
-        declare(threadName, channelHandleType(true, in, outType, namesp_));
+        Type handle = channelHandleType(true, in, outType, namesp_);
+        const auto channel = channelOfArrow(arrow, sema_);
+        if (channel && channel->protocol) {
+            if (channel->pool) handle.name = "$poolThread";
+            else checkProtocolHandlers(arrow, *channel);
+            handle.parts.insert(handle.parts.end(), {channel->request, channel->response, channel->closeResult});
+        }
+        declare(threadName, handle);
     }
     if (arrow.body && arrow.expressionBody) {
         line(outText, 1, expr(*static_cast<const Expr*>(arrow.body.get())) + ";");
     } else if (arrow.body) {
         stmt(*static_cast<const Stmt*>(arrow.body.get()), outText, 1);
     }
+    if (arrow.isAsync) outText += "co_return;\n";
     inAsyncBody_ = savedInAsync;
     currentReturn_ = savedReturn;
     currentFrameId_ = savedFrame;

@@ -180,6 +180,19 @@ std::string Generator::emitWorkerHandleCall(const CallExpr& c,
                                             const MemberExpr& m) {
     if (!m.object) return std::string();
     const Type recv = effectiveType(*m.object);
+    if (recv.name == "$workerRequest") {
+        if (c.arguments.size() != 1 || (m.property != "return" && m.property != "reject")) {
+            reportWorkerCode(c, "CP3941", "Use request.return(value) or request.reject(error)");
+            return "0.0";
+        }
+        const std::string method = m.property == "return" ? "respond" : "reject";
+        const auto prior = expected_;
+        if (m.property == "return") expected_ = recv.parts[1];
+        const auto value = expr(*c.arguments.front());
+        expected_ = prior;
+        return "(" + expr(*m.object) + ")->" + method + "(" + value + ")";
+    }
+    if (recv.name == "$poolHandle" || recv.name == "$poolThread") return emitPoolCall(c, m, recv);
     Type in;
     Type out;
     if (!channelHandleParts(recv, in, out)) return std::string();
@@ -190,6 +203,37 @@ std::string Generator::emitWorkerHandleCall(const CallExpr& c,
         reportWorkerCode(c, diagcode::kWorkerHandleMember,
                          "worker handle calls do not take type arguments");
         return "0.0";
+    }
+    if (recv.parts.size() == 6) {
+        if (workerSide && (m.property == "onRequest" || m.property == "onClose")) {
+            if (c.arguments.size() != 1 || c.arguments[0]->kind != NodeKind::ArrowFunction) {
+                reportWorkerCode(c, "CP3941", m.property + " requires a single inline callback");
+                return "0.0";
+            }
+            const auto& arrow = static_cast<const ArrowFunction&>(*c.arguments[0]);
+            return "(" + recvText + ")." + m.property + "(" +
+                workerProtocolListener(arrow, recv, m.property == "onRequest") + ")";
+        }
+        if (!workerSide && m.property == "close") {
+            if (!c.arguments.empty()) reportWorkerCode(c, "CP3941", "close() takes no arguments");
+            return "(" + recvText + ").close()";
+        }
+        if (!workerSide && m.property == "on" && c.arguments.size() == 2 &&
+            c.arguments[0]->kind == NodeKind::StringLiteral &&
+            static_cast<const StringLiteral&>(*c.arguments[0]).value == "exit" &&
+            c.arguments[1]->kind == NodeKind::ArrowFunction) {
+            auto& arrow = static_cast<const ArrowFunction&>(*c.arguments[1]);
+            return "(" + recvText + ").onExit(" +
+                workerListenerText(arrow, Type::f64(), ownerNS, false, false) + ")";
+        }
+        if (!workerSide && m.property == "request") {
+            if (recv.parts[3].isVoid()) {
+                reportWorkerCode(c, "CP3941", "Declare request and response in the protocol and register thread.onRequest before requesting a reply");
+                return "0.0";
+            }
+            return workerSendText(c, recvText, WorkerChannel{recv.parts[3], recv.parts[4]},
+                                  ownerNS, WorkerSendSurface::MainRequest);
+        }
     }
     if (m.property == "on") {
         return workerOnText(c, recvText, workerSide ? in : out, ownerNS,

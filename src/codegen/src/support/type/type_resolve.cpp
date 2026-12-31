@@ -44,6 +44,9 @@ Type Generator::effectiveType(const Expr& e) const {
     }
     if (e.kind == NodeKind::Identifier) {
         const auto& id = static_cast<const Identifier&>(e);
+        if (const auto bound = lookup(id.name);
+            bound && (isChannelHandleType(bound->type) || bound->type.name == "$workerRequest"))
+            return bound->type;
         // `sema_.typeOf` carries any narrowing sema applied to the binding
         // (the binding env stack only records the declared type). Prefer the
         // per-node narrowed type when it is known, fall back to the env.

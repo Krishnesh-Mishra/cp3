@@ -403,6 +403,12 @@ ResolvedWorkers resolveWorkerUnits(const std::vector<WorkerPathSite>& sites,
         }
         workerSite.in = channel->second.in;
         workerSite.out = channel->second.out;
+        workerSite.request = channel->second.request;
+        workerSite.response = channel->second.response;
+        workerSite.closeResult = channel->second.closeResult;
+        workerSite.protocol = channel->second.protocol;
+        workerSite.pool = channel->second.pool;
+        workerSite.asyncEntry = channel->second.asyncEntry;
         workerSite.inlineSite = false;
         out.sites.push_back(std::move(workerSite));
     }
