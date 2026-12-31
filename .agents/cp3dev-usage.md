@@ -241,9 +241,9 @@ Check `.\cp3dev.cmd tool --help` and existing commands first. Add missing
 operations under `scripts/` and expose them through the launcher. Keep aliases,
 forwarded flags, help, wizard choices, usage examples and CI calls in sync.
 For a helper with its own arguments, follow the registry in
-[tools.py](cp3dev/commands/tools.py) and support `tool NAME -- FLAGS`.
+[tools.py](../scripts/cp3dev/commands/tools.py) and support `tool NAME -- FLAGS`.
 
-### Package boundaries
+### Package boundaries within `scripts/`
 
 | Path | Responsibility |
 | --- | --- |
