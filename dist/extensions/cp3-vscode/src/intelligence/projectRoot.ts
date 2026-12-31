@@ -1,7 +1,7 @@
 // dist/extensions/cp3-vscode/src/intelligence/projectRoot.ts
 //
 // The project a file belongs to: the nearest ancestor directory with a
-// cp3 project manifest (`package.json`), or the workspace folder holding the
+// cp3 project manifest (`config/package.json`), or the workspace folder holding the
 // file when the project has no manifest. The auto-import offers modules of
 // the file's own project only; a module of an unrelated project in the same
 // workspace is not importable from here.
@@ -30,7 +30,7 @@ export async function projectRootFor(file: string): Promise<string | undefined> 
     let dir = path.dirname(key);
     for (;;) {
         try {
-            await vscode.workspace.fs.stat(vscode.Uri.file(path.join(dir, "package.json")));
+            await vscode.workspace.fs.stat(vscode.Uri.file(path.join(dir, "config/package.json")));
             rootCache.set(key, dir);
             return dir;
         } catch {

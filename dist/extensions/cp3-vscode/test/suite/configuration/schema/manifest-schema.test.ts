@@ -24,19 +24,19 @@ function readOurSchemaAssociations(): Array<{ fileMatch?: string[]; url?: string
 suite("Configuration: manifest schema association", () => {
     suiteTeardown(async () => {
         const root = workspaceRoot();
-        const manifest = path.join(root, "package.json");
+        const manifest = path.join(root, "config/package.json");
         fs.rmSync(manifest, { force: true });
         // Drop the association so the run leaves no trace in the profile.
         const kept = (vscode.workspace.getConfiguration("json").get<Array<Record<string, unknown>>>("schemas", []) ?? [])
             .filter((assoc) => {
                 const url = String(assoc["url"] ?? assoc["schema"] ?? "");
-                return !url.includes(SCHEMA_FILE);
+                return !/cp3-(package|build|scripts|lock)\.schema\.json$/.test(url);
             });
         await vscode.workspace.getConfiguration("json").update("schemas", kept, vscode.ConfigurationTarget.Workspace);
     });
 
     test("the workspace starts without a cp3 manifest", () => {
-        assert.ok(!fs.existsSync(path.join(workspaceRoot(), "package.json")), "fresh workspace has no manifest");
+        assert.ok(!fs.existsSync(path.join(workspaceRoot(), "config/package.json")), "fresh workspace has no manifest");
     });
 
     test("applying the schema in a non-cp3 workspace does not record our association", async () => {
@@ -45,11 +45,12 @@ suite("Configuration: manifest schema association", () => {
     });
 
     test("a package.json with a .cp3 main marks the workspace as a cp3 project", () => {
+        fs.mkdirSync(path.join(workspaceRoot(), "config"), {recursive: true});
         fs.writeFileSync(
-            path.join(workspaceRoot(), "package.json"),
+            path.join(workspaceRoot(), "config/package.json"),
             JSON.stringify({ name: "probe", main: "./main.cp3" }, null, 2),
         );
-        const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "package.json"), "utf8")) as { main: string };
+        const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "config/package.json"), "utf8")) as { main: string };
         assert.equal(parsed.main, "./main.cp3");
     });
 
@@ -57,7 +58,7 @@ suite("Configuration: manifest schema association", () => {
         await vscode.commands.executeCommand(APPLY_COMMAND);
         const ours = readOurSchemaAssociations();
         assert.ok(ours.length >= 1, `expected an association for the bundled schema; got ${JSON.stringify(ours)}`);
-        assert.ok(ours[0].fileMatch?.includes("package.json"), "association targets package.json");
+        assert.ok(ours[0].fileMatch?.includes("**/config/package.json"), "association targets package.json");
     });
 
     test("the recorded association points at a file that exists", async () => {
@@ -107,14 +108,10 @@ suite("Configuration: manifest schema association", () => {
         assert.fail("could not locate the bundled schema file");
     });
 
-    test("a package.json with cp3c scripts is detected as a cp3 project", () => {
-        fs.writeFileSync(
-            path.join(workspaceRoot(), "package.json"),
-            JSON.stringify({ name: "probe", scripts: { build: "cp3c build ." } }, null, 2),
-        );
-        const parsed = JSON.parse(fs.readFileSync(path.join(workspaceRoot(), "package.json"), "utf8")) as { scripts: Record<string, string> };
-        assert.ok(Object.values(parsed.scripts).some((value) => value.includes("cp3c")));
+    test("all configuration files get a scoped association", () => {
+        const entries = vscode.workspace.getConfiguration("json").get<Array<{fileMatch?: string[]}>>("schemas", []);
+        for (const name of ["package", "build", "scripts", "lock"]) {
+            assert.equal(entries.filter(e => e.fileMatch?.includes("**/config/" + name + ".json")).length, 1);
+        }
     });
-
 });
-

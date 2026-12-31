@@ -166,7 +166,7 @@ function resolveRelativeModule(
 }
 
 // The project the edited file belongs to: the nearest ancestor directory with
-// a package.json (a project root), or the workspace folder when the project
+// a config/package.json (a project root), or the workspace folder when the project
 // has no manifest. The auto-import offers the modules of that project only -
 // a module of an unrelated project in the same workspace is not importable
 // from here.
@@ -176,7 +176,7 @@ async function projectRootOf(document: vscode.Uri): Promise<string | undefined> 
     let dir = path.dirname(document.fsPath);
     for (;;) {
         try {
-            await vscode.workspace.fs.stat(vscode.Uri.file(path.join(dir, "package.json")));
+            await vscode.workspace.fs.stat(vscode.Uri.file(path.join(dir, "config/package.json")));
             return dir;
         } catch {
             // Not a project root: keep walking up.

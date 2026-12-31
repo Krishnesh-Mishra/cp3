@@ -385,8 +385,9 @@ async function openCaseDocument(spec: NamedSource, folder: string): Promise<vsco
     // The case folder is its own project: the extension offers auto-import
     // candidates from the project of the edited file, so a case must not see
     // the modules the other cases wrote into the same workspace.
+    fs.mkdirSync(path.join(root, "config"), { recursive: true });
     fs.writeFileSync(
-        path.join(root, "package.json"),
+        path.join(root, "config/package.json"),
         JSON.stringify({ name: unique, private: true }, null, 2),
     );
     fs.mkdirSync(path.dirname(mainFile), { recursive: true });

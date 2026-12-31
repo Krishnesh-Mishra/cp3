@@ -1,66 +1,94 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "cp3 package.json",
-  "description": "The cp3 project manifest read by cp3c (src/cli package_json.cpp). Other package.json fields are ignored by cp3c, so they are allowed but undocumented here.",
+  "title": "CP3 package",
+  "description": "Project identity, entry file and compiler requirements.",
   "type": "object",
-  "not": { "required": ["typeSystem"] },
   "properties": {
     "name": {
       "type": "string",
-      "description": "Package name (falls back to the directory name)."
+      "description": "Project name and default package identity.",
+      "minLength": 1
     },
     "version": {
       "type": "string",
-      "description": "Package version (falls back to 0.0.0)."
+      "description": "Semantic version of this project, independent of the compiler.",
+      "minLength": 1,
+      "default": "1.0.0"
     },
     "description": {
-      "type": "string"
+      "type": "string",
+      "description": "Short project summary."
+    },
+    "author": {
+      "type": "string",
+      "description": "Package author and optional email."
+    },
+    "license": {
+      "type": "string",
+      "description": "License identifier such as MIT."
     },
     "type": {
       "type": "string",
-      "enum": ["application", "package"],
-      "description": "\"package\" marks a publishable package (cp3 publish); \"application\" is a runnable project."
+      "description": "Applications produce executables. Packages produce .cp3pak archives.",
+      "minLength": 1,
+      "enum": [
+        "application",
+        "package"
+      ],
+      "default": "application"
     },
     "main": {
       "type": "string",
-      "description": "Entry point (defaults to src/index.cp3)."
+      "description": "Entry source relative to the project root. An explicit CLI file wins.",
+      "minLength": 1,
+      "default": "src/index.cp3"
     },
-    "dependencies": {
-      "type": "object",
-      "additionalProperties": { "type": "string" },
-      "description": "Import aliases mapped to exact, partial, >= or caret version requirements. cp3 install stores source details in the root lock.json."
-    },
-    "bundleDependencies": {
+    "private": {
       "type": "boolean",
-      "default": false,
-      "description": "Embed every resolved dependency in the published package."
+      "description": "Reserved for registry visibility. Does not restrict Git or local packaging."
     },
-    "native": {
-      "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$" },
-      "uniqueItems": true,
-      "description": "Native SDK binding names owned by this project."
-    },
-    "scripts": {
+    "engines": {
       "type": "object",
-      "additionalProperties": { "type": "string" },
-      "description": "Runnable package scripts (`cp3c <script>`); the standard develop/compile/start/verify set is created by `cp3c init`."
-    },
-    "build": {
-      "type": "object",
+      "description": "Compiler compatibility checked before project hooks.",
       "properties": {
-        "bundleNativeDlls": {
-          "type": "boolean",
-          "description": "Bundle native DLLs next to the executable (default true)."
-        },
-        "cacheBinary": {
-          "oneOf": [
-            { "type": "boolean" },
-            { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
-          ],
-          "description": "Include compiled native SDK variants for the current platform or the selected platforms when bundling native source."
+        "cp3": {
+          "type": "string",
+          "description": "Required cp3c semantic version range. Use --ignore-version for a single invocation.",
+          "minLength": 1,
+          "examples": [
+            ">=0.4.1",
+            ">=0.4.1 <0.6.0"
+          ]
         }
+      },
+      "additionalProperties": false
+    },
+    "repository": {
+      "type": "string",
+      "description": "Source repository URL.",
+      "minLength": 1
+    },
+    "homepage": {
+      "type": "string",
+      "description": "Project homepage."
+    },
+    "keywords": {
+      "type": "array",
+      "description": "Project search terms.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "bin": {
+      "type": "object",
+      "description": "Tool names exposed through cp3c exec.",
+      "additionalProperties": {
+        "type": "string",
+        "description": "Tool source relative to the project root.",
+        "minLength": 1
       }
     }
-  }
+  },
+  "additionalProperties": false
 }

@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CP3 scripts",
+  "description": "Project automation executed through the platform shell.",
+  "type": "object",
+  "properties": {
+    "scripts": {
+      "type": "object",
+      "description": "Named commands invoked with cp3c script NAME.",
+      "additionalProperties": {
+        "type": "string",
+        "description": "Shell command run from the project root.",
+        "minLength": 1
+      }
+    },
+    "hooks": {
+      "type": "object",
+      "description": "Lifecycle commands. Use --no-hooks to skip these.",
+      "properties": {
+        "prebuild": {
+          "type": "string",
+          "description": "Run from the project root before build. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postbuild": {
+          "type": "string",
+          "description": "Run from the project root after a successful build.",
+          "minLength": 1
+        },
+        "prerun": {
+          "type": "string",
+          "description": "Run from the project root before run. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postrun": {
+          "type": "string",
+          "description": "Run from the project root after a successful run.",
+          "minLength": 1
+        },
+        "predev": {
+          "type": "string",
+          "description": "Run from the project root before dev. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postdev": {
+          "type": "string",
+          "description": "Run from the project root after a successful dev.",
+          "minLength": 1
+        },
+        "precheck": {
+          "type": "string",
+          "description": "Run from the project root before check. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postcheck": {
+          "type": "string",
+          "description": "Run from the project root after a successful check.",
+          "minLength": 1
+        },
+        "prefmt": {
+          "type": "string",
+          "description": "Run from the project root before fmt. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postfmt": {
+          "type": "string",
+          "description": "Run from the project root after a successful fmt.",
+          "minLength": 1
+        },
+        "preclean": {
+          "type": "string",
+          "description": "Run from the project root before clean. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postclean": {
+          "type": "string",
+          "description": "Run from the project root after a successful clean.",
+          "minLength": 1
+        },
+        "preinstall": {
+          "type": "string",
+          "description": "Run from the project root before install. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postinstall": {
+          "type": "string",
+          "description": "Run from the project root after a successful install.",
+          "minLength": 1
+        },
+        "pretest": {
+          "type": "string",
+          "description": "Run from the project root before test. Failure cancels the command.",
+          "minLength": 1
+        },
+        "posttest": {
+          "type": "string",
+          "description": "Run from the project root after a successful test.",
+          "minLength": 1
+        },
+        "prepublish": {
+          "type": "string",
+          "description": "Run from the project root before publish. Failure cancels the command.",
+          "minLength": 1
+        },
+        "postpublish": {
+          "type": "string",
+          "description": "Run from the project root after a successful publish.",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

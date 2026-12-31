@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CP3 lock",
+  "description": "Compiler-managed dependency graph. Commit it and change dependencies with cp3c install, update or remove.",
+  "type": "object",
+  "properties": {
+    "lockfileVersion": {
+      "const": 2,
+      "description": "Lock format version."
+    },
+    "root": {
+      "type": "object",
+      "description": "Direct declarations and resolutions.",
+      "properties": {
+        "requirements": {
+          "type": "object",
+          "description": "Requested runtime versions.",
+          "additionalProperties": {
+            "type": "string",
+            "description": "Version requirement.",
+            "minLength": 1
+          }
+        },
+        "devDependencies": {
+          "type": "object",
+          "description": "Development-only requirements excluded from published dependencies.",
+          "additionalProperties": {
+            "type": "string",
+            "description": "Version requirement.",
+            "minLength": 1
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "description": "Map import aliases to exact package keys.",
+          "additionalProperties": {
+            "type": "string",
+            "description": "Resolved package key.",
+            "minLength": 1
+          }
+        },
+        "native": {
+          "type": "object",
+          "description": "Registered native projects and SDKs."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "requirements",
+        "devDependencies",
+        "dependencies"
+      ]
+    },
+    "packages": {
+      "type": "object",
+      "description": "Resolved packages indexed by portable storage key.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Installed package snapshot.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Package identity.",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "description": "Resolved version.",
+            "minLength": 1
+          },
+          "mode": {
+            "type": "string",
+            "description": "Storage mode.",
+            "minLength": 1,
+            "enum": [
+              "reference",
+              "embedded"
+            ]
+          },
+          "origin": {
+            "type": "object",
+            "description": "Source, repository and release information."
+          },
+          "integrity": {
+            "type": "string",
+            "description": "Artifact digest.",
+            "minLength": 1
+          },
+          "snapshotIntegrity": {
+            "type": "string",
+            "description": "Extracted snapshot digest.",
+            "minLength": 1
+          },
+          "dependencies": {
+            "type": "object",
+            "description": "Map import aliases to exact package keys.",
+            "additionalProperties": {
+              "type": "string",
+              "description": "Resolved package key.",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "lockfileVersion",
+    "root",
+    "packages"
+  ]
+}

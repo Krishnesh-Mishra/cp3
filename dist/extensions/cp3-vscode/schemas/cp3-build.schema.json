@@ -1,0 +1,502 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CP3 build",
+  "description": "Build defaults and profile-specific target overrides.",
+  "type": "object",
+  "properties": {
+    "compiler": {
+      "$ref": "#/definitions/compiler"
+    },
+    "output": {
+      "$ref": "#/definitions/output"
+    },
+    "diagnostics": {
+      "$ref": "#/definitions/diagnostics"
+    },
+    "build": {
+      "type": "string",
+      "description": "Default profile for cp3c build.",
+      "minLength": 1,
+      "default": "release"
+    },
+    "run": {
+      "type": "string",
+      "description": "Default profile for cp3c run and dev.",
+      "minLength": 1,
+      "default": "incremental"
+    },
+    "profiles": {
+      "type": "object",
+      "description": "Customize incremental, debug and release or define additional named profiles. Select with --profile.",
+      "additionalProperties": {
+        "$ref": "#/definitions/custom"
+      },
+      "properties": {
+        "incremental": {
+          "$ref": "#/definitions/profile"
+        },
+        "debug": {
+          "$ref": "#/definitions/profile"
+        },
+        "release": {
+          "$ref": "#/definitions/profile"
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "description": "Extra project files included in a package.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cacheBinary": {
+      "description": "Include prebuilt binaries for native projects.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "description": "Platform IDs.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "excludeSource": {
+      "type": "boolean",
+      "description": "Request a package without source where supported."
+    },
+    "bundleDependencies": {
+      "type": "boolean",
+      "description": "Bundle resolved dependencies with a package."
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "compiler": {
+      "type": "object",
+      "description": "Resource limits and representation cost acknowledgements.",
+      "properties": {
+        "jobs": {
+          "description": "Maximum concurrent native compilation jobs. Auto uses available hardware.",
+          "oneOf": [
+            {
+              "enum": [
+                "auto"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          ],
+          "default": "auto"
+        },
+        "maxMemory": {
+          "description": "Compilation memory budget in MB or a percentage of RAM. Same as --max-memory.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "string",
+              "pattern": "^([1-9][0-9]*|[1-9][0-9]?%|100%)$"
+            }
+          ],
+          "default": "70%"
+        },
+        "allowPerfCost": {
+          "type": "array",
+          "description": "Acknowledge these representation costs throughout this project.",
+          "items": {
+            "enum": [
+              "heterogeneous-union",
+              "heterogeneous-array"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "description": "Output fields merge individually with inherited settings.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "File stem without a directory or platform suffix.",
+          "minLength": 1,
+          "pattern": "^[^/\\\\:]+$"
+        },
+        "directory": {
+          "type": "string",
+          "description": "Output folder relative to the project root. Custom folders survive clean.",
+          "minLength": 1,
+          "default": ".cp3/out"
+        },
+        "bundleNativeLibraries": {
+          "type": "boolean",
+          "description": "Copy native runtime libraries beside the executable. Disable when deployed separately.",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "diagnostics": {
+      "type": "object",
+      "description": "Warning policy. Errors cannot be suppressed.",
+      "properties": {
+        "warningsAsErrors": {
+          "type": "boolean",
+          "description": "Fail compilation on unsuppressed warnings.",
+          "default": false
+        },
+        "suppress": {
+          "type": "array",
+          "description": "Warning codes to silence before applying warningsAsErrors.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "profile": {
+      "type": "object",
+      "description": "Settings for one profile. Missing fields inherit compiler defaults.",
+      "properties": {
+        "compiler": {
+          "$ref": "#/definitions/compiler"
+        },
+        "output": {
+          "$ref": "#/definitions/output"
+        },
+        "diagnostics": {
+          "$ref": "#/definitions/diagnostics"
+        },
+        "optimization": {
+          "description": "Native optimization level. Release uses 3, incremental and debug use 0. Use s or z to reduce size. Equivalent to --opt-level.",
+          "enum": [
+            0,
+            1,
+            2,
+            3,
+            "s",
+            "z"
+          ]
+        },
+        "cache": {
+          "type": "boolean",
+          "description": "Reuse compiled objects. Defaults to false for release and true otherwise."
+        },
+        "debugSymbols": {
+          "type": "boolean",
+          "description": "Emit debug information and CP3 source mappings. Enabled in debug. Disable strip to keep symbols."
+        },
+        "lto": {
+          "type": "boolean",
+          "description": "Link-time optimization across modules. Enabled in release. --no-lto disables it."
+        },
+        "nativeCPU": {
+          "type": "boolean",
+          "description": "Tune instructions for this CPU. Disable for portable binaries with --no-native. Enabled in release."
+        },
+        "unrollLoops": {
+          "type": "boolean",
+          "description": "Allow loop unrolling at a potential code size cost. Enabled in release. See --no-unroll."
+        },
+        "strictFP": {
+          "type": "boolean",
+          "description": "Preserve math errno behavior. Equivalent to --strict-fp. Off in release."
+        },
+        "strip": {
+          "type": "boolean",
+          "description": "Strip symbols during linking for a smaller executable. Disable for debugging."
+        },
+        "pgo": {
+          "description": "Profile-guided optimization. Auto detects .cp3/pgo/default.profdata, true requires it, false disables it. A path selects merged data relative to the project root. See --pgo and --no-pgo.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "examples": [
+            "auto",
+            true,
+            false,
+            "profiles/app.profdata"
+          ]
+        },
+        "targets": {
+          "type": "object",
+          "description": "Override settings for the host OS, then its architecture. This does not cross-compile.",
+          "properties": {
+            "windows": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-x64": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-arm64": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-x86": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-arm32": {
+              "$ref": "#/definitions/target"
+            },
+            "linux": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-x64": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-arm64": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-x86": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-arm32": {
+              "$ref": "#/definitions/target"
+            },
+            "macos": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-x64": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-arm64": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-x86": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-arm32": {
+              "$ref": "#/definitions/target"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "custom": {
+      "type": "object",
+      "description": "Custom build profile.",
+      "properties": {
+        "compiler": {
+          "$ref": "#/definitions/compiler"
+        },
+        "output": {
+          "$ref": "#/definitions/output"
+        },
+        "diagnostics": {
+          "$ref": "#/definitions/diagnostics"
+        },
+        "optimization": {
+          "description": "Native optimization level. Release uses 3, incremental and debug use 0. Use s or z to reduce size. Equivalent to --opt-level.",
+          "enum": [
+            0,
+            1,
+            2,
+            3,
+            "s",
+            "z"
+          ]
+        },
+        "cache": {
+          "type": "boolean",
+          "description": "Reuse compiled objects. Defaults to false for release and true otherwise."
+        },
+        "debugSymbols": {
+          "type": "boolean",
+          "description": "Emit debug information and CP3 source mappings. Enabled in debug. Disable strip to keep symbols."
+        },
+        "lto": {
+          "type": "boolean",
+          "description": "Link-time optimization across modules. Enabled in release. --no-lto disables it."
+        },
+        "nativeCPU": {
+          "type": "boolean",
+          "description": "Tune instructions for this CPU. Disable for portable binaries with --no-native. Enabled in release."
+        },
+        "unrollLoops": {
+          "type": "boolean",
+          "description": "Allow loop unrolling at a potential code size cost. Enabled in release. See --no-unroll."
+        },
+        "strictFP": {
+          "type": "boolean",
+          "description": "Preserve math errno behavior. Equivalent to --strict-fp. Off in release."
+        },
+        "strip": {
+          "type": "boolean",
+          "description": "Strip symbols during linking for a smaller executable. Disable for debugging."
+        },
+        "pgo": {
+          "description": "Profile-guided optimization. Auto detects .cp3/pgo/default.profdata, true requires it, false disables it. A path selects merged data relative to the project root. See --pgo and --no-pgo.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "examples": [
+            "auto",
+            true,
+            false,
+            "profiles/app.profdata"
+          ]
+        },
+        "targets": {
+          "type": "object",
+          "description": "Override settings for the host OS, then its architecture. This does not cross-compile.",
+          "properties": {
+            "windows": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-x64": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-arm64": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-x86": {
+              "$ref": "#/definitions/target"
+            },
+            "windows-arm32": {
+              "$ref": "#/definitions/target"
+            },
+            "linux": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-x64": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-arm64": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-x86": {
+              "$ref": "#/definitions/target"
+            },
+            "linux-arm32": {
+              "$ref": "#/definitions/target"
+            },
+            "macos": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-x64": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-arm64": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-x86": {
+              "$ref": "#/definitions/target"
+            },
+            "macos-arm32": {
+              "$ref": "#/definitions/target"
+            }
+          },
+          "additionalProperties": false
+        },
+        "extends": {
+          "type": "string",
+          "description": "Parent profile, including its target overrides. Defaults to release.",
+          "minLength": 1,
+          "default": "release"
+        }
+      },
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "description": "Profile overrides for this target.",
+      "properties": {
+        "compiler": {
+          "$ref": "#/definitions/compiler"
+        },
+        "output": {
+          "$ref": "#/definitions/output"
+        },
+        "diagnostics": {
+          "$ref": "#/definitions/diagnostics"
+        },
+        "optimization": {
+          "description": "Native optimization level. Release uses 3, incremental and debug use 0. Use s or z to reduce size. Equivalent to --opt-level.",
+          "enum": [
+            0,
+            1,
+            2,
+            3,
+            "s",
+            "z"
+          ]
+        },
+        "cache": {
+          "type": "boolean",
+          "description": "Reuse compiled objects. Defaults to false for release and true otherwise."
+        },
+        "debugSymbols": {
+          "type": "boolean",
+          "description": "Emit debug information and CP3 source mappings. Enabled in debug. Disable strip to keep symbols."
+        },
+        "lto": {
+          "type": "boolean",
+          "description": "Link-time optimization across modules. Enabled in release. --no-lto disables it."
+        },
+        "nativeCPU": {
+          "type": "boolean",
+          "description": "Tune instructions for this CPU. Disable for portable binaries with --no-native. Enabled in release."
+        },
+        "unrollLoops": {
+          "type": "boolean",
+          "description": "Allow loop unrolling at a potential code size cost. Enabled in release. See --no-unroll."
+        },
+        "strictFP": {
+          "type": "boolean",
+          "description": "Preserve math errno behavior. Equivalent to --strict-fp. Off in release."
+        },
+        "strip": {
+          "type": "boolean",
+          "description": "Strip symbols during linking for a smaller executable. Disable for debugging."
+        },
+        "pgo": {
+          "description": "Profile-guided optimization. Auto detects .cp3/pgo/default.profdata, true requires it, false disables it. A path selects merged data relative to the project root. See --pgo and --no-pgo.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "examples": [
+            "auto",
+            true,
+            false,
+            "profiles/app.profdata"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
