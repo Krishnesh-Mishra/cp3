@@ -14,6 +14,7 @@ if __name__ == "__main__":
     options.add_argument("--run-watch", action="store_true")
     options.add_argument("--command-filter", help="Run matching command cases, including slow ones")
     options.add_argument("--command-jobs", type=int, help="Limit concurrent CLI command cases")
+    options.add_argument("--command-timeout", type=float, help="Default timeout per CLI command case in seconds")
     args, remaining = options.parse_known_args()
     cases = HERE / "cases"
     commands = cases / "commands/cli_tests.py"
@@ -21,9 +22,10 @@ if __name__ == "__main__":
         commands = (commands, "--full", "--filter", args.command_filter)
         if not any(arg == "--filter" or arg.startswith("--filter=") for arg in remaining):
             remaining.extend(["--filter", "commands"])
-    if args.command_jobs is not None:
-        command_args = commands if isinstance(commands, tuple) else (commands,)
-        commands = (*command_args, "--jobs", str(args.command_jobs))
+    for flag, value in (("--jobs", args.command_jobs), ("--timeout", args.command_timeout)):
+        if value is not None:
+            command_args = commands if isinstance(commands, tuple) else (commands,)
+            commands = (*command_args, flag, str(value))
     scenarios = cases / "packages/scenarios"
     package_runner = scenarios / "v0.2.5/runner.py"
     distribution = cases / "distribution/verify_distribution.py"

@@ -491,10 +491,6 @@
         ]
       },
       "slow": true,
-      "xfail": {
-        "id": "paths-with-spaces-break-build",
-        "reason": "the compiler splits unquoted intermediate paths, so a project directory containing a space fails"
-      },
       "requires": "compiler",
       "expect": {
         "exit": 0,

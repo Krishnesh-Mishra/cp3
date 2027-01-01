@@ -26,7 +26,7 @@ tests/
 ./cp3dev test errors
 ./cp3dev test cli --filter distribution -- --stage path/to/installation
 ./cp3dev test cli --filter development-watch -- --run-watch
-./cp3dev test cli --filter commands -- --command-filter config/,init/ --command-jobs 4
+./cp3dev test cli --filter commands -- --command-filter config/,init/ --command-jobs 4 --command-timeout 120
 ```
 
 The [execution layout](areas/executions/README.md) describes reusable check
