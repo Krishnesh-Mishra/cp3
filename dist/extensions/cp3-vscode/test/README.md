@@ -1,6 +1,10 @@
 # CP3 extension tests
 
 Run `npm test` in this directory with a repository build of `cp3c`.
+Set `CP3C` to an absolute compiler path to run against a specific cp3dev
+scratch build. Set `CP3_TEST_FILTER=concurrency,snippets` to check the
+scheduler, worker, pool and snippet cases.
+
 The default runs the entire suite in one isolated VS Code profile and
 workspace. Windows uses a private desktop. Linux needs `xvfb-run`. On macOS
 the launcher requests a minimized window. Set `CP3_TEST_VISIBLE=1` to debug

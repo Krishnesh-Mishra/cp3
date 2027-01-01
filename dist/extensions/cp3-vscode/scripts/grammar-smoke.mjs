@@ -106,7 +106,9 @@ const SAMPLE = [
     "let small: i32 = 5; let huge: u128 = 340282366920938463463374607431768211455; let ratio: f64 = 0.5;",
     "let hex = 0x1F; let bin = 0b101; let big = 1_000_000; let f = 3.14e-2; let dot = .5;",
     "let arr = [1, 2, ...rest];",
-    "parallel.for(0..arr.length, (i) => { arr[i] = arr[i] * 2; });",
+    "await parallel.for(0..arr.length, (i) => { arr[i] = arr[i] * 2; });",
+    "const doubled = syncParallel.map(arr, (n) => n * 2);",
+    "const jobs = new WorkerPool(\"./jobs.cp3\", { size: { min: 1, max: 4 } });",
     "setTimeout(() => print(\"later\"), 0);",
 ];
 
@@ -171,6 +173,8 @@ const EXPECTATIONS = [
     [".5", "constant.numeric.decimal.cp3"],
     ["...", "keyword.operator.spread.cp3"],
     ["parallel", "support.namespace.cp3"],
+    ["syncParallel", "support.namespace.cp3"],
+    ["WorkerPool", "support.class.builtin.cp3"],
     ["parallel", "support.class.builtin.cp3"],
     ["..", "keyword.operator.range.cp3"],
     ["setTimeout", "support.function.builtin.cp3"],

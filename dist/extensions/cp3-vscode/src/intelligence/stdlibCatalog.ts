@@ -301,9 +301,13 @@ const collectionsMembers: readonly StdlibMember[] = [
 ];
 
 const concurrencyMembers: readonly StdlibMember[] = [
-    fn("Worker", "new Worker(entry)", "Starts an isolated worker."),
-    fn("Thread", "Thread<In, Out>", "The worker endpoint for typed messages."),
-    fn("parallel", "parallel.run(...) / parallel.for(...) / parallel.reduce(...)", "Runs CPU work across worker threads."),
+    fn("Worker", "new Worker(entry)", "Send messages with postMessage and await replies with request. Await outstanding requests before close or terminate."),
+    fn("Thread", "Thread<Protocol>", "Handle messages with on, answer requests with onRequest and finish with onClose. Thread<In, Out> supports two-direction channels."),
+    fn("WorkerRequest", "WorkerRequest<Protocol>", "A retained request. Check !request.settled before replying with request.return(value) or request.reject(error)."),
+    fn("WorkerPool", "new WorkerPool(entry, { size, strategy, autoRestart })", "Reuse workers for tasks. Await run(task), warm(count), resize(size) and close(). Read counters from info."),
+    fn("PoolThread", "PoolThread<Protocol>", "Return a result from onTask. Receive broadcasts with on and send progress with emit."),
+    property("parallel", "parallel.run / map / for / reduce / isIdle / whenIdle", "Starts CPU jobs immediately. Await each job on every path. run returns a promise of a positional tuple."),
+    property("syncParallel", "syncParallel.run / map / for / reduce", "Waits for the CPU jobs on the calling thread. run returns a positional tuple."),
     fn("SharedResource", "SharedResource.getOrCreate(key, factory, methods?, cleanup?)", "Acquires a handle to a resource on its owner thread."),
     fn("MessageChannel", "new MessageChannel<In, Out>()", "Creates a pair of connected message ports."),
     fn("MessagePort", "MessagePort<In, Out>", "A typed endpoint that can be transferred to a worker."),

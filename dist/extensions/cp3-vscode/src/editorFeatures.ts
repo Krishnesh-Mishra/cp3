@@ -350,10 +350,13 @@ function fixesForDiagnostic(
     const structured = structuredEditFor(document, diagnostic);
     if (structured) {
         const firstLine = structured.newText.split("\n")[0].trim();
-        suggestions.push({
-            title: isPerfCostAck ? perfCostAckTitle : `Insert ${firstLine}`,
-            structuredEdit: structured,
-        });
+        const guard = /^if \((!?[A-Za-z_$][\w$]*(?:\.settled|\.isIdle\([A-Za-z_$][\w$]*\)))\)/.exec(firstLine);
+        let title = isPerfCostAck ? perfCostAckTitle : `Insert ${firstLine}`;
+        if (diagnostic.code === "CP3923" && firstLine === "await") title = "Await this task";
+        if (guard && (diagnostic.code === "CP3925" || diagnostic.code === "CP3944")) {
+            title = `Guard with if (${guard[1]})`;
+        }
+        suggestions.push({ title, structuredEdit: structured });
     } else if (message.includes("parseTo<")) {
         const fix = numericPropertyFix(document, diagnostic);
         if (fix) suggestions.push(fix);
@@ -394,6 +397,18 @@ function fixesForDiagnostic(
             suggestions.push({
                 title: `Replace '${current}' with '${replacement}'`,
                 original: current, replacement,
+            });
+        }
+    }
+    // Current compilers report the missing std/events module. Remove just a
+    // stand-alone, unaliased EventEmitter import. Dropping a whole mixed
+    // import or an alias would silently change other bindings.
+    if (diagnostic.code === "CP3601" && message.includes("cannot find module 'std/events'")) {
+        const line = document.lineAt(diagnostic.range.start.line);
+        if (/^\s*import\s*\{\s*EventEmitter\s*\}\s*from\s*["']std\/events["']\s*;?\s*$/.test(line.text)) {
+            suggestions.push({
+                title: "Use the built-in EventEmitter instead",
+                structuredEdit: { range: line.rangeIncludingLineBreak, newText: "" },
             });
         }
     }

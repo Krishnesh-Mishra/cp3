@@ -43,15 +43,23 @@ function repoRoot(): string {
 }
 
 export function findCp3c(): string {
+    // Let the same compiler drive the CLI, LSP and extension tests, including
+    // a specific cp3dev scratch build when multiple branches are being tested.
+    if (process.env.CP3C) {
+        if (!fs.existsSync(process.env.CP3C)) throw new Error(`CP3C not found: ${process.env.CP3C}`);
+        return process.env.CP3C;
+    }
     const root = repoRoot();
     const candidates =
         process.platform === "win32"
             ? [
+                  path.join(root, "build", "compiler", `windows-${process.arch}`, "release", "bin", "cp3c.exe"),
                   path.join(root, "build", "windows-release", "bin", "cp3c.exe"),
                   path.join(root, "build", "out", "windows-x64", "stage", "cp3", "bin", "cp3c.exe"),
                   path.join(root, "build", "bin", "cp3c.exe"),
               ]
             : [
+                  path.join(root, "build", "compiler", `linux-${process.arch}`, "release", "bin", "cp3c"),
                   path.join(root, "build", "linux-release", "bin", "cp3c"),
                   path.join(root, "build", "bin", "cp3c"),
               ];

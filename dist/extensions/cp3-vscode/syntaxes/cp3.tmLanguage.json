@@ -557,11 +557,11 @@
         },
         {
           "name": "support.class.builtin.cp3",
-          "match": "\\b(?:Promise|EventEmitter|Symbol|BigInt|Object|String|Boolean|Array|Int8Array|Uint8Array|Uint8ClampedArray|Int16Array|Uint16Array|Int32Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|ArrayBuffer|SharedArrayBuffer|DataView)\\b"
+          "match": "\\b(?:Promise|WorkerPool|PoolThread|WorkerRequest|Worker|Thread|EventEmitter|Symbol|BigInt|Object|String|Boolean|Array|Int8Array|Uint8Array|Uint8ClampedArray|Int16Array|Uint16Array|Int32Array|Uint32Array|Float32Array|Float64Array|BigInt64Array|BigUint64Array|ArrayBuffer|SharedArrayBuffer|DataView)\\b"
         },
         {
           "name": "support.class.builtin.cp3 support.namespace.cp3",
-          "match": "\\b(?:console|Math|JSON|Date|Map|Set|RegExp|Error|parallel)\\b"
+          "match": "\\b(?:console|Math|JSON|Date|Map|Set|RegExp|Error|parallel|syncParallel)\\b"
         }
       ]
     },

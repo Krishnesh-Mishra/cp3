@@ -7,6 +7,34 @@ Three commands provide editor integration. **LSP** (Language Server Protocol) is
 
 The language server also reads [documentation comments](/language/01-language-basics/02a-documentation-comments) for hover text, completions and signature help.
 
+## Concurrency in VS Code
+
+In a CP3 file, complete `parallel` or `syncParallel` to insert a named import
+from `std/concurrency`. Both receivers offer `run`, `map`, `for` and `reduce`.
+Only `parallel` offers `isIdle` and `whenIdle`. A pool lists job controls on
+`pool.` and counters on `pool.info.`.
+
+For a complete starting point, insert one of these snippets into a new file.
+
+| Prefix | Inserted code |
+| --- | --- |
+| `parrun` | Await two independent jobs and unpack their typed tuple |
+| `syncparmap` | Transform an existing array and wait for completion |
+| `workerreq` | Answer a typed request and close the worker |
+| `workerpool` | Submit a job to a pool backed by `./task.cp3` |
+| `poolthread` | Define the matching entry in `task.cp3` |
+
+If a task can reach the end of its scope without being awaited, the editor
+reports [CP3923](/api-reference/error-codes/90-concurrency/cp3923.md).
+Use **Quick Fix** on a standalone job to add `await`. For a single callback
+statement, the editor can wrap a write in `if (parallel.isIdle(values))`
+or a reply in `if (!request.settled)`. The idle check skips the write while
+the array is busy. Use `await parallel.whenIdle(values)` when the write must
+eventually happen.
+
+See [concurrency](/standard-library/25-concurrency/index.md) for the rules
+on captured values and request lifetimes.
+
 ## Examples
 
 ```sh

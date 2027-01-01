@@ -1,4 +1,80 @@
 {
+  "CP3 parallel tuple": {
+    "prefix": "parrun",
+    "body": [
+      "import { parallel } from \"std/concurrency\";",
+      "",
+      "const [${1:count}, ${2:label}] = await parallel.run(",
+      "  () => ${3:42},",
+      "  () => ${4:\"ready\"}",
+      ");",
+      "${0}"
+    ],
+    "description": "Start independent CPU jobs and await their typed tuple"
+  },
+  "CP3 blocking parallel map": {
+    "prefix": "syncparmap",
+    "body": [
+      "import { syncParallel } from \"std/concurrency\";",
+      "",
+      "const ${1:result} = syncParallel.map(${2:values}, (value) => ${3:value * 2});",
+      "${0}"
+    ],
+    "description": "Transform array values on the CPU and wait for completion"
+  },
+  "CP3 worker request": {
+    "prefix": "workerreq",
+    "body": [
+      "import { Worker, Thread } from \"std/concurrency\";",
+      "",
+      "interface ${1:Calculator} {",
+      "  request: f64;",
+      "  response: f64;",
+      "}",
+      "",
+      "const ${2:worker} = new Worker((thread: Thread<${1}>) => {",
+      "  thread.onRequest((request) => {",
+      "    request.return(${3:request.data * 2});",
+      "  });",
+      "});",
+      "const ${4:result} = await ${2}.request(${5:21});",
+      "await ${2}.close();",
+      "${0}"
+    ],
+    "description": "Create a typed worker, request a result and close it"
+  },
+  "CP3 worker pool": {
+    "prefix": "workerpool",
+    "body": [
+      "import { WorkerPool } from \"std/concurrency\";",
+      "",
+      "const ${1:pool} = new WorkerPool(\"${2:./task.cp3}\", {",
+      "  size: { min: ${3:1}, max: ${4:4}, idleTimeout: 30000, shrinkBy: 1 },",
+      "  strategy: \"least-loaded\"",
+      "});",
+      "const ${5:result} = await ${1}.run(${6:21});",
+      "await ${1}.close();",
+      "${0}"
+    ],
+    "description": "Submit a task to a file-based pool and close the pool"
+  },
+  "CP3 pool thread": {
+    "prefix": "poolthread",
+    "body": [
+      "import { PoolThread } from \"std/concurrency\";",
+      "",
+      "interface ${1:Job} {",
+      "  task: f64;",
+      "  result: f64;",
+      "}",
+      "",
+      "export default (thread: PoolThread<${1}>) => {",
+      "  thread.onTask((task) => ${2:task * 2});",
+      "  ${0}",
+      "};"
+    ],
+    "description": "Define a pool entry with one task handler"
+  },
   "CP3 function": {
     "prefix": "fn",
     "body": [
