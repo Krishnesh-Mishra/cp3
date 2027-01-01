@@ -40,6 +40,11 @@ is also available.
 | `await worker.close()` | Optional `thread.onClose(handler)`, returning the close result |
 | `worker.terminate()` | Stop without a close handler |
 
+Use `WorkerRequest<P>` to retain a request in a queue. Check `!item.settled`
+before answering a retained item. A response type that includes `undefined`
+allows the worker to discard the last handle without replying. A required
+response rejects in that case.
+
 See [worker protocols](/standard-library/25-concurrency/02-workers.md) and
 [request lifetimes](/standard-library/25-concurrency/03-workers-lifecycle.md).
 

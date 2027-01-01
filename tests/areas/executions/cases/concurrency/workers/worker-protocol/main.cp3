@@ -91,3 +91,31 @@ try {
     console.log(error.message);
 }
 await mailbox.close();
+
+interface Lookup {
+    request: f64;
+    response: f64 | undefined;
+}
+const optional = new Worker((thread: Thread<Lookup>) => {
+    thread.onRequest((request) => {
+        if (request.data > 0) request.return(request.data);
+    });
+});
+const missing = await optional.request(0);
+console.log(missing === undefined);
+const found = await optional.request(12);
+console.log(found);
+await optional.close();
+
+const required = new Worker((thread: Thread<Calculator>) => {
+    thread.onRequest((request) => {
+        if (request.data > 0) request.return(request.data);
+    });
+    thread.onClose(() => 12);
+});
+try {
+    await required.request(0);
+} catch (error) {
+    console.log(error.message);
+}
+await required.terminate();

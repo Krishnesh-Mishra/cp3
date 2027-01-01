@@ -1,1 +1,1 @@
-{"mode": "run", "stdout": ["60", "2", "2", "2", "22", "Krishnesh", "2031", "negative offset"], "exitCode": 0}
+{"mode": "run", "stdout": ["60", "2", "2", "2", "22", "Krishnesh", "2031", "negative offset", "true", "12", "Request was discarded without a response"], "exitCode": 0}
