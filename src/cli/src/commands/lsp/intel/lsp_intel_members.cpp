@@ -363,6 +363,127 @@ bool isAmbientSurface(const Type* type) {
            type->name == "$ambient";
 }
 
+// The scheduler arguments and protocol callbacks are context-sensitive.
+// Reading a method as a value in the normal completion probe loses that
+// context. Use the imported namespace or the receiver declaration instead.
+std::vector<lsp::CompletionCandidate> concurrencyMembers(
+        const AnalyzedDocument& document, const std::string& receiver,
+        const Type* type, std::uint32_t dot) {
+    std::vector<lsp::CompletionCandidate> result;
+    if (!document.entry || !document.entry->ast) return result;
+    const auto& program = *document.entry->ast;
+    const auto add = [&](const char* name, const char* detail, int kind = 2) {
+        lsp::CompletionCandidate item;
+        item.label = name;
+        item.detail = detail;
+        item.kind = kind;
+        result.push_back(std::move(item));
+    };
+    const bool ambient = !type || isAmbientSurface(type) || type->isUnknown();
+    if ((receiver == "parallel" || receiver == "syncParallel") &&
+        (ambient || type->name == receiver)) {
+        bool imported = false;
+        for (const auto& statement : program.body) {
+            if (!statement || statement->kind != NodeKind::ImportDeclaration) continue;
+            const auto& decl = static_cast<const ImportDeclaration&>(*statement);
+            if (decl.source != "std/concurrency") continue;
+            for (const auto& spec : decl.specifiers)
+                if (spec && spec->imported == receiver && spec->local == receiver) imported = true;
+        }
+        if (!imported) return result;
+        const bool eager = receiver == "parallel";
+        add("run", eager ? "run(...jobs): Promise<[...results]>" : "run(...jobs): [...results]");
+        add("map", eager ? "map(input, transform): Promise<T[]>" : "map(input, transform): T[]");
+        add("reduce", eager ? "reduce(range, initial, combine): Promise<T>" : "reduce(range, initial, combine): T");
+        add("for", eager ? "for(range, body): Promise<undefined>" : "for(range, body): undefined");
+        if (eager) {
+            add("isIdle", "isIdle(array): bool");
+            add("whenIdle", "whenIdle(array): Promise<undefined>");
+        }
+        return result;
+    }
+    std::string name = type ? type->name : "";
+    if (ambient && document.file && lastIdentifier(receiver) == receiver) {
+        const auto* symbol = nearestSymbolAt(document.sema, receiver, *document.file, dot);
+        if (symbol && symbol->declNodeId) {
+            // A worker handle is resolved by the program linker. A file in
+            // the editor can still have the original constructor or callback.
+            forEachNode(program, [&](const Node& n) {
+                if (n.kind == NodeKind::VariableDeclarator && n.nodeId == symbol->declNodeId) {
+                    const auto& d = static_cast<const VariableDeclarator&>(n);
+                    if (!d.init || d.init->kind != NodeKind::NewExpr) return;
+                    const auto& ctor = static_cast<const NewExpr&>(*d.init);
+                    if (ctor.callee && ctor.callee->kind == NodeKind::Identifier)
+                        name = static_cast<const Identifier&>(*ctor.callee).name;
+                }
+                if (n.kind != NodeKind::CallExpr) return;
+                const auto& call = static_cast<const CallExpr&>(n);
+                if (!call.callee || call.callee->kind != NodeKind::MemberExpr ||
+                    call.arguments.size() != 1 || !call.arguments[0] ||
+                    call.arguments[0]->kind != NodeKind::ArrowFunction) return;
+                const auto& m = static_cast<const MemberExpr&>(*call.callee);
+                if (m.property != "onRequest" || !m.object) return;
+                const auto* owner = document.sema.typeOf(m.object->nodeId);
+                if (!owner || owner->name != "Thread") return;
+                const auto& arrow = static_cast<const ArrowFunction&>(*call.arguments[0]);
+                if (arrow.params.size() == 1 && arrow.params[0] &&
+                    arrow.params[0]->nodeId == symbol->declNodeId) name = "$workerRequest";
+            });
+        }
+    }
+    if (receiver.ends_with(".info") && ambient) {
+        const auto root = receiver.substr(0, receiver.size() - 5);
+        const auto* symbol = document.file && lastIdentifier(root) == root
+            ? nearestSymbolAt(document.sema, root, *document.file, dot) : nullptr;
+        if (symbol && symbol->type.name == "$poolHandle") name = "$poolInfo";
+    }
+    if (name == "$poolInfo") {
+        for (auto* field : {"size", "active", "pending", "idle", "starting", "stopping",
+                            "completed", "failed", "restarts", "min", "max"})
+            add(field, "readonly f64", 5);
+        add("state", "readonly string", 5);
+    } else if (name == "$poolHandle" || name == "WorkerPool") {
+        add("info", "readonly pool status and counters", 5);
+        add("initialize", "initialize(): Promise<undefined>");
+        add("warm", "warm(count): Promise<undefined>");
+        add("resize", "resize({ min, max, idleTimeout, shrinkBy }): Promise<undefined>");
+        add("run", "run(task): Promise<Result>");
+        add("broadcast", "broadcast(message)");
+        add("on", "on(event, listener)");
+        add("whenIdle", "whenIdle(): Promise<undefined>");
+        add("close", "close(): Promise<CloseResult[] | undefined>");
+        add("terminate", "terminate(): Promise<undefined>");
+    } else if (name == "$workerRequest") {
+        add("data", "request payload", 5);
+        add("settled", "readonly bool", 5);
+        add("return", "return(response)");
+        add("reject", "reject(error)");
+    } else if (name == "PoolThread" || name == "Thread") {
+        const auto has = [&](std::size_t i) {
+            return type && type->parts.size() > i && !type->parts[i].isVoid();
+        };
+        if (name == "PoolThread") {
+            add("id", "readonly f64", 5);
+            add("onTask", "onTask((task) => result)");
+            if (has(0)) add("on", "on((broadcast) => {})");
+            if (has(1)) add("emit", "emit(event)");
+        } else {
+            if (has(0)) add("on", "on(\"message\", listener)");
+            if (has(1)) add("postMessage", "postMessage(value)");
+            if (has(2)) add("onRequest", "onRequest((request) => {})");
+        }
+        if (type && type->parts.size() == 5) add("onClose", "onClose(handler)");
+    } else if (name == "Worker" || name == "$workerHandle") {
+        add("ready", "Promise<undefined>", 5);
+        add("postMessage", "postMessage(value)");
+        add("request", "request(data): Promise<Response>");
+        add("on", "on(event, listener)");
+        add("close", "close(): Promise<CloseResult>");
+        add("terminate", "terminate(): Promise<undefined>");
+    }
+    return result;
+}
+
 // --- union receivers -------------------------------------------------------
 // The checker keeps union member reads permissive by design (a member missing
 // on one arm is ambient, not an error), so the probe analysis cannot tell
@@ -702,6 +823,8 @@ std::vector<lsp::CompletionCandidate> memberCandidates(
     const std::string receiver =
         text.substr(context.receiverBegin, context.dot - context.receiverBegin);
     const Type* nativeReceiver = receiverTypeForCompletion(document, receiver, context.dot);
+    auto concurrency = concurrencyMembers(document, receiver, nativeReceiver, context.dot);
+    if (!concurrency.empty()) return concurrency;
     if (nativeReceiver && isNativeCallbackRegistrationType(*nativeReceiver)) {
         lsp::CompletionCandidate release;
         release.label = "release";

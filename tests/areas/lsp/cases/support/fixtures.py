@@ -45,6 +45,21 @@ MEMBER = (
     'const probeText = text.\n'
 )
 
+CONCURRENCY_MEMBER = (
+    'import { parallel, syncParallel, WorkerPool, PoolThread, WorkerRequest } from "std/concurrency";\n'
+    'const probeAsync = parallel.isIdle([1, 2]);\n'
+    'const probeSync = syncParallel.run(() => 42);\n'
+    'interface Job { task: f64; result: f64; broadcast: string; event: f64; }\n'
+    'const jobs = new WorkerPool((slot: PoolThread<Job>) => {\n'
+    '    slot.onTask((data) => data);\n'
+    '    const probeSlot = slot.id;\n'
+    '});\n'
+    'const probePool = jobs.info;\n'
+    'const probeStatus = jobs.info.active;\n'
+    'interface Query { request: f64; response: f64; }\n'
+    'function answer(req: WorkerRequest<Query>) { const probeReply = req.settled; }\n'
+)
+
 OBJECT_MEMBER = "const Obj = { name: 'Rahul' };\nObj.\n"
 OBJECT_PARTIAL_MEMBER = "const Obj = { name: 'Rahul' };\nObj.na\n"
 OBJECT_SHADOW = "const Object = { name: 'Rahul' };\nconst label = Object.name;\n"
@@ -212,7 +227,7 @@ DOCUMENTED = (
     '/// A greeter.\n'
     'class Greeter {\n'
     '  /// Greets the given name.\n'
-    '  function speak(name: string): string {\n'
+    '  speak(name: string): string {\n'
     '    return "hi " + name;\n'
     '  }\n'
     '}\n'
@@ -236,7 +251,7 @@ UNDOCUMENTED = (
     '}\n'
     '\n'
     'class Greeter {\n'
-    '  function speak(name: string): string {\n'
+    '  speak(name: string): string {\n'
     '    return "hi " + name;\n'
     '  }\n'
     '}\n'

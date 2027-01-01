@@ -2,12 +2,12 @@
 
 from support.client import completion_items, item_documentation, labels, position
 from support.fixtures import (
-    BROKEN_STRING, IMPORT_SPEC, LOCAL_SPEC, MEMBER, NETWORK_REQUEST_MEMBER,
+    BROKEN_STRING, CONCURRENCY_MEMBER, IMPORT_SPEC, LOCAL_SPEC, MEMBER, NETWORK_REQUEST_MEMBER,
     NETWORK_RESPONSE_MEMBER, NETWORK_SERVER_MEMBER, OBJECT_MEMBER,
     OBJECT_PARTIAL_MEMBER,
 )
 
-def check_completion(report, session, member_uri, object_uri,
+def check_completion(report, session, member_uri, concurrency_uri, object_uri,
                      object_partial_uri, server_uri, request_uri, response_uri,
                      broken_dot_uri, broken_string_uri, spec_uri, local_uri,
                      main_uri, stdlib_partial_uri, stdlib_type_partial_uri):
@@ -28,6 +28,22 @@ def check_completion(report, session, member_uri, object_uri,
         items is not None and "join" not in found and "toUpperCase" not in found,
         found,
     )
+
+    for marker, required, forbidden in [
+        ("probeAsync = parallel.", {"run", "for", "map", "reduce", "isIdle", "whenIdle"}, {"onIdle"}),
+        ("probeSync = syncParallel.", {"run", "for", "map", "reduce"}, {"isIdle", "whenIdle"}),
+        ("probePool = jobs.", {"run", "info", "broadcast", "warm", "resize", "close"}, {"request"}),
+        ("probeStatus = jobs.info.", {"size", "active", "idle", "pending"}, {"run"}),
+        ("probeSlot = slot.", {"id", "onTask", "on", "emit", "onClose"}, {"onRequest"}),
+        ("probeReply = req.", {"data", "settled", "return", "reject"}, {"onTask"}),
+    ]:
+        response = session.request("textDocument/completion", {
+            "textDocument": {"uri": concurrency_uri},
+            "position": position(CONCURRENCY_MEMBER, marker, len(marker)),
+        })
+        result = set(labels(completion_items(response)))
+        report.check("completion: concurrency members for " + marker,
+                     required <= result and result.isdisjoint(forbidden), sorted(result))
 
     response = session.request("textDocument/completion", {
         "textDocument": {"uri": member_uri},
@@ -203,6 +219,12 @@ def check_completion(report, session, member_uri, object_uri,
     })
     items = completion_items(response)
     found = labels(items)
+    for label in ("parallel", "syncParallel", "WorkerPool"):
+        entry = next((it for it in (items or []) if it.get("label") == label), {})
+        expected = 'import { ' + label + ' } from "std/concurrency"'
+        report.check("completion: auto-import " + label,
+                     any(expected in e.get("newText", "") for e in entry.get("additionalTextEdits", [])),
+                     entry)
     console_entry = next((it for it in (items or []) if it.get("label") == "console"),
                           None)
     has_console_import_edit = (

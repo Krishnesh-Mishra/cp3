@@ -169,6 +169,14 @@ const StdImportSpec kStdImportSpecs[] = {
     {"RingBuffer", "std/collections", true, 7,
      "the RingBuffer class (std/collections)",
      "`RingBuffer` from std/collections: fixed-capacity ring, `new RingBuffer<T>()` with `.push`, `.pop`, `.size`, `.capacity`. Import required."},
+    {"parallel", "std/concurrency", true, 9, "eager CPU jobs",
+     "Start a job immediately. Await it on every path, or join jobs with `Promise.allSettled`."},
+    {"syncParallel", "std/concurrency", true, 9, "blocking CPU jobs",
+     "Run `run`, `map`, `reduce` or `for` and wait for completion on this thread."},
+    {"WorkerPool", "std/concurrency", true, 7, "reusable task workers",
+     "Submit a job with `await pool.run(input)`. Configure `size`, `strategy` and `autoRestart`."},
+    {"Worker", "std/concurrency", true, 7, "isolated worker",
+     "Send one-way messages or await individual request replies."},
     {"SharedResource", "std/concurrency", true, 7,
      "owner-thread resource handles",
      "Acquire a resource with create or getOrCreate and relinquish ownership with release."},
@@ -188,11 +196,18 @@ const StdImportSpec kStdImportSpecs[] = {
 // True when the file imports the named specifier (any import form). The
 // user may have aliased the import (`import x from "std/console"`); the
 // completion still has no business adding a second line.
-bool stdModuleImported(const AnalyzedDocument& document, const char* specifier) {
+bool stdModuleImported(const AnalyzedDocument& document, const char* specifier,
+                       const char* label) {
     for (const StmtPtr& statement : document.entry->ast->body) {
         if (!statement || statement->kind != NodeKind::ImportDeclaration) continue;
         const auto& imp = static_cast<const ImportDeclaration&>(*statement);
-        if (imp.source == specifier) return true;
+        if (imp.source != specifier) continue;
+        // Each concurrency API has its own named import. Importing a pool
+        // must not hide the scheduler or protocol types from completion.
+        if (imp.source != "std/concurrency") return true;
+        for (const auto& item : imp.specifiers) {
+            if (item && (item->imported == label || item->local == label)) return true;
+        }
     }
     return false;
 }
@@ -209,6 +224,14 @@ const struct StdTypeImportSpec {
     const char* detail;
     const char* documentation;
 } kStdTypeImportSpecs[] = {
+    {"Thread", "std/concurrency", "Thread<Protocol>",
+     "Receive messages, answer requests with `onRequest` and finish with `onClose`."},
+    {"WorkerRequest", "std/concurrency", "WorkerRequest<Protocol>",
+     "Keep a request in a queue. Check `!request.settled` before replying to a retained request."},
+    {"PoolThread", "std/concurrency", "PoolThread<Protocol>",
+     "Return job results from `onTask`, receive broadcasts with `on` and send progress with `emit`."},
+    {"WorkerPool", "std/concurrency", "WorkerPool<Protocol>", "A pool of task workers."},
+    {"Worker", "std/concurrency", "Worker<Protocol>", "A typed worker handle."},
     {"URL", "std/url/types", "the URL class (std/url/types)",
      "`URL` from std/url/types, used in annotations only."},
     {"URLSearchParams", "std/url/types", "the URLSearchParams class (std/url/types)",
@@ -258,7 +281,7 @@ const struct StdTypeImportSpec {
 void appendStdlibTypeImports(const AnalyzedDocument& document,
                              std::vector<lsp::CompletionCandidate>& out) {
     for (const auto& spec : kStdTypeImportSpecs) {
-        if (stdModuleImported(document, spec.specifier)) continue;
+        if (stdModuleImported(document, spec.specifier, spec.label)) continue;
         if (hasLabel(out, spec.label)) continue;
         lsp::CompletionCandidate candidate;
         candidate.label = spec.label;
@@ -280,7 +303,7 @@ void appendStdlibTypeImports(const AnalyzedDocument& document,
 void appendStdlibImports(const AnalyzedDocument& document,
                          std::vector<lsp::CompletionCandidate>& out) {
     for (const StdImportSpec& spec : kStdImportSpecs) {
-        if (stdModuleImported(document, spec.specifier)) continue;
+        if (stdModuleImported(document, spec.specifier, spec.label)) continue;
         if (hasLabel(out, spec.label)) continue;
         lsp::CompletionCandidate candidate;
         candidate.label = spec.label;
@@ -339,11 +362,6 @@ void appendBuiltinValues(std::vector<lsp::CompletionCandidate>& out) {
         {"print", 3, "built-in function", "Prints a value to standard output."},
         {"Promise", 7, "built-in type and value", "The built-in asynchronous result type."},
         {"EventEmitter", 7, "built-in class", "Creates an event emitter with `on`, `once`, `off`, and `emit` methods."},
-        {"WorkerPool", 7, "std/concurrency", "Run tasks on a pool of reusable workers."},
-        {"PoolThread", 7, "std/concurrency", "Worker pool task handler."},
-        {"syncParallel", 7, "std/concurrency", "Run synchronous CPU computations."},
-        {"Worker", 7, "built-in class", "Creates a worker thread."},
-        {"Thread", 7, "built-in class", "The CP3 worker-thread handle type."},
         {"setTimeout", 3, "built-in function", "Schedules a callback after a delay."},
         {"setInterval", 3, "built-in function", "Schedules a callback repeatedly."},
         {"clearTimeout", 3, "built-in function", "Cancels a timeout."},
@@ -508,7 +526,7 @@ void appendPrimitiveTypes(std::vector<lsp::CompletionCandidate>& out) {
         appendNamed(out, type.name, 25, "built-in type", type.description);
     }
     static constexpr const char* builtinClasses[] = {
-        "Promise", "Worker", "Thread", "WorkerPool", "PoolThread", "syncParallel", "EventEmitter", "Date",
+        "Promise", "EventEmitter", "Date",
         "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array",
         "Uint16Array", "Int32Array", "Uint32Array", "Float32Array",
         "Float64Array", "BigInt64Array", "BigUint64Array", "ArrayBuffer",

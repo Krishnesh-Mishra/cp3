@@ -53,7 +53,7 @@ def check_documentation(report, session, uri, std_uri):
 
     response = session.request("textDocument/hover", {
         "textDocument": {"uri": uri},
-        "position": position(DOCUMENTED, "function speak", 9),
+        "position": position(DOCUMENTED, "speak(name"),
     })
     value = hover_value(response)
     report.check(

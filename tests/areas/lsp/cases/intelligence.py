@@ -28,7 +28,7 @@ from support.fixtures import (
     ASSIGNMENT_DIAGNOSTICS, BROKEN_DOT, BROKEN_STRING, CALLBACK_DIAGNOSTICS,
     CLASS_BODY, CONSOLE_EVENT_STRING, DOCUMENTED, DOC_STD, EMITTER_MEMBER,
     EMITTER_STRING_ARGUMENT, IMPORT_MAIN, IMPORT_SPEC, LOCAL_SPEC, MAIN,
-    MEMBER, NESTED, NETWORK_REQUEST_MEMBER, NETWORK_RESPONSE_MEMBER,
+    CONCURRENCY_MEMBER, MEMBER, NESTED, NETWORK_REQUEST_MEMBER, NETWORK_RESPONSE_MEMBER,
     NETWORK_SERVER_MEMBER, NO_TRY, OBJECT_MEMBER, OBJECT_PARTIAL_MEMBER,
     OBJECT_SHADOW, PARAM_LIST, PARTIAL_STATEMENT, RESERVED_IDENTIFIER,
     SCOPE, STDLIB_PARTIAL, STDLIB_TYPE_PARTIAL, TRY_BLOCK, TYPE_POS, UTIL,
@@ -57,6 +57,7 @@ def main():
     paths = {
         "main": write_fixture(work, "intel_main.cp3", MAIN),
         "member": write_fixture(work, "intel_member.cp3", MEMBER),
+        "concurrency": write_fixture(work, "intel_concurrency.cp3", CONCURRENCY_MEMBER),
         "object_member": write_fixture(work, "intel_object_member.cp3", OBJECT_MEMBER),
         "object_partial": write_fixture(work, "intel_object_partial.cp3",
                                          OBJECT_PARTIAL_MEMBER),
@@ -117,6 +118,7 @@ def main():
         check_capabilities(report, init)
 
         for key, text in (("main", MAIN), ("member", MEMBER),
+                          ("concurrency", CONCURRENCY_MEMBER),
                           ("object_member", OBJECT_MEMBER),
                           ("object_partial", OBJECT_PARTIAL_MEMBER),
                           ("object_shadow", OBJECT_SHADOW),
@@ -188,7 +190,7 @@ def main():
                                    uris["reserved_identifier"],
                                    uris["assignment_diagnostics"],
                                    uris["callback_diagnostics"])
-        check_completion(report, session, uris["member"],
+        check_completion(report, session, uris["member"], uris["concurrency"],
                          uris["object_member"], uris["object_partial"],
                          uris["network_server"], uris["network_request"],
                          uris["network_response"], uris["broken_dot"],
