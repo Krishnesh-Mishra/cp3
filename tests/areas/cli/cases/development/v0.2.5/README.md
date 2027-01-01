@@ -49,7 +49,7 @@ it).
 ## Fixture directory (`cases/<category>/<name>/`)
 
 ```
-package.json             the project manifest (optional per fixture)
+config/package.json      the project manifest (optional per fixture)
 src/*.cp3                the program
 case.json                the expectation (below)
 extra/                  files copied verbatim into the fixture root
@@ -100,7 +100,7 @@ Scenarios (the runner implements them; each is one case.json):
 - `install-file` - `cp3 install` against a `file:` dependency; lockfile
   integrity sha recorded; offline, no network
 - `discovery-noarg` - run/build/check/dev/warm with no positional args in
-  (a) `src/index.cp3` project, (b) `package.json` `main` project,
+  (a) `src/index.cp3` project, (b) `config/package.json` `main` project,
   (c) empty dir -> the friendly hint + exit 2
 - `failure-exit` - a deliberately broken program must exit exactly **1**
   (regression guard for "terminate called without an active exception")

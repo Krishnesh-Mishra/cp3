@@ -11,7 +11,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nimport { Map, Set } from \"std/collections\";\nconst rows = new Map<i64, i64>();\nconst ids = new Set<i64>();\nlet i: i64 = 0;\nwhile (i < 256) {\n    rows.set(i, i + 10);\n    ids.add(i);\n    i = i + 1;\n}\nrows.delete(255);\nids.delete(255);\nrows.set(255, 265);\nids.add(255);\nconsole.log(rows.keys().length, ids.values().length);\ni = 0;\nwhile (i < 180) {\n    rows.delete(i);\n    ids.delete(i);\n    i = i + 1;\n}\nrows.set(200, 999);\nrows.set(1, 11);\nids.add(1);\nlet total: i64 = 0;\nrows.forEach((value, key) => { total = total + value + key; });\nconst keys = rows.keys();\nconst values = rows.values();\nconst members = ids.values();\nconsole.log(rows.size, keys[0], keys[75], keys[76], values[20], total);\nconsole.log(ids.size, members[0], members[75], members[76]);\nrows.clear();\nids.clear();\nrows.set(4, 7);\nids.add(8);\nconsole.log(rows.keys()[0], ids.values()[0]);\n"
         }
       },

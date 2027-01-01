@@ -47,7 +47,10 @@ def project(parent, folder, name, version, source, *, package=True, **extra):
     manifest = {"name": name, "version": version, "main": "src/index.cp3", **extra}
     if package:
         manifest["type"] = "package"
-    (root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    if "build" in manifest:
+        (root / "config/build.json").write_text(json.dumps(manifest.pop("build")), encoding="utf-8")
+    (root / "config/package.json").write_text(json.dumps(manifest), encoding="utf-8")
     (root / "src/index.cp3").write_text(source, encoding="utf-8")
     return root
 
@@ -103,7 +106,14 @@ def main():
         run(linked, "link", str(artifact))
         run(linked, "unlink", "wrapper")
         run(consumer, "install", str(artifact))
+        consumer_lock = consumer / "config/lock.json"
+        before_second = json.loads(consumer_lock.read_text())
         run(consumer, "install", str(second))
+        after_second = json.loads(consumer_lock.read_text())
+        for field in ("requirements", "dependencies"):
+            assert after_second["root"][field]["wrapper"] == before_second["root"][field]["wrapper"]
+        for key, node in before_second["packages"].items():
+            assert after_second["packages"][key] == node, key
         run(consumer, "check")
         assert run(consumer, "run").strip() == "3"
         for folder, extension in (("build", "cpp"), ("cache", "o")):
@@ -120,20 +130,21 @@ def main():
             "helper": "embedded/helper/2.0.0", "wrapper": "embedded/wrapper/1.0.0"}
         assert graph["packages"]["embedded/wrapper/1.0.0"]["dependencies"]["helper"].endswith(
             "/embedded/helper/1.0.0")
-        lock_path = consumer / "lock.json"
+        lock_path = consumer / "config/lock.json"
         original_lock = lock_path.read_bytes()
-        # Simulate termination after the old manifest was backed up and a new
-        # one published, but before the lockfile was replaced.
+        # Recover a lock replacement interrupted before transaction completion.
         stage = consumer / ".cp3/tmp/p12345"
         (stage / "previous").mkdir(parents=True)
-        manifest_path = consumer / "package.json"
+        manifest_path = lock_path
         manifest_path.rename(stage / "previous/0")
         manifest_path.write_text('{"name":"interrupted"}', encoding="utf-8")
         journal = stage.parent / "package-transaction.json"
         journal.write_text(json.dumps({"stage": ".cp3/tmp/p12345", "operations": [
-            {"from": "package.json", "to": "package.json", "hadPrevious": True},
+            {"from": "lock.json", "to": "config/lock.json", "hadPrevious": True},
         ]}), encoding="utf-8")
         run(consumer, "install")
+        assert lock_path.read_bytes() == original_lock
+        run(consumer, "install", "--frozen")
         assert lock_path.read_bytes() == original_lock
         assert not journal.exists() and not stage.exists()
 
@@ -141,7 +152,7 @@ def main():
         # Use referenced keys to exercise the active-path cycle detector.
         cycle = {
             "lockfileVersion": 2,
-            "root": {"dependencies": {"a": "reference/G-123/a/1.0.0"}, "native": {}},
+            "root": {"requirements": {"a": "1.0.0"}, "devDependencies": {}, "dependencies": {"a": "reference/G-123/a/1.0.0"}, "native": {}},
             "packages": {},
         }
         for name, repo, other, other_repo in (("a", "123", "b", "456"), ("b", "456", "a", "123")):
@@ -156,16 +167,16 @@ def main():
         lock_path.write_bytes(original_lock)
         original_manifest = manifest_path.read_text(encoding="utf-8")
         modified_manifest = json.loads(original_manifest)
-        modified_manifest["dependencies"]["helper"] = "3.0.0"
+        modified_manifest["root"]["requirements"]["helper"] = "3.0.0"
         manifest_path.write_text(json.dumps(modified_manifest), encoding="utf-8")
         run(consumer, "check", error="no compatible locked resolution")
         manifest_path.write_text(original_manifest, encoding="utf-8")
         for invalid_version in ("1.0.0+", "1.0.0-01", "99999999999.0.0"):
             run(consumer, "install", str(first), "--version", invalid_version,
                 error="invalid version requirement")
-        before = (consumer / "lock.json").read_bytes()
+        before = (consumer / "config/lock.json").read_bytes()
         run(consumer, "install", str(first), error="another source")
-        assert (consumer / "lock.json").read_bytes() == before
+        assert (consumer / "config/lock.json").read_bytes() == before
         run(consumer, "install", str(first), "--name", "helper-old")
         run(consumer, "remove", "helper-old")
         assert not (consumer / ".cp3/packages/embedded/helper-old/1.0.0").exists()

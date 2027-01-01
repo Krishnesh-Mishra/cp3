@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "prebuild": "echo prebuild>>hook-order.txt && exit 5",
+    "postbuild": "echo postbuild>>hook-order.txt"
+  },
+  "scripts": {}
+}

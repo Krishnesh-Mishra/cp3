@@ -11,7 +11,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nfunction ascii(text: string, index: usize): bool {\n    const byte = text.charCodeAt(index);\n    return (byte === 65 || 195 === byte) && byte !== 255;\n}\nfunction loose(text: string, index: usize): bool {\n    const unit = text.charCodeAt(index);\n    return unit != 0 && 65 == unit;\n}\nfunction outside(text: string, index: usize): bool {\n    const other = text.charCodeAt(index);\n    return other === 256;\n}\nfunction mixed(text: string, index: usize): bool {\n    const observed = text.charCodeAt(index);\n    return observed !== observed || observed === 65;\n}\nfunction order(text: string, index: usize): bool {\n    const ordered = text.charCodeAt(index);\n    return ordered === 65 || ordered > 0;\n}\nconsole.log(ascii(\"A\", 0), ascii(\"é\", 0), ascii(\"A\", 1), ascii(\"\", 0));\nconsole.log(loose(\"A\", 0), loose(\"A\", 2), loose(\"A\", 1));\nconsole.log(outside(\"\", 0), mixed(\"\", 0), order(\"\", 0));\n"
         }
       },

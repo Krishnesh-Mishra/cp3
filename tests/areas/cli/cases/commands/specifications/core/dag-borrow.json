@@ -8,7 +8,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"dag-reader\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"dag-reader\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Link {\n  next: Link | undefined;\n  constructor(next: Link | undefined) { this.next = next; }\n}\nfunction lengthOf(item: Link): i64 {\n  const child = item.next;\n  if (child === undefined) return 1;\n  return 1 + lengthOf(child);\n}\nfunction replace(item: Link): i64 {\n  const saved = item.next;\n  item = new Link(undefined);\n  if (saved === undefined) return 0;\n  return lengthOf(saved);\n}\nconst tail = new Link(undefined);\nconst head = new Link(tail);\nconsole.log(lengthOf(head), replace(new Link(head)), lengthOf(tail));\n"
         }
       },
@@ -30,7 +30,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"dag-constructor\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"dag-constructor\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nclass Link {\n  first: Link | undefined;\n  second: Link | undefined;\n  third: Link | undefined;\n  constructor(shared: Link | undefined, single: Link | undefined) {\n    this.first = shared;\n    this.second = shared;\n    this.third = single;\n  }\n}\nconst leaf = new Link(undefined, undefined);\nconst parent = new Link(leaf, leaf);\nconsole.log(parent.first === leaf, parent.second === leaf, parent.third === leaf, leaf.first === undefined);\n"
         }
       },

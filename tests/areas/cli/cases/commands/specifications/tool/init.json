@@ -12,7 +12,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work",
               "main": "src/index.cp3",
@@ -38,7 +38,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work",
               "type": "application",
@@ -62,7 +62,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work"
             }
@@ -82,7 +82,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "equals_file": "init-application-package.json"
           },
           "app/src/index.cp3": {
@@ -103,7 +103,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "nested/deep/app/package.json": {
+          "nested/deep/app/config/package.json": {
             "json_paths": {
               "name": "app"
             }
@@ -126,7 +126,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "my application/package.json": {
+          "my application/config/package.json": {
             "json_paths": {
               "name": "my application"
             }
@@ -146,14 +146,10 @@
         "café",
         "--yes"
       ],
-      "xfail": {
-        "id": "init-unicode-target-crash",
-        "reason": "cp3c init aborts in std::filesystem when the target path contains non-ASCII characters on Windows"
-      },
       "expect": {
         "exit": 0,
         "files": {
-          "café/package.json": {
+          "café/config/package.json": {
             "json_paths": {
               "name": "café"
             }
@@ -178,7 +174,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "equals_file": "init-application-package.json"
           }
         }
@@ -198,7 +194,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "pkg/package.json": {
+          "pkg/config/package.json": {
             "equals_file": "init-package-package.json"
           },
           "pkg/src/index.cp3": {
@@ -227,7 +223,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "pkg/package.json": {
+          "pkg/config/package.json": {
             "json_paths": {
               "type": "package",
               "name": "pkg"
@@ -247,7 +243,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work"
             }
@@ -271,7 +267,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work",
               "type": "package"
@@ -295,21 +291,18 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
-            "json_paths": {
-              "scripts.start": "cp3c run src/index.cp3",
-              "scripts.verify": "cp3c check src/index.cp3",
-              "scripts.build": "cp3c build src/index.cp3",
-              "build.bundleNativeDlls": true
-            }
+          "app/config/scripts.json": {"json_paths": {"scripts": {}, "hooks": {}}},
+          "app/config/lock.json": {"json_paths": {"root.requirements": {}}},
+          "app/config/build.json": {
+            "json_paths": {"output.bundleNativeLibraries": true, "profiles.release.pgo": "auto"}
           }
         }
       }
     },
     {
       "group": "init",
-      "name": "package-build-files-field",
-      "description": "package build files field",
+      "name": "public-package-metadata",
+      "description": "noninteractive packages default to public metadata",
       "argv": [
         "init",
         "pkg",
@@ -320,11 +313,9 @@
       "expect": {
         "exit": 0,
         "files": {
-          "pkg/package.json": {
+          "pkg/config/package.json": {
             "json_paths": {
-              "build.files": [
-                "README.md"
-              ],
+              "private": false,
               "main": "src/index.cp3"
             }
           }
@@ -382,7 +373,7 @@
       ],
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"kept\",\"custom\":true}\n"
+          "config/package.json": "{\"name\":\"kept\",\"custom\":true}\n"
         }
       },
       "expect": {
@@ -391,7 +382,7 @@
           "contains": "package.json already exists; leaving it unchanged"
         },
         "files": {
-          "package.json": {
+          "config/package.json": {
             "contains": [
               "\"name\":\"kept\"",
               "\"custom\":true"
@@ -537,7 +528,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work",
               "type": "application",
@@ -559,7 +550,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "my app/package.json": {
+          "my app/config/package.json": {
             "json_paths": {
               "name": "my app"
             }
@@ -579,7 +570,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "dev's app/package.json": {
+          "dev's app/config/package.json": {
             "json_paths": {
               "name": "dev's app"
             }
@@ -599,7 +590,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "{root}/absolute-app/package.json": {
+          "{root}/absolute-app/config/package.json": {
             "json_paths": {
               "name": "absolute-app"
             }
@@ -626,7 +617,7 @@
           "keep/me.txt": {
             "equals": "x\n"
           },
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work"
             }
@@ -648,7 +639,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "pkg/package.json": {
+          "pkg/config/package.json": {
             "json_paths": {
               "type": "package"
             }
@@ -670,7 +661,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "json_paths": {
               "type": "application"
             }
@@ -724,14 +715,10 @@
         "app/",
         "--yes"
       ],
-      "xfail": {
-        "id": "init-trailing-slash-name",
-        "reason": "a trailing slash makes target.filename() empty, so the scaffold name falls back to cp3-app"
-      },
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "json_paths": {
               "name": "app"
             }
@@ -779,7 +766,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "json_paths": {
               "author": "Ada <ada@example.com>",
               "description": "does things"
@@ -790,8 +777,8 @@
     },
     {
       "group": "init",
-      "name": "author-omitted-by-default",
-      "description": "no author flag or prompt means the author key is omitted",
+      "name": "empty-author-by-default",
+      "description": "an empty author remains editable",
       "argv": [
         "init",
         "app",
@@ -800,10 +787,8 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
-            "not_contains": [
-              "\"author\""
-            ]
+          "app/config/package.json": {
+            "json_paths": {"author": ""}
           }
         }
       }
@@ -820,13 +805,13 @@
       ],
       "setup": {
         "files": {
-          "app/package.json": "{\n  \"name\": \"stale\",\n  \"version\": \"9.9.9\"\n}\n"
+          "app/config/package.json": "{\n  \"name\": \"stale\",\n  \"version\": \"9.9.9\"\n}\n"
         }
       },
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "json_paths": {
               "name": "app",
               "version": "1.0.0"

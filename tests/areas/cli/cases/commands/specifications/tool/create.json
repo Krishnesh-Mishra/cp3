@@ -13,7 +13,8 @@
       },
       "setup": {
         "files": {
-          "example-src/hello-pkg/package.json": "{\n  \"name\": \"hello-pkg\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": { \"start\": \"cp3c run src/index.cp3\" }\n}\n",
+          "example-src/hello-pkg/config/scripts.json": "{\n  \"hooks\": {},\n  \"scripts\": {\n    \"start\": \"cp3c run src/index.cp3\"\n  }\n}\n",
+          "example-src/hello-pkg/config/package.json": "{\n  \"name\": \"hello-pkg\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "example-src/hello-pkg/src/index.cp3": "// hello-pkg entry\n",
           "example-src/hello-pkg/.cp3/cache.txt": "cache\n",
           "example-src/hello-pkg/node_modules/dep/index.txt": "dep\n",
@@ -29,7 +30,7 @@
           ]
         },
         "files": {
-          "myapp/package.json": {
+          "myapp/config/package.json": {
             "json_paths": {
               "name": "myapp",
               "main": "src/index.cp3"
@@ -172,7 +173,7 @@
       },
       "setup": {
         "files": {
-          "example-src/proj-a/package.json": "{\"name\":\"proj-a\"}\n",
+          "example-src/proj-a/config/package.json": "{\"name\":\"proj-a\"}\n",
           "example-src/proj-b/main.cp3": "// b\n",
           "example-src/category/inner/main.cp3": "// inner\n",
           "example-src/plain/readme.txt": "hi\n",
@@ -229,7 +230,7 @@
       },
       "setup": {
         "files": {
-          "example-src/hello-pkg/package.json": "{\"name\":\"hello-pkg\"}\n",
+          "example-src/hello-pkg/config/package.json": "{\"name\":\"hello-pkg\"}\n",
           "taken/keep.txt": "keep\n"
         }
       },
@@ -257,7 +258,7 @@
       },
       "setup": {
         "files": {
-          "example-src/hello-pkg/package.json": "{\"name\":\"hello-pkg\"}\n"
+          "example-src/hello-pkg/config/package.json": "{\"name\":\"hello-pkg\"}\n"
         }
       },
       "expect": {

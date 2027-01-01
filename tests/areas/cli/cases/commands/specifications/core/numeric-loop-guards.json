@@ -8,7 +8,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"numeric-loop-native-division-bound\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"numeric-loop-native-division-bound\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nconst five: i64 = 5;\nconst half: i64 = five / 2;\nconst limit: i64 = 10 - half * 2;\nlet count: i64 = 0;\nlet total: i64 = 0;\nwhile (count < limit) {\n  total = total + count;\n  count = count + 1;\n}\nconsole.log(limit, count, total);\n"
         }
       },
@@ -24,7 +24,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"numeric-loop-empty-checked-base\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"numeric-loop-empty-checked-base\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nconst data: f64[] = [3.0, 4.0];\nlet total: f64 = 0.0;\nlet pass: i32 = 0;\nlet row: i32 = 0;\nwhile (pass < 2) {\n  let i: i32 = pass;\n  if (pass === 1) row = 2147483647;\n  while (i < 1) {\n    total = total + data[row * 2 + i];\n    i = i + 1;\n  }\n  pass = pass + 1;\n}\nfor (let j: i32 = 1; j < 1; j = j + 1) {\n  total = total + data[row * 2 + j];\n}\nconsole.log(total);\n"
         }
       },

@@ -264,12 +264,10 @@
           ]
         },
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "main": "src/index.cp3",
-              "scripts.start": "cp3c run src/index.cp3",
-              "scripts.verify": "cp3c check src/index.cp3",
-              "scripts.build": "cp3c build src/index.cp3"
+              "private": true
             }
           },
           "src/index.cp3": {
@@ -298,7 +296,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "app/package.json": {
+          "app/config/package.json": {
             "json_paths": {
               "name": "app",
               "main": "src/index.cp3"
@@ -327,7 +325,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "my app/package.json": {
+          "my app/config/package.json": {
             "json_paths": {
               "name": "my app"
             }
@@ -364,7 +362,7 @@
           ]
         },
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "hello"
             }
@@ -401,7 +399,7 @@
           ]
         },
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "main": "src/index.cp3"
             }
@@ -476,7 +474,7 @@
       "expect": {
         "exit": 0,
         "files": {
-          "package.json": {
+          "config/package.json": {
             "json_paths": {
               "name": "work"
             }

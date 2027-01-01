@@ -11,7 +11,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"perf-check\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nconst text = \"aaaabc\".repeat(1024);\nconst alternatives = /aa|a[ab]|bc/g;\nconsole.log(alternatives.test(text), alternatives.match(text).length, alternatives.test(\"aa\"));\nconst overlap = /aaa|aaa/g;\nconsole.log(overlap.match(text).length);\nconst boundary = /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/g;\nconsole.log(boundary.match(\"a\".repeat(8192)).length);\nconst mixed = /aaa|bc/g;\nconst classes = /[a-b]|x/g;\nconst captured = /(aa)|(bc)/g;\nconst folded = /AA|BC/gi;\nconst anchored = /aa|bc/gy;\nconsole.log(mixed.match(text).length, classes.match(text).length, captured.match(text).length);\nconsole.log(folded.match(text).length, anchored.match(text).length);\n"
         }
       },

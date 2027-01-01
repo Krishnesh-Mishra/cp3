@@ -65,10 +65,6 @@
         ]
       },
       "slow": true,
-      "xfail": {
-        "id": "run-bare-does-not-use-default-entry",
-        "reason": "build resolves package.json main when no file is given, but run exits 2 with 'run needs a .cp3 file'"
-      },
       "requires": "compiler",
       "expect": {
         "exit": 0,
@@ -381,10 +377,6 @@
         ]
       },
       "slow": true,
-      "xfail": {
-        "id": "run-splits-args-with-spaces",
-        "reason": "run rebuilds the child command line with a shell-style split, so one argv item with a space becomes two program arguments"
-      },
       "requires": "compiler",
       "expect": {
         "exit": 0,

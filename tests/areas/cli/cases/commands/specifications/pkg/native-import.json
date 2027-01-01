@@ -21,7 +21,7 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(2, 3));\nconsole.log(dm.greet(\"world\"));\nconsole.log(dm.version());\n"
         }
       },
@@ -55,7 +55,7 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(\"two\", 3));\n"
         }
       },
@@ -91,7 +91,7 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.nope(2, 3));\n"
         }
       },
@@ -121,7 +121,7 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"nope\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(2, 3));\n"
         }
       },
@@ -156,7 +156,7 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(2, 3));\n",
           ".cp3/native/demo/index.cp3": "// an index.cp3 that was edited behind the compiler's back\n"
         }
@@ -200,7 +200,7 @@
           "sdk/lib"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(2, 3));\n",
           ".cp3/native/demo/native.json": "{\n  \"schema\": \"cp3-native-binding/1\",\n  \"id\": \"demo\",\n  \"source\": \"sdk\",\n  \"includeDirs\": [\"sdk/include\"],\n  \"defines\": [\"DEMO_FEATURE=1\"],\n  \"headers\": [\"demo/native_demo.h\"],\n  \"libDirs\": [\"sdk/lib\"],\n  \"linkNames\": [\"m\"],\n  \"staticLibraries\": [],\n  \"sharedLibraries\": [],\n  \"runtimeDlls\": [],\n  \"abi\": \"cxx20-libstdc++\",\n  \"target\": \"x86_64-w64-mingw32\",\n  \"libclangVersion\": \"20.1.0\",\n  \"contentHash\": \"2c1311ee9d6fead7f494f8210e9856b5eef4749288ed3e7cbd7003a6a3c2b154\",\n  \"functions\": [\n    {\n      \"name\": \"add\",\n      \"cppName\": \"demo::add\",\n      \"returnType\": {\"kind\": \"number\"},\n      \"returnsCStr\": false,\n      \"isStatic\": false,\n      \"params\": [\n        {\"name\": \"a\", \"kind\": \"value\", \"type\": {\"kind\": \"number\"}, \"cppType\": \"int\", \"cppPointer\": \"\", \"cppArgCount\": 1},\n        {\"name\": \"b\", \"kind\": \"value\", \"type\": {\"kind\": \"number\"}, \"cppType\": \"int\", \"cppPointer\": \"\", \"cppArgCount\": 1}\n      ]\n    }\n  ],\n  \"classes\": [],\n  \"enums\": [],\n  \"rejected\": []\n}\n"
         }
@@ -254,7 +254,7 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(2, 3));\n",
           "sdk/bin/demo.dll": "a stand-in for the native library's runtime DLL\n"
         }
@@ -299,7 +299,8 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\",\n  \"build\": {\n    \"bundleNativeDlls\": false\n  }\n}\n",
+          "config/build.json": "{\n  \"output\": {\n    \"bundleNativeLibraries\": false\n  }\n}\n",
+          "config/package.json": "{\n  \"name\": \"native-app\",\n  \"version\": \"1.0.0\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "import native \"demo\" as dm;\nimport console from \"std/console\";\n\nconsole.log(dm.add(2, 3));\n",
           "sdk/bin/demo.dll": "a stand-in for the native library's runtime DLL\n"
         }

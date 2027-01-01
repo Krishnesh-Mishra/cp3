@@ -70,7 +70,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="cp3-native-measure-") as temp:
         work = Path(temp)
         # Keep all generated bindings inside this fresh project.
-        (work / "package.json").write_text(
+        (work / "config").mkdir(parents=True, exist_ok=True)
+        (work / "config/package.json").write_text(
             '{"name":"native-measure","version":"0.1.0","main":"main.cp3"}', encoding="utf-8")
         results = {name: measure(compiler, work, name, header)
                    for name, header in sorted(headers.items())}

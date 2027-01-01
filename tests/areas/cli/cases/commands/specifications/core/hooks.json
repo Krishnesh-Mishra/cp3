@@ -71,7 +71,8 @@
           "hooks"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"prerun\": \"echo prerun>>hook-order.txt\",\n    \"postrun\": \"echo postrun>>hook-order.txt\"\n  }\n}\n"
+          "config/scripts.json": "{\n  \"hooks\": {\n    \"prerun\": \"echo prerun>>hook-order.txt\",\n    \"postrun\": \"echo postrun>>hook-order.txt\"\n  },\n  \"scripts\": {}\n}\n",
+          "config/package.json": "{\n  \"name\": \"hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\"\n}\n"
         }
       },
       "slow": true,
@@ -130,7 +131,8 @@
           "hooks"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"prefmt\": \"echo prefmt>>hook-order.txt\",\n    \"postfmt\": \"echo postfmt>>hook-order.txt\"\n  }\n}\n"
+          "config/scripts.json": "{\n  \"hooks\": {\n    \"prefmt\": \"echo prefmt>>hook-order.txt\",\n    \"postfmt\": \"echo postfmt>>hook-order.txt\"\n  },\n  \"scripts\": {}\n}\n",
+          "config/package.json": "{\n  \"name\": \"hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\"\n}\n"
         }
       },
       "expect": {
@@ -311,7 +313,8 @@
           "hooks"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"precheck\": \"echo precheck>>hook-order.txt && exit 5\",\n    \"postcheck\": \"echo postcheck>>hook-order.txt\"\n  }\n}\n"
+          "config/scripts.json": "{\n  \"hooks\": {\n    \"precheck\": \"echo precheck>>hook-order.txt && exit 5\",\n    \"postcheck\": \"echo postcheck>>hook-order.txt\"\n  },\n  \"scripts\": {}\n}\n",
+          "config/package.json": "{\n  \"name\": \"hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\"\n}\n"
         }
       },
       "expect": {
@@ -352,7 +355,7 @@
           "hook-order.txt": {
             "absent": true
           },
-          "app/package.json": {
+          "app/config/package.json": {
             "exists": true
           }
         }

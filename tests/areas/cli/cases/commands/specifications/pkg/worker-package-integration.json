@@ -9,11 +9,11 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"worker-package-identity\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"application\"}",
-          ".cp3/packages/left-service/package.json": "{\"name\":\"left-service\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
+          "config/package.json": "{\"name\":\"worker-package-identity\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"application\"}",
+          ".cp3/packages/left-service/config/package.json": "{\"name\":\"left-service\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
           ".cp3/packages/left-service/src/index.cp3": "export { Service, acquire, owner } from \"./service.cp3\";\n",
           ".cp3/packages/left-service/src/service.cp3": "import { SharedResource } from \"std/concurrency\";\n\nexport class Service {\n  label: string;\n  constructor(label: string) { this.label = label; }\n  name(): string { return this.label; }\n}\n\nexport async function acquire(label: string): Promise<SharedResource<Service>> {\n  return await SharedResource.getOrCreate(\"service\", () => new Service(label));\n}\n\nexport async function owner(): Promise<string> {\n  const handle = await acquire(\"worker-left\");\n  const result = await handle.name();\n  handle.release();\n  return result;\n}\n",
-          ".cp3/packages/right-service/package.json": "{\"name\":\"right-service\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
+          ".cp3/packages/right-service/config/package.json": "{\"name\":\"right-service\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
           ".cp3/packages/right-service/src/index.cp3": "import { SharedResource } from \"std/concurrency\";\n\nclass Service {\n  value: i32 = 42;\n  read(): i32 { return this.value; }\n}\n\nexport async function rightOwner(): Promise<i32> {\n  const handle = await SharedResource.getOrCreate(\"service\", () => new Service());\n  const result = await handle.read();\n  handle.release();\n  return result;\n}\n",
           "src/index.cp3": "import console from \"std/console\";\nimport { Worker, SharedResource } from \"std/concurrency\";\nimport { Service, acquire, owner } from \"left-service\";\n\nconst handle: SharedResource<Service> = await acquire(\"supervisor-left\");\nconst worker = new Worker(\"./worker.cp3\");\nconsole.log(await worker.request(\"read\"));\nconsole.log(await owner());\nworker.terminate();\nhandle.release();\n",
           "src/worker.cp3": "import { owner } from \"left-service\";\nimport { rightOwner } from \"right-service\";\n\nasync function reply(thread: Thread<string, string>): Promise<undefined> {\n  try {\n    const right = await rightOwner();\n    const left = await owner();\n    thread.postMessage(left + \" \" + String(right));\n  } catch (err) {\n    thread.postMessage(err.message);\n  }\n  return undefined;\n}\n\nexport default (thread: Thread<string, string>) => {\n  thread.on(\"message\", (_message) => { reply(thread); });\n};\n"
@@ -33,7 +33,7 @@
       "setup": {
         "fixtures": [{"name": "native-build-sdk", "to": "sdk"}],
         "files": {
-          "package.json": "{\"name\":\"worker-native-packages\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"application\"}",
+          "config/package.json": "{\"name\":\"worker-native-packages\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"application\"}",
           ".cp3/native/demo/index.cp3": "// Hand-authored binding for the inline SDK fixture.\nexport function add(a: f64, b: f64): f64;\n",
           ".cp3/native/demo/native.json": {
             "schema": "cp3-native-binding/1",
@@ -53,9 +53,9 @@
               }
             ]
           },
-          ".cp3/packages/left-native/package.json": "{\"name\":\"left-native\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
+          ".cp3/packages/left-native/config/package.json": "{\"name\":\"left-native\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
           ".cp3/packages/left-native/src/index.cp3": "import native \"demo\" as demo;\nexport function left(): f64 { return demo.add(2, 3); }\n",
-          ".cp3/packages/right-native/package.json": "{\"name\":\"right-native\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
+          ".cp3/packages/right-native/config/package.json": "{\"name\":\"right-native\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\",\"type\":\"package\"}",
           ".cp3/packages/right-native/src/index.cp3": "import native \"demo\" as demo;\nexport function right(): f64 { return demo.add(11, 12); }\n",
           "src/index.cp3": "import console from \"std/console\";\nimport { Worker } from \"std/concurrency\";\n\nconst worker = new Worker(\"./worker.cp3\");\nconsole.log(await worker.request(\"read\"));\nworker.terminate();\n",
           "src/worker.cp3": "import { left } from \"left-native\";\nimport { right } from \"right-native\";\n\nexport default (thread: Thread<string, string>) => {\n  thread.on(\"message\", (_message) => {\n    thread.postMessage(String(left()) + \" \" + String(right()));\n  });\n};\n"

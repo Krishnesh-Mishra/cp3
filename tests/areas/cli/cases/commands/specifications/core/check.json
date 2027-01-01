@@ -306,7 +306,7 @@
       ],
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"crlf\",\"main\":\"src/index.cp3\"}\r\n",
+          "config/package.json": "{\"name\":\"crlf\",\"main\":\"src/index.cp3\"}\r\n",
           "src/index.cp3": "import console from \"std/console\";\r\n\r\nconsole.log(\"crlf ok\");\r\n"
         }
       },

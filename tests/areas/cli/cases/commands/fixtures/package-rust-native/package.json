@@ -1,7 +1,0 @@
-{
-  "name": "rust-page",
-  "version": "1.0.0",
-  "description": "native package fixture",
-  "type": "package",
-  "main": "src/index.cp3"
-}

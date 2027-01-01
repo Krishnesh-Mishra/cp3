@@ -26,6 +26,7 @@ tests/
 ./cp3dev test errors
 ./cp3dev test cli --filter distribution -- --stage path/to/installation
 ./cp3dev test cli --filter development-watch -- --run-watch
+./cp3dev test cli --filter commands -- --command-filter config/,init/ --command-jobs 4
 ```
 
 The [execution layout](areas/executions/README.md) describes reusable check
@@ -53,7 +54,7 @@ tests/areas/<area>/cases/
   <category>/                 one folder per feature area
     main.cp3                  the entry point under test
     output.json               the expected result (schema below)
-    package.json              project manifest (scope name)
+    config/package.json       project manifest (scope name)
     methods/                  behavior modules the entry point calls
 ```
 

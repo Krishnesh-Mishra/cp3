@@ -1,0 +1,7 @@
+{
+  "name": "bad-package",
+  "version": "1.0.0",
+  "description": "package fixture used by the pack/install CLI tests",
+  "type": "package",
+  "main": "src/index.cp3"
+}

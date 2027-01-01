@@ -104,7 +104,8 @@ def verify(stage):
                 raise RuntimeError(f"{args} exited {result.returncode}\n{combined}")
             return combined
 
-        (work / "package.json").write_text(json.dumps({
+        (work / "config").mkdir(parents=True, exist_ok=True)
+        (work / "config/package.json").write_text(json.dumps({
             "name": "bundled-smoke",
         }), encoding="utf-8")
         (work / "main.cp3").write_text(

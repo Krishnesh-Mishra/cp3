@@ -71,6 +71,7 @@ ISOLATED_VARIABLES = (
     "CP3_CONFIG_DIR",
     "CP3_TOOLCHAIN",
     "CP3_SCRIPT_GUARD",
+    "CP3_SCRIPT_DEPTH",
     "CP3_LIBCLANG",
     "CP3_NATIVE_SDK_PATH",
     "HOME",
@@ -344,6 +345,7 @@ def expand_template(value: str, dirs: CaseDirs, run_root: Path) -> str:
         "{fixtures}": str(FIXTURES_DIR),
         "{libclang}": str(find_libclang() or ""),
         "{platform}": current_platform_id(),
+        "{exe_suffix}": ".exe" if os.name == "nt" else "",
     }
     out = value
     for token, replacement in replacements.items():
@@ -515,7 +517,7 @@ def build_cp3pak(
     so the rejection fixture can hand-craft an archive this build refuses.
     """
     source = FIXTURES_DIR / "local-dep"
-    package_json = (source / "package.json").read_text(encoding="utf-8")
+    package_json = (source / "config/package.json").read_text(encoding="utf-8")
     entry = (source / "src" / "index.cp3").read_text(encoding="utf-8")
     readme = (source / "README.md").read_text(encoding="utf-8")
     manifest = {
@@ -1318,6 +1320,9 @@ def check_file(name: str, path: Path, expectation: Any, failures: list[str]) -> 
             failures.append(f"file {name}: expected file {expected_path} is missing")
         else:
             expected_text = read_text(expected_path).replace("\r\n", "\n").replace("\r", "\n")
+            if "{cp3_version}" in expected_text:
+                version = (REPO_ROOT / "version.txt").read_text(encoding="utf-8").strip()
+                expected_text = expected_text.replace("{cp3_version}", version)
             if text != expected_text:
                 failures.append(f"file {name} does not equal expected/{expectation['equals_file']}")
     if "json_equals" in expectation or "json_subset" in expectation or "json_paths" in expectation:

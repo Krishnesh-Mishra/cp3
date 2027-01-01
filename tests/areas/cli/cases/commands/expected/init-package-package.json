@@ -4,12 +4,10 @@
   "description": "a C+++ project",
   "type": "package",
   "main": "src/index.cp3",
-  "scripts": {
-    "start": "cp3c run src/index.cp3",
-    "verify": "cp3c check src/index.cp3",
-    "build": "cp3c build src/index.cp3"
-  },
-  "build": {
-    "files": ["README.md"]
+  "author": "",
+  "license": "",
+  "private": false,
+  "engines": {
+    "cp3": ">={cp3_version}"
   }
 }

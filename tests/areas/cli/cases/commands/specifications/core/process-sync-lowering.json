@@ -8,7 +8,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"sync-args\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"sync-args\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import process from \"std/process\";\nconst copy = process.argv;\ncopy[0] = \"changed\";\ncopy[1] = \"modified\";\nif (process.argv.length === 3 && process.argv[0] !== \"changed\" && process.argv[1] === \"first\" && process.argv[-1] === \"last\") process.stdout.write(\"ok\\n\");\nprocess.stdout.flush();\n"
         }
       },
@@ -34,7 +34,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"mixed-output\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"mixed-output\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import process from \"std/process\";\nprocess.nextTick(() => process.stdout.write(\"tick\\n\"));\nprocess.stdout.write(\"sync\\n\");\n"
         }
       },
@@ -57,7 +57,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"process-probes\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"process-probes\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import process from \"std/process\";\nif (process.pid > 0 && process.cwd().length > 0 && process.uptime() >= 0.0) process.stdout.write(\"ok\\n\");\n"
         }
       },

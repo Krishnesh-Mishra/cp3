@@ -97,7 +97,8 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
     manifest = dict(MANIFEST)
     if consumer_source.is_file():
         manifest.update(name=case.name, type="package", version="1.0.0")
-    (work / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (work / "config").mkdir(parents=True, exist_ok=True)
+    (work / "config/package.json").write_text(json.dumps(manifest), encoding="utf-8")
     header = sdk / "include" / "native_cases" / HEADERS[binding]
     argv = [cp3c, "native-install", str(header), "--name", binding]
     library = "standalone" if spec.get("standaloneDll") and os.name == "nt" else LIBRARY
@@ -142,7 +143,8 @@ def verify_case(case: Path, cp3c: str, sdk: Path, root: Path,
         command([cp3c, "publish", "--out", str(archive)], work, timeout, "publish native package")
         work = root / f"{case.name}-consumer"
         work.mkdir()
-        (work / "package.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+        (work / "config").mkdir(parents=True, exist_ok=True)
+        (work / "config/package.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
         shutil.copy2(consumer_source, work / "main.cp3")
         command([cp3c, "install", str(archive)], work, timeout, "install native package")
 

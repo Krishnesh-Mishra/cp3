@@ -1,0 +1,8 @@
+{
+  "cacheBinary": [
+    "windows",
+    "linux",
+    "mac"
+  ],
+  "excludeSource": true
+}

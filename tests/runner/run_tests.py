@@ -910,7 +910,7 @@ def project_root_of(case: Case) -> Path:
     first = case.cp3_path.parent
     probe = first
     while True:
-        if (probe / "package.json").is_file():
+        if (probe / "config/package.json").is_file():
             return probe
         parent = probe.parent
         if parent == probe:

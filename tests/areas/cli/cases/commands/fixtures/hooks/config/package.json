@@ -1,0 +1,7 @@
+{
+  "name": "hooks",
+  "version": "1.0.0",
+  "description": "lifecycle hook fixture",
+  "type": "application",
+  "main": "src/index.cp3"
+}

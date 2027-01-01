@@ -34,7 +34,8 @@ def main():
             probe = work / "versioned SDK"
             (probe / "lib").mkdir(parents=True)
             (probe / "bin").mkdir()
-            (probe / "package.json").write_text('{"name":"probe"}', encoding="utf-8")
+            (probe / "config").mkdir(parents=True, exist_ok=True)
+            (probe / "config/package.json").write_text('{"name":"probe"}', encoding="utf-8")
             (probe / "sample.h").write_text("int sample(void);\n", encoding="utf-8")
             (probe / "sample.c").write_text("int sample(void) { return 7; }\n", encoding="ascii")
             subprocess.run(["gcc", "-shared", "sample.c", "-o", str(work / "libsample-7.dll"),
@@ -63,7 +64,8 @@ def main():
             manifest = {"name": name, "version": "1.0.0", "main": "src/index.cp3", "type": kind}
             if kind == "package":
                 manifest["bin"] = {"sdk-tool": "src/tool.cp3"}
-            (root / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+            (root / "config").mkdir(parents=True, exist_ok=True)
+            (root / "config/package.json").write_text(json.dumps(manifest), encoding="utf-8")
 
         run(author, "init-native", "--name", "sdk", "--language", "c", "--bundle-source", "--yes")
         (author / "src/index.cp3").write_text(
@@ -85,17 +87,14 @@ def main():
             assert "native/sdk/src/sdk.c" in names
             assert not any(name.startswith(".cp3/native/sdk/targets/") for name in names)
 
-        author_manifest = author / "package.json"
-        original_manifest = author_manifest.read_text(encoding="utf-8")
-        cache_manifest = json.loads(original_manifest)
-        cache_manifest["build"] = {"cacheBinary": True}
-        author_manifest.write_text(json.dumps(cache_manifest), encoding="utf-8")
+        build_config = author / "config/build.json"
+        build_config.write_text(json.dumps({"cacheBinary": True}), encoding="utf-8")
         run(author, "build")
         with tarfile.open(artifact) as archive:
             names = archive.getnames()
             assert "native/sdk/src/sdk.c" in names
             assert any(name.startswith(".cp3/native/sdk/targets/") for name in names)
-        author_manifest.write_text(original_manifest, encoding="utf-8")
+        build_config.unlink()
         project_config = author / "native/sdk/native-project.json"
         original_config = project_config.read_text(encoding="utf-8")
         binary_config = json.loads(original_config)
@@ -123,7 +122,8 @@ def main():
 
         other = work / "other"
         (other / "src").mkdir(parents=True)
-        (other / "package.json").write_text(json.dumps({
+        (other / "config").mkdir(parents=True, exist_ok=True)
+        (other / "config/package.json").write_text(json.dumps({
             "name": "other", "version": "1.0.0", "main": "src/index.cp3", "type": "package",
         }), encoding="utf-8")
         run(other, "init-native", "--name", "sdk", "--language", "c", "--bundle-source", "--yes")
@@ -188,7 +188,8 @@ def main():
 
         multi = work / "multi"
         multi.mkdir()
-        (multi / "package.json").write_text('{"name":"multi","version":"1.0.0"}', encoding="utf-8")
+        (multi / "config").mkdir(parents=True, exist_ok=True)
+        (multi / "config/package.json").write_text('{"name":"multi","version":"1.0.0"}', encoding="utf-8")
         header = multi / "multi.h"
         header.write_text("int sdk_value(void);\n", encoding="utf-8")
         targets = ("x86_64-w64-windows-gnu", "x86_64-unknown-linux-gnu")

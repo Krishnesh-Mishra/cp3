@@ -260,7 +260,8 @@
       ],
       "setup": {
         "files": {
-          "package.json": "{\n  \"name\": \"fmt-hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"prefmt\": \"echo prefmt>>hook-order.txt\",\n    \"postfmt\": \"echo postfmt>>hook-order.txt\"\n  }\n}\n",
+          "config/scripts.json": "{\n  \"hooks\": {\n    \"prefmt\": \"echo prefmt>>hook-order.txt\",\n    \"postfmt\": \"echo postfmt>>hook-order.txt\"\n  },\n  \"scripts\": {}\n}\n",
+          "config/package.json": "{\n  \"name\": \"fmt-hooks\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\"\n}\n",
           "src/index.cp3": "function f(): f64 {\n      return 1;\n}\n"
         }
       },

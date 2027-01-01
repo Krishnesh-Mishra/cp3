@@ -55,7 +55,7 @@
           ".cp3/build/stale.o": "o\n",
           ".cp3/cache/stale.o": "o\n",
           ".cp3/out/app.exe": "exe\n",
-          ".cp3/packages/local-kit/package.json": "{}\n",
+          ".cp3/packages/local-kit/config/package.json": "{}\n",
           ".cp3/lock.json": "{}\n",
           "src/index.cp3": "let x = 1;\n"
         }
@@ -71,7 +71,7 @@
           ]
         },
         "files": {
-          ".cp3/packages/local-kit/package.json": {
+          ".cp3/packages/local-kit/config/package.json": {
             "exists": true
           },
           ".cp3/lock.json": {
@@ -90,15 +90,16 @@
     },
     {
       "group": "clean",
-      "name": "all-removes-packages",
-      "description": "all removes packages",
+      "name": "all-removes-only-references",
+      "description": "remove downloaded references and preserve embedded inputs even without a lock",
       "argv": [
         "clean",
         "--all"
       ],
       "setup": {
         "files": {
-          ".cp3/packages/local-kit/package.json": "{}\n"
+          ".cp3/packages/embedded/local-kit/1.0.0/cp3pak.json": "{}\n",
+          ".cp3/packages/reference/G-123/download/1.0.0/cp3pak.json": "{}\n"
         }
       },
       "expect": {
@@ -107,30 +108,39 @@
           "contains": ".cp3/packages"
         },
         "files_absent": [
-          ".cp3/packages"
-        ]
+          ".cp3/packages/reference"
+        ],
+        "files": {
+          ".cp3/packages/embedded/local-kit/1.0.0/cp3pak.json": {
+            "equals": "{}\n"
+          }
+        }
       }
     },
     {
       "group": "clean",
-      "name": "all-removes-lockfile",
-      "description": "all removes lockfile",
+      "name": "all-preserves-lockfiles",
+      "description": "preserve the project lock and local link state",
       "argv": [
         "clean",
         "--all"
       ],
       "setup": {
         "files": {
-          ".cp3/packages/local-kit/package.json": "{}\n",
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
           ".cp3/lock.json": "{}\n"
         }
       },
       "expect": {
         "exit": 0,
-        "files_absent": [
-          ".cp3/packages",
-          ".cp3/lock.json"
-        ]
+        "files": {
+          "config/lock.json": {
+            "equals": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}"
+          },
+          ".cp3/lock.json": {
+            "equals": "{}\n"
+          }
+        }
       }
     },
     {
@@ -268,8 +278,8 @@
     },
     {
       "group": "clean",
-      "name": "all-removes-native-bindings",
-      "description": "clean --all also removes generated native bindings",
+      "name": "all-preserves-native-bindings",
+      "description": "clean --all preserves tracked native bindings",
       "argv": [
         "clean",
         "--all"
@@ -281,12 +291,11 @@
       },
       "expect": {
         "exit": 0,
-        "stderr": {
-          "contains": ".cp3/native"
-        },
-        "files_absent": [
-          ".cp3/native"
-        ]
+        "files": {
+          ".cp3/native/demo/native.json": {
+            "equals": "{}\n"
+          }
+        }
       }
     }
   ]

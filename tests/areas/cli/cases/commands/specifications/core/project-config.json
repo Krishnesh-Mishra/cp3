@@ -1,0 +1,703 @@
+{
+  "group": "config",
+  "cases": [
+    {
+      "group": "config",
+      "name": "main-first",
+      "description": "main first",
+      "argv": [
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "group": "config",
+      "name": "minimum-before-hook",
+      "description": "minimum before hook",
+      "argv": [
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"engines\": {\"cp3\": \">=999.0.0\"}}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/scripts.json": "{\"hooks\": {\"precheck\": \"echo BAD>ran\"}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "--ignore-version"
+        },
+        "files": {
+          "ran": {
+            "absent": true
+          }
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "override-version",
+      "description": "override version",
+      "argv": [
+        "check",
+        "--ignore-version"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"main\": \"src/other.cp3\", \"engines\": {\"cp3\": \">=999.0.0\"}}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "contains": "warning: incompatible compiler version"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "bad-range",
+      "description": "bad range",
+      "argv": [
+        "check",
+        "--ignore-version"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"engines\": {\"cp3\": \">=0.1.0 || xyz\"}}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "invalid engines.cp3"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "skip-hooks",
+      "description": "skip hooks",
+      "argv": [
+        "check",
+        "--no-hooks"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/scripts.json": "{\"hooks\": {\"precheck\": \"exit 5\"}}"
+        }
+      },
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "group": "config",
+      "name": "script-argument",
+      "description": "script argument",
+      "argv": [
+        "script",
+        "hey",
+        "--",
+        "--hello"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/scripts.json": "{\"scripts\": {\"hey\": \"echo\"}}"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": "--hello"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "show",
+      "description": "show",
+      "argv": [
+        "config",
+        "show",
+        "--profile",
+        "prod"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/build.json": "{\"output\": {\"name\": \"shared\"}, \"profiles\": {\"release\": {\"targets\": {\"linux\": {\"nativeCPU\": false, \"output\": {\"directory\": \"dist\"}}, \"windows\": {\"nativeCPU\": false, \"output\": {\"directory\": \"dist\"}}, \"macos\": {\"nativeCPU\": false, \"output\": {\"directory\": \"dist\"}}}}, \"prod\": {\"extends\": \"release\", \"optimization\": \"z\", \"output\": {\"bundleNativeLibraries\": false}}}}"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": [
+            "\"name\": \"shared\"",
+            "\"directory\": \"dist\"",
+            "\"nativeCPU\": false",
+            "\"optimization\": \"z\"",
+            "\"bundleNativeLibraries\": false"
+          ]
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "invalid-target",
+      "description": "invalid target",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/build.json": "{\"profiles\": {\"debug\": {\"targets\": {\"other\": {}}}}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "unknown target"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "inheritance-cycle",
+      "description": "inheritance cycle",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/build.json": "{\"profiles\": {\"one\": {\"extends\": \"two\"}, \"two\": {\"extends\": \"one\"}}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "inheritance cycle"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "unknown-option",
+      "description": "unknown option",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/build.json": "{\"profiles\": {\"release\": {\"optimisation\": 3}}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "optimisation"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "missing-profile",
+      "description": "missing profile",
+      "argv": [
+        "run",
+        "--profile",
+        "oops"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "unknown profile"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "bad-lock",
+      "description": "bad lock",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/lock.json": "{bad"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "invalid JSON"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "custom-output",
+      "description": "custom output",
+      "argv": [
+        "run"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"example\", \"main\": \"src/other.cp3\"}",
+          "src/index.cp3": "broken syntax ?",
+          "src/other.cp3": "import console from \"std/console\";\nconsole.log(\"chosen\");\n",
+          "config/build.json": "{\"run\": \"fast\", \"profiles\": {\"fast\": {\"extends\": \"incremental\", \"compiler\": {\"jobs\": 1}, \"output\": {\"directory\": \"dist\", \"name\": \"chosen\"}}}}"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": {
+          "contains": "chosen"
+        },
+        "files": {
+          "dist/chosen{exe_suffix}": {
+            "exists": true
+          }
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "bad-jobs",
+      "description": "bad jobs",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"application\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{\"compiler\": {\"jobs\": 0}}",
+          "main.cp3": "import console from \"std/console\";\nconsole.log(\"ran\");\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "compiler.jobs"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "bad-output",
+      "description": "bad output",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"application\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{\"output\": {\"bundleNativeLibraries\": 1}}",
+          "main.cp3": "import console from \"std/console\";\nconsole.log(\"ran\");\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "output.bundleNativeLibraries"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "pgo-required",
+      "description": "pgo required",
+      "argv": [
+        "build"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"application\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{\"profiles\": {\"release\": {\"pgo\": true}}}",
+          "main.cp3": "import console from \"std/console\";\nconsole.log(\"ran\");\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "PGO profile not found"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "warning-promoted",
+      "description": "warning promoted",
+      "argv": [
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"package\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{\"diagnostics\": {\"warningsAsErrors\": true}}",
+          "main.cp3": "function helper(): i32 { return 1; }\n"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": "CP3511"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "suppress-before-promote",
+      "description": "suppress before promote",
+      "argv": [
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"package\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{\"diagnostics\": {\"warningsAsErrors\": true, \"suppress\": [\"CP3511\"]}}",
+          "main.cp3": "function helper(): i32 { return 1; }\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stderr": {
+          "not_contains": "CP3511"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "bad-perf-cost",
+      "description": "bad perf cost",
+      "argv": [
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"application\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{\"compiler\": {\"allowPerfCost\": [\"heterogeneous-unions\"]}}",
+          "main.cp3": "import console from \"std/console\";\nconsole.log(\"ran\");\n"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": [
+            "CP3424",
+            "did you mean"
+          ]
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "missing-lock",
+      "description": "missing lock",
+      "argv": [
+        "install",
+        "--frozen"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"application\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{}",
+          "main.cp3": "import console from \"std/console\";\nconsole.log(\"ran\");\n"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": "--frozen requires config/lock.json"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "development-only",
+      "description": "development only",
+      "argv": [
+        "install",
+        "dep",
+        "--dev"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"name\": \"check\", \"type\": \"application\", \"main\": \"main.cp3\"}",
+          "config/build.json": "{}",
+          "main.cp3": "import console from \"std/console\";\nconsole.log(\"ran\");\n",
+          "dep/config/package.json": "{\"name\":\"tool\",\"type\":\"package\",\"version\":\"1.0.0\",\"main\":\"src/index.cp3\"}",
+          "dep/src/index.cp3": "export default 1;\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "files": {
+          "config/lock.json": {
+            "json_paths": {
+              "root.requirements": {},
+              "root.devDependencies.tool": "1.0.0"
+            }
+          },
+          "config/package.json": {
+            "not_contains": "dependencies"
+          }
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "flags-win",
+      "description": "flags win",
+      "argv": [
+        "config",
+        "show",
+        "--profile",
+        "release",
+        "--no-lto",
+        "--no-native",
+        "--strict-fp",
+        "--no-unroll",
+        "--opt-level",
+        "z",
+        "--max-memory",
+        "128",
+        "--no-pgo"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{}",
+          "config/build.json": "{\"profiles\": {\"release\": {\"optimization\": 2, \"pgo\": true}}}"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_json_paths": {
+          "profile": "release",
+          "lto": false,
+          "nativeCPU": false,
+          "unrollLoops": false,
+          "strictFP": true,
+          "optimization": "z",
+          "pgo": false,
+          "compiler.maxMemory": 128
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "script-cycle-limit",
+      "description": "script cycle limit",
+      "argv": [
+        "script",
+        "again"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{}",
+          "config/scripts.json": "{\"scripts\": {\"again\": \"echo BAD\"}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "possible cycle"
+        }
+      },
+      "env": {
+        "CP3_SCRIPT_DEPTH": "16"
+      }
+    },
+    {
+      "group": "config",
+      "name": "misspelled-main",
+      "description": "misspelled main",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"mian\": \"src/file.cp3\"}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "unsupported field \"mian\""
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "invalid-project-type",
+      "description": "invalid project type",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"type\": \"project\"}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "application or package"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "invalid-keywords",
+      "description": "invalid keywords",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"keywords\": [true]}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "keywords"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "invalid-memory",
+      "description": "invalid memory",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{}",
+          "config/build.json": "{\"compiler\": {\"maxMemory\": \"101%\"}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "maxMemory"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "invalid-cache-targets",
+      "description": "invalid cache targets",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{}",
+          "config/build.json": "{\"cacheBinary\": [1]}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "cacheBinary"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "invalid-privacy",
+      "description": "invalid privacy",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"private\": 1}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "private"
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "malformed-engine",
+      "description": "malformed engine",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{\"engines\": []}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "engines"
+        }
+      }
+    }
+  ]
+}

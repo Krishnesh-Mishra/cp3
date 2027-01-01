@@ -47,7 +47,7 @@ def check_lsp(compiler, root, source):
             if event.get("method") == "textDocument/publishDiagnostics"
             for entry in event["params"]["diagnostics"]
         ]
-        assert any("use 'f64'" in entry["message"] for entry in diagnostics), diagnostics
+        assert any(entry["code"] == "CP3414" and "Use 'f64'" in entry["message"] for entry in diagnostics), diagnostics
     finally:
         session.shutdown()
 
@@ -75,7 +75,7 @@ def main():
             error="unknown option '--type-system'")
         assert not app.exists()
         run(root, "init", app, "--yes")
-        manifest_path = app / "package.json"
+        manifest_path = app / "config/package.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         assert "typeSystem" not in manifest
         main_file = app / manifest["main"]

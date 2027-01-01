@@ -607,7 +607,8 @@ class Suite:
         )
         scratch = (self.results or ROOT / "build/scratch/net-suite") / "compression"
         scratch.mkdir(parents=True, exist_ok=True)
-        (scratch / "package.json").write_text(json.dumps({
+        (scratch / "config").mkdir(parents=True, exist_ok=True)
+        (scratch / "config/package.json").write_text(json.dumps({
             "name": "compression-fixture", "type": "application",
             "main": "server.cp3",
         }), encoding="utf-8")

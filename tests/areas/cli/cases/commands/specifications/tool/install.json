@@ -26,7 +26,7 @@
           "contains": "installed local-kit 1.2.3"
         },
         "files": {
-          "lock.json": {
+          "config/lock.json": {
             "contains": [
               "\"path\": \"deps/local-kit\"",
               "\"integrity\": \"sha256:"
@@ -69,7 +69,7 @@
           "contains": "installed local-kit 1.2.3"
         },
         "files": {
-          "lock.json": {
+          "config/lock.json": {
             "contains": [
               "\"path\": \"deps/local-kit.cp3pak\"",
               "\"integrity\": \"sha256:"
@@ -129,7 +129,7 @@
               "native.0": "demo"
             }
           },
-          "lock.json": {
+          "config/lock.json": {
             "contains": "\"native-dep\""
           },
           ".cp3/packages/embedded/native-dep/1.0.0/.cp3/native/demo/native.json": {
@@ -183,7 +183,7 @@
           "contains": "installed local-kit"
         },
         "files": {
-          "lock.json": {
+          "config/lock.json": {
             "contains": "\"path\": \"deps/local-kit\""
           }
         }
@@ -334,7 +334,7 @@
           "install-project"
         ],
         "files": {
-          "deps/bad/package.json": "{ not json\n"
+          "deps/bad/config/package.json": "{ not json\n"
         }
       },
       "expect": {
@@ -357,7 +357,7 @@
           "install-project"
         ],
         "files": {
-          "deps/bad-name/package.json": "{\"name\":\"bad/name\",\"version\":\"1.0.0\"}\n"
+          "deps/bad-name/config/package.json": "{\"name\":\"bad/name\",\"version\":\"1.0.0\"}\n"
         }
       },
       "expect": {
@@ -380,7 +380,7 @@
           "install-project"
         ],
         "files": {
-          "deps/no-name/package.json": "{\"version\":\"1.0.0\"}\n",
+          "deps/no-name/config/package.json": "{\"version\":\"1.0.0\"}\n",
           "deps/no-name/src/index.cp3": "export default 1;\n"
         }
       },
@@ -417,7 +417,7 @@
         ],
         "files": {
           ".cp3/lock.json": "{\n  \"lockfileVersion\": 1,\n  \"packages\": {\n    \"local-kit\": {\n      \"version\": \"0.0.1\",\n      \"resolved\": \"file:old\",\n      \"integrity\": \"dir-sha256:old\"\n    }\n  }\n}\n",
-          "old/package.json": "{\"name\":\"local-kit\",\"version\":\"0.0.1\"}",
+          "old/config/package.json": "{\"name\":\"local-kit\",\"version\":\"0.0.1\"}",
           "old/src/index.cp3": "export default 1;\n"
         }
       },
@@ -427,7 +427,7 @@
           "contains": "installed local-kit 1.2.3"
         },
         "files": {
-          "lock.json": {
+          "config/lock.json": {
             "json_paths": {
               "root.dependencies.local-kit": "embedded/local-kit/1.2.3"
             },
@@ -441,8 +441,8 @@
     },
     {
       "group": "install",
-      "name": "preserves-unrelated-lock-entry",
-      "description": "preserves unrelated lock entry",
+      "name": "missing-embedded-lock-entry",
+      "description": "missing committed snapshot aborts installation without overwriting the lock",
       "argv": [
         "install",
         "deps/local-kit"
@@ -458,19 +458,17 @@
           }
         ],
         "files": {
-          ".cp3/lock.json": "{\n  \"lockfileVersion\": 1,\n  \"packages\": {\n    \"other\": {\n      \"version\": \"9.9.9\",\n      \"resolved\": \"file:other\",\n      \"integrity\": \"dir-sha256:other\"\n    }\n  }\n}\n",
-          "other/package.json": "{\"name\":\"other\",\"version\":\"9.9.9\"}",
-          "other/src/index.cp3": "export default 1;\n"
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"other\": \"9.9.9\"}, \"devDependencies\": {}, \"dependencies\": {\"other\": \"embedded/other/9.9.9\"}, \"native\": {}}, \"packages\": {\"embedded/other/9.9.9\": {\"name\": \"other\", \"version\": \"9.9.9\", \"mode\": \"embedded\", \"integrity\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"origin\": {\"path\": \"other\"}, \"dependencies\": {}}}}"
         }
       },
       "expect": {
-        "exit": 0,
+        "exit": 1,
+        "stderr": {
+          "contains": "missing committed embedded snapshot"
+        },
         "files": {
-          "lock.json": {
-            "json_paths": {
-              "root.dependencies.other": "embedded/other/9.9.9",
-              "root.dependencies.local-kit": "embedded/local-kit/1.2.3"
-            }
+          "config/lock.json": {
+            "equals": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"other\": \"9.9.9\"}, \"devDependencies\": {}, \"dependencies\": {\"other\": \"embedded/other/9.9.9\"}, \"native\": {}}, \"packages\": {\"embedded/other/9.9.9\": {\"name\": \"other\", \"version\": \"9.9.9\", \"mode\": \"embedded\", \"integrity\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"origin\": {\"path\": \"other\"}, \"dependencies\": {}}}}"
           }
         }
       }
@@ -487,8 +485,9 @@
           "install-project"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"dependencies\": {\n    \"local-kit\": \"file:deps/local-kit\"\n  }\n}\n",
-          "deps/local-kit/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"local-kit\": \"file:deps/local-kit\"}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
+          "config/package.json": "{\"name\": \"consumer\", \"version\": \"1.0.0\", \"type\": \"application\", \"main\": \"src/index.cp3\"}",
+          "deps/local-kit/config/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
           "deps/local-kit/src/index.cp3": "export default 1;\n"
         }
       },
@@ -504,7 +503,7 @@
           ".cp3/packages/embedded/local-kit/1.2.3/cp3pak.json": {
             "exists": true
           },
-          "lock.json": {
+          "config/lock.json": {
             "json_paths": {
               "lockfileVersion": 2
             }
@@ -534,7 +533,8 @@
           }
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"dependencies\": {\n    \"local-kit\": \"file:deps/local-kit\",\n    \"local-kit-b\": \"file:deps/local-kit-b\"\n  }\n}\n"
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"local-kit\": \"file:deps/local-kit\", \"local-kit-b\": \"file:deps/local-kit-b\"}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
+          "config/package.json": "{\"name\": \"consumer\", \"version\": \"1.0.0\", \"type\": \"application\", \"main\": \"src/index.cp3\"}"
         }
       },
       "expect": {
@@ -553,7 +553,7 @@
           ".cp3/packages/embedded/local-kit-b/2.0.0/cp3pak.json": {
             "exists": true
           },
-          "lock.json": {
+          "config/lock.json": {
             "json_paths": {
               "lockfileVersion": 2
             }
@@ -573,8 +573,9 @@
           "install-project"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"dependencies\": {\n    \"missing-kit\": \"file:deps/missing\",\n    \"local-kit\": \"file:deps/local-kit\"\n  }\n}\n",
-          "deps/local-kit/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"missing-kit\": \"file:deps/missing\", \"local-kit\": \"file:deps/local-kit\"}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
+          "config/package.json": "{\"name\": \"consumer\", \"version\": \"1.0.0\", \"type\": \"application\", \"main\": \"src/index.cp3\"}",
+          "deps/local-kit/config/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
           "deps/local-kit/src/index.cp3": "export default 1;\n"
         }
       },
@@ -584,7 +585,6 @@
           "contains": "package source does not exist"
         },
         "files_absent": [
-          "lock.json",
           ".cp3/packages/embedded/local-kit/1.2.3"
         ]
       }
@@ -601,7 +601,8 @@
           "install-project"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"dependencies\": {\n    \"local-kit\": \"1.2.3\"\n  }\n}\n"
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"local-kit\": \"1.2.3\"}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
+          "config/package.json": "{\"name\": \"consumer\", \"version\": \"1.0.0\", \"type\": \"application\", \"main\": \"src/index.cp3\"}"
         }
       },
       "expect": {
@@ -623,7 +624,8 @@
           "install-project"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"dependencies\": {\n    \"kit\": \"https://github.com/acme/kit\"\n  }\n}\n"
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"kit\": \"https://github.com/acme/kit\"}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
+          "config/package.json": "{\"name\": \"consumer\", \"version\": \"1.0.0\", \"type\": \"application\", \"main\": \"src/index.cp3\"}"
         }
       },
       "expect": {
@@ -804,7 +806,7 @@
           }
         ],
         "files": {
-          "deps/future-kit/package.json": "{\"name\":\"future-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\">=99.0.0\"}}\n",
+          "deps/future-kit/config/package.json": "{\"name\":\"future-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\">=99.0.0\"}}\n",
           "deps/future-kit/src/index.cp3": "export default 1;\n"
         }
       },
@@ -838,7 +840,7 @@
           }
         ],
         "files": {
-          "deps/star-kit/package.json": "{\"name\":\"star-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\"*\"}}\n",
+          "deps/star-kit/config/package.json": "{\"name\":\"star-kit\",\"version\":\"1.0.0\",\"engines\":{\"cp3\":\"*\"}}\n",
           "deps/star-kit/src/index.cp3": "export default 1;\n"
         }
       },
@@ -890,7 +892,9 @@
           "install-project"
         ],
         "files": {
-          "package.json": "{\n  \"name\": \"consumer\",\n  \"version\": \"1.0.0\",\n  \"type\": \"application\",\n  \"main\": \"src/index.cp3\",\n  \"scripts\": {\n    \"preinstall\": \"echo pre>>hook.txt && exit 5\"\n  },\n  \"dependencies\": {\n    \"local-kit\": \"file:deps/local-kit\"\n  }\n}\n"
+          "config/scripts.json": "{\n  \"hooks\": {\n    \"preinstall\": \"echo pre>>hook.txt && exit 5\"\n  },\n  \"scripts\": {}\n}\n",
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"local-kit\": \"file:deps/local-kit\"}, \"devDependencies\": {}, \"dependencies\": {}, \"native\": {}}, \"packages\": {}}",
+          "config/package.json": "{\"name\": \"consumer\", \"version\": \"1.0.0\", \"type\": \"application\", \"main\": \"src/index.cp3\"}"
         }
       },
       "expect": {
@@ -954,7 +958,7 @@
           }
         ],
         "files": {
-          "deps/local-kit/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
+          "deps/local-kit/config/package.json": "{\"name\":\"local-kit\",\"version\":\"1.2.3\"}\n",
           "deps/local-kit/src/index.cp3": "export default 1;\n",
           "deps/local-kit/.cp3/out/stale.exe": "stale\n"
         }

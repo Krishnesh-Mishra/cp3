@@ -9,7 +9,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"ascii-search\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"ascii-search\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nconst text: string = \"abca\".repeat(3);\nconst alias: string = text;\nconsole.log(text.slice(1, 9).indexOf(\"ca\"), alias.substring(10, 1).lastIndexOf(\"ab\"));\nconsole.log(text.indexOf(\"missing\"), text.lastIndexOf(\"\"), \"abc\".indexOf(\"b\"));\nconsole.log(text.indexOf(\"a\", 1), text.lastIndexOf(\"a\", 5));\nconst empty = \"abc\".repeat(0);\nconsole.log(empty.indexOf(\"\"), empty.lastIndexOf(\"abc\"), text.lastIndexOf(\"ca\"), text.indexOf(\"é\"));\n"
         }
       },
@@ -36,7 +36,7 @@
       "slow": true,
       "setup": {
         "files": {
-          "package.json": "{\"name\":\"unicode-search\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
+          "config/package.json": "{\"name\":\"unicode-search\",\"type\":\"application\",\"main\":\"src/index.cp3\"}",
           "src/index.cp3": "import console from \"std/console\";\nconst text: string = \"abc\".repeat(2);\nfunction search(text: string): undefined {\n  console.log(text.indexOf(\"x\"), text.substring(0).lastIndexOf(\"x\"));\n}\nsearch(\"éxéx\");\nlet mutable: string = text;\nmutable = \"éx\";\nconst unicode: string = \"éx\".repeat(3);\nconsole.log(mutable.indexOf(\"x\"), unicode.slice(0).lastIndexOf(\"x\"));\n"
         }
       },

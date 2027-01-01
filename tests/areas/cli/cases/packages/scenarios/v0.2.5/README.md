@@ -31,8 +31,8 @@ tests/areas/cli/cases/packages/scenarios/v0.2.5/
   runner.py                the scenario runner
   cases/<category>/<name>/
     case.json              the steps and their expectations
-    pkg/                   the package project (package.json + src/*.cp3)
-    app/                   the consumer project (package.json + src/index.cp3)
+    pkg/                   the package project (config/package.json + src/*.cp3)
+    app/                   the consumer project (config/package.json + src/index.cp3)
 ```
 
 Each case runs in a unique temp copy of its fixture; the checked-in fixture is

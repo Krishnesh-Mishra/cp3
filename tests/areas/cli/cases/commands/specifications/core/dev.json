@@ -21,7 +21,8 @@
         "stderr": {
           "contains": [
             "watching src/index.cp3",
-            "build ok (exit 0)"
+            "build ok - ",
+            "ms (exit 0)"
           ]
         }
       }
@@ -45,7 +46,8 @@
         "stderr": {
           "contains": [
             "watching",
-            "build ok (exit 0)"
+            "build ok - ",
+            "ms (exit 0)"
           ]
         }
       }
@@ -153,7 +155,7 @@
       "expect": {
         "exit": 0,
         "stderr": {
-          "contains": "build ok (exit 0)"
+          "contains": ["build ok - ", "ms (exit 0)"]
         }
       }
     },
@@ -176,7 +178,7 @@
       "expect": {
         "exit": 0,
         "stderr": {
-          "contains": "build ok (exit 0)"
+          "contains": ["build ok - ", "ms (exit 0)"]
         }
       }
     }

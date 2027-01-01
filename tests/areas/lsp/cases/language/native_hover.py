@@ -22,7 +22,8 @@ def main():
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native-hover-", dir=scratch) as directory:
         work = Path(directory)
-        (work / "package.json").write_text('{"name":"native-hover","main":"main.cp3"}', encoding="utf-8")
+        (work / "config").mkdir(parents=True, exist_ok=True)
+        (work / "config/package.json").write_text('{"name":"native-hover","main":"main.cp3"}', encoding="utf-8")
         (work / "guarded.h").write_bytes((fixtures / "guarded.h").read_bytes())
         (work / "layout.h").write_bytes((fixtures / "layout.h").read_bytes())
         (work / "registrations.h").write_bytes((fixtures / "registrations.h").read_bytes())

@@ -112,38 +112,41 @@ def main():
         with tempfile.TemporaryDirectory(prefix="gh-", dir=scratch) as temp:
             root = Path(temp)
             (root / "src").mkdir()
-            (root / "package.json").write_text('{"name":"app","version":"1.0.0","main":"src/index.cp3"}')
+            (root / "config").mkdir(parents=True, exist_ok=True)
+            (root / "config/package.json").write_text('{"name":"app","version":"1.0.0","main":"src/index.cp3"}')
             (root / "src/index.cp3").write_text(
                 'import { first } from "wrapper";\nimport { newer } from "sdk";\n'
                 'const result = first() + newer();\n')
             run(root, "install", "https://github.com/a/wrapper")
             run(root, "install", "https://github.com/b/sdk", "--version", ">=2.0.0")
             run(root, "check")
-            lock = json.loads((root / "lock.json").read_text())
+            lock = json.loads((root / "config/lock.json").read_text())
             assert lock["root"]["dependencies"]["sdk"] == f"reference/G-{second_id}/sdk/2.0.0"
             assert (lock["packages"]["reference/G-303/wrapper/1.0.0"]["dependencies"]["sdk"]
                     == "reference/G-101/sdk/1.0.0")
-            before = (root / "lock.json").read_bytes()
+            before = (root / "config/lock.json").read_bytes()
             run(root, "install", "https://github.com/p/sdk", "--name", "private-sdk", "--yes",
                 error="private repository requires --reference or --embed")
-            assert (root / "lock.json").read_bytes() == before
+            assert (root / "config/lock.json").read_bytes() == before
             run(root, "install", "https://github.com/p/sdk", "--name", "private-sdk", "--embed")
             assert (root / ".cp3/packages/embedded/private-sdk/1.0.0/cp3pak.json").is_file()
             shutil.rmtree(root / ".cp3/packages/reference")
             shutil.rmtree(root / ".cp3/cache/packages")
             run(root, "install")
             run(root, "check")
-            before = (root / "lock.json").read_bytes()
+            before = (root / "config/lock.json").read_bytes()
             assets["b/sdk"] = (second_id, "sdk", "2.0.0",
                                archive("sdk", "2.0.0", "export function newer(): i32 { return 99; }"),
                                False)
             run(root, "install", "https://github.com/b/sdk", "--force", error="immutable package version")
-            assert (root / "lock.json").read_bytes() == before
+            assert (root / "config/lock.json").read_bytes() == before
 
             author = root / "bundle-author"
             (author / "src").mkdir(parents=True)
-            (author / "package.json").write_text(json.dumps({
-                "name": "bundle", "version": "1.0.0", "type": "package", "bundleDependencies": True,
+            (author / "config").mkdir(parents=True, exist_ok=True)
+            (author / "config/build.json").write_text(json.dumps({"bundleDependencies": True}))
+            (author / "config/package.json").write_text(json.dumps({
+                "name": "bundle", "version": "1.0.0", "type": "package",
             }), encoding="utf-8")
             (author / "src/index.cp3").write_text(
                 'import { first } from "wrapper";\nexport function value(): i32 { return first(); }\n',
