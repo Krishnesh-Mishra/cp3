@@ -129,7 +129,7 @@
       "expect": {
         "exit": 2,
         "stderr": {
-          "contains": ["no package.json found", "give a file path for 'dev'"]
+          "contains": ["no config/package.json found", "give a file path for 'dev'"]
         }
       }
     },

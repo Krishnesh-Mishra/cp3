@@ -840,7 +840,7 @@ bool projectRoot(fs::path& root, std::string& err) {
         start = root.parent_path();
         if (start == root) break;
     }
-    return fail(err, "no package.json found for a CP3 project; run cp3c init first");
+    return fail(err, "no config/package.json found for a CP3 project; run cp3c init first");
 }
 
 int failure(const std::string& err) {

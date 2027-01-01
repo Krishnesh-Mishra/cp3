@@ -109,7 +109,7 @@ struct CliOptions {
 // -----------------------------------------------------------------------------
 
 // Resolves the default entry file for `build` with no explicit file argument:
-// package.json "main", then the conventional entry names.
+// config/package.json "main", or conventional names for standalone files.
 std::string defaultEntryFile();
 
 // Builds the render options for a command (TTY/--verbose -> pretty + color).
@@ -131,7 +131,7 @@ bool loadEntrySource(const std::string& path, SourceManager& sm, SourceFile*& ou
 // -----------------------------------------------------------------------------
 int cmdCheck(const CliOptions& opt);
 int cmdBuildOrRun(const CliOptions& opt, bool execute);
-int cmdDev(const CliOptions& opt);
+int cmdDev(const CliOptions& opt, const CliOptions& requested);
 int cmdFmt(const CliOptions& opt);
 int cmdClean(const CliOptions& opt);
 int cmdInit(const CliOptions& opt);
@@ -214,7 +214,7 @@ struct PackInput {
 
 // `cp3c build` for a `"type": "package"` project (CLI-README §5): validates the
 // mandatory `export default`, writes intermediates under .cp3/build/, and
-// produces .cp3/out/<name>.cp3pak - a source package carrying package.json,
+// produces .cp3/out/<name>.cp3pak - a source package carrying cp3pak.json,
 // the declared main as authored, and the entry's reachable relative-import
 // closure as plain .cp3 files. No toolchain involved.
 int packProject(const PackInput& input);

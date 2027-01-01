@@ -296,7 +296,7 @@ int cmdInstall(const CliOptions& opt) {
     fs::path projectRoot;
     if (!findPackageRoot(cwd, projectRoot)) {
         std::fprintf(stderr,
-                     "cp3c: no package.json found in %s or any parent; run "
+                     "cp3c: no config/package.json found in %s or any parent; run "
                      "'cp3c init' first\n",
                      cwd.string().c_str());
         return kExitCompileError;

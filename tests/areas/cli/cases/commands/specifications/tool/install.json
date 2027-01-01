@@ -295,7 +295,7 @@
         "exit": 1,
         "stderr": {
           "contains": [
-            "no package.json found",
+            "no config/package.json found",
             "cp3c init"
           ]
         }

@@ -334,7 +334,7 @@ bool readPackageLock(const fs::path& root, PackageLock& lock, std::string& err) 
     const auto* packages = doc.find("packages");
     if (!version || version->type != JsonValue::Type::Number || version->number != 2 ||
         !rootObject || !rootObject->isObject() || !packages || !packages->isObject()) {
-        err = "unsupported or invalid root lock.json (expected lockfileVersion 2)";
+        err = "unsupported or invalid config/lock.json (expected lockfileVersion 2)";
         return false;
     }
     for (auto [key, target] : {std::pair{"requirements", &lock.requirements},

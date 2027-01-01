@@ -152,9 +152,10 @@ DevWatchSet collectWatchedSet(const fs::path& entry) {
 
     std::error_code ec;
     const fs::path manifest = findProjectRoot(entry) / "config/package.json";
-    if (fs::is_regular_file(manifest, ec)) addFile(manifest);
-    if (fs::is_regular_file(manifest.parent_path() / "lock.json", ec))
-        addFile(manifest.parent_path() / "lock.json");
+    if (fs::is_directory(manifest.parent_path(), ec)) {
+        for (const auto* file : {"package.json", "build.json", "lock.json", "scripts.json"})
+            addFile(manifest.parent_path() / file);
+    }
     std::vector<fs::path> nativeInputs;
     std::string nativeError;
     if (collectNativeProjectInputs(manifest.parent_path().parent_path(), nativeInputs, nativeError))
@@ -693,9 +694,11 @@ void FileEventWatcher::close() {
 // compares against, and the child process.
 // ---------------------------------------------------------------------------
 struct DevSession {
-    DevSession(const CliOptions& o, const fs::path& f) : opt(o), file(f) {}
+    DevSession(const CliOptions& initial, const CliOptions& flags, const fs::path& f)
+        : opt(initial), requested(flags), file(f) {}
 
-    const CliOptions& opt;
+    CliOptions opt;
+    const CliOptions& requested;
     fs::path file;
     FileEventWatcher watcher;
     DevWatchSet watched;
@@ -783,6 +786,25 @@ std::optional<fs::file_time_type> exeMtimeIfExists(const fs::path& exe) {
 // restarted only after a successful build whose executable is newer, or when
 // nothing is running. On a compile error the last good app is left alone.
 void rebuild(DevSession& session, bool isInitial) {
+    if (!isInitial) {
+        // Restart resolution from the original CLI flags. Otherwise the old
+        // profile and its inferred flags override edits to the build file.
+        auto next = session.requested;
+        std::string error;
+        if (!configureProject("dev", next, error)) {
+            std::fprintf(stderr, "cp3c: %s\n", error.c_str());
+            initializeBaseline(session);
+            return;
+        }
+        if (next.file.empty()) next.file = defaultEntryFile();
+        if (next.file.empty()) {
+            std::fputs("cp3c: no entry file found\n", stderr);
+            initializeBaseline(session);
+            return;
+        }
+        session.file = normalizeWatchPath(next.file);
+        session.opt = std::move(next);
+    }
     const fs::path exe = configuredExecutable(session.opt, makeBuildLayout(session.file).exePath);
     const DevWatchSet previousSet = session.watched;  // empty on the initial pass
     const std::vector<ContentEntry> preBuildContent =
@@ -886,7 +908,7 @@ void reapChild(DevSession& session) {
 
 }  // namespace
 
-int cmdDev(const CliOptions& opt) {
+int cmdDev(const CliOptions& opt, const CliOptions& requested) {
     if (opt.file.empty()) {
         std::fprintf(stderr, "cp3c: dev needs a .cp3 file to watch\n");
         return kExitUsageError;
@@ -919,7 +941,7 @@ int cmdDev(const CliOptions& opt) {
     g_devStopRequested = 0;
     const ScopedDevSignalHandler signalHandler;
 
-    DevSession session{opt, file};
+    DevSession session{opt, requested, file};
 
     // Initial build: start the app when the build succeeds (spawned after the
     // executable is ready, as with every restart).

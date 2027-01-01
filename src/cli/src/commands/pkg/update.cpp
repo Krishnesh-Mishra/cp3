@@ -69,7 +69,7 @@ int cmdUpdate(const CliOptions& opt) {
     fs::path projectRoot;
     if (!findPackageRoot(fs::current_path(ec), projectRoot)) {
         std::fprintf(stderr,
-                     "cp3c: no package.json found here or in any parent; run "
+                     "cp3c: no config/package.json found here or in any parent; run "
                      "'cp3c init' first\n");
         return kExitCompileError;
     }

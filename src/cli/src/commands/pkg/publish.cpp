@@ -60,7 +60,7 @@ bool resolvePackageRoot(const std::string& positional, fs::path& root,
     root = fs::weakly_canonical(candidate, ec);
     if (ec) root = candidate;
     if (!fs::is_regular_file(root / "config/package.json", ec)) {
-        err = "no package.json in " + root.string();
+        err = "no config/package.json in " + root.string();
         return false;
     }
     return true;

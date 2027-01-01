@@ -35,7 +35,7 @@
       "expect": {
         "exit": 1,
         "stderr": {
-          "contains": "no package.json found"
+          "contains": "no config/package.json found"
         }
       }
     },

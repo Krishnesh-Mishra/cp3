@@ -76,7 +76,7 @@ bool readProjectLock(fs::path& projectRoot, std::vector<LockEntry>& lock,
     std::error_code ec;
     const fs::path cwd = fs::current_path(ec);
     if (!findPackageRoot(cwd, projectRoot)) {
-        err = "no package.json found in " + cwd.string() +
+        err = "no config/package.json found in " + cwd.string() +
               " or any parent; run 'cp3c init' first";
         return false;
     }

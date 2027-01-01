@@ -128,7 +128,7 @@ void printNativeInstallUsage(std::FILE* out) {
         "                         bind a typed argument list to a void** parameter (repeatable)\n"
         "  --handle-output FUNCTION:PARAM\n"
         "                         return a scalar, text, handle or function output with any C status (repeatable)\n"
-        "  --name <id>            binding id (default: package.json name)\n"
+        "  --name <id>            binding id (default: config/package.json name)\n"
         "  --out <dir>            binding root (default: .cp3/native)\n"
         "  --target <triple>      target triple for header parsing\n"
         "                         (default: the local toolchain's triple)\n"

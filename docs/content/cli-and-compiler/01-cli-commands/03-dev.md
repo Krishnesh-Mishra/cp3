@@ -21,7 +21,7 @@ A project can keep editable C or C++ code under `native/<binding>/`. The native 
 
 ## Watched files
 
-`dev` watches every file the program depends on — the entry file, every local import, and shared prelude files — plus the project's `config/package.json`.
+`dev` watches every file the program depends on — the entry file, every local import, and shared prelude files — and the four project files under `config/`. On a rebuild, it reads the settings again and reapplies the original command-line flags. Without an explicit file, changing `main` switches the entry file. An invalid configuration leaves the last successful app running.
 
 Details that matter in practice:
 

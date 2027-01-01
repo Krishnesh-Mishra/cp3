@@ -60,7 +60,7 @@ void printUsage(std::FILE* out) {
         "  test [file.cp3...] Discover and run test files (packages included)\n"
         "  fmt <file.cp3>     Zero-config formatter\n"
         "  clean              Remove .cp3/build, .cp3/cache and .cp3/out; keeps .cp3/native\n"
-        "                     (--all clears references in locked projects, all packages and SDKs otherwise)\n"
+        "                     (--all also clears downloaded reference packages)\n"
         "  init [dir]         Scaffold a new project (config/ + src/index.cp3)\n"
         "  create <example> <name>  Copy examples/<example> to ./<name> as a new project\n"
         "  install [src]      Restore or add a directory, .cp3pak or GitHub release\n"
@@ -112,7 +112,7 @@ void printUsage(std::FILE* out) {
         "                        cycle handling) with reasons and manual-weak share,\n"
         "                        plus a per-function optimization report\n"
         "      --max-memory <MB|N%>  Cap codegen-phase memory (default: 70% of system RAM)\n"
-        "      --all             (clean) also clear dependencies as described above\n"
+        "      --all             (clean) also clear downloaded references\n"
         "      --yes, -y         (init) accept defaults, (upgrade) approve installation\n"
         "      --type <t>        (init) pre-select project type (application|package)\n"
         "      --author <a>      (init) record the package author (prompts otherwise)\n"
@@ -139,12 +139,12 @@ void printUsage(std::FILE* out) {
 }
 
 // The no-entry hint shared by run/build/check/dev/warm when no file is given
-// and no default can be found (no src/index.cp3 and no package.json main).
+// and no default can be found (no src/index.cp3 and no config/package.json main).
 void missingEntryHint(const char* command) {
     std::error_code ec;
     const fs::path cwd = fs::current_path(ec);
     std::fprintf(stderr,
-                 "cp3c: no package.json found in '%s'; either give a file "
+                 "cp3c: no config/package.json found in '%s'; either give a file "
                  "path for '%s', or run 'cp3 init' to initialise the project\n",
                  cwd.string().c_str(), command);
 }
@@ -245,7 +245,7 @@ std::string resolveFile(const std::string& command, bool filePreseeded,
 
 // `lsp` owns a tiny argument surface (PKG-CONTRACTS sec.2): `--stdio` is the
 // only accepted token (the transport is stdio with or without it) and anything
-// else is a usage error. It bypasses the package.json hooks on purpose: an
+// else is a usage error. It bypasses the config/scripts.json hooks on purpose: an
 // editor-spawned server must never run project scripts.
 int runLsp(const std::vector<std::string>& args) {
     for (std::size_t i = 1; i < args.size(); ++i) {
@@ -285,17 +285,25 @@ int reportHookFailure(const std::string& name, int rc) {
     return rc;
 }
 
-// Runs the package.json lifecycle hooks around the built-in command
+// Runs the config/scripts.json lifecycle hooks around the built-in command
 // (CLI-README §3). A failing `pre` hook aborts the command; `post` runs only
 // after a successful command, so a failed build never triggers a follow-up.
-int dispatchCommand(const std::string& command, cp3::cli::CliOptions& opt) {
+int dispatchCommand(const std::string& command, cp3::cli::CliOptions& opt,
+                    const cp3::cli::CliOptions& requested) {
     const bool hooks =
         !opt.noHooks && cp3::cli::hookableCommand(command) && !cp3::cli::hooksSuppressed();
     if (hooks) {
         const int rc = cp3::cli::runScriptHook("pre" + command);
         if (rc == -2 || rc > 0) return reportHookFailure("pre" + command, rc);
     }
-    const int result = dispatchBuiltin(command, opt);
+    if (command == "dev" && opt.file.empty()) {
+        opt.file = cp3::cli::defaultEntryFile();
+        if (opt.file.empty()) {
+            missingEntryHint("dev");
+            return cp3::kExitUsageError;
+        }
+    }
+    const int result = command == "dev" ? cli::cmdDev(opt, requested) : dispatchBuiltin(command, opt);
     if (hooks && result == cp3::kExitSuccess) {
         const int rc = cp3::cli::runScriptHook("post" + command);
         if (rc == -2 || rc > 0) return reportHookFailure("post" + command, rc);
@@ -360,16 +368,6 @@ int dispatchBuiltin(const std::string& command, cp3::cli::CliOptions& opt) {
         return rc;
     }
 
-    if (command == "dev") {
-        if (opt.file.empty()) {
-            opt.file = cp3::cli::defaultEntryFile();
-            if (opt.file.empty()) {
-                missingEntryHint("dev");
-                return cp3::kExitUsageError;
-            }
-        }
-        return cp3::cli::cmdDev(opt);
-    }
     if (command == "test") {
         opt.testMode = true;
         return cp3::cli::cmdTest(opt);
@@ -416,7 +414,7 @@ int dispatchBuiltin(const std::string& command, cp3::cli::CliOptions& opt) {
 }
 
 // Commands that own their whole argument list: they parse repeatable options
-// themselves and never run package.json lifecycle hooks. Returns -1 when the
+// themselves and never run config/scripts.json lifecycle hooks. Returns -1 when the
 // command is not one of them.
 int runSelfOwnedCommand(const std::string& command,
                          const std::vector<std::string>& args) {
@@ -452,9 +450,7 @@ int runCli(int argc, char** argv) {
 
     const std::string first = args[0];
 
-    // Non-command package scripts are callable directly (`cp3c start`).
-    // Built-in command words stay reserved. Nested cp3c calls made by a
-    // package script skip lookup so `cp3c start` can invoke `cp3c run` safely.
+    // Named scripts can call other scripts. Built-in command words stay reserved.
     cp3::cli::PackageScript packageScript;
     if (!startsWithDash(first) && !first.ends_with(".cp3") && first != "script" && first != "config" && first != "lsp" && first != "dap" && first != "init") {
         packageScript = cp3::cli::findPackageScript(first);
@@ -509,7 +505,7 @@ int runCli(int argc, char** argv) {
     }
 
     // `lsp`, `dap` and `native-install` validate their own flags and never run
-    // package.json hooks.
+    // config/scripts.json hooks.
     const int selfOwned = runSelfOwnedCommand(command, args);
     if (selfOwned >= 0) {
         return selfOwned;
@@ -532,13 +528,14 @@ int runCli(int argc, char** argv) {
         return kExitUsageError;
     }
 
+    const auto requested = opt;
     std::string configError;
     if (command != "init" && command != "upgrade" && !command.starts_with("editor-plugin") &&
         !cli::configureProject(command, opt, configError)) {
         std::fprintf(stderr, "cp3c: %s\n", configError.c_str());
         return kExitUsageError;
     }
-    const int result = dispatchCommand(command, opt);
+    const int result = dispatchCommand(command, opt, requested);
     cp3::cli::maybeEmitUpdateReminder(command);
     return result;
 }

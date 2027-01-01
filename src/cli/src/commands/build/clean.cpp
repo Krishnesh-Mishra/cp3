@@ -3,11 +3,9 @@
 //
 // OWNERSHIP: cli module (src/cli/**). Implements cp3::cli::cmdClean.
 //
-// Removes the local .cp3/build generated-code tree and the .cp3/cache object
-// store and the .cp3/out executable (D61); --all also removes .cp3/packages,
-// .cp3/lock.json and `.cp3/native`.
-// Native bindings are deliberately kept by a plain `clean`: they come from an
-// external SDK and re-running native-install can be expensive.
+// Removes generated code, compiler cache and default outputs. --all also
+// removes restorable reference packages. Embedded packages, native bindings,
+// the project lock and machine-local links are preserved.
 // =============================================================================
 #include <cstdio>
 #include <system_error>

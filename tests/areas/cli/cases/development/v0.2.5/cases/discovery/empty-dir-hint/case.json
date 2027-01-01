@@ -4,7 +4,7 @@
   ],
   "expectExit": 2,
   "stderrContains": [
-    "no package.json found",
+    "no config/package.json found",
     "cp3 init"
   ]
 }

@@ -107,7 +107,10 @@ function Add-Result([string]$Name, [bool]$Pass, [string]$Detail, [double]$Second
 
 # --- Setup: scratch dir ------------------------------------------------------
 New-Item -ItemType Directory -Force -Path $srcDir, $libDir | Out-Null
-Write-Utf8NoBom (Join-Path $scratch 'package.json') @"
+$configDir = Join-Path $scratch 'config'
+New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+Write-Utf8NoBom (Join-Path $configDir 'build.json') '{}'
+Write-Utf8NoBom (Join-Path $configDir 'package.json') @"
 {
     "name": "cp3-dev-watch-manual",
     "version": "1.0.0",
@@ -234,6 +237,12 @@ try {
     Add-Result 'TEST 5 entry edit restarts with new log string' $restart5 `
         $(if ($restart5) { "pid $appPid -> $newPid5; spawns=$(Count-LogOccurrences 'cp3c: running')" } else { 'no Renamed, 43! line or same pid' }) `
         (([DateTime]::UtcNow - $t5).TotalSeconds)
+
+    $t6 = [DateTime]::UtcNow
+    $exePath = Join-Path $scratch '.cp3\out\renamed.exe'
+    Write-Utf8NoBom (Join-Path $configDir 'build.json') '{"output":{"name":"renamed"}}'
+    $ok6 = Wait-ForLogCount 'Renamed, 43!' 2 90
+    Add-Result 'TEST 6 build settings change the running output' ($ok6 -and (Test-Path -LiteralPath $exePath)) $exePath ([DateTime]::UtcNow - $t6).TotalSeconds
 
     # === Summary ==============================================================
     Write-Host ""
