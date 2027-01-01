@@ -30,8 +30,6 @@ That's the moment we had in mind when building CP3. You can ship a native app us
 
 There was C. Then came C++. And if you squint at the `#` in C#, you can see four plus signs stacked in a square. C# designer Anders Hejlsberg [once explained the wordplay](https://www.cse.sc.edu/~mgv/csce330f23/pres/az.pdf#page=15).
 
-**So what happened to C+++?**
-
 That's the spot we wanted. We wanted to make everyday application code easier to write than C++, while keeping native compilation and avoiding the tracing garbage collector familiar to C# developers.
 
 **C+++ → CP3.** 
