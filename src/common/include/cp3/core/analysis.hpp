@@ -208,6 +208,8 @@ struct SemaResult {
     // the receiver node so evaluation order and the target's identity agree.
     std::unordered_map<std::uint32_t, std::map<std::string, bool>> parallelCaptures;
     std::unordered_set<std::uint32_t> parallelCheckedWrites;
+    // Reply sites dominated by a single pending request or a fresh !settled test.
+    std::unordered_set<std::uint32_t> safeWorkerReplies;
     std::unordered_map<std::uint32_t, std::vector<Type>> nativeTemplateArguments;
     std::unordered_map<std::uint32_t, SymbolInfo> symbols;
     std::unordered_map<std::uint32_t, FunctionInfo> functions;
@@ -333,6 +335,7 @@ struct SemaResult {
         resolvedBindings.clear();
         parallelCaptures.clear();
         parallelCheckedWrites.clear();
+        safeWorkerReplies.clear();
         nativeTemplateArguments.clear();
         symbols.clear();
         functions.clear();

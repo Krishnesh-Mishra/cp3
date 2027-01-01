@@ -2,6 +2,7 @@
 // shadowed names and function-effect summaries are available. A job is keyed
 // by its call site, not by the variable that happens to hold its promise.
 #include "detail/parallel_flow.h"
+#include "detail/request_flow.h"
 #include "detail/parallel_children.h"
 #include "detail/parallel_check.h"
 
@@ -440,10 +441,32 @@ struct Flow {
                 "Add " + code, DiagnosticEdit{1, 1, 1, 1, code + "\n"});
     }
 
+    std::optional<DiagnosticEdit> guardStatement(const Node& site, const std::string& test) {
+        const auto* parent = parents[site.nodeId];
+        if (!parent || parent->kind != NodeKind::expressionstatement ||
+            !parent->span.valid() || parent->span.begin.line != parent->span.end.line) return {};
+        const auto& span = parent->span;
+        auto text = std::string(span.file->slice(span));
+        if (!text.ends_with(';')) text += ";";
+        return DiagnosticEdit{span.begin.line, span.begin.column, span.end.line, span.end.column,
+                              "if (" + test + ") { " + text + " }"};
+    }
+
     void classify(CallExpr& c) {
         auto* m = member(c);
         if (!m) return;
         const std::string receiver = nameOf(m->object.get());
+        if (m->object && (m->property == "return" || m->property == "reject")) {
+            const auto* type = sema.typeOf(m->object->nodeId);
+            if (type && type->name == "$workerRequest" && !sema.safeWorkerReplies.count(c.nodeId)) {
+                const auto name = receiver.empty() ? "request" : receiver;
+                problem(&c, "CP3944", "This retained request may already be settled",
+                        "Check if (!" + name + ".settled) immediately before replying. "
+                        "Recheck after awaiting or calling code that may answer it.",
+                        receiver.empty() ? std::nullopt : guardStatement(c, "!" + name + ".settled"));
+                return;
+            }
+        }
         if (isParallelRoot(m->object.get())) {
             requireImport(m->object.get(), receiver);
             if (!isJob(m->property)) return;
@@ -540,15 +563,7 @@ struct Flow {
         }
         if (checked) return;
         const std::string condition = "parallel.isIdle(" + id->name + ")";
-        std::optional<DiagnosticEdit> edit;
-        Node* p = parents[site->nodeId];
-        if (kind(p, NodeKind::expressionstatement) && site->span.valid() && registered &&
-            site->span.begin.line == site->span.end.line) {
-            auto text = std::string(site->span.file->slice(site->span));
-            edit = DiagnosticEdit{site->span.begin.line, site->span.begin.column,
-                                  site->span.end.line, site->span.end.column,
-                                  "if (" + condition + ") { " + text + "; }"};
-        }
+        const auto edit = registered ? guardStatement(*site, condition) : std::nullopt;
         std::string hint = "Avoid sharing this capture with another callback";
         if (registered) hint = "Revalidate with if (" + condition + ") immediately before access, "
                               "or await parallel.whenIdle(" + id->name + ") after suspension";
@@ -925,9 +940,37 @@ struct Flow {
         }
     }
 
+    void checkWorker(const ArrowFunction& entry) {
+        if (entry.params.size() != 1 || !entry.params[0]) return;
+        const auto& p = *entry.params[0];
+        const auto* type = p.type ? sema.typeOf(p.type->nodeId) : nullptr;
+        if (!type || type->name != "Thread" || type->parts.size() != 5) return;
+        const auto name = nameOf(p.name.get());
+        if (name.empty()) return;
+        RequestFlow flow(sema.safeWorkerReplies, [&](const Node& n,
+                         const std::string& code, const std::string& message) {
+            if (!reported.emplace(n.nodeId, code).second) return;
+            std::optional<DiagnosticEdit> edit;
+            if (code == "CP3944" && n.kind == NodeKind::CallExpr) {
+                const auto& call = static_cast<const CallExpr&>(n);
+                if (call.callee && call.callee->kind == NodeKind::MemberExpr) {
+                    const auto receiver = nameOf(static_cast<const MemberExpr&>(*call.callee).object.get());
+                    if (!receiver.empty()) edit = guardStatement(n, "!" + receiver + ".settled");
+                }
+            }
+            emit(code.c_str(), n.span, message, {}, std::move(edit));
+        });
+        flow.check(entry, name, !type->parts[2].isVoid(), !type->parts[4].isVoid());
+    }
+
     void run(Program& program) {
         index(&program, nullptr, 0);
-        for (auto [id,n] : nodes) aliasesOf(n);
+        for (auto [id,n] : nodes) {
+            aliasesOf(n);
+            if (kind(n, NodeKind::ArrowFunction) &&
+                (kind(parents[id], NodeKind::NewExpr) || kind(parents[id], NodeKind::ExportDeclaration)))
+                checkWorker(static_cast<const ArrowFunction&>(*n));
+        }
         aliasParameters();
         for (auto [id,n] : nodes) {
             if (kind(n, NodeKind::NewExpr)) {

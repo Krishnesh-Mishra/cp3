@@ -345,7 +345,6 @@ void Generator::emitWorkerEntryBody(const ArrowFunction& arrow, const Type& in,
         const auto channel = channelOfArrow(arrow, sema_);
         if (channel && channel->protocol) {
             if (channel->pool) handle.name = "$poolThread";
-            else checkProtocolHandlers(arrow, *channel);
             handle.parts.insert(handle.parts.end(), {channel->request, channel->response, channel->closeResult});
         }
         declare(threadName, handle);

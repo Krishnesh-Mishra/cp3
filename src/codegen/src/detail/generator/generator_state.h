@@ -375,8 +375,6 @@ bool needsJsonFile_ = false;   // JSON parseFile/stringifyToFile -> cp3/std/json
     // synthesizes (src/emit/worker.cpp). `inlineWorkerOrder_` keeps the inline
     // entry functions' emission order deterministic.
     std::unordered_map<std::uint32_t, WorkerSite> workerSites_;
-    // Protocol reply sites proven pending by the flow pass for this unit.
-    std::unordered_set<std::uint32_t> safeWorkerReplies_;
     std::vector<std::uint32_t> inlineWorkerOrder_;
     // The inline form's entry arrow per site (needed to emit its function).
     std::unordered_map<std::uint32_t, const ArrowFunction*> inlineWorkerArrows_;

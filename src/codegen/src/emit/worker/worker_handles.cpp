@@ -185,7 +185,7 @@ std::string Generator::emitWorkerHandleCall(const CallExpr& c,
             reportWorkerCode(c, "CP3941", "Use request.return(value) or request.reject(error)");
             return "0.0";
         }
-        if (!safeWorkerReplies_.count(c.nodeId)) {
+        if (!sema_.safeWorkerReplies.count(c.nodeId)) {
             const std::string name = m.object->kind == NodeKind::Identifier
                 ? static_cast<const Identifier&>(*m.object).name : "request";
             reportWorkerCode(c, "CP3944", "This retained request may already be settled. "

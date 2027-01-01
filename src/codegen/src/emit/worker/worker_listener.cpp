@@ -26,7 +26,6 @@
 #include "detail/expr/pattern_emitter.h"
 #include "detail/generator/type_map.h"
 #include "detail/worker/worker.h"
-#include "detail/worker/request_flow.h"
 
 namespace cp3 {
 
@@ -200,13 +199,6 @@ std::string Generator::workerListenerLambda(const ArrowFunction& arrow,
         return "[=] (" + paramList + ") mutable {\n" + body + "}";
     }
     return "[&] (" + paramList + ") {\n" + body + "}";
-}
-
-void Generator::checkProtocolHandlers(const ArrowFunction& arrow, const WorkerChannel& channel) {
-    RequestFlow flow(safeWorkerReplies_, [&](const Node& n, const std::string& code, const std::string& message) {
-        reportWorkerCode(n, code, message);
-    });
-    flow.check(arrow, entryParamName(arrow), !channel.request.isVoid(), !channel.closeResult.isVoid());
 }
 
 std::optional<Type> Generator::workerMemberType(const Type& recv,

@@ -153,7 +153,7 @@ void Analyzer::run(Program& program) {
         }
     }
     if (importedPool || !parallelChecked_.empty() || usedNames_.count("Worker") ||
-        usedNames_.count("WorkerPool")) {
+        usedNames_.count("WorkerPool") || usedNames_.count("Thread")) {
         parallel_detail::checkFlow(program, out_, [this](const char* code,
                 const SourceSpan& span, std::string message, std::string hint,
                 std::optional<DiagnosticEdit> edit) {

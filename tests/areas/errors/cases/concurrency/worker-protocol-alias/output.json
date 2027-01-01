@@ -1,1 +1,1 @@
-{"mode": "run", "stdout": "", "exitCode": 1, "error": {"code": "CP3944", "line": 4, "contains": "already be settled"}}
+{"mode": "check", "stdout": "", "exitCode": 1, "error": {"code": "CP3944", "line": 4, "contains": "already be settled"}}

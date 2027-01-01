@@ -7,7 +7,7 @@
 #include <unordered_set>
 #include "cp3/core/ast.hpp"
 
-namespace cp3::detail {
+namespace cp3::parallel_detail {
 
 class RequestFlow {
 public:
@@ -51,9 +51,10 @@ private:
             if (registered) error_(c, "CP3943", "Only one thread." + m->property +
                 " handler is allowed. Route operations inside that callback using if or switch.");
             registered = true;
-            if (request && c.arguments.size() == 1 && c.arguments[0]->kind == NodeKind::ArrowFunction) {
+            if (request && c.arguments.size() == 1 && c.arguments[0] &&
+                c.arguments[0]->kind == NodeKind::ArrowFunction) {
                 const auto& callback = static_cast<const ArrowFunction&>(*c.arguments[0]);
-                if (callback.params.size() == 1) {
+                if (callback.params.size() == 1 && callback.params[0]) {
                     RequestFlow response(safe_, error_);
                     response.thread_ = thread_;
                     response.aliases_.insert(identifier(callback.params[0]->name.get()));
@@ -227,4 +228,4 @@ private:
     }
 };
 
-}  // namespace cp3::detail
+}  // namespace cp3::parallel_detail

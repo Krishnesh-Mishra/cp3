@@ -532,7 +532,6 @@ Type asyncValueType(const MethodDeclaration& md) const;
     std::optional<Type> workerMemberType(const Type&, const std::string&) const;
     std::string workerMemberText(const MemberExpr&);
     std::string workerProtocolListener(const ArrowFunction&, const Type&, bool);
-    void checkProtocolHandlers(const ArrowFunction&, const WorkerChannel&);
     std::string threadSignature(const WorkerChannel& channel, const std::string& name,
                                 const std::string& parameter) const;
     void collectWorkerSites(const Program& program);
