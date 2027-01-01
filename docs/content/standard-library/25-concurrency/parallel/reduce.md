@@ -50,6 +50,7 @@ effect) is the same.
 ### Sum, product, extreme
 
 ```ts
+import { syncParallel } from "std/concurrency";
 import console from "std/console";
 
 let total = syncParallel.reduce(1..101, 0, (sum, i) => sum + (i as f64));
@@ -70,6 +71,7 @@ promise you make" below for what happens when that assumption fails.
 ### Empty and single-element ranges
 
 ```ts
+import console from "std/console";
 import { syncParallel } from "std/concurrency";
 let empty = syncParallel.reduce(0..0, 7, (acc, i) => acc + (i as f64));
 console.log(`${empty}`); // 7 — body never runs, initial value returned
@@ -85,6 +87,7 @@ The accumulator need not be a number. A record of counts folds just as well, pro
 body *rebuilds* the record rather than mutating shared state:
 
 ```ts
+import console from "std/console";
 import { syncParallel } from "std/concurrency";
 let hist = syncParallel.reduce(0..10, { even: 0, odd: 0 }, (acc, i) =>
   i % 2 === 0

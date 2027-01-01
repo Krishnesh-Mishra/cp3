@@ -5,7 +5,7 @@ Concurrency is the discipline of running several pieces of work at overlapping m
 
 ## What this chapter teaches, and where it sits
 
-`std/concurrency` provides `Worker`, `Thread`, `parallel` and `SharedResource`. This chapter covers worker entry points, message ownership, parallel computation and access to resources that belong to a particular thread. See the [concurrency reference](/api-reference/standard-library/concurrency.md) for signatures.
+Use `parallel` or `syncParallel` for CPU work, `Worker` for a long-lived conversation and `WorkerPool` for repeated jobs. A `SharedResource` keeps a resource on its owner thread. See the [concurrency reference](/api-reference/standard-library/concurrency.md) for signatures.
 
 ## The mechanisms at a glance
 
