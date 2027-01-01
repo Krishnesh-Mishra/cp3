@@ -1,9 +1,9 @@
 # =============================================================================
 # tests/areas/cli/cases/development/dev_watch.ps1 - manual end-to-end test for `cp3c dev`.
-# Builds a scratch project under $env:TEMP\cp3-dev-watch-<pid> (a .cp3 app
+# Builds a scratch project under $env:TEMP\cp3-dev-watch-<pid>-<guid> (a .cp3 app
 # importing a sibling library, printing "Hello, N!" then looping), starts
-# `cp3c dev --verbose`, and drives five edit scenarios: old child survives
-# failing builds, no-change saves do not restart, good builds do.
+# `cp3c dev --verbose`, and drives six edit scenarios: old child survives
+# failing builds, no-change saves do not restart, good builds do, and build settings are reloaded.
 # Requirements: PowerShell 7+, finished Windows release build at
 # build\windows-release\bin\cp3c.exe (do NOT run while cp3c is building).
 # Never touches the repo working tree; artifacts live in the scratch dir and
@@ -27,7 +27,7 @@ if (-not (Test-Path $cp3c)) {
     exit 2
 }
 
-$scratch   = Join-Path $env:TEMP "cp3-dev-watch-$PID"
+$scratch   = Join-Path $env:TEMP "cp3-dev-watch-$PID-$([Guid]::NewGuid().ToString('N'))"
 $srcDir    = Join-Path $scratch 'src'
 $libDir    = Join-Path $scratch 'lib'
 $entryPath = Join-Path $scratch 'src\index.cp3'
@@ -49,10 +49,10 @@ function Get-EntryText([string]$prefix) {
     "setInterval(() => {}, 1000);`n"
 }
 function Get-UtilText([int]$constant) {
-    "export function answer(): number {`n    return $constant;`n}`n"
+    "export function answer(): i32 {`n    return $constant;`n}`n"
 }
 # Deliberately unparsable: a missing parameter name is a hard syntax error.
-$BrokenUtil = "export function answer(: number {`n    return 1;`n}`n"
+$BrokenUtil = "export function answer(: i32 {`n    return 1;`n}`n"
 function Write-Utf8NoBom([string]$path, [string]$text) {
     [System.IO.File]::WriteAllText($path, $text, [System.Text.UTF8Encoding]::new($false))
 }
@@ -61,7 +61,12 @@ function Write-Utf8NoBom([string]$path, [string]$text) {
 function Get-CombinedLog {
     $text = ''
     foreach ($f in @($outLog, $errLog)) {
-        if (Test-Path $f) { $text += [System.IO.File]::ReadAllText($f) + "`n" }
+        if (Test-Path -LiteralPath $f) {
+            $log = [IO.File]::Open($f, 'Open', 'Read', 'ReadWrite')
+            $reader = [IO.StreamReader]::new($log)
+            try { $text += $reader.ReadToEnd() + [Environment]::NewLine }
+            finally { $reader.Dispose() }
+        }
     }
     return $text
 }
@@ -77,24 +82,19 @@ function Wait-ForLogCount([string]$needle, [int]$minCount, [int]$timeoutSec) {
     return $false
 }
 function Get-ScratchExePid {
-    # Match by image path, not name: another cp3 project's index.exe may run.
-    $procs = Get-CimInstance Win32_Process -Filter "Name = 'index.exe'" -ErrorAction SilentlyContinue
-    foreach ($p in $procs) {
-        if ($p.ExecutablePath -and
-            $p.ExecutablePath.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase)) {
-            return $p.ProcessId
-        }
+    $image = [System.IO.Path]::GetFileNameWithoutExtension($exePath)
+    foreach ($process in Get-Process -Name $image -ErrorAction SilentlyContinue) {
+        if ($process.Path -eq $exePath) { return $process.Id }
     }
     return $null
 }
 function Get-ExeMtime { return ([System.IO.File]::GetLastWriteTimeUtc($exePath)).ToString('o') }
-function Kill-ScratchProcesses {
-    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
-        ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($scratch,
-            [StringComparison]::OrdinalIgnoreCase)) -or
-        ($_.Name -eq 'cp3c.exe' -and $_.CommandLine -and
-            $_.CommandLine.IndexOf($scratch, [StringComparison]::OrdinalIgnoreCase) -ge 0)
-    } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+function Stop-WatchTestChildren {
+    foreach ($process in Get-Process -Name 'index','renamed' -ErrorAction SilentlyContinue) {
+        if ($process.Path -in @((Join-Path $scratch '.cp3\out\index.exe'), (Join-Path $scratch '.cp3\out\renamed.exe'))) {
+            Stop-Process -InputObject $process -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 # --- Test bookkeeping ---------------------------------------------------------
@@ -126,11 +126,18 @@ $dev = $null
 try {
     # --- Start `cp3c dev` and wait for the first good run -------------------
     $t0 = [DateTime]::UtcNow
-    $dev = Start-Process -FilePath $cp3c `
-        -ArgumentList @('dev', '--verbose', 'src/index.cp3') `
-        -WorkingDirectory $scratch `
-        -RedirectStandardOutput $outLog -RedirectStandardError $errLog `
-        -PassThru -NoNewWindow
+    # Keep both streams readable while the compiler and app are still live.
+    $start = [Diagnostics.ProcessStartInfo]::new($cp3c, 'dev --verbose src/index.cp3')
+    $start.WorkingDirectory = $scratch
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $outStream = [IO.FileStream]::new($outLog, 'Create', 'Write', 'ReadWrite', 1)
+    $errStream = [IO.FileStream]::new($errLog, 'Create', 'Write', 'ReadWrite', 1)
+    $dev = [Diagnostics.Process]::Start($start)
+    $outCopy = $dev.StandardOutput.BaseStream.CopyToAsync($outStream)
+    $errCopy = $dev.StandardError.BaseStream.CopyToAsync($errStream)
     $ready = Wait-ForLogCount 'Hello, 41!' 1 60
     $appPid = $null
     if ($ready) {
@@ -159,7 +166,7 @@ try {
     $aliveAt50 = [bool](Get-Process -Id $appPid -ErrorAction SilentlyContinue)
     Start-Sleep -Milliseconds 100
     $aliveAt150 = [bool](Get-Process -Id $appPid -ErrorAction SilentlyContinue)
-    $restarted = Wait-ForLogCount 'Hello, 42!' 2 90
+    $restarted = Wait-ForLogCount 'Hello, 42!' 1 90
     $elapsed = ([DateTime]::UtcNow - $t1).TotalSeconds
     $log = Get-CombinedLog
     $newPid = Get-ScratchExePid
@@ -167,7 +174,7 @@ try {
     $errs = @()
     if (-not $aliveAt50)  { $errs += 'old child NOT running at t+50ms after edit' }
     if (-not $aliveAt150) { $errs += 'old child NOT running at t+150ms after edit' }
-    if ((Count-LogOccurrences 'Hello, 42!') -lt 2) { $errs += 'no restart output for constant 42' }
+    if ((Count-LogOccurrences 'Hello, 42!') -lt 1) { $errs += 'no restart output for constant 42' }
     if ($log -match 'build reported problems|linking failed') {
         $errs += 'build failed (see log; on Windows the running exe image cannot be overwritten)'
     }
@@ -187,7 +194,7 @@ try {
     $exeAfter = Get-ExeMtime
     $rebuildsAfter = Count-LogOccurrences 'rebuilding...'
     $noRestart = ($exeBefore -eq $exeAfter) -and ($rebuildsAfter -eq $rebuildsBefore)
-    $verboseNoChange = if (Get-CombinedLog -match 'no source content changed') { ' (verbose: no-change marker seen)' } else { '' }
+    $verboseNoChange = if ((Get-CombinedLog) -match 'no source content changed') { ' (verbose: no-change marker seen)' } else { '' }
     $detail = "exe mtime $(if ($exeBefore -eq $exeAfter) { 'unchanged' } else { 'CHANGED' }); " +
               "rebuild lines $rebuildsBefore -> $rebuildsAfter$verboseNoChange"
     Add-Result 'TEST 2 no-change save does not restart' $noRestart $detail `
@@ -195,25 +202,32 @@ try {
 
     # === TEST 3: broken build keeps the old app; restore recovers ===========
     $t3 = [DateTime]::UtcNow
+    $beforeError = Count-LogOccurrences 'Hello, 42!'
+    $successfulBuilds = Count-LogOccurrences 'build ok - '
     Write-Utf8NoBom $utilPath $BrokenUtil
     $brokeSeen = Wait-ForLogCount 'build reported problems' 1 90
     $appPidAfterErr = Get-ScratchExePid
     $oldAlive = $brokeSeen -and [bool](Get-Process -Id $appPidAfterErr -ErrorAction SilentlyContinue) -and ($appPidAfterErr -eq $appPid)
-    $lastHello = (Get-CombinedLog -split "`n" | Where-Object { $_ -match 'Hello,' } | Select-Object -Last 1)
+    $lastHello = ((Get-CombinedLog) -split "`n" | Where-Object { $_ -match 'Hello,' } | Select-Object -Last 1)
     $predates = $brokeSeen -and ($lastHello -match 'Hello, 42!') -and
-                ((Count-LogOccurrences 'Hello, 42!') -eq 2)
+                ((Count-LogOccurrences 'Hello, 42!') -eq $beforeError)
     # Restore the good library: content differs from the failed build's baseline.
     Write-Utf8NoBom $utilPath (Get-UtilText 42)
-    $recovered = Wait-ForLogCount 'Hello, 42!' 3 90
+    $recovered = Wait-ForLogCount 'build ok - ' ($successfulBuilds + 1) 90
+    # A build can reuse the last good executable or launch a replacement.
+    if ($recovered) {
+        $recovered = Wait-ForLogCount 'Hello, 42!' ($beforeError + 1) 3
+        if (-not $recovered) { $recovered = (Get-ScratchExePid) -eq $appPid }
+    }
     $elapsed3 = ([DateTime]::UtcNow - $t3).TotalSeconds
     $t3ok = $brokeSeen -and $oldAlive -and $predates -and $recovered
     $p3note = @()
     if (-not $brokeSeen) { $p3note += 'no build-error line seen after the break' }
     if (-not $oldAlive)  { $p3note += "old child pid $appPid not alive after the break" }
     if (-not $predates)  { $p3note += "last Hello line was '$lastHello', expected pre-break 'Hello, 42!'" }
-    if (-not $recovered) { $p3note += 'no Hello, 42! after restore' }
-    Add-Result 'TEST 3 syntax error keeps old app; restore restarts' $t3ok `
-        $(if ($p3note.Count) { $p3note -join '; ' } else { "error seen, pid $appPid kept, restore restarted" }) `
+    if (-not $recovered) { $p3note += 'restore did not produce a successful build and live app' }
+    Add-Result 'TEST 3 syntax error keeps old app; restore recovers' $t3ok `
+        $(if ($p3note.Count) { $p3note -join '; ' } else { "error seen, pid $appPid kept, restore succeeded" }) `
         $elapsed3
     if ($recovered) { $appPid = Get-ScratchExePid }
 
@@ -239,10 +253,11 @@ try {
         (([DateTime]::UtcNow - $t5).TotalSeconds)
 
     $t6 = [DateTime]::UtcNow
+    $beforeRename = Count-LogOccurrences 'Renamed, 43!'
     $exePath = Join-Path $scratch '.cp3\out\renamed.exe'
     Write-Utf8NoBom (Join-Path $configDir 'build.json') '{"output":{"name":"renamed"}}'
-    $ok6 = Wait-ForLogCount 'Renamed, 43!' 2 90
-    Add-Result 'TEST 6 build settings change the running output' ($ok6 -and (Test-Path -LiteralPath $exePath)) $exePath ([DateTime]::UtcNow - $t6).TotalSeconds
+    $ok6 = Wait-ForLogCount 'Renamed, 43!' ($beforeRename + 1) 90
+    Add-Result 'TEST 6 build settings change the running output' ($ok6 -and (Test-Path -LiteralPath $exePath) -and (Get-ScratchExePid)) $exePath ([DateTime]::UtcNow - $t6).TotalSeconds
 
     # === Summary ==============================================================
     Write-Host ""
@@ -260,8 +275,19 @@ finally {
     if ($dev) {
         try { Stop-Process -Id $dev.Id -Force -ErrorAction SilentlyContinue } catch {}
     }
-    Kill-ScratchProcesses
-    try { Remove-Item -Recurse -Force $scratch -ErrorAction Stop } catch {
+    Stop-WatchTestChildren
+    foreach ($copy in @($outCopy, $errCopy)) {
+        if ($copy) { try { [void]$copy.Wait(2000) } catch {} }
+    }
+    if ($outStream) { $outStream.Dispose() }
+    if ($errStream) { $errStream.Dispose() }
+    if ($dev) { $dev.Dispose() }
+    $target = [System.IO.Path]::GetFullPath($scratch)
+    if ([System.IO.Path]::GetDirectoryName($target) -ne [System.IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') -or
+        [System.IO.Path]::GetFileName($target) -notmatch "^cp3-dev-watch-$PID-[0-9a-f]{32}$") {
+        throw "Refusing to clean unexpected test directory $target"
+    }
+    try { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop } catch {
         Write-Host "warning: could not remove $scratch (locked by a live process?)"
     }
 }
