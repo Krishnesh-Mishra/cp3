@@ -71,6 +71,53 @@ struct MoveOperation {
     bool installed = false;
 };
 
+// MinGW's recursive directory iterator can stop advancing at MAX_PATH.
+// A failed install still has a complete package tree under .cp3/tmp, so use
+// extended paths for rollback cleanup as well as snapshot enumeration.
+bool discardStagingTree(const fs::path& root) {
+    std::error_code ec;
+#ifdef _WIN32
+    auto path = fs::absolute(root, ec).lexically_normal().make_preferred().wstring();
+    if (ec) return false;
+    if (!path.starts_with(L"\\\\?\\")) {
+        if (path.starts_with(L"\\\\")) path = L"\\\\?\\UNC\\" + path.substr(2);
+        else path = L"\\\\?\\" + path;
+    }
+    std::vector<fs::path> dirs{fs::path(path)};
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        const auto dir = dirs[i];
+        const auto attr = GetFileAttributesW(dir.c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES) {
+            const auto error = GetLastError();
+            return i == 0 && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND);
+        }
+        if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        if (attr & FILE_ATTRIBUTE_REPARSE_POINT) continue;  // remove the link itself
+        WIN32_FIND_DATAW entry{};
+        HANDLE search = FindFirstFileW((dir / L"*").c_str(), &entry);
+        if (search == INVALID_HANDLE_VALUE) {
+            if (GetLastError() == ERROR_FILE_NOT_FOUND) continue;
+            return false;
+        }
+        struct CloseSearch { HANDLE handle; ~CloseSearch() { FindClose(handle); } } guard{search};
+        do {
+            const fs::path name(entry.cFileName);
+            if (name == L"." || name == L"..") continue;
+            const auto child = dir / name;
+            if (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) dirs.push_back(child);
+            else if (!DeleteFileW(child.c_str())) return false;
+        } while (FindNextFileW(search, &entry));
+        if (GetLastError() != ERROR_NO_MORE_FILES) return false;
+    }
+    for (auto dir = dirs.rbegin(); dir != dirs.rend(); ++dir)
+        if (!RemoveDirectoryW(dir->c_str())) return false;
+    return true;
+#else
+    fs::remove_all(root, ec);
+    return !ec;
+#endif
+}
+
 // A transaction owns a fresh workspace. It only replaces project files after
 // the complete graph has been resolved and checked. All previous files are
 // retained in the workspace until the new lock has been committed.
@@ -81,7 +128,7 @@ public:
         base_ = root / ".cp3" / "tmp" / ("p" + std::to_string(stamp));
     }
     ~Transaction() {
-        if (!base_.empty()) { std::error_code ec; fs::remove_all(base_, ec); }
+        if (!base_.empty()) discardStagingTree(base_);
 #ifdef _WIN32
         if (handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
 #else
@@ -191,7 +238,7 @@ private:
         }
         fs::remove(journal(), ec);
         if (ec) return fail(err, "cannot clear package transaction journal");
-        fs::remove_all(prior, ec);
+        discardStagingTree(prior);
         return true;
     }
 
@@ -485,9 +532,7 @@ bool Installer::materialize(const std::string& key, DownloadedPackage& package,
                             const std::string& mode, std::string& err) {
     const fs::path stage = transaction_.package(key);
     if (staged_.contains(key)) {
-        std::error_code ec;
-        fs::remove_all(stage, ec);
-        if (ec) return fail(err, "cannot replace staged package");
+        if (!discardStagingTree(stage)) return fail(err, "cannot replace staged package");
         resolved_.erase(key);
     }
     if (!writeSnapshotFiles(stage, package.members, err)) return false;

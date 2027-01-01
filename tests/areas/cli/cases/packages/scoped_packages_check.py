@@ -87,6 +87,18 @@ def main():
                            'import { wrap } from "wrapper";\n'
                            'import { value } from "helper";\n'
                            'console.log(wrap() + value());\n', package=False)
+        # With a long project path, an aborted transaction must still remove
+        # its staged inputs, including files beyond the Windows MAX_PATH limit.
+        deep = project(work, "rollback-" + "x" * max(1, 189 - len(str(work))),
+                       "rollback", "1.0.0", "let x = 1;\n", package=False)
+        run(deep, "install", str(first))
+        missing = deep / ".cp3/packages/embedded/helper/1.0.0"
+        missing.rename(missing.with_name("unavailable"))
+        original = (deep / "config/lock.json").read_bytes()
+        run(deep, "install", str(second), "--name", "second-helper",
+            error="missing committed embedded snapshot")
+        assert (deep / "config/lock.json").read_bytes() == original
+        assert not any(path.is_dir() for path in (deep / ".cp3/tmp").iterdir())
         run(wrapper, "install", str(first), "--version", "^1.0.0")
         run(wrapper, "build")
         artifact = wrapper / ".cp3/out/wrapper.cp3pak"

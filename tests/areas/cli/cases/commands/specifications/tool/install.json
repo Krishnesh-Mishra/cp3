@@ -1087,6 +1087,63 @@
           }
         }
       }
+    },
+    {
+      "group": "install",
+      "name": "missing-embedded-restore",
+      "description": "missing embedded restore",
+      "argv": [
+        "install"
+      ],
+      "setup": {
+        "fixtures": [
+          {
+            "name": "install-project"
+          },
+          {
+            "name": "local-dep",
+            "to": "deps/local-kit"
+          }
+        ],
+        "files": {
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"other\": \"9.9.9\"}, \"devDependencies\": {}, \"dependencies\": {\"other\": \"embedded/other/9.9.9\"}, \"native\": {}}, \"packages\": {\"embedded/other/9.9.9\": {\"name\": \"other\", \"version\": \"9.9.9\", \"mode\": \"embedded\", \"integrity\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"origin\": {\"path\": \"other\"}, \"dependencies\": {}}}}"
+        }
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": {
+          "contains": "missing committed embedded snapshot"
+        }
+      }
+    },
+    {
+      "group": "install",
+      "name": "missing-embedded-graph",
+      "description": "missing embedded graph",
+      "argv": [
+        "tree",
+        "--json"
+      ],
+      "setup": {
+        "fixtures": [
+          {
+            "name": "install-project"
+          },
+          {
+            "name": "local-dep",
+            "to": "deps/local-kit"
+          }
+        ],
+        "files": {
+          "config/lock.json": "{\"lockfileVersion\": 2, \"root\": {\"requirements\": {\"other\": \"9.9.9\"}, \"devDependencies\": {}, \"dependencies\": {\"other\": \"embedded/other/9.9.9\"}, \"native\": {}}, \"packages\": {\"embedded/other/9.9.9\": {\"name\": \"other\", \"version\": \"9.9.9\", \"mode\": \"embedded\", \"integrity\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"origin\": {\"path\": \"other\"}, \"dependencies\": {}}}}"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "stdout_json_paths": {
+          "root.dependencies.other": "embedded/other/9.9.9"
+        }
+      }
     }
   ]
 }
