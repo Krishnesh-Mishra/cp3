@@ -90,3 +90,15 @@ while (shrinking.info.size > 1 && checks < 200) {
 }
 console.log(shrinking.info.size);
 await shrinking.close();
+
+// Early expression analysis sees the nominal pool type before block locals
+// have been declared. Resolve the actual payloads when emitting this block.
+{
+    const localPool = new WorkerPool("./slot.cp3", {
+        size: { min: 1, max: 2 },
+        strategy: "least-loaded"
+    });
+    const result = await localPool.run(21);
+    console.log(result);
+    await localPool.close();
+}

@@ -12,6 +12,10 @@ namespace cp3 {
 using namespace detail;
 
 std::optional<Type> Generator::poolCallType(const CallExpr& c, const Type& recv) const {
+    // An early scan can see sema's nominal pool marker before a local block
+    // has declared its linked worker channel. Leave the type unresolved until
+    // that declaration has supplied the five payloads and owner namespace.
+    if (recv.parts.size() != 6) return std::nullopt;
     const auto& method = static_cast<const MemberExpr&>(*c.callee).property;
     if (recv.name != "$poolHandle" || method == "broadcast" || method == "on")
         return Type::voidType();
@@ -201,6 +205,8 @@ std::string Generator::emitPoolCall(const CallExpr& c, const MemberExpr& m, cons
         reportWorkerCode(c, "CP3962", msg);
         return std::string("0.0");
     };
+    if (recv.parts.size() != 6)
+        return fail("Cannot resolve the pool protocol. Use a WorkerPool with a typed PoolThread entry.");
     if (worker && (method == "onTask" || method == "onClose" || method == "on")) {
         if (count != 1 || c.arguments[0]->kind != NodeKind::ArrowFunction)
             return fail("PoolThread." + method + " takes one inline callback");

@@ -4,7 +4,7 @@
     "0", "processed", "42", "1", "2", "2", "1", "0", "closed",
     "10", "2", "21", "30", "capacity checked", "task failed", "1", "2",
     "0", "failure", "0", "failure", "0", "failure", "0", "failure",
-    "restart limit", "0", "30 13,23,33", "1"
+    "restart limit", "0", "30 13,23,33", "1", "21"
   ],
   "exitCode": 0
 }
