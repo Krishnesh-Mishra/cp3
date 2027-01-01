@@ -835,6 +835,92 @@
           "contains": "usage: cp3c init"
         }
       }
+    },
+    {
+      "group": "init",
+      "name": "track-project-inputs",
+      "description": "Commit project inputs and ignore regenerable files",
+      "argv": [
+        "init",
+        "app",
+        "--yes"
+      ],
+      "expect": {
+        "exit": 0,
+        "files": {
+          "app/.gitignore": {
+            "contains": [
+              "/.cp3/*",
+              "!/.cp3/packages/",
+              "/.cp3/packages/*",
+              "!/.cp3/packages/embedded/",
+              "!/.cp3/native/",
+              "/native/*/out/",
+              ".env.*",
+              "!.env.example",
+              "*.profraw",
+              "*.profdata"
+            ],
+            "not_contains": [
+              "config/",
+              "/config/lock.json"
+            ]
+          },
+          "app/config/package.json": {
+            "json_paths": {
+              "private": true,
+              "main": "src/index.cp3"
+            },
+            "not_contains": [
+              "\"scripts\":",
+              "\"dependencies\":",
+              "\"build\":"
+            ]
+          },
+          "app/config/build.json": {
+            "json_paths": {
+              "build": "release",
+              "run": "incremental",
+              "profiles.incremental.cache": true,
+              "profiles.debug.debugSymbols": true,
+              "profiles.release.nativeCPU": true
+            }
+          }
+        },
+        "files_absent": [
+          "app/package.json",
+          "app/lock.json",
+          "app/build.json",
+          "app/scripts.json"
+        ]
+      }
+    },
+    {
+      "group": "init",
+      "name": "force-keeps-lock-and-ignore",
+      "description": "Reinitializing a project preserves dependencies and user ignore rules",
+      "argv": [
+        "init",
+        "--force",
+        "--yes"
+      ],
+      "setup": {
+        "files": {
+          "config/lock.json": "{\"userLock\":true}\n",
+          ".gitignore": "private-data/\n"
+        }
+      },
+      "expect": {
+        "exit": 0,
+        "files": {
+          "config/lock.json": {
+            "equals": "{\"userLock\":true}\n"
+          },
+          ".gitignore": {
+            "equals": "private-data/\n"
+          }
+        }
+      }
     }
   ]
 }

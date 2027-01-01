@@ -99,3 +99,7 @@ Scaffolds use native numeric types. A package exports an example `add` function 
 - **Omitting `--yes` in a script.** Without it, a non-terminal run does not prompt, but answers are not controlled. Pass answers as flags in automation.
 
 Edit the project, build and script settings directly. Use package commands to maintain the lockfile.
+
+## Start from an example
+
+Use `cp3c create hello-world readings` to copy the bundled example into a new directory. Run `cp3c run` inside `readings` to use its configured entry. For library examples the suggested command is `cp3c build`. If the template uses its project name as the output name, the copy uses the new name too. A custom output name stays unchanged.

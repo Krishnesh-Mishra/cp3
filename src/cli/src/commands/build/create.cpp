@@ -536,7 +536,7 @@ int cmdCreate(const std::vector<std::string>& args) {
 
     // Rename the copied package (when it has a parseable manifest) to the
     // destination basename; every other field is left byte-for-byte.
-    bool hasScripts = false;
+    bool isPackage = false;
     std::string mainEntry;  // manifest "main" only; see deriveEntryFile
     const fs::path packageJson = destAbs / "config/package.json";
     ec.clear();
@@ -554,13 +554,8 @@ int cmdCreate(const std::vector<std::string>& args) {
                          packageJson.string().c_str());
         } else {
             mainEntry = packageMain(manifest);
-            JsonValue commands;
-            std::string commandsText, commandsError;
-            if (readTextFile(destAbs / "config/scripts.json", commandsText))
-                JsonValue::parse(commandsText, commands, commandsError);
-            const JsonValue* scripts = commands.find("scripts");
-            hasScripts = scripts != nullptr && scripts->isObject() &&
-                         !scripts->keys.empty();
+            const auto* type = manifest.stringField("type");
+            isPackage = type && *type == "package";
             const fs::path buildPath = destAbs / "config/build.json";
             JsonValue build;
             std::string buildText, buildError;
@@ -593,21 +588,16 @@ int cmdCreate(const std::vector<std::string>& args) {
 
     std::fprintf(stderr, "cp3c: created '%s' from example '%s'\n",
                  destNormal.c_str(), example.c_str());
-    // Next-step hint: for a package.json project only when it declares
-    // scripts, naming the entry file actually copied (the manifest "main"
-    // when present on disk, else the conventional entry locations). A
-    // bare single-file example (no package.json) always hints its entry,
-    // e.g. `cp3c run main.cp3` - never a fabricated src/index.cp3 default.
-    std::string hintEntry;
-    if (hasScripts) {
-        hintEntry = deriveEntryFile(destAbs, mainEntry);
-        if (hintEntry.empty()) hintEntry = mainEntry;
+    // A project has a main entry even when it declares no custom scripts.
+    // Only standalone examples need an explicit source file in the hint.
+    if (hasPackageJson && !mainEntry.empty()) {
+        std::fprintf(stderr, "cp3c: next: cd %s && cp3c %s\n",
+                     destNormal.c_str(), isPackage ? "build" : "run");
     } else if (!hasPackageJson) {
-        hintEntry = deriveEntryFile(destAbs, mainEntry);
-    }
-    if (!hintEntry.empty()) {
-        std::fprintf(stderr, "cp3c: next: cd %s && cp3c run %s\n",
-                     destNormal.c_str(), hintEntry.c_str());
+        const auto entry = deriveEntryFile(destAbs, mainEntry);
+        if (!entry.empty())
+            std::fprintf(stderr, "cp3c: next: cd %s && cp3c run %s\n",
+                         destNormal.c_str(), entry.c_str());
     }
     return kExitSuccess;
 }
