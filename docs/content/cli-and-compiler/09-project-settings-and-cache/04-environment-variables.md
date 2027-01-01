@@ -1,7 +1,7 @@
 ---
 title: Environment variables
 ---
-An **environment variable** is a named setting that the shell passes to every program it launches. CP3 reads several such variables. Most are optional refinements; two are set by the compiler itself and are encountered in scripts.
+An **environment variable** is a named setting that the shell passes to every program it launches. CP3 reads several such variables. Most are optional refinements; some are set by the compiler itself and are encountered in scripts.
 
 ## User-settable variables
 
@@ -19,6 +19,7 @@ An **environment variable** is a named setting that the shell passes to every pr
 | Variable | Effect |
 | --- | --- |
 | `CP3_SCRIPT_GUARD` | Set to `1` inside shells spawned by the compiler for `config/scripts.json` scripts and hooks, so nested `cp3c` calls skip hook dispatch instead of recursing. Manual setting is not required; its presence in a script environment indicates a parent `cp3c` invocation. See [Scripts and hooks](../01-cli-commands/07-scripts-and-hooks.md). |
+| `CP3_SCRIPT_DEPTH` | The compiler counts nested named scripts and stops at a depth of 16 to catch cycles. Leave this unset in your shell. |
 
 ## Diagnostic switches
 

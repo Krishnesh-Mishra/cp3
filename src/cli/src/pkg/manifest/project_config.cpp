@@ -127,7 +127,10 @@ void validate(const J& obj, const std::string& path, int depth) {
             require(nonempty(v) || v.type == Type::Bool, at, "expected true, false, auto or a path");
         } else if (key == "files") {
             require(v.isArray() && std::all_of(v.array.begin(), v.array.end(), nonempty), at, "expected file paths");
-        } else if (key != "cacheBinary") require(v.type == Type::Bool, at, "expected a boolean");
+        } else if (key == "cacheBinary") {
+            require(v.type == Type::Bool || (v.isArray() && std::all_of(v.array.begin(), v.array.end(), nonempty)),
+                    at, "expected a boolean or an array of platform ids");
+        } else require(v.type == Type::Bool, at, "expected a boolean");
     }
 }
 
@@ -197,6 +200,23 @@ void apply(const fs::path& root, const std::string& command, const J& doc, CliOp
     for (auto key : {"profiles","build","run"}) common.erase(key);
     merge(settings, common);
     merge(settings, overrides);
+    // Resolve explicit flags into the same snapshot used by config show.
+    if (opt.noLto) settings.set("lto", J::truth(false));
+    if (opt.noNativeIsa) settings.set("nativeCPU", J::truth(false));
+    if (opt.noUnrollLoops) settings.set("unrollLoops", J::truth(false));
+    if (opt.strictFp) settings.set("strictFP", J::truth(true));
+    if (opt.noPgo) settings.set("pgo", J::truth(false));
+    if (!opt.pgoProfile.empty()) settings.set("pgo", J::text(opt.pgoProfile));
+    if (opt.pgoGenerate) settings.set("pgo", J::text("generate"));
+    if (!opt.optLevel.empty())
+        settings.set("optimization", opt.optLevel[0] <= '3' ?
+                     J::integer(opt.optLevel[0] - '0') : J::text(opt.optLevel));
+    if (opt.compile.maxMemoryMb) {
+        J mb;
+        mb.type = Type::Number;
+        mb.number = static_cast<double>(opt.compile.maxMemoryMb);
+        settings.find("compiler")->set("maxMemory", mb);
+    }
     const auto& compiler = *settings.find("compiler");
     const auto& output = *settings.find("output");
     const auto& diagnostics = *settings.find("diagnostics");
@@ -204,7 +224,7 @@ void apply(const fs::path& root, const std::string& command, const J& doc, CliOp
     if (command != "exec" && command != "test") opt.outputDirectory = (root / fieldString(output,"directory")).string();
     const auto& memory = *compiler.find("maxMemory");
     if (!opt.compile.maxMemoryMb)
-        parseMaxMemory(memory.isString() ? memory.string : std::to_string(static_cast<int>(memory.number)), opt.compile.maxMemoryMb);
+        parseMaxMemory(memory.isString() ? memory.string : memory.dump(0), opt.compile.maxMemoryMb);
     opt.jobs = static_cast<unsigned>(compiler.find("jobs")->number);
     opt.noLto |= !flag(settings,"lto");
     opt.noNativeIsa |= !flag(settings,"nativeCPU");
@@ -262,6 +282,9 @@ fs::path configuredExecutable(const CliOptions& opt, fs::path path) {
 
 bool configureProject(const std::string& command, CliOptions& opt, std::string& err) {
     try {
+        // A debug adapter can launch multiple builds in the same process.
+        activeRoot.clear();
+        DiagnosticSink::setWarningPolicy(false, {});
         fs::path root;
         auto start = opt.file.empty() ? fs::current_path() : fs::absolute(opt.file).parent_path();
         if (command == "publish" && !opt.positionals.empty()) start = fs::absolute(opt.positionals.front());
@@ -297,8 +320,10 @@ bool configureProject(const std::string& command, CliOptions& opt, std::string& 
             const auto* entries = scripts.find(group);
             if (!entries) continue;
             require(entries->isObject(), "config/scripts.json", std::string(group) + " must be an object");
+            std::set<std::string> names;
             for (size_t i = 0; i < entries->keys.size(); ++i) {
                 const auto& name = entries->keys[i];
+                require(names.insert(name).second, "config/scripts.json", "duplicate key " + name);
                 require(!name.empty() && nonempty(entries->values[i]), "config/scripts.json", name + " must be a non-empty command string");
                 if (std::string_view(group) == "hooks")
                     require((name.starts_with("pre") && hookableCommand(name.substr(3))) ||

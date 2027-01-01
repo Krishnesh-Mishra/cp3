@@ -1,15 +1,14 @@
 // =============================================================================
-// src/cli/src/detail/package_json.hpp - package.json helpers DECLARATIONS.
+// src/cli/src/detail/pkg/package_json.hpp - package.json helpers DECLARATIONS.
 //
 // OWNERSHIP: cli module (src/cli/**). PRIVATE header.
 //
-// Definitions live in src/cli/src/pkg/package_json.cpp (STYLE.md §3/§8: headers
+// Definitions live in src/cli/src/pkg/manifest/package_json.cpp (STYLE.md §3/§8: headers
 // declare, `.cpp` defines).
 //
-// Shared by `build` (package vs application), `pack` and `install`. Field
-// defaults follow CLI-README §5.1: `name` falls back to the project directory
-// name, `version` to "0.0.0", `main` to src/index.cp3 or src/main.cp3, and an
-// absent (or unparsable) `type` means "application".
+// Shared by application and package builds and dependency installation.
+// Missing fields default to the directory name, version 0.0.0, entry
+// src/index.cp3 and type application.
 // =============================================================================
 #pragma once
 
@@ -21,22 +20,21 @@
 
 namespace cp3::cli {
 
-// Nearest ancestor of `startDir` (itself included) containing package.json.
+// Nearest ancestor of `startDir` (itself included) containing config/package.json.
 // Returns false and leaves `root` untouched when there is none.
 bool findPackageRoot(const std::filesystem::path& startDir,
                      std::filesystem::path& root);
 
-// Reads + parses `<root>/package.json`; false with a message in `err` when the
-// file is missing or not valid JSON.
+// Read config/package.json for an author project or cp3pak.json for an
+// installed snapshot. Attach build options to the in-memory copy only.
 bool loadPackageJson(const std::filesystem::path& root, JsonValue& out,
                      std::string& err);
 
 // True when package.json declares `"type": "package"`.
 bool isPackageProject(const std::filesystem::path& root);
 
-// True when the project wants the native bindings' runtime DLLs copied next to
-// the executable. The default is true; package.json's
-// `"build": { "bundleNativeDlls": false }` turns the copying off.
+// Copy native runtimes next to the executable unless the effective profile
+// sets output.bundleNativeLibraries to false.
 bool bundleNativeDlls(const std::filesystem::path& root);
 
 std::string packageName(const JsonValue& manifest,
@@ -46,24 +44,18 @@ std::string packageMain(const JsonValue& manifest);
 
 // Validates the manifest at `root`. A standalone project can omit its
 // manifest. Returns false and
-// fills `err` (a `package.json: ...`-prefixed message) when the manifest
+// fills `err` (a `config/package.json: ...`-prefixed message) when the manifest
 // must be fixed; the caller reports it as a CLI-level error.
 bool validateProjectManifest(const std::filesystem::path& root, std::string& err);
 bool validateProjectManifestFields(const JsonValue& manifest, std::string& err);
 
-// Slice A: reads `{"compiler": {"allowPerfCost": [...]}}` from a manifest.
-// On success `out` holds the acknowledged categories (empty when the field
-// is absent). An unknown category is a hard error
-// (`package.json: unknown allowPerfCost category ... (CP3424)`, listing the
-// valid categories and a did-you-mean for near misses within edit
-// distance 2); a non-array/non-string shape is likewise a hard error.
+// Validate compiler.allowPerfCost on the effective build settings. CP3424
+// includes a spelling suggestion for unrecognized categories.
 bool readAllowPerfCost(const JsonValue& manifest,
                        std::vector<std::string>& out, std::string& err);
 
-// The same reader over `<root>/package.json`. A root with no manifest (or
-// an empty root) yields an empty list and success; a manifest that exists
-// but cannot be read/parsed, or carries an invalid allowPerfCost, fails
-// with the reader's error text.
+// Read the owning project's configured categories. Standalone source files
+// have no project-level acknowledgements.
 bool allowPerfCostForRoot(const std::filesystem::path& root,
                           std::vector<std::string>& out, std::string& err);
 

@@ -30,6 +30,7 @@
 #include "detail/core/commands.hpp"
 #include "detail/core/diagnostics.hpp"
 #include "detail/pkg/package_json.hpp"
+#include "detail/pkg/project_config.hpp"
 #include "detail/toolchain/pipeline.hpp"
 #include "detail/core/util.hpp"
 
@@ -88,10 +89,10 @@ dap::BuildOutcome buildDebugProgram(const std::string& program,
         const std::string moduleName = moduleNameFor(entryPath, projectRoot);
         CliOptions opt;
         opt.file = entryPath.string();
-        opt.compile.profile = BuildProfile::Debug;
-        std::string typeErr;
-        if (!validateProjectManifest(projectRoot, typeErr)) {
-            std::fprintf(stderr, "cp3c: %s\n", typeErr.c_str());
+        opt.profileName = "debug";
+        if (!configureProject("dap", opt, err) || !validateProjectManifest(projectRoot, err)) {
+            outcome.log = "cp3c: " + err + "\n";
+            return outcome;
         }
         // Slice A: this single-unit path seeds from the entry manifest
         // (graph paths are overwritten per unit by the pipeline).
@@ -147,7 +148,7 @@ dap::BuildOutcome buildDebugProgram(const std::string& program,
             return outcome;
         }
         outcome.built = true;
-        outcome.exePath = makeBuildLayout(entryPath).exePath.string();
+        outcome.exePath = configuredExecutable(opt, makeBuildLayout(entryPath).exePath).string();
         outcome.log = log.empty() ? "cp3c: built " + moduleName + " (debug)\n" : log;
         return outcome;
     } catch (const std::exception& error) {

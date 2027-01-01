@@ -40,6 +40,7 @@ Change only the settings you need in `config/build.json`. The following project 
 ```sh
 cp3c config check
 cp3c config show --profile small
+cp3c config show --profile release --no-lto --opt-level z
 cp3c build --profile small
 ```
 

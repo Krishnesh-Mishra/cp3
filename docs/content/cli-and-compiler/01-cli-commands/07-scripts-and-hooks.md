@@ -27,4 +27,4 @@ The first command lists scripts and hooks. The next two run the generator, with 
 
 Use `pre` or `post` followed by `run`, `build`, `check`, `dev`, `fmt`, `clean`, `install`, `test` or `publish`. A failed pre-hook cancels the command. A post-hook runs only on success and can make the command fail. CP3 returns the failing script's exit code. The last example skips hooks for one build.
 
-A nested compiler invocation inherits `CP3_SCRIPT_GUARD`, so the generator can invoke a compiler command without retriggering hooks. Opening an editor, running the language server, and installing a dependency do not execute that dependency's scripts.
+A nested compiler invocation inherits `CP3_SCRIPT_GUARD`, so the generator can invoke a compiler command without retriggering hooks. Scripts can call other scripts. The compiler stops at 16 nested scripts and reports a possible cycle. Opening an editor, running the language server, and installing a dependency do not execute that dependency's scripts.

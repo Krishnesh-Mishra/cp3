@@ -153,8 +153,7 @@ bool copyRuntimeDll(const std::string& id, const std::string& recorded,
 bool copyRuntimeDlls(const std::vector<NativeBinding>& bindings,
                      const BuildLayout& layout) {
     if (bindings.empty()) return true;
-    // package.json's "build": { "bundleNativeDlls": false } turns the copying
-    // off (the DLLs are then the user's to provide).
+    // An output.bundleNativeLibraries override can disable copying for this host.
     if (!bundleNativeDlls(layout.projectRoot)) return true;
     const fs::path targetDir = layout.exePath.parent_path();
     for (const NativeBinding& binding : bindings) {

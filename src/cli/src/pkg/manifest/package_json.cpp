@@ -7,6 +7,7 @@
 #include "detail/pkg/package_json.hpp"
 
 #include <algorithm>
+#include <set>
 #include <system_error>
 #include <vector>
 
@@ -29,6 +30,43 @@ bool findPackageRoot(const fs::path& startDir, fs::path& root) {
         if (parent.empty() || parent == probe) return false;
         probe = parent;
     }
+}
+
+// Check author-facing fields before attaching any internal build data.
+static bool validateMetadata(const JsonValue& doc, std::string& err) {
+    std::set<std::string> seen;
+    const auto invalid = [&](const std::string& key, const char* message) {
+        err = "config/package.json: " + key + " " + message;
+        return false;
+    };
+    for (std::size_t i = 0; i < doc.keys.size(); ++i) {
+        const auto& name = doc.keys[i];
+        const auto& value = doc.values[i];
+        if (!seen.insert(name).second) return invalid(name, "is duplicated");
+        if (name == "name" || name == "version" || name == "repository") {
+            if (!value.isString() || value.string.empty()) return invalid(name, "must be a non-empty string");
+        } else if (name == "description" || name == "license" || name == "author" || name == "homepage") {
+            if (!value.isString()) return invalid(name, "must be a string");
+        } else if (name == "type") {
+            if (!value.isString() || (value.string != "application" && value.string != "package"))
+                return invalid(name, "must be application or package");
+        } else if (name == "keywords") {
+            if (!value.isArray() || !std::all_of(value.array.begin(), value.array.end(),
+                [](const JsonValue& item) { return item.isString() && !item.string.empty(); }))
+                return invalid(name, "must contain non-empty strings");
+        } else if (name == "bin") {
+            if (!value.isObject() || !std::all_of(value.values.begin(), value.values.end(),
+                [](const JsonValue& item) { return item.isString() && portablePackagePath(item.string); }))
+                return invalid(name, "must map tool names to relative paths");
+        } else if (name == "engines") {
+            if (!value.isObject() || value.keys.size() != 1 || !value.stringField("cp3"))
+                return invalid(name, "must contain a cp3 version range");
+        } else if (name != "main" && name != "private") {
+            err = "config/package.json: unsupported field \"" + name + "\"";
+            return false;
+        }
+    }
+    return true;
 }
 
 bool loadPackageJson(const fs::path& root, JsonValue& out, std::string& err) {
@@ -55,6 +93,7 @@ bool loadPackageJson(const fs::path& root, JsonValue& out, std::string& err) {
                 return false;
             }
         }
+        if (!validateMetadata(out, err)) return false;
         if (const auto* priv = out.find("private"); priv && priv->type != JsonValue::Type::Bool) {
             err = "config/package.json: private must be a boolean";
             return false;

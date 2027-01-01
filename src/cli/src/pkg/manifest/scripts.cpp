@@ -132,6 +132,21 @@ PackageScript findPackageScript(const std::string& name) {
 
 int runPackageScript(const PackageScript& script) {
     if (!script.found || script.command.empty()) return -1;
+    // Hooks may call named scripts, but a script cycle must terminate before
+    // exhausting process slots. Each invocation dispatches one named script.
+    const char* parent = std::getenv("CP3_SCRIPT_DEPTH");
+    const long depth = parent ? std::strtol(parent, nullptr, 10) : 0;
+    if (depth >= 16 || depth < 0) {
+        std::fprintf(stderr, "cp3c: script nesting limit reached at '%s' (possible cycle)\n",
+                     script.name.c_str());
+        return 2;
+    }
+    const auto next = std::to_string(depth + 1);
+#ifdef _WIN32
+    _putenv_s("CP3_SCRIPT_DEPTH", next.c_str());
+#else
+    setenv("CP3_SCRIPT_DEPTH", next.c_str(), 1);
+#endif
     std::fprintf(stderr, "cp3c: running script '%s': %s\n",
                  script.name.c_str(), script.command.c_str());
     std::fflush(stderr);

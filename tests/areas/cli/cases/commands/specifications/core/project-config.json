@@ -698,6 +698,85 @@
           "contains": "engines"
         }
       }
+    },
+    {
+      "group": "config",
+      "name": "rejected-toolchain-pin",
+      "description": "Report unsupported package toolchain metadata",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "fixtures": [
+          "toolchain-project"
+        ]
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "unsupported field \"toolchain\""
+        }
+      }
+    },
+    {
+      "group": "config",
+      "name": "nested-project-main",
+      "description": "Resolve an entry relative to the nearest project from a nested working directory",
+      "argv": [
+        "check"
+      ],
+      "cwd": "app/src",
+      "setup": {
+        "files": {
+          "config/package.json": "{\"main\":\"broken.cp3\"}",
+          "broken.cp3": "broken syntax ?",
+          "app/config/package.json": "{\"main\":\"src/selected.cp3\"}",
+          "app/src/selected.cp3": "import console from \"std/console\";\nconsole.log(\"nested\");\n",
+          "app/src/index.cp3": "broken syntax ?"
+        }
+      },
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "group": "config",
+      "name": "ignore-npm-manifest",
+      "description": "A root npm manifest does not select a CP3 entry or run CP3 hooks",
+      "argv": [
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "package.json": "{\"main\":\"other.js\",\"scripts\":{\"precheck\":\"exit 5\"}}",
+          "src/index.cp3": "import console from \"std/console\";\nconsole.log(\"standalone\");\n"
+        }
+      },
+      "expect": {
+        "exit": 0
+      }
+    },
+    {
+      "group": "config",
+      "name": "inactive-target-checked",
+      "description": "Validate inactive targets in unused custom profiles",
+      "argv": [
+        "config",
+        "check"
+      ],
+      "setup": {
+        "files": {
+          "config/package.json": "{}",
+          "config/build.json": "{\"profiles\":{\"portable\":{\"targets\":{\"macos-arm64\":{\"lto\":\"no\"}}}}}"
+        }
+      },
+      "expect": {
+        "exit": 2,
+        "stderr": {
+          "contains": "config/build.json.profiles.portable.targets.macos-arm64.lto"
+        }
+      }
     }
   ]
 }

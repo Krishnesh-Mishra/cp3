@@ -9,6 +9,8 @@
 // =============================================================================
 #include "detail/core/arguments.hpp"
 
+#include <cerrno>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -28,7 +30,7 @@ bool parseMaxMemory(const std::string& value, std::uint64_t& outMb) {
         if (number.empty()) return false;
         char* end = nullptr;
         const double pct = std::strtod(number.c_str(), &end);
-        if (end == number.c_str() || *end != '\0' || pct <= 0.0) return false;
+        if (end == number.c_str() || *end != '\0' || !std::isfinite(pct) || pct <= 0.0 || pct > 100.0) return false;
         const std::uint64_t total = cp3::cli::totalPhysicalMemoryMb();
         if (total == 0) return false;
         outMb = static_cast<std::uint64_t>(static_cast<double>(total) * pct / 100.0);
@@ -36,8 +38,9 @@ bool parseMaxMemory(const std::string& value, std::uint64_t& outMb) {
         return true;
     }
     char* end = nullptr;
+    errno = 0;
     const long mb = std::strtol(value.c_str(), &end, 10);
-    if (end == value.c_str() || *end != '\0' || mb <= 0) return false;
+    if (end == value.c_str() || *end != '\0' || mb <= 0 || errno == ERANGE) return false;
     outMb = static_cast<std::uint64_t>(mb);
     return true;
 }
